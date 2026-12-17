@@ -22,15 +22,24 @@ from pathlib import Path
 import httpx
 
 ROW = "answer-a-persons-message"
+ROUTES_IN_A_WORKSHOP = "tools/route-model-calls/src/model-routes.json"
 SENTENCE_END = re.compile(r"(?<=[.!?…])\s")
 
 
 def read_row(path: str) -> dict | None:
-    """The answer row of the routes file at `path`, or None when none is set or it holds none."""
+    """The answer row of the routes file at `path`, or None when none is set or it holds none.
+
+    `path` may also be the engine's kept Workshop place record (its `place.at` names the installed tree, which the
+    mover replaces): the routes file is then that tree's tool:route-model-calls src/model-routes.json, read again on
+    every line, so a move to a new tree is followed with nothing restarted."""
     if not path:
         return None
     try:
-        row = json.loads(Path(path).expanduser().read_text(encoding="utf-8")).get(ROW)
+        kept = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+        at = kept.get("place", {}).get("at") if isinstance(kept.get("place"), dict) else None
+        if isinstance(at, str):
+            kept = json.loads((Path(at) / ROUTES_IN_A_WORKSHOP).read_text(encoding="utf-8"))
+        row = kept.get(ROW)
     except (OSError, ValueError, AttributeError):
         return None
     if not isinstance(row, dict) or not isinstance(row.get("answerer"), dict):

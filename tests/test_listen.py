@@ -507,7 +507,9 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
         with socket_dir() as tmp:
             async with app_session(h, tmp, "app") as (ws, s):
                 said = []
-                s.speaker = SimpleNamespace(say=lambda text, voice=None: said.append(text), speaking=False, own_voice=lambda text: False)
+                s.speaker = SimpleNamespace(
+                    say=lambda text, voice=None: said.append(text), speaking=False, own_voice=lambda text: False
+                )
                 started = []
 
                 async def start(*a, **k):
@@ -523,3 +525,22 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
                 assert not started
 
     asyncio.run(run())
+
+
+def test_the_answer_row_is_read_through_the_workshop_place_record_and_follows_a_move(tmp_path):
+    from freefall.server import answer
+
+    def tree(name, model):
+        routes = tmp_path / name / answer.ROUTES_IN_A_WORKSHOP
+        routes.parent.mkdir(parents=True)
+        routes.write_text(json.dumps({answer.ROW: {"answerer": {"model": model}}}))
+        return tmp_path / name
+
+    record = tmp_path / "workshop.json"
+    record.write_text(json.dumps({"label": "workshop", "place": {"at": str(tree("old", "model-a"))}}))
+    assert answer.read_row(str(record))["answerer"]["model"] == "model-a"
+    record.write_text(json.dumps({"label": "workshop", "place": {"at": str(tree("new", "model-b"))}}))
+    assert answer.read_row(str(record))["answerer"]["model"] == "model-b"
+    record.write_text(json.dumps({"label": "workshop", "place": {"at": str(tmp_path / "gone")}}))
+    assert answer.read_row(str(record)) is None
+    assert answer.read_row("") is None

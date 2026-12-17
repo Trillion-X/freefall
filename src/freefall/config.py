@@ -267,7 +267,9 @@ class Config:
     voice: str = ""
     # A file of model route rows (tool:route-model-calls model-routes.json): its
     # answer-a-persons-message row names the models that route and answer what the
-    # person says at once (server/answer.py); "" = no instant answer.
+    # person says at once (server/answer.py). It may instead be the engine's kept
+    # Workshop place record, so the row is read from whichever tree is installed
+    # now. "" = no instant answer.
     answer_routes: str = ""
 
     # live mode (README: Live mode)
