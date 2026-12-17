@@ -222,8 +222,11 @@ MAX_TALK_S = 120
 
 
 class Session:
-    def __init__(self, cfg, ws=None, task_ids=None):
+    def __init__(self, cfg, ws=None, task_ids=None, hearing=None):
         self.ws = ws
+        # The brain's MCP listeners (Hub.hearing): what the user says goes to
+        # the agent they talk to while one listens, else to the planner.
+        self.hearing = hearing
         self.local = ws is None
         self.cfg = cfg
         self.id = "s_" + uuid.uuid4().hex
@@ -599,6 +602,9 @@ class Session:
                 # a task runs (a new task would only be refused as busy).
                 failure = "Heard stop. Could not stop the task."
                 await self.stop()
+                return
+            if self.hearing is not None and (heard := self.hearing.deliver(text)) is not None:
+                log(f"push to talk: heard for {redact(heard['to'])}")
                 return
             if not self.guard_tripped():
                 await self.start(text, user=True)  # spoken by the user

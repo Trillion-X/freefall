@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 import sys
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -16,7 +17,7 @@ from starlette.responses import Response
 from pydantic import BaseModel, Field
 
 from ..config import load_config
-from ..server import Session, socket_path
+from ..server import NOT_RUNNING, Session, socket_path
 
 Mode = Literal["dry-run", "background", "drive", "guide"]
 
@@ -56,6 +57,9 @@ class Decision(BaseModel):
 class Bridge:
     def __init__(self):
         self.local = None
+        # This MCP client (one Claude chat, Codex, ...) to the brain: what the
+        # user says goes to the client they name, else the one active last.
+        self.client = "mcp_" + uuid.uuid4().hex
 
     async def close(self):
         if self.local:
@@ -90,7 +94,7 @@ class Bridge:
                 pass
         if conn is not None:
             reader, writer, token = conn
-            request = dict(op=op, **args)
+            request = dict(op=op, client=self.client, **args)
             if token is not None:
                 request["token"] = token
             try:
@@ -106,6 +110,8 @@ class Bridge:
             if "value" in response:
                 await self.close()
                 return response["value"]
+        if op == "listen":
+            raise ValueError(NOT_RUNNING)  # only the app hears push to talk
         if not self.local:
             self.local = Session(load_config())
         return await self.local.call(op, **args)
@@ -186,6 +192,17 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
     async def freefall_stop() -> dict:
         """Cancel the current task and pending commands. A fresh frame is required to resume."""
         return await bridge.call("stop")
+
+    @m.tool()
+    async def freefall_listen(timeout_s: float = 60, name: str | None = None) -> dict:
+        """Wait up to timeout_s seconds (at most 600) for the next thing the user says to Freefall
+        with push to talk, and return {heard, text, heard_at, addressed, to}; {heard: false} when
+        nothing was said for you. `name` is the name you go by: saying it reaches you. What the user
+        says without naming anyone goes to the agent that called Freefall most recently. While an
+        agent listens, speech goes to agents, not to Freefall's own planner; "stop" still stops.
+        Call it again after each answer to keep listening."""
+        heard = await bridge.call("listen", timeout_s=timeout_s, name=name)
+        return {"heard": True, **heard} if heard else {"heard": False}
 
     @m.tool()
     async def freefall_set_mode(mode: Mode) -> dict:
