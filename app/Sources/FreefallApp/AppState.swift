@@ -302,7 +302,7 @@ final class AppState: ObservableObject {
     var talkMode: TalkMode { oldTalkMode(companion) }
     private func oldTalkMode(_ c: CompanionSettings) -> TalkMode {
         TalkModes.chosen(c.talkMode, in: talkModes)
-            ?? TalkMode(id: "hold", name: "Hold to talk", starts: .keyDown, stops: [.keyUp])
+            ?? TalkMode(id: "hold", name: "Hold to talk", starts: [.keyDown], stops: [.keyUp])
     }
 
     /// The talk shortcut or the connection did something: open or close the microphone as the talk mode says.
@@ -340,7 +340,13 @@ final class AppState: ObservableObject {
     func sendAgentVoices() { session?.setVoices(companion.agentVoices ?? [:]) }
 
     private func startIfAlwaysListening() {
-        if talkMode.starts == .connected, status == .connected, !listening { talk(.connected) }
+        if status == .connected, !listening { talk(.connected) }
+    }
+
+    /// The Mac woke, its default microphone changed, or the open microphone stopped delivering sound: a talk mode
+    /// that opens on `woke` opens the microphone again, so hands-free never stays closed without the person asking.
+    func microphoneMayWorkAgain() {
+        if status == .connected, !live { talk(.woke) }
     }
     /// Set by the app delegate: re-register the global shortcuts.
     var shortcutsChanged: (() -> Void)?
@@ -1097,6 +1103,7 @@ final class AppState: ObservableObject {
             } else {
                 stopListening()
                 overlay.model.showError(Self.talkMicStopped)
+                microphoneMayWorkAgain()  // hands-free opens it again at once, on the microphone the Mac has now
             }
             return
         }
@@ -1153,7 +1160,7 @@ final class AppState: ObservableObject {
     /// Hands-free on: the first hands-free row that answers everything; off: the first row the talk key starts.
     func setHandsFree(_ on: Bool) {
         let row = on ? talkModes.first { $0.keeps_listening == true && $0.addressed_only != true }
-                     : talkModes.first { $0.starts == .keyDown }
+                     : talkModes.first { $0.starts.contains(.keyDown) && $0.keeps_listening != true }
         if let row { companion.talkMode = row.id }
     }
 

@@ -75,6 +75,15 @@ public final class CoreAudioInputs: AudioInputListing {
     }
 }
 
+/// Calls back on the main queue whenever macOS changes its default input device.
+public enum DefaultMicrophoneWatch {
+    public static func start(_ changed: @escaping @Sendable () -> Void) {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal,
+                                              mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &addr, DispatchQueue.main) { _, _ in changed() }
+    }
+}
+
 // MARK: - Launch at login
 
 /// The login item switch. The app uses SMAppService.mainApp; tests use a fake.

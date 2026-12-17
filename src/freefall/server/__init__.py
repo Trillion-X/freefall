@@ -97,6 +97,7 @@ class Hub:
         self.actors: list[dict] = []  # the actor rows last given to set_actors
         self.hearing.on_change = self.agents_changed
         self.hearing.on_unanswered = self.wake_chat
+        self.hearing.can_wake = lambda listener: wake.command(listener.where) is not None
         self._telling: set[asyncio.Task] = set()
 
     def set_actors(self, actors: list[dict]) -> None:
@@ -260,6 +261,37 @@ class Hub:
             self.sessions.discard(s)
             await s.close()
 
+    async def stay_present(self, reader, writer, client, req) -> None:
+        """An MCP server says its chat is open for as long as it holds this connection (op `present`), so speech
+        for that chat wakes it however long ago it last called. `ago_s` says how long ago it last called the brain
+        (who spoke last stays who spoke last across a brain restart); `name` is the name it last listened under."""
+        try:
+            if not isinstance(client, str):
+                raise ValueError("present needs a client")
+            connection = self.hearing.listeners[client]
+            ago = req.get("ago_s")
+            if isinstance(ago, (int, float)) and not isinstance(ago, bool) and 0 <= ago <= 30 * 86400:
+                connection.active = self.hearing.clock() - ago
+            if (name := clean_name(req.get("name"))) is not None and listener_id(
+                client, name
+            ) not in self.hearing.listeners:
+                named = self.hearing.touch(listener_id(client, name), connection.kind, name, connection.where)
+                named.active = connection.active
+            connection.present += 1
+            self.hearing.changed()
+            try:
+                writer.write(json.dumps({"value": "present"}).encode() + b"\n")
+                await writer.drain()
+                while await reader.read(1024):
+                    pass  # held until the MCP server exits (its chat closed)
+            finally:
+                connection.present -= 1
+                self.hearing.changed()
+        except (ValueError, ConnectionError, OSError):
+            pass
+        finally:
+            writer.close()
+
     async def listen(self, reader, client, req) -> dict | None:
         """The next utterance for `client`; None after the timeout or once
         the caller hangs up (its end of the connection closes)."""
@@ -296,6 +328,9 @@ class Hub:
             where = wake.clean_where(req.pop("where", None))  # which chat it is, to wake it (wake.py)
             if client is not None:
                 self.hearing.touch(client, kind, where=where)
+            if req.get("op") == "present":
+                await self.stay_present(reader, writer, client, req)
+                return
             if req.get("op") == "listen":
                 result = {"value": (heard := await self.listen(reader, client, req))}
             elif req.get("op") == "whoami":
