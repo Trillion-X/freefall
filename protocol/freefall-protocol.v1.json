@@ -76,7 +76,7 @@
           "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set", "voices.set", "agent.name",
           "session.created", "computer.label.updated", "input.audio.ended", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
-          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated"
+          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated", "actors.updated"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
         "session": {"type": ["string", "null"], "maxLength": 128},
@@ -118,7 +118,8 @@
         {"if": {"properties": {"type": {"const": "live.transcript"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveTranscript"}}}},
         {"if": {"properties": {"type": {"const": "live.activity"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveActivity"}}}},
         {"if": {"properties": {"type": {"const": "ax.query"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AXQuery"}}}},
-        {"if": {"properties": {"type": {"const": "agents.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AgentsUpdated"}}}}
+        {"if": {"properties": {"type": {"const": "agents.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AgentsUpdated"}}}},
+        {"if": {"properties": {"type": {"const": "actors.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/ActorsUpdated"}}}}
       ]
     },
     "BrainEnvelope": {
@@ -427,6 +428,24 @@
         "name": {"type": ["string", "null"], "description": "The name it answers to: the one the user gave it (agent.name), else the one it chose; saying it sends speech to it."},
         "kind": {"type": ["string", "null"], "description": "What the MCP client calls itself (clientInfo.name: claude-code, codex ...)."},
         "listening": {"type": "boolean", "description": "It is waiting in freefall_listen right now."}
+      }
+    },
+    "ActorsUpdated": {
+      "x-events": ["actors.updated"], "x-direction": "brain-to-client", "x-swift": "ActorsUpdated",
+      "description": "Every actor row as it is now (each of the person's AIs on any computer), sent when a session opens and whenever a row changes. The row owner decides who is an actor; the app lists what it is sent.",
+      "type": "object", "required": ["actors"], "additionalProperties": false,
+      "properties": {"actors": {"type": "array", "items": {"$ref": "#/$defs/Actor"}}},
+      "examples": [{"actors": []}, {"actors": [{"id": "ai:claude-code-1", "name": "Ada", "voice": "af_heart", "working_on": "the forehand edit", "speaking": true}]}]
+    },
+    "Actor": {
+      "x-swift": "ActorSeen", "x-direction": "brain-to-client",
+      "type": "object", "required": ["id", "name", "voice", "working_on", "speaking"], "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "description": "The actor row id."},
+        "name": {"type": "string"},
+        "voice": {"type": ["string", "null"], "description": "The voice it speaks in."},
+        "working_on": {"type": ["string", "null"], "description": "What it is working on now, in the row's own words."},
+        "speaking": {"type": "boolean", "description": "Its voice is playing right now."}
       }
     },
     "AgentName": {

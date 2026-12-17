@@ -36,6 +36,8 @@ public enum EventType {
     public static let axQuery = "ax.query"
     /// The agents connected to the brain over MCP, whenever that list changes.
     public static let agentsUpdated = "agents.updated"
+    /// Every actor row as it is now: name, voice, what it works on, whether it speaks (the Teammates list).
+    public static let actorsUpdated = "actors.updated"
     public static let sessionCreated = "session.created"
     public static let labelUpdated = "computer.label.updated"
     /// The brain ended an utterance on silence (session.create end_on_silence_ms).
@@ -547,6 +549,30 @@ public struct AgentSeen: Codable, Equatable, Identifiable, Sendable {
         self.kind = kind
         self.listening = listening
     }
+}
+
+/// One actor row, projected for the screen. The row owner decides who is an actor; the app only shows them.
+public struct ActorSeen: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    /// The voice it speaks in.
+    public var voice: String?
+    /// What it is working on now, in the row's own words.
+    public var working_on: String?
+    /// Its voice is playing right now.
+    public var speaking: Bool
+    public init(id: String, name: String, voice: String?, working_on: String?, speaking: Bool) {
+        self.id = id
+        self.name = name
+        self.voice = voice
+        self.working_on = working_on
+        self.speaking = speaking
+    }
+}
+
+public struct ActorsUpdated: Codable, Equatable, Sendable {
+    public var actors: [ActorSeen]
+    public init(actors: [ActorSeen]) { self.actors = actors }
 }
 
 public struct AgentsUpdated: Codable, Equatable, Sendable {

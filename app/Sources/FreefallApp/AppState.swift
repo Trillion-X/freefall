@@ -318,6 +318,8 @@ final class AppState: ObservableObject {
     @Published var voices: [VoiceChoice] = []
     /// The agents the brain reports (agents.updated), by the name each goes by.
     @Published var agentNames: [String] = []
+    /// Every actor row the brain reports (actors.updated), in the order sent: the Teammates list.
+    @Published var actors: [ActorSeen] = []
     /// Freefall's own planner speaks under this name (the brain's PLANNER_NAME), so it has a voice of its own too.
     static let ownAgentName = "Freefall"
     /// Every agent the menu offers a voice for: Freefall itself, the ones there now, and any with a saved voice.
@@ -893,6 +895,10 @@ final class AppState: ObservableObject {
         s.events.agents = { [weak self, weak s] agents in
             guard let self, let s, self.session === s else { return }
             self.agentNames = agents.map { $0.name ?? $0.kind ?? $0.id }
+        }
+        s.events.actors = { [weak self, weak s] actors in
+            guard let self, let s, self.session === s else { return }
+            self.actors = actors
         }
         // The brain ended an utterance on silence: the talk mode keeps the mic open for the next one, or closes it.
         s.events.audioEnded = { [weak self, weak s] in
