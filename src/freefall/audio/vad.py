@@ -8,6 +8,9 @@ at least `noise_escape_db` under its loudest part and within
 `noise_steady_db` of one level for `noise_escape_ms`, the utterance ends
 anyway. Speech rises and falls by more than that from syllable to syllable,
 so it is never taken for that noise.
+End of turn: with `turn` (audio/turn.py, the model the answer route row names),
+the model is asked at each of its quiet points after speech, and the first
+"finished" ends the utterance there; the hangover stays the end when it never says so.
 A shorter hangover was measured and dropped: below 500 ms it cut off words
 said after a short pause (docs/benchmarks.md, end-of-speech replay).
 """
@@ -17,6 +20,7 @@ from __future__ import annotations
 import array
 import math
 from dataclasses import dataclass, field
+from typing import Any
 
 
 def rms_dbfs(pcm: bytes) -> float:
@@ -49,6 +53,8 @@ class EnergyVAD:
     noise_steady_db: float = 6.0  # and within this range of levels the whole time
     max_utterance_s: float = 20.0
     noise_db: float = -60.0
+    turn: Any = None  # audio/turn.Turn: asked at its ask_after_ms quiet points whether the line is finished
+    _asked: int = 0  # how many of the turn model's quiet points this pause has passed
     _voiced_samples: int = 0
     _silent_samples: int = 0
     _steady_samples: int = 0  # how long the sound has been steady and quiet
@@ -92,6 +98,7 @@ class EnergyVAD:
             self._peak_db = max(self._peak_db, db)
         self._silent_samples = 0 if voiced else self._silent_samples + samples
         self._steady(db, voiced, samples)
+        finished = self._finished(voiced)
         if emit_speech:
             out.append(VADEvent("speech", bytes(self._buf), self._t))
         escaped = self.noise_escape_ms > 0 and self._steady_samples * 1000 >= self.noise_escape_ms * self.rate
@@ -100,7 +107,8 @@ class EnergyVAD:
             # above it, and the noise alone opens nothing.
             self.noise_db = max(self.noise_db, self._steady_hi)
         if (
-            self._silent_samples * 1000 >= self.hangover_ms * self.rate
+            finished
+            or self._silent_samples * 1000 >= self.hangover_ms * self.rate
             or escaped
             or len(self._buf) / 2 / self.rate >= self.max_utterance_s
         ):
@@ -108,9 +116,25 @@ class EnergyVAD:
             self._active = False
             self._voiced_samples = 0
             self._peak_db = -120.0
+            self._asked = 0
             self._buf = bytearray()
             self._pre = []
         return out
+
+    def _finished(self, voiced: bool) -> bool:
+        """Ask the turn model once per quiet point this pause has newly passed; speech starts the points again."""
+        if self.turn is None or voiced:
+            self._asked = 0
+            return False
+        quiet_ms = self._silent_samples * 1000 / self.rate
+        points = self.turn.ask_after_ms
+        passed = self._asked
+        while passed < len(points) and quiet_ms >= points[passed]:
+            passed += 1
+        if passed == self._asked:
+            return False
+        self._asked = passed
+        return self.turn.finished(bytes(self._buf), self.rate)
 
     def utterance(self) -> bytes:
         """The open utterance so far (pre-roll included), or b"" between utterances."""

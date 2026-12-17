@@ -37,8 +37,8 @@ def test_the_committed_page_is_what_the_raw_runs_render(report):
 
 
 def test_every_step_has_its_raw_run_and_every_run_is_shown(report):
-    shown = {s.run for sec in report.SECTIONS for s in sec.steps}
-    on_disk = {p.stem for p in report.RUNS.glob("*.json")}
+    shown = {s.run for sec in report.SECTIONS for s in sec.steps} | {"hot-path"}  # hot-path: its own section
+    on_disk = {p.stem for p in report.RUNS.glob("*.json")} - {"hot-path-candidates"}  # the candidate rows, not a run
     assert shown == on_disk
     for sec in report.SECTIONS:
         for step in sec.steps:

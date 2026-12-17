@@ -283,7 +283,98 @@ def render(runs_dir: Path = RUNS) -> str:
                 diff = changes(step, data, load(step.vs, runs_dir))
                 if diff:
                     lines += ["", *diff]
+    if (runs_dir / "hot-path.json").exists():
+        lines += hot_path(json.loads((runs_dir / "hot-path.json").read_text(encoding="utf-8")))
     return "\n".join(lines) + "\n"
+
+
+HOT_PATH_STAGES = (
+    (
+        "about",
+        "Which actor a line is about",
+        "Every actor's description is embedded once when it changes; a line costs one embedding and one product. Right: the actor the line was typed to, out of 505.",
+    ),
+    (
+        "turn",
+        "Has the person finished",
+        "Each line whole and cut after its middle word, then quiet. A VAD cannot tell the two apart; it ends both after its hangover. The policy rows are the brain's own end of turn (audio/turn.py): asked at each quiet point, the first finished ends the line.",
+    ),
+    (
+        "hearing",
+        "Speech to text",
+        "The whole line (5.3 s at the median). Error is word error against the typed words, typos and ids included, so it compares models, not truth. tail: the wait after the last piece of sound when streaming.",
+    ),
+    (
+        "voice",
+        "The first sound of a reply",
+        "Kokoro: the first bytes of a short reply from the voice server. Kept sound: a reply already made, handed to an output stream that is already open, plus the latency the output device reports.",
+    ),
+)
+
+
+def _ms(x) -> str:
+    return "-" if x is None else f"{x:g}"
+
+
+def _result(stage: str, r: dict) -> str:
+    if "error" in r:
+        return "failed: " + " ".join(r["error"])
+    if stage == "about":
+        return f"{r['top1']}/{r['lines']} first, {r['top3']}/{r['lines']} in top 3"
+    if stage == "turn" and "finished_ended_p50_ms" in r:
+        return (
+            f"finished lines ended {_ms(r['finished_ended_p50_ms'])} / {_ms(r['finished_ended_p95_ms'])} ms after the last word; "
+            f"{r['finished_left_to_hangover']}/{r['lines']} left to the {r['hangover_ms']} ms hangover; {r['cut_ended_early']}/{r['lines']} cut lines ended early"
+        )
+    if stage == "turn":
+        if r.get("right") is None:
+            return (
+                f"cannot tell; ends every line after {r['waits_ms']} ms of quiet"
+                if r.get("waits_ms")
+                else "cannot tell a pause from an end"
+            )
+        return f"{r['right']}/{r['cases']} right after {r['quiet_ms']} ms of quiet; {r['cut_called_finished']}/{r['cases'] // 2} cut lines called finished"
+    if stage == "hearing":
+        tail = f"; tail {_ms(r['tail_p50_ms'])} / {_ms(r['tail_p95_ms'])} ms" if "tail_p50_ms" in r else ""
+        return f"error {r['wer']}{tail}"
+    return f"output device latency {r['device_latency_ms']} ms" if "device_latency_ms" in r else ""
+
+
+def hot_path(data: dict) -> list[str]:
+    """The hot path section: every candidate of every stage, from benchmarks/hot-path.json."""
+    lines = [
+        "",
+        "## Hot path: last word to first sound",
+        "",
+        "Each stage between the person's last word and the first sound of a reply, for every candidate model in "
+        "[`benchmarks/hot-path-candidates.json`](benchmarks/hot-path-candidates.json), on 30 of the person's own lines "
+        "(spoken by the voice server's default voice). Each candidate runs in a process of its own: cold is its first "
+        "call after loading, warm the calls after. The chosen models are named by the answer route row, never here.",
+        "",
+        f"`.venv/bin/python scripts/bench_hot_path.py --lines L --actors A --seeds S --audio D --out benchmarks/hot-path.json`: "
+        f"{data['machine']}, Python {data['python']}, {data['measured_at']}. Raw: [`hot-path.json`](benchmarks/hot-path.json).",
+    ]
+    for stage, title, what in HOT_PATH_STAGES:
+        rows = data["stages"].get(stage)
+        if not rows:
+            continue
+        lines += [
+            "",
+            f"### {title}",
+            "",
+            what,
+            "",
+            "| candidate | load ms | cold ms | warm p50 / p95 ms | result |",
+            "|---|---:|---:|---:|---|",
+        ]
+        for cid, r in rows.items():
+            warm = (
+                f"{_ms(r.get('warm_p50_ms', r.get('ask_p50_ms')))} / {_ms(r.get('warm_p95_ms', r.get('ask_p95_ms')))}"
+            )
+            lines.append(
+                f"| {cid} | {_ms(r.get('load_ms'))} | {_ms(r.get('cold_ms'))} | {warm} | {_result(stage, r)} |"
+            )
+    return lines
 
 
 def main() -> int:
