@@ -29,6 +29,8 @@ def hands_free(monkeypatch, transcripts):
         json.loads(raw)
 
     monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    # The while-talking check has its own test; here only whole utterances are transcribed.
+    monkeypatch.setattr("freefall.server.session.OVERTALK", {"check_ms": 10**9, "window_ms": 2000})
     session = Session(
         Config(provider="fake", decider="fake", stt="fake", speak="voice-local"), ws=SimpleNamespace(send=send)
     )
@@ -147,6 +149,40 @@ def test_the_person_talking_over_a_line_stops_its_voice_and_this_macs_own_line_d
         await feed([SPEECH] * 10 + [QUIET] * 5)  # the person talks over it
         assert len(stops) == 1
         assert planned == ["wait hold on a second"]
+        done.set()
+
+    asyncio.run(run())
+
+
+def test_talking_over_a_line_with_no_pause_stops_its_voice_within_the_utterance(monkeypatch):
+    """Dec 17 2026 2:47 PM CST: "I'm talking, and you're still talking." Two voices at once never end an utterance,
+    so the check runs while it is still open; this Mac's own line alone never stops itself."""
+
+    async def run():
+        own = "this is Claude speaking through Freefall"
+        session, feed, heard, planned = hands_free(monkeypatch, [own] * 50)
+        monkeypatch.setattr("freefall.server.session.OVERTALK", {"check_ms": 500, "window_ms": 2000})
+        await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
+        stops = []
+
+        async def stop():
+            stops.append(1)
+
+        session.speaker.stop = stop
+        done = asyncio.Event()
+        saying(session.speaker, LINE, done)
+        await feed([SPEECH] * 30)  # 3 s of only this Mac's line, no pause
+        assert stops == []
+        session_texts = ["I'm talking and you're still talking"] * 50
+        heard_now = []
+
+        async def person(pcm, rate):
+            heard_now.append(1)
+            return session_texts.pop()
+
+        monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=person))
+        await feed([SPEECH] * 10)  # the person starts, still no pause
+        assert heard_now and stops, "the line kept playing while the person talked"
         done.set()
 
     asyncio.run(run())
