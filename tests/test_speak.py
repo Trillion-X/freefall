@@ -86,3 +86,34 @@ def test_a_batch_with_any_other_line_is_not_said_without_a_frame():
     assert said_only(['say "a"', 'say "b"']) is not None
     for lines in ([], ['say "a"', "click 1 2"], ["wait 1"], None, ['say "a\nb"']):
         assert said_only(lines) is None
+
+
+def test_the_apps_voices_set_reaches_a_say_from_the_named_mcp_client():
+    """The whole wire: the app sends voices.set on its WebSocket, an MCP client named
+    "Claude" (freefall_listen name) sends act over the control socket, and its say is
+    spoken in the voice the app set for "Claude"; another client keeps its own."""
+    from test_server import send
+    from test_task_ids_across_sessions import app_session, control, hub
+    from ws_test_server import socket_dir
+
+    async def run():
+        h = hub()
+        with socket_dir() as tmp:
+            async with app_session(h, tmp, "a") as (ws, s):
+                await send(ws, "voices.set", agents={"Claude": "record:voice:clive-ming"})
+                h.hearing.touch("mcp_claude", "Claude")
+                for _ in range(100):  # the brain reads voices.set off the socket
+                    if s.agent_voices:
+                        break
+                    await asyncio.sleep(0.01)
+                said = await control(h, op="act", client="mcp_claude", lines=['say "named"'], voice=None)
+                assert said == {"value": ['say "named" (ok)']}
+                other = await control(
+                    h, op="act", client="mcp_other", lines=['say "unnamed"'], voice="record:voice:lewis"
+                )
+                assert other == {"value": ['say "unnamed" (ok)']}
+                await asyncio.sleep(0)
+                assert ("named", "record:voice:clive-ming") in speak.SAID
+                assert ("unnamed", "record:voice:lewis") in speak.SAID
+
+    asyncio.run(run())
