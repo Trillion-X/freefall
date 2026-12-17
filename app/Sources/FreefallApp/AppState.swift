@@ -889,6 +889,11 @@ final class AppState: ObservableObject {
             self?.showAnswer(text)
         }
         s.events.label = { [weak self] l in self?.label = BuddyState(label: l.label) }
+        // The agents connected now, by the name each answers to (else what its client calls itself): the Voices menu.
+        s.events.agents = { [weak self, weak s] agents in
+            guard let self, let s, self.session === s else { return }
+            self.agentNames = agents.map { $0.name ?? $0.kind ?? $0.id }
+        }
         // The brain ended an utterance on silence: the talk mode keeps the mic open for the next one, or closes it.
         s.events.audioEnded = { [weak self, weak s] in
             guard let self, let s, self.session === s, self.listening, self.talkMode.keeps_listening != true else { return }
