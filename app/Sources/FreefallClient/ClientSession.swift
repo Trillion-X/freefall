@@ -196,6 +196,8 @@ public final class ClientSession {
 
     /// Speaks `say` lines; nil = silent. Replaceable (tests use a fake).
     public var speaker: SpeechEngine?
+    /// The brain speaks `say` lines itself (session.created `speaks`): `speaker` stays silent for them.
+    public private(set) var brainSpeaks = false
 
     /// For a drawing at a point: the window under it (the drawing follows it)
     /// and the password fields of the app to check (frames only). Tests
@@ -822,6 +824,7 @@ public final class ClientSession {
             guard !brainVerified else { return }  // one per session
             if let c = try? env.payload(SessionCreated.self), created(c) {
                 sessionID = c.session
+                brainSpeaks = c.speaks == true
                 seenCmds.reset()  // a new session numbers its commands from 1 again
                 events.connected(c)
             }
@@ -961,7 +964,7 @@ public final class ClientSession {
     /// A `say` line: the bubble, and the voice unless Live is talking itself.
     func say(_ text: String) {
         overlay?.model.say(text)
-        if live == nil, !stopped { speaker?.speak(text) }
+        if live == nil, !stopped, !brainSpeaks { speaker?.speak(text) }
         events.say(text)
     }
 

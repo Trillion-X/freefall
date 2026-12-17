@@ -482,6 +482,8 @@ class Session:
             # Speech-to-text runs on this Mac (whisper-local): the app says
             # "your voice stays on this Mac" only when its brain reports this.
             voice_local=voice_stays_local(self.cfg),
+            # The brain speaks every `say` on this Mac (audio/speak.py): the app does not speak them a second time.
+            speaks=bool(self.speaker and await self.speaker.answers()),
             **({"routines": True} if "routines" in self.capabilities else {}),
             **({"owner_proof": self.owner_proof} if self.owner_proof else {}),
         )

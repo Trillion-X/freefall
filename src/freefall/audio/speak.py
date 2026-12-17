@@ -63,6 +63,15 @@ class Speaker:
                     self._warned = True
                     print(f"[freefall] say not spoken: no voice server at {self.base_url}", file=sys.stderr, flush=True)
 
+    async def answers(self, timeout_s: float = 1.0) -> bool:
+        """Whether the voice server answers now (its voice list), so a client that speaks lines itself stays silent
+        only when this Mac really speaks them."""
+        try:
+            async with httpx.AsyncClient(timeout=timeout_s) as client:
+                return (await client.get(f"{self.base_url}/audio/voices")).status_code == 200
+        except httpx.HTTPError:
+            return False
+
     async def stop(self) -> None:
         """Silence the line playing and drop every line waiting."""
         for task in list(self._tasks):
