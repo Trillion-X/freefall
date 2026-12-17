@@ -230,3 +230,30 @@ def test_on_headphones_speech_that_follows_a_clatter_still_stops_a_line(monkeypa
         done.set()
 
     asyncio.run(run())
+
+
+def test_on_headphones_a_line_that_starts_while_the_person_talks_stops(monkeypatch):
+    """Dec 17 2026 4:08 PM CST: "You're still talking while I'm talking right now." A reply began mid-sentence, after
+    the onset had passed, so nothing scored it."""
+
+    async def run():
+        session, feed, heard, planned = hands_free(monkeypatch, ["hold on", "hold on"])
+        monkeypatch.setattr("freefall.server.session.output_transport", lambda: "blue")
+        monkeypatch.setattr("freefall.server.session.speech_share", lambda pcm, rate, t: 1.0)
+        await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
+        stops = []
+
+        async def stop():
+            stops.append(1)
+
+        session.speaker.stop = stop
+        await feed([SPEECH] * 3)  # the person is already talking, nothing playing
+        done = asyncio.Event()
+        saying(session.speaker, LINE, done)  # a reply starts mid-sentence
+        await feed([SPEECH] * 4)
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert stops, "a reply that starts over the person must stop"
+        done.set()
+
+    asyncio.run(run())
