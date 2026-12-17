@@ -55,6 +55,9 @@ WARM_VENDORS = {"chatgpt", "codex"}
 TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that game", "under that")
 HISTORY_TTL_S = 30 * 60  # an earlier task is context for half an hour
 MAX_MEMORY_CHARS = 2000
+MAX_AGENT_VOICES = 64
+# The name the planner's own `say` lines go by in voices.set.
+PLANNER_NAME = "Freefall"
 
 
 class LiveStartError(ValueError):
@@ -245,6 +248,8 @@ class Session:
         # FREEFALL_VOICE); None = config `voice`, else the server's default.
         self.speaker = Speaker.from_config(cfg)
         self.voice = None
+        # voices.set lives on the Hub's Hearing, shared with every MCP call.
+        self.agent_voices = hearing.voices if hearing is not None else {}
         self.consent = False
         self._publish_lock = asyncio.Lock()
         self._published_tasks: dict[int, tuple[str, bool, bool]] = {}
@@ -812,6 +817,8 @@ class Session:
                 await self.stop()
                 if d.get("scope") == "escape":
                     await self.live_stop()  # Esc twice ends the live session too
+            case "voices.set":
+                self.set_voices(d.get("agents"))
             case "routines.set":
                 if "routines" not in self.capabilities:
                     raise ValueError("routines unavailable")
@@ -1050,7 +1057,7 @@ class Session:
         if not text.strip():
             raise ValueError("empty task")
         if user:
-            self.voice = None  # the user's own task speaks in their configured voice
+            self.voice = self.agent_voice(PLANNER_NAME)  # the planner's own lines
         self.validate_mode(mode or self.mode)
         routine = None
         if user and key is None and provider is None:
@@ -1557,6 +1564,22 @@ class Session:
 
         self.job = asyncio.create_task(run())
         return self.job
+
+    def set_voices(self, agents):
+        """voices.set: {agent name -> voice row id}, replacing the last one."""
+        if not isinstance(agents, dict) or len(agents) > MAX_AGENT_VOICES:
+            raise ValueError("invalid voices")
+        for name, voice in agents.items():
+            if not (
+                isinstance(name, str) and 1 <= len(name) <= 80 and isinstance(voice, str) and 1 <= len(voice) <= 200
+            ):
+                raise ValueError("invalid voices")
+        self.agent_voices.clear()
+        self.agent_voices.update(agents)
+
+    def agent_voice(self, name):
+        """The voice the app set for `name`, else None (config `voice`, else the server's default)."""
+        return self.agent_voices.get(name)
 
     async def stop(self, notify=True):
         self.stopping = True

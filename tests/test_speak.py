@@ -7,7 +7,7 @@ import asyncio
 from freefall.audio import speak
 from freefall.audio.speak import Speaker
 from freefall.config import load_config
-from test_server import client
+from test_server import ack, client, until
 
 
 def test_speaker_is_off_without_a_server_and_refuses_one_off_this_mac(monkeypatch):
@@ -24,13 +24,42 @@ def test_an_mcp_say_is_spoken_in_dry_run_in_the_clients_voice():
     async def run():
         async with client("dry-run") as (ws, s):
             assert s.mode == "dry-run"
-            await s.call("act", lines=['say "first"'], voice="record:voice:lewis")
-            await s.call("act", lines=['say "second"'])
+            for line, voice in (('say "first"', "record:voice:lewis"), ('say "second"', None)):
+                work = asyncio.create_task(s.call("act", lines=[line], voice=voice))
+                await ack(ws, (await until(ws, "computer.commands"))["cmds"][0])  # the app shows the line
+                await work
             await asyncio.sleep(0)  # the speaker's tasks run
-            await asyncio.sleep(0)
             assert ("first", "record:voice:lewis") in speak.SAID
             assert ("second", s.speaker.voice) in speak.SAID
             await s.stop()
             assert ("<stop>", "") in speak.SAID
 
     asyncio.run(run())
+
+
+def test_voices_set_names_each_agents_voice_and_the_planners():
+    async def run():
+        async with client("dry-run") as (ws, s):
+            s.set_voices({"Freefall": "record:voice:lewis-fable", "Claude": "record:voice:daniel"})
+            assert s.agent_voice("Claude") == "record:voice:daniel"
+            assert s.agent_voice("Freefall") == "record:voice:lewis-fable"
+            s.set_voices({})
+            assert s.agent_voice("Claude") is None
+            for bad in (None, {"": "x"}, {"a": 3}, {str(i): "v" for i in range(65)}):
+                try:
+                    s.set_voices(bad)
+                except ValueError:
+                    continue
+                raise AssertionError(f"accepted {bad!r}")
+
+    asyncio.run(run())
+
+
+def test_the_app_set_voice_wins_for_that_agents_mcp_calls():
+    from freefall.server.hearing import Hearing
+
+    hearing = Hearing()
+    hearing.touch("mcp_1", "Claude")
+    hearing.voices.update({"Claude": "record:voice:lewis"})
+    assert hearing.voice_for("mcp_1") == "record:voice:lewis"
+    assert hearing.voice_for("mcp_2") is None and hearing.voice_for(None) is None

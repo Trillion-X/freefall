@@ -6,7 +6,9 @@
 //
 //     node serve.mjs --speech <folder holding speak.mjs> --rows "<command printing the voice rows as JSON>" [--port 8179]
 //
-//   GET  /v1/audio/voices   -> { voices: [{ id, label, default }] }   the voices offered to agents, read from the rows
+//   GET  /v1/audio/voices   -> { voices: [{ id, name, engine, paid, default }] }   the voices offered to agents whose
+//                                                                         engine runs here, read from the rows, default first;
+//                                                                         paid is false: every engine here is local
 //   POST /v1/audio/speech   { input, voice? }                          -> audio/wav (the OpenAI request shape; `model`
 //                                                                         and `response_format` other than wav are refused)
 //   POST /v1/audio/say      { input, voice? }                          plays the line on this Mac's speakers after every
@@ -33,14 +35,19 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const argument = (name, fallback = '') => { const at = process.argv.indexOf(name); return at > 0 ? process.argv[at + 1] : fallback; };
-const speechFolder = argument('--speech');
+// --place: a tool place record ({ place: { at } }) naming the installed tools tree that holds tools/generate-speech;
+// when the record names another tree, this server ends once idle so its keeper starts it on the new one.
+const placeFile = argument('--place');
+const placeAt = () => JSON.parse(readFileSync(placeFile, 'utf8')).place.at;
+const startedAt = placeFile ? placeAt() : null;
+const speechFolder = argument('--speech') || (startedAt && path.join(startedAt, 'tools', 'generate-speech', 'read-data'));
 const rowsCommand = argument('--rows');
 const port = Number(argument('--port', '8179'));
 if (!speechFolder || !rowsCommand) {
-  console.error('usage: node serve.mjs --speech <folder holding speak.mjs> --rows "<command printing voice rows as JSON>" [--port 8179]');
+  console.error('usage: node serve.mjs (--speech <folder holding speak.mjs> | --place <tool place record>) --rows "<command printing voice rows as JSON>" [--port 8179]');
   process.exit(2);
 }
-const { sayHere, speakSettings, warmSpeaker } = await import(pathToFileURL(path.join(speechFolder, 'speak.mjs')).href);
+const { engineFor, sayHere, speakSettings, warmSpeaker } = await import(pathToFileURL(path.join(speechFolder, 'speak.mjs')).href);
 
 const ROWS_FRESH_MS = 5_000;
 const IDLE_MS = 120_000;
@@ -55,7 +62,10 @@ function readRows() {
   return new Promise((resolve, reject) => execFile('/bin/sh', ['-c', rowsCommand], { maxBuffer: 4 << 20, timeout: 30_000 }, (error, stdout, stderr) => {
     if (error) return reject(new Error(`the voice rows could not be read: ${String(stderr).trim().split('\n').pop() || error.message}`));
     try {
-      const list = JSON.parse(String(stdout).trim() || '[]').filter(row => OFFERED.has(row?.agents));
+      // Only rows offered to agents whose engine runs here; the default first.
+      const list = JSON.parse(String(stdout).trim() || '[]')
+        .filter(row => OFFERED.has(row?.agents) && engineFor(row, settings))
+        .sort((a, b) => (b.agents === 'default') - (a.agents === 'default'));
       rows = { at: Date.now(), list };
       resolve(list);
     } catch (parse) { reject(new Error(`the voice rows are not a JSON array: ${parse.message}`)); }
@@ -126,6 +136,14 @@ function stop() {
   playing?.kill();
 }
 
+// A moved tool place: end between requests, so no line is cut and the keeper starts the new tree.
+let busy = 0;
+if (placeFile) setInterval(() => {
+  let now = startedAt;
+  try { now = placeAt(); } catch { /* a record being rewritten: look again next time */ }
+  if (now !== startedAt && busy === 0) { console.log(`tool place moved to ${now}: ending`); warm?.close(); process.exit(0); }
+}, 60_000).unref();
+
 function body(request) {
   return new Promise((resolve, reject) => {
     const parts = [];
@@ -146,12 +164,14 @@ const words = input => {
 };
 
 http.createServer(async (request, response) => {
+  busy += 1;
+  response.on('close', () => { busy -= 1; });
   try {
     const route = `${request.method} ${request.url}`;
     if (route === 'GET /health') return reply(response, 200, { status: 'ok' });
     if (route === 'GET /v1/audio/voices') {
       const list = await readRows();
-      return reply(response, 200, { voices: list.map(row => ({ id: row.id, label: row.label, default: row.agents === 'default' })) });
+      return reply(response, 200, { voices: list.map(row => ({ id: row.id, name: row.label, engine: engineFor(row, settings).id, paid: false, default: row.agents === 'default' })) });
     }
     if (route === 'POST /v1/audio/stop') { stop(); return reply(response, 200, { stopped: true }); }
     if (route === 'POST /v1/audio/say') {

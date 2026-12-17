@@ -21,6 +21,8 @@ public enum EventType {
     /// The user's local memory as short planner context ("" = none).
     public static let memorySet = "memory.set"
     public static let routinesSet = "routines.set"
+    /// {agent name -> voice row id}: the voice each agent's say lines are spoken in ("Freefall" = the planner).
+    public static let voicesSet = "voices.set"
     /// Type an answer into the focused field (safety gate and mode apply).
     public static let answerInsert = "answer.insert"
     /// The user cleared, dismissed or paused drawings, or one moved (docs/draw.md).

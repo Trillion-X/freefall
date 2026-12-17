@@ -207,6 +207,10 @@ class Hub:
             elif len(self.sessions) > 1:
                 raise ValueError("connect only one app for MCP control")
             else:
+                # The voice the app set for this agent's name wins over the one
+                # its MCP server was started with (FREEFALL_VOICE).
+                if req.get("op") in ("act", "run_task") and (voice := self.hearing.voice_for(client)):
+                    req["voice"] = voice
                 result = {"value": await next(iter(self.sessions)).call(**req)}
         except ValueError as exc:
             result = {"error": str(exc)}

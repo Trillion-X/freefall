@@ -333,6 +333,13 @@ pub struct RoutinesSet {
     pub routines: Vec<Routine>,
 }
 
+/// {agent name -> voice row id}: the voice each agent's say lines are spoken in.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct VoicesSet {
+    pub agents: std::collections::BTreeMap<String, String>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct AnswerInsert {
@@ -386,6 +393,7 @@ pub enum ClientEvent {
     AxElements(AxElements),
     MemorySet(MemorySet),
     RoutinesSet(RoutinesSet),
+    VoicesSet(VoicesSet),
     AnswerInsert(AnswerInsert),
     DrawEvent(DrawEvent),
 }
@@ -424,6 +432,7 @@ impl ClientEvent {
             ev::AX_ELEMENTS => ClientEvent::AxElements(d(kind, data)?),
             ev::MEMORY_SET => ClientEvent::MemorySet(d(kind, data)?),
             ev::ROUTINES_SET => ClientEvent::RoutinesSet(d(kind, data)?),
+            ev::VOICES_SET => ClientEvent::VoicesSet(d(kind, data)?),
             ev::ANSWER_INSERT => ClientEvent::AnswerInsert(d(kind, data)?),
             ev::DRAW_EVENT => ClientEvent::DrawEvent(d(kind, data)?),
             other if BRAIN_TO_CLIENT.contains(&other) => return Err(format!("{other} goes brain to client")),
@@ -451,6 +460,7 @@ impl ClientEvent {
             ClientEvent::AxElements(_) => ev::AX_ELEMENTS,
             ClientEvent::MemorySet(_) => ev::MEMORY_SET,
             ClientEvent::RoutinesSet(_) => ev::ROUTINES_SET,
+            ClientEvent::VoicesSet(_) => ev::VOICES_SET,
             ClientEvent::AnswerInsert(_) => ev::ANSWER_INSERT,
             ClientEvent::DrawEvent(_) => ev::DRAW_EVENT,
         }

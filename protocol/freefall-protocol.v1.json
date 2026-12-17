@@ -73,7 +73,7 @@
         "type": {"enum": [
           "session.create", "input.text.append", "input.audio.end", "computer.command.results", "computer.input.nack",
           "task.activate", "task.dismiss", "task.finish", "confirm.reply", "client.state", "media.frame.meta",
-          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set",
+          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set", "voices.set",
           "session.created", "computer.label.updated", "input.audio.ended", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
           "live.state", "live.transcript", "live.activity", "ax.query"
@@ -99,6 +99,7 @@
         {"if": {"properties": {"type": {"const": "ax.elements"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AXElements"}}}},
         {"if": {"properties": {"type": {"const": "memory.set"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/MemorySet"}}}},
         {"if": {"properties": {"type": {"const": "routines.set"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/RoutinesSet"}}}},
+        {"if": {"properties": {"type": {"const": "voices.set"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/VoicesSet"}}}},
         {"if": {"properties": {"type": {"const": "answer.insert"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AnswerInsert"}}}},
         {"if": {"properties": {"type": {"const": "draw.event"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/DrawEvent"}}}},
         {"if": {"properties": {"type": {"const": "session.created"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SessionCreated"}}}},
@@ -215,6 +216,17 @@
         }}
       },
       "examples": [{"routines": []}, {"routines": [{"name": "weekly report", "plan": {"request": "Export this week", "target": "FixtureApp", "steps": [{"action": "press", "role": "AXButton", "label": "Export"}]}}]}]
+    },
+    "VoicesSet": {
+      "x-events": ["voices.set"], "x-direction": "client-to-brain",
+      "description": "Replace the voice each agent's say lines are spoken in, by the name the agent goes by (freefall_listen name); \"Freefall\" names the planner's own lines. A voice is a voice row id from the voice server's GET /v1/audio/voices. An agent not named speaks in its MCP server's FREEFALL_VOICE, else config voice, else the server's default. An empty object clears them.",
+      "type": "object", "required": ["agents"], "additionalProperties": false,
+      "properties": {
+        "agents": {"type": "object", "maxProperties": 64,
+                   "propertyNames": {"minLength": 1, "maxLength": 80},
+                   "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 200}}
+      },
+      "examples": [{"agents": {}}, {"agents": {"Claude": "record:voice:clive", "Freefall": "record:voice:lewis"}}]
     },
     "MemorySet": {
       "x-events": ["memory.set"], "x-direction": "client-to-brain",

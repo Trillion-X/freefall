@@ -59,6 +59,15 @@ class Hearing:
         self.clock = clock
         self.ttl_s = ttl_s
         self.listeners: dict[str, Listener] = {}
+        # {agent name -> voice row id} from the app's voices.set: an agent's
+        # `say` lines are spoken in its voice (audio/speak.py). "Freefall" names
+        # the planner's own lines.
+        self.voices: dict[str, str] = {}
+
+    def voice_for(self, client: str | None) -> str | None:
+        """The voice row the app set for `client`'s name (voices.set), if any."""
+        listener = self.listeners.get(client) if client else None
+        return self.voices.get(listener.name) if listener and listener.name else None
 
     def touch(self, client: str, name: str | None = None) -> Listener:
         """`client` called the brain (any operation): it is the most recently active."""
