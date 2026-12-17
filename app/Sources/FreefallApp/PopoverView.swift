@@ -44,6 +44,9 @@ struct PopoverView: View {
             if let note = state.updateNote {
                 updateNotice(note).padding(.horizontal, 14).padding(.top, 6)
             }
+            if !state.actors.isEmpty {
+                TeammatesView(actors: state.actors).padding(.horizontal, 14).padding(.top, 10)
+            }
             mode.padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12)
             if maximumHeight != nil {
                 // Its natural height until the screen runs out; then only the

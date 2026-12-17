@@ -42,6 +42,8 @@ import Testing
         "LabelUpdated": { _ = try JSONDecoder().decode(LabelUpdated.self, from: $0) },
         "AgentsUpdated": { _ = try JSONDecoder().decode(AgentsUpdated.self, from: $0) },
         "AgentSeen": { _ = try JSONDecoder().decode(AgentSeen.self, from: $0) },
+        "ActorsUpdated": { _ = try JSONDecoder().decode(ActorsUpdated.self, from: $0) },
+        "ActorSeen": { _ = try JSONDecoder().decode(ActorSeen.self, from: $0) },
         "AgentName": { _ = try JSONDecoder().decode(AgentName.self, from: $0) },
         "CommandsEvent": { _ = try JSONDecoder().decode(CommandsEvent.self, from: $0) },
         "WireCommand": { _ = try JSONDecoder().decode(WireCommand.self, from: $0) },

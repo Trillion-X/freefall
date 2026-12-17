@@ -94,9 +94,30 @@ class Hub:
         # The MCP clients listening for what the user says (hearing.py),
         # shared by every session: a reconnecting app keeps its listeners.
         self.hearing = Hearing()
+        self.actors: list[dict] = []  # the actor rows last given to set_actors
         self.hearing.on_change = self.agents_changed
         self.hearing.on_unanswered = self.wake_chat
         self._telling: set[asyncio.Task] = set()
+
+    def set_actors(self, actors: list[dict]) -> None:
+        """The actor rows as they are now (id, name, voice, working_on, speaking): kept for the apps that
+        connect later and told to every app session when they differ from what was last told (actors.updated)."""
+        if actors == self.actors:
+            return
+        self.actors = actors
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        for s in list(self.sessions):
+            task = loop.create_task(self._tell_actors(s, actors))
+            self._telling.add(task)
+            task.add_done_callback(self._telling.discard)
+
+    @staticmethod
+    async def _tell_actors(s, actors: list[dict]) -> None:
+        with suppress(ConnectionClosed):
+            await s.emit("actors.updated", actors=actors)
 
     def agents_changed(self, agents: list[dict]) -> None:
         """Tell every app session which agents are there (agents.updated)."""
@@ -207,6 +228,7 @@ class Hub:
             await s.create(first["data"])
             self.sessions.add(s)
             await s.emit("agents.updated", agents=self.hearing.agents())
+            await s.emit("actors.updated", actors=self.actors)
             async for msg in ws:
                 try:
                     await s.receive(msg)
