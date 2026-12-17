@@ -1,0 +1,88 @@
+{
+  "_what": "Where each copied tool folder of this project lives (at), where it came from and the exact files it started from, so sync can merge three ways. Written only by tool:add-a-tool-to-a-project and tool:offer-changes-between-a-copied-tool-and-its-source.",
+  "tools": {
+    "content-identity": {
+      "at": "tools/content-identity",
+      "from": {
+        "repo": "https://github.com/Trillion-X/trillion-workshop",
+        "path": "tools/content-identity",
+        "commit": "9158fa8ab5d77550410a7e8df4279fe1d128318e"
+      },
+      "synced": true,
+      "copied_at_commit": "9158fa8ab5d77550410a7e8df4279fe1d128318e",
+      "copied_at_files_blake3": "8bbd80e0f719a9273e239936a4c6986160c0f6db1fbf5167bb2ba988a3a82105",
+      "source_files_blake3": "3ea3afdc7786d65d275322f7ba3c01837bd5d892c3ed60adda4208564aabdf63",
+      "closure_blake3": "8e43325bf81e1a3f82e4da0ed525d93657dcad0f45dfbda62745cfbbd312d605",
+      "needs_tools": [],
+      "files": {
+        "README.md": "84ee7526ea0eee09d8b58c5e74e095b689a6084294fbc45988a701bb9d17de5d",
+        "do-work/identity-from-stdin.mjs": "f97c8c71fda8acb6f14170ce1cabd58a8b84d30d62fdcc02c177971412914887",
+        "package-lock.json": "7cc0c5c52e9721aeb2e6a11c2c0fea223ebba29487dcfb86e6b23a9383ef1b6d",
+        "package.json": "48182b5e8eaa0aa863419a0b2dffd9a4d08290c12c105234ebf4fb1b54b93a38",
+        "part.json": "c873f0fb855417ad1af9ee467ae0a1b44e5bac0e4fa6f611dea0e6f2796fb087",
+        "ports/blake3-compressor.json": "d669e073be1ba47de4397a4b6c702fdf97f769d4d9041d846c9e74d74245a128",
+        "ports/identity-in-place.json": "def57cbaa9f6a415700b0f388a54667a6a3346c35a9b651110afa312cf5454d1",
+        "read-data/blake3.mjs": "ccd57c83f8afdb633ba90d2eca211c77c8145e32e55281525a75e11b776c0372",
+        "read-data/ffmpeg": "91a614634cedc7874d63197926ff0833ec9f7940964c7624b6f9bbeb966a2974",
+        "read-data/ffmpeg.mjs": "eb8ed8dc11a152338a643020aed9057fe699a20667dd57d97f42f1c570aca9a8",
+        "read-data/identity.mjs": "4a121d469dc1f85e51c4d7ab88112b7667d77c5f284596e21f19dc0163ce0d27",
+        "read-data/made-from.mjs": "f4131894e9baef617f2562fd8c28b96c5ce65958949aa3ed05d2598ed0373db0",
+        "read-data/made_from.py": "29e1ad18237535fba279e83956e34c9d65faecadbd47c864b0a7e2cc9ae17bc9",
+        "read-data/manifest.mjs": "21cabab8650a527a3fc89ce6db045f7bc306b89018efa60b383ea0952bbe7695",
+        "test/ffmpeg.test.mjs": "7a12df1f3b2809daf8ed273797f51daacd44882f67de179bbd7a0278cb80469c",
+        "test/identity.test.mjs": "075e56ee97b02806818a8716036cb7882c44e3ba9b128e885e7a30c29ca1bad7",
+        "test/made-from.test.mjs": "be31283a3b43a2b84ce1028101505227717e811312dc14489a6c3357dbfa5eed",
+        "what-this-tool-does-and-how-to-run-it.json": "fb20854a9b020bc0817f120b004f882d0f8014104e43d5bb8903130d438c2236"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/trillion-workshop",
+        "path": "tools/content-identity"
+      },
+      "executable_files": [
+        "read-data/ffmpeg",
+        "read-data/ffmpeg.mjs"
+      ],
+      "module_requests": "relative"
+    },
+    "read-silently-mouthed-words-from-headphone-motion": {
+      "at": "tools/read-silently-mouthed-words-from-headphone-motion",
+      "from": {
+        "repo": "https://github.com/Trillion-X/trillion-workshop",
+        "path": "tools/read-silently-mouthed-words-from-headphone-motion",
+        "commit": "9158fa8ab5d77550410a7e8df4279fe1d128318e"
+      },
+      "synced": true,
+      "copied_at_commit": "9158fa8ab5d77550410a7e8df4279fe1d128318e",
+      "copied_at_files_blake3": "9aef5402a6db2e2845ae5d541a15440b87c257a4db6cc4b961f3f65b7bcb646a",
+      "source_files_blake3": "b40598748b726ffaf638c4f8d51ea3a1147b41432ed1f7b29c190c8bc3d2294a",
+      "closure_blake3": "385a40cf2ee990fed15549ccc3adff87dc5a66718ade648f3f86e30a4abcd164",
+      "needs_tools": [
+        "content-identity"
+      ],
+      "files": {
+        "README.md": "4650c94d0b38ed9370bad9f0c3435ff364791539420d8cd1b4e4393f51c09b98",
+        "do-work/headphone-motion-info.plist": "74064dfef28adeb65dfd9c15d74c55199e138f715f84900431cf7308873d9569",
+        "do-work/headphone-motion.swift": "f93ab6e9faa9c9c9f307fe515b6c0f0417402733b191a23e3b3bd188298ad9df",
+        "do-work/motion-words.mjs": "822851c429a88a1b5479c6b01f7f4c48afce016715fdcfb3631fc03ee9c4cdf8",
+        "do-work/read-silently-mouthed-words.mjs": "35138ca0d2b491a772c2a73cb26ea2302f51c5294062824b367950dd8999d998",
+        "do-work/record-headphone-motion.mjs": "ba25742230225ec8aaa88472aaf590514ad3419ee0178fb2a762761dc7167eec",
+        "do-work/third-party-licences.txt": "0ec8613b4f492aa6cb0adb2b44a8e1e7561ce5b404cbcde9610f230da4984bd0",
+        "kits/read-silently-mouthed-words-from-headphone-motion.json": "fdc61ffe8b0f7ab593a698dfd93fd19ed232f0a8502218100026991b2f1609c8",
+        "kits/record-headphone-motion-on-this-mac.json": "269247758694f3e577a145d1d70bbe6e67752c305774c11dbe544a536ca0db9b",
+        "part.json": "542b9882724ed76246d5d8fbd9a70e1d4bb4ffad8023e109ae91bbca28720244",
+        "read-data/recording.json": "2ef476968a7c22eb5727176ae95a4bcd1bc2eaeaed9a6f4fbf5c1f038dead0dc",
+        "read-data/settings.json": "f36699319caac365af7e31e9d112fdfb56a9d6a4e08a5ec2e26822e9d7a6992e",
+        "test/fixtures/real-takes.json": "924a3339fb6bc2b5cf60a7a4efbd3449035e88d486ac275917aaa13430bb83e0",
+        "test/read-silently-mouthed-words.test.mjs": "3b13e3b37a761980ecd400294bd5d276f8307ae4ccd8b69e6e070356f30710e1",
+        "what-this-tool-does-and-how-to-run-it.json": "9bad8914a44641c363e870de9813a281e622dacf90b7a8323d4f5add0c1efccf"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/trillion-workshop",
+        "path": "tools/read-silently-mouthed-words-from-headphone-motion"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    }
+  },
+  "module_requests": "relative"
+}
