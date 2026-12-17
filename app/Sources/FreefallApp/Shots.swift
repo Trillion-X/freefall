@@ -111,6 +111,11 @@ enum Shots {
         let t3 = TaskRecord(id: "6", title: "Find the Kitehouse invoice in Mail", state: "done", started: now.addingTimeInterval(-14400), ended: now.addingTimeInterval(-14378), mode: "dry-run")
         let t4 = TaskRecord(id: "5", title: "Book Thursday 3 pm with Sam", state: "stopped", started: now.addingTimeInterval(-90000), ended: now.addingTimeInterval(-89991), mode: "background")
         s.tasks = [current, t1, t2, t3, t4]
+        s.actors = [
+            ActorSeen(id: "ai:a", name: "Ada", voice: "af_heart", working_on: "Cutting the forehand edit", speaking: true),
+            ActorSeen(id: "ai:b", name: "Theo", voice: "am_adam", working_on: "Moving the Elestio database", speaking: false),
+            ActorSeen(id: "ai:c", name: "Mina", voice: "bf_emma", working_on: nil, speaking: false),
+        ]
         return s
     }
 }

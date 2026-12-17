@@ -305,6 +305,21 @@ def test_a_name_the_user_gave_wins_and_reaches_the_agent():
     asyncio.run(run())
 
 
+def test_the_app_session_gets_the_actor_rows_on_connect_and_when_they_change():
+    async def run():
+        h = hub()
+        ada = dict(id="ai:a", name="Ada", voice="af_heart", working_on="the forehand edit", speaking=True)
+        h.set_actors([ada])
+        with socket_dir() as tmp:
+            async with app_session(h, tmp, "app") as (ws, s):
+                assert (await until(ws, "actors.updated"))["actors"] == [ada]  # sent when the app connects
+                h.set_actors([ada, dict(ada, id="ai:b", name="Theo", speaking=False)])
+                shown = await until(ws, "actors.updated")
+                assert [a["name"] for a in shown["actors"]] == ["Ada", "Theo"]
+
+    asyncio.run(run())
+
+
 def test_the_app_session_gets_the_agents_and_names_one(monkeypatch):
     async def run():
         h = hub()
