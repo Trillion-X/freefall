@@ -25,6 +25,7 @@ from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
 from ..audio.output_device import output_transport
+from ..audio.speech_check import speech_share
 from importlib.resources import files as _files
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
@@ -281,6 +282,8 @@ class Session:
         # (session.create `end_on_silence_ms`): the brain's own VAD segments the audio, so the mic may
         # stay open between utterances and nothing but speech is kept or transcribed.
         self.silence_vad: EnergyVAD | None = None
+        # The sound since an onset while a line plays, until it is scored as speech (hearing.json `stop_on_onset`).
+        self.onset: bytearray | None = None
         # The talk mode answers only speech that names a listening agent
         # (session.create `addressed_only`): the agent's name is the wake word,
         # and anything else said is neither sent to an agent nor planned.
@@ -548,10 +551,15 @@ class Session:
                     if ev.kind == "start" and self.speaker is not None and self.speaker.busy:
                         transport = output_transport()
                         if transport is not None and transport not in STOP_ON_ONSET["loudspeaker_transports"]:
-                            log(f"onset: the person started talking over a line on {transport!r} output, its voice stopped")
-                            asyncio.get_running_loop().create_task(self.speaker.stop())
+                            self.onset = bytearray()  # its first confirm_ms are scored as speech before the line stops
                     if ev.kind == "end":
+                        self.onset = None
                         asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm))
+                if self.onset is not None:
+                    self.onset.extend(payload)
+                    if len(self.onset) * 1000 >= STOP_ON_ONSET["confirm_ms"] * 24000 * 2:
+                        heard, self.onset = bytes(self.onset), None
+                        asyncio.get_running_loop().create_task(self.confirm_onset(heard))
                 return
             if self.audio_overflow:
                 return  # past the cap: dropped until input.audio.end, which says so
@@ -648,6 +656,15 @@ class Session:
             await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
             return
         self.transcription = asyncio.create_task(self.listen(pcm, early))
+
+    async def confirm_onset(self, pcm: bytes) -> None:
+        """Stop the line when the sound that opened over it is speech; a breath or a chair never stops it."""
+        share = await asyncio.to_thread(speech_share, pcm, 24000, STOP_ON_ONSET["speech_threshold"])
+        if share is not None and share >= STOP_ON_ONSET["speech_share"] and self.speaker is not None and self.speaker.busy:
+            log(f"onset: the person started talking over a line (speech {share:.2f}), its voice stopped")
+            await self.speaker.stop()
+        elif share is not None:
+            log(f"onset: not speech ({share:.2f}), the line goes on")
 
     async def silence_ended(self, pcm):
         """The VAD heard the end of an utterance: the client's talk mode closes or keeps its mic (input.audio.ended)."""
