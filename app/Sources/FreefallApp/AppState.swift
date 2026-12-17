@@ -281,7 +281,36 @@ final class AppState: ObservableObject {
                 shortcutsChanged?()
             }
             if companion.memoryEnabled != oldValue.memoryEnabled { sendMemory() }
+            if companion.talkMode != oldValue.talkMode { talkModeChanged(from: oldTalkMode(oldValue)) }
         }
+    }
+
+    private func talkModeChanged(from old: TalkMode) {
+        if listening { stopListening() }
+        // The brain's silence ending is set when its session opens; the new session opens the mic itself if it should.
+        if talkMode.end_on_silence_ms != old.end_on_silence_ms { connect() } else { startIfAlwaysListening() }
+    }
+
+    /// Every way to talk: the app's rows and the person's own (TalkModes).
+    let talkModes = TalkModes.load(shipped: Bundle.main.url(forResource: "talk-modes", withExtension: "json"))
+    /// The talk mode in use. The app always ships its rows, so one is there.
+    var talkMode: TalkMode { oldTalkMode(companion) }
+    private func oldTalkMode(_ c: CompanionSettings) -> TalkMode {
+        TalkModes.chosen(c.talkMode, in: talkModes)
+            ?? TalkMode(id: "hold", name: "Hold to talk", starts: .keyDown, stops: [.keyUp])
+    }
+
+    /// The talk shortcut or the connection did something: open or close the microphone as the talk mode says.
+    func talk(_ event: TalkMode.Event) {
+        switch TalkModes.action(event, mode: talkMode, listening: listening) {
+        case .start: startListening()
+        case .stop: stopListening()
+        case .none: if event == .keyDown { session?.stopSpeaking() }  // the talk shortcut still silences Freefall
+        }
+    }
+
+    private func startIfAlwaysListening() {
+        if talkMode.starts == .connected, status == .connected, !listening { talk(.connected) }
     }
     /// Set by the app delegate: re-register the global shortcuts.
     var shortcutsChanged: (() -> Void)?
@@ -759,6 +788,7 @@ final class AppState: ObservableObject {
         cfg.drawingsVisible = drawingsVisible
         overlay.drawing.setVisibleToModel(drawingsVisible)
         cfg.speakLive = liveVoice
+        cfg.endOnSilenceMs = talkMode.end_on_silence_ms
         cfg.speech = speechSettings
         // Read only when the cloud voice is picked; it stays in this process.
         cfg.speechKey = { KeychainStore.read(account: "OPENAI_API_KEY") }
@@ -788,6 +818,7 @@ final class AppState: ObservableObject {
             self.brainReportsVoiceLocal = created.voice_local
             self.rememberedTaskIDs.removeAll()
             self.sendMemory()  // before any queued request, so its plan gets it
+            self.startIfAlwaysListening()
             let queued = self.pendingText
             self.pendingText.removeAll()
             queued.forEach { self.session?.sendText($0.text, replay: $0.replay) }
@@ -824,6 +855,11 @@ final class AppState: ObservableObject {
             self?.showAnswer(text)
         }
         s.events.label = { [weak self] l in self?.label = BuddyState(label: l.label) }
+        // The brain ended an utterance on silence: the talk mode keeps the mic open for the next one, or closes it.
+        s.events.audioEnded = { [weak self, weak s] in
+            guard let self, let s, self.session === s, self.listening, self.talkMode.keeps_listening != true else { return }
+            self.closeMicrophone()
+        }
         // The companion shows the brain's resting Listening only while the
         // mic is open; the stall stop (`checkMicrophoneAudio`) closes it too.
         s.microphoneOpen = { [weak self] in self.map { $0.listening || $0.live } ?? false }
@@ -1096,10 +1132,15 @@ final class AppState: ObservableObject {
 
     func stopListening() {
         guard listening, !live else { return }
+        closeMicrophone()
+        session?.endAudio()
+    }
+
+    /// The microphone stops; the utterance already went to the brain (talk keys or its silence ending).
+    func closeMicrophone() {
         mic.stop()
         endAudioCapture()
         listening = false
-        session?.endAudio()
         overlay.model.set(state: .thinking)
     }
 

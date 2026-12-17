@@ -68,6 +68,8 @@ public struct SessionConfig {
     /// on by default). Full-screen capture only: Private mode frames never
     /// hold the drawing layer.
     public var drawingsVisible = true
+    /// The talk mode asks the brain to end each utterance after this much silence (TalkMode.end_on_silence_ms).
+    public var endOnSilenceMs: Int?
     public init() {}
 }
 
@@ -91,6 +93,8 @@ public struct SessionEvents {
     public var connected: (SessionCreated) -> Void = { _ in }
     public var disconnected: (String) -> Void = { _ in }
     public var label: (LabelUpdated) -> Void = { _ in }
+    /// The brain ended an utterance on silence and is transcribing it.
+    public var audioEnded: () -> Void = {}
     public var task: (TaskUpdated) -> Void = { _ in }
     public var clock: (ClockReport) -> Void = { _ in }
     public var say: (String) -> Void = { _ in }
@@ -339,6 +343,7 @@ public final class ClientSession {
         var data = (try? JSONValue.from(create)) ?? [:]
         if case .object(var o) = data {
             o["drive_consent"] = .bool(config.driveConsent)
+            if let ms = config.endOnSilenceMs { o["end_on_silence_ms"] = .number(Double(ms)) }
             if let token = config.ownerToken {
                 // Prove the token without sending it, and ask the brain to prove it too.
                 let nonce = BrainLaunch.newOwnerToken()
@@ -829,6 +834,8 @@ public final class ClientSession {
                 overlay?.model.setLabel(Self.shownLabel(l.label, microphoneOpen: microphoneCapturing), detail: l.detail)
                 events.label(l)
             }
+        case EventType.inputAudioEnded:
+            events.audioEnded()
         case EventType.commands:
             guard !takeoverPending else { return }  // old commands may still be in flight
             if let c = try? env.payload(CommandsEvent.self) {

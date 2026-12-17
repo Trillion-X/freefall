@@ -56,7 +56,8 @@ swift build -c "$CONFIG" --product freefall-client
 BIN="$(swift build -c "$CONFIG" --show-bin-path)"
 
 make_app() {
-  name="$1"; exe="$2"; plist="$3"; ents="$4"; icon="${5:-}"
+  # data: the app's own rows (talk-modes.json ...), copied into Contents/Resources as they are.
+  name="$1"; exe="$2"; plist="$3"; ents="$4"; icon="${5:-}"; data="${6:-}"
   app="$OUT/$name.app"
   rm -rf "$app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -65,6 +66,9 @@ make_app() {
   if [ -n "$icon" ]; then
     cp "$icon" "$app/Contents/Resources/$(basename "$icon")"
   fi
+  for file in $data; do
+    cp "$file" "$app/Contents/Resources/$(basename "$file")"
+  done
   printf 'APPL????' > "$app/Contents/PkgInfo"
   if [ -n "$SIGN_ID" ]; then
     sign --force --options runtime "$TIMESTAMP" --entitlements "$ents" --sign "$SIGN_ID" "$app"
@@ -76,7 +80,7 @@ make_app() {
 }
 
 mkdir -p "$OUT"
-make_app "Freefall" FreefallApp Resources/Freefall-Info.plist Resources/Freefall.entitlements Resources/AppIcon.icns
+make_app "Freefall" FreefallApp Resources/Freefall-Info.plist Resources/Freefall.entitlements Resources/AppIcon.icns Resources/talk-modes.json
 make_app "FixtureApp" FixtureApp Resources/FixtureApp-Info.plist Resources/FixtureApp.entitlements
 # Headless client next to the apps, same signature.
 cp "$BIN/freefall-client" "$OUT/freefall-client"

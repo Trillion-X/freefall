@@ -21,6 +21,7 @@ from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
+from ..audio.vad import EnergyVAD
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
 from ..commands import PIXELS
@@ -248,6 +249,10 @@ class Session:
         self.audio = bytearray()
         # Push to talk ran past MAX_TALK_S: the rest is dropped and input.audio.end says so.
         self.audio_overflow = False
+        # The client's talk mode asked the brain to end each utterance after this much silence
+        # (session.create `end_on_silence_ms`): the brain's own VAD segments the audio, so the mic may
+        # stay open between utterances and nothing but speech is kept or transcribed.
+        self.silence_vad: EnergyVAD | None = None
         self.job = None
         # A Live `act` or `draw` batch holds the turn (live_turn). idle()
         # watches this as well as `job`: Live does not use `job`, and a second
@@ -450,6 +455,10 @@ class Session:
         self.platform = platform
         if data.get("app_notes") is False:
             self.app_notes = False
+        silence = data.get("end_on_silence_ms")
+        if silence is not None and not (type(silence) is int and 200 <= silence <= 10000):
+            raise ValueError("invalid end_on_silence_ms")
+        self.silence_vad = EnergyVAD(rate=24000, hangover_ms=silence) if silence else None
         await self.emit(
             "session.created",
             session=self.id,
@@ -493,6 +502,11 @@ class Session:
             if len(payload) % 2:
                 self.drop_audio()
                 raise ValueError("invalid PCM16")
+            if self.silence_vad is not None:
+                for ev in self.silence_vad.feed(payload, emit_speech=False):
+                    if ev.kind == "end":
+                        asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm))
+                return
             if self.audio_overflow:
                 return  # past the cap: dropped until input.audio.end, which says so
             if len(self.audio) + len(payload) > 24000 * 2 * MAX_TALK_S:
@@ -576,6 +590,24 @@ class Session:
             except Exception:
                 return  # a bad setting or STT: transcribe at release as before
         self.early.feed(payload, self.audio)
+
+    async def hear_utterance(self, pcm, early=None):
+        """One utterance ended (talk keys or silence): transcribe it, unless the last one is still being transcribed."""
+        if self.transcription and not self.transcription.done():
+            if early is not None:
+                early.cancel()  # never prepend it to the next utterance
+            await self.emit("error", code="audio_busy", message="Still transcribing, try again")
+            return
+        if not pcm:
+            await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
+            return
+        self.transcription = asyncio.create_task(self.listen(pcm, early))
+
+    async def silence_ended(self, pcm):
+        """The VAD heard the end of an utterance: the client's talk mode closes or keeps its mic (input.audio.ended)."""
+        self.request_pointer = None
+        await self.hear_utterance(pcm)
+        await self.emit("input.audio.ended")
 
     async def listen(self, pcm, early=None):
         try:
@@ -703,19 +735,18 @@ class Session:
                 # Both are ordinary at the talk keys, not protocol errors: a
                 # tap shorter than the mic's start-up sends no PCM, and a
                 # second utterance can end while the first is transcribing.
-                if self.transcription and not self.transcription.done():
-                    self.drop_audio()  # never prepend it to the next utterance
-                    await self.emit("error", code="audio_busy", message="Still transcribing, try again")
-                    return
-                if not self.audio:
-                    await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
-                    return
                 # Where a spoken "click" lands: the pointer when the talk keys
                 # were released (instant commands).
                 self.request_pointer = _point(d.get("pointer"))
+                if self.silence_vad is not None:
+                    # The talk key closed the mic mid-utterance: what the VAD holds is the request.
+                    await self.hear_utterance(self.silence_vad.utterance())
+                    self.silence_vad = EnergyVAD(rate=24000, hangover_ms=self.silence_vad.hangover_ms)
+                    return
                 early, self.early = self.early, None
-                self.transcription = asyncio.create_task(self.listen(bytes(self.audio), early))
+                pcm = bytes(self.audio)
                 self.audio.clear()
+                await self.hear_utterance(pcm, early)
             case "input.text.append":
                 self.request_pointer = _point(d.get("pointer"))
                 replay = d.get("replay", False)

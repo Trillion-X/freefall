@@ -32,6 +32,8 @@ public enum EventType {
     public static let axQuery = "ax.query"
     public static let sessionCreated = "session.created"
     public static let labelUpdated = "computer.label.updated"
+    /// The brain ended an utterance on silence (session.create end_on_silence_ms).
+    public static let inputAudioEnded = "input.audio.ended"
     public static let commands = "computer.commands"
     public static let safetyStarted = "computer.safety.started"
     public static let safetyFinished = "computer.safety.finished"

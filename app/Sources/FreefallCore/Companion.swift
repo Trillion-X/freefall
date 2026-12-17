@@ -15,6 +15,9 @@ public struct CompanionSettings: Codable, Equatable, Sendable {
     public var microphoneUID: String?
     /// Remember recent tasks and stated preferences (~/.freefall/memory.json).
     public var memoryEnabled = true
+    /// The id of the talk mode picked in the menu bar (a row of TalkModes); nil = the default row.
+    /// Optional so settings saved before talk modes still decode.
+    public var talkMode: String?
 
     public init() {}
 
