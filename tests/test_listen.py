@@ -41,7 +41,7 @@ class Clock:
 
 def listening(h, clock, client, name=None):
     """`client` called listen once (and stopped waiting)."""
-    x = h.touch(client, name)
+    x = h.touch(client, name=name)
     x.listens = True
     clock.t += 1
     return x
@@ -80,6 +80,7 @@ def test_a_client_that_never_listened_or_went_quiet_hears_nothing():
     listening(h, clock, "chat")
     clock.t += 61
     assert h.deliver("hello") is None
+    h.sweep()
     assert "chat" not in h.listeners
 
 
@@ -222,7 +223,7 @@ def test_the_wake_word_mode_drops_unnamed_speech_and_says_where_speech_went(monk
 
     async def run():
         h = hub()
-        h.hearing.touch("chat", "Claude").listens = True
+        h.hearing.touch("chat", name="Claude").listens = True
         with socket_dir() as tmp:
             async with app_session(h, tmp, "app") as (ws, s):
                 s.addressed_only = addressed_only
@@ -255,5 +256,97 @@ def test_addressed_only_must_be_true_or_false(bad):
         async with client() as (_, s):
             with pytest.raises(ValueError, match="addressed_only"):
                 await s.create({"modes": ["dry-run"], "addressed_only": bad})
+
+    asyncio.run(run())
+
+
+def test_the_app_hears_each_change_to_the_agents_present():
+    clock = Clock()
+    h = Hearing(clock=clock, ttl_s=60)
+    told = []
+    h.on_change = told.append
+    h.touch("a", "claude-code")  # appears, unnamed: shown as its kind
+    h.touch("a", "claude-code")  # nothing changed: nothing told
+    h.give_name("a", "Ada")  # the user named it in the app
+    with pytest.raises(ValueError, match="unknown agent"):
+        h.give_name("nobody", "x")
+    assert told == [
+        [dict(id="a", name=None, kind="claude-code", listening=False)],
+        [dict(id="a", name="Ada", kind="claude-code", listening=False)],
+    ]
+    clock.t += 61
+    h.sweep()  # gone quiet
+    assert told[-1] == []
+
+
+def test_a_name_the_user_gave_wins_and_reaches_the_agent():
+    async def run():
+        clock = Clock()
+        h = Hearing(clock=clock)
+        told = []
+        h.on_change = told.append
+        h.touch("a", "codex")
+        h.give_name("a", "Ada")
+        waiting = asyncio.create_task(h.next("a", "codex-chat", 2))
+        await asyncio.sleep(0.01)
+        assert told[-1] == [dict(id="a", name="Ada", kind="codex", listening=True)]
+        assert h.whoami("a") == dict(id="a", name="Ada", given="Ada", kind="codex")
+        assert h.deliver("Ada, open the notes")["addressed"] == "Ada"
+        assert (await waiting)["to"] == "Ada"
+        assert told[-1][0]["listening"] is False
+        assert h.deliver("codex chat, hello")["addressed"] is None  # its own name no longer reaches it
+
+    asyncio.run(run())
+
+
+def test_the_app_session_gets_the_agents_and_names_one(monkeypatch):
+    async def run():
+        h = hub()
+        with socket_dir() as tmp:
+            async with app_session(h, tmp, "app") as (ws, s):
+                assert (await until(ws, "agents.updated"))["agents"] == []  # sent when the app connects
+                await control(h, op="tasks", client="mcp_1", kind="claude-code")
+                shown = await until(ws, "agents.updated")
+                assert shown["agents"] == [dict(id="mcp_1", name=None, kind="claude-code", listening=False)]
+                await ws.send(json.dumps({"type": "agent.name", "data": {"id": "mcp_1", "name": "Ada"}}))
+                shown = await until(ws, "agents.updated")
+                assert shown["agents"][0]["name"] == "Ada"
+                me = await control(h, op="whoami", client="mcp_1")
+                assert me["value"] == dict(id="mcp_1", name="Ada", given="Ada", kind="claude-code")
+
+    asyncio.run(run())
+
+
+def test_an_mcp_client_reads_who_it_is_and_says_its_kind():
+    async def run():
+        h = hub()
+        with socket_dir() as tmp:
+            async with app_session(h, tmp, "app"):
+
+                class HubBridge(Bridge):
+                    async def call(self, op, **args):
+                        result = await held_open(h, op=op, client=self.client, kind=self.kind(), **args)
+                        if "error" in result:
+                            raise ValueError(result["error"])
+                        return result["value"]
+
+                async with create_connected_server_and_client_session(build(HubBridge())) as c:
+                    me = json.loads((await c.read_resource("freefall://agent")).contents[0].text)
+                    assert me["kind"] == "mcp" and me["given"] is None and me["id"].startswith("mcp_")
+
+    asyncio.run(run())
+
+
+def test_unnamed_speech_goes_to_the_agent_waiting_not_one_that_stopped():
+    async def run():
+        clock = Clock()
+        h = Hearing(clock=clock)
+        waiting = asyncio.create_task(h.next("main", None, 2))
+        await asyncio.sleep(0.01)
+        clock.t += 1
+        assert await h.next("other", "checker", 0.01) is None  # called last, but no longer waiting
+        assert h.deliver("press it again")["to"] == "main"
+        assert (await waiting)["text"] == "press it again"
+        assert h.deliver("checker, are you there")["to"] == "checker"  # a name still reaches it
 
     asyncio.run(run())

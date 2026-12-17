@@ -289,6 +289,14 @@ pub struct MemorySet {
     pub text: String,
 }
 
+/// The user names an agent; "" puts back the agent's own name.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct AgentName {
+    pub id: String,
+    pub name: String,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum RoutineAction {
@@ -396,6 +404,7 @@ pub enum ClientEvent {
     VoicesSet(VoicesSet),
     AnswerInsert(AnswerInsert),
     DrawEvent(DrawEvent),
+    AgentName(AgentName),
 }
 
 /// One received text frame: the envelope's fields and the decoded event.
@@ -435,6 +444,7 @@ impl ClientEvent {
             ev::VOICES_SET => ClientEvent::VoicesSet(d(kind, data)?),
             ev::ANSWER_INSERT => ClientEvent::AnswerInsert(d(kind, data)?),
             ev::DRAW_EVENT => ClientEvent::DrawEvent(d(kind, data)?),
+            ev::AGENT_NAME => ClientEvent::AgentName(d(kind, data)?),
             other if BRAIN_TO_CLIENT.contains(&other) => return Err(format!("{other} goes brain to client")),
             other => return Err(format!("unknown event {other}")),
         })
@@ -463,6 +473,7 @@ impl ClientEvent {
             ClientEvent::VoicesSet(_) => ev::VOICES_SET,
             ClientEvent::AnswerInsert(_) => ev::ANSWER_INSERT,
             ClientEvent::DrawEvent(_) => ev::DRAW_EVENT,
+            ClientEvent::AgentName(_) => ev::AGENT_NAME,
         }
     }
 }

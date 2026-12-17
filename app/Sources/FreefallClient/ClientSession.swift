@@ -97,6 +97,8 @@ public struct SessionEvents {
     public var label: (LabelUpdated) -> Void = { _ in }
     /// The brain ended an utterance on silence and is transcribing it.
     public var audioEnded: () -> Void = {}
+    /// The agents connected to the brain over MCP (sent on connect and whenever the list changes).
+    public var agents: ([AgentSeen]) -> Void = { _ in }
     public var task: (TaskUpdated) -> Void = { _ in }
     public var clock: (ClockReport) -> Void = { _ in }
     public var say: (String) -> Void = { _ in }
@@ -530,6 +532,11 @@ public final class ClientSession {
 
     public func taskAction(_ type: String, id: String) { send(type, ["task_id": id]) }
 
+    /// Name an agent from `events.agents` ("": back to its own name); saying the name reaches it.
+    public func nameAgent(id: String, name: String) {
+        send(EventType.agentName, AgentName(id: id, name: name.prefixScalars(64)))  // the brain refuses longer
+    }
+
     /// Planner context from the local memory ("" clears it on the brain).
     public func setMemory(_ text: String) {
         send(EventType.memorySet, ["text": text.prefixScalars(WireLimits.memoryChars)])  // the brain refuses longer
@@ -849,6 +856,8 @@ public final class ClientSession {
             }
         case EventType.inputAudioEnded:
             events.audioEnded()
+        case EventType.agentsUpdated:
+            if let a = try? env.payload(AgentsUpdated.self) { events.agents(a.agents) }
         case EventType.commands:
             guard !takeoverPending else { return }  // old commands may still be in flight
             if let c = try? env.payload(CommandsEvent.self) {

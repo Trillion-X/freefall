@@ -1,14 +1,20 @@
 """What the user says reaches the agent they are talking to.
 
 Every MCP client (a Claude chat, Codex, any other agent) is one `client` id
-of the brain's control channel. A client that calls `listen` becomes a
-listener, optionally under the name it chose. Each final push-to-talk
+of the brain's control channel, made once per MCP process. A client that
+calls `listen` becomes a listener, under the name the user gave it in the app
+(`agent.name`), else the name it chose itself. Each final push-to-talk
 transcript goes to one listener: the one whose name the user says, else the
 listener that called the brain most recently. While no listener is alive the
 transcript goes to the planner as before.
 
 An utterance waits in its listener's queue until that listener asks for it,
 so nothing said between two `listen` calls is lost.
+
+The agents present (every client that called the brain within the TTL) are
+this module's to say: `agents()` is what the app shows, and `on_change` fires
+whenever that list changes (an agent appears, is named, starts or stops
+waiting, or goes quiet).
 """
 
 from __future__ import annotations
@@ -19,8 +25,9 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Callable
 
-# A listener that has not called the brain for this long is gone (its chat
+# An agent that has not called the brain for this long is gone (its chat
 # closed): what the user says next goes to someone else, or to the planner.
 LISTENER_TTL_S = 600.0
 # Utterances held for a listener that is not waiting right now.
@@ -32,18 +39,25 @@ MAX_LISTEN_S = 600.0
 @dataclass
 class Listener:
     client: str
-    name: str | None = None
+    kind: str | None = None  # the MCP client's own name (clientInfo.name): claude-code, codex, ...
+    chosen: str | None = None  # the name the agent gave itself (freefall_listen name)
+    given: str | None = None  # the name the user gave it in the app (agent.name); it wins
     active: float = 0.0  # monotonic time of its last call to the brain
     listens: bool = False  # it called `listen` at least once
+    waiting: int = 0  # `listen` calls waiting right now
     heard: deque = field(default_factory=lambda: deque(maxlen=QUEUE_MAX))
     wake: asyncio.Event = field(default_factory=asyncio.Event)
 
+    @property
+    def name(self) -> str | None:
+        return self.given or self.chosen
 
-def clean_name(name) -> str | None:
+
+def clean_name(name, what: str = "name") -> str | None:
     if name is None:
         return None
     if not isinstance(name, str) or len(name) > MAX_NAME_CHARS:
-        raise ValueError(f"name must be text of at most {MAX_NAME_CHARS} characters")
+        raise ValueError(f"{what} must be text of at most {MAX_NAME_CHARS} characters")
     return name.strip() or None
 
 
@@ -63,27 +77,70 @@ class Hearing:
         # `say` lines are spoken in its voice (audio/speak.py). "Freefall" names
         # the planner's own lines.
         self.voices: dict[str, str] = {}
+        # Called with agents() whenever that list changes (Hub sends agents.updated).
+        self.on_change: Callable[[list[dict]], None] | None = None
+        self._said: list[dict] = []
 
     def voice_for(self, client: str | None) -> str | None:
         """The voice row the app set for `client`'s name (voices.set), if any."""
         listener = self.listeners.get(client) if client else None
         return self.voices.get(listener.name) if listener and listener.name else None
 
-    def touch(self, client: str, name: str | None = None) -> Listener:
+    def agents(self) -> list[dict]:
+        """Every agent present, in the order each first called the brain."""
+        now = self.clock()
+        return [
+            dict(id=x.client, name=x.name, kind=x.kind, listening=x.waiting > 0)
+            for x in self.listeners.values()
+            if now - x.active <= self.ttl_s or x.waiting
+        ]
+
+    def changed(self) -> None:
+        """Tell on_change when agents() differs from what it was last told."""
+        agents = self.agents()
+        if agents != self._said:
+            self._said = agents
+            if self.on_change is not None:
+                self.on_change(agents)
+
+    def sweep(self) -> None:
+        """Forget agents gone quiet (nothing held for them) and say so."""
+        now = self.clock()
+        for client in [
+            c for c, x in self.listeners.items() if now - x.active > self.ttl_s and not x.heard and not x.waiting
+        ]:
+            del self.listeners[client]
+        self.changed()
+
+    def touch(self, client: str, kind=None, name: str | None = None) -> Listener:
         """`client` called the brain (any operation): it is the most recently active."""
         if not isinstance(client, str) or not 1 <= len(client) <= 128:
             raise ValueError("invalid client")
+        kind = clean_name(kind, "kind")
         listener = self.listeners.get(client) or self.listeners.setdefault(client, Listener(client))
         listener.active = self.clock()
+        if kind is not None:
+            listener.kind = kind
         if name is not None:
-            listener.name = name
+            listener.chosen = name
+        self.changed()
         return listener
+
+    def give_name(self, client, name) -> None:
+        """The user named this agent in the app (None: back to its own name)."""
+        listener = self.listeners.get(client) if isinstance(client, str) else None
+        if listener is None:
+            raise ValueError("unknown agent")
+        listener.given = clean_name(name)
+        self.changed()
+
+    def whoami(self, client: str) -> dict:
+        listener = self.touch(client)
+        return dict(id=client, name=listener.name, given=listener.given, kind=listener.kind)
 
     def alive(self) -> list[Listener]:
         now = self.clock()
-        for client in [c for c, x in self.listeners.items() if now - x.active > self.ttl_s and not x.heard]:
-            del self.listeners[client]
-        return [x for x in self.listeners.values() if x.listens and now - x.active <= self.ttl_s]
+        return [x for x in self.listeners.values() if x.listens and (now - x.active <= self.ttl_s or x.waiting)]
 
     def addressee(self, text: str, named_only: bool = False) -> tuple[Listener, str | None] | None:
         """The listener the user named (earliest name in the text), else the
@@ -97,7 +154,12 @@ class Hearing:
         if named:
             x = min(named, key=lambda n: n[:2])[2]
             return x, x.name
-        return None if named_only else (max(listeners, key=lambda x: x.active), None)
+        if named_only:
+            return None
+        # An agent waiting in listen right now is the one being talked to; a
+        # listener that stopped waiting never takes speech from one that waits.
+        waiting = [x for x in listeners if x.waiting] or listeners
+        return max(waiting, key=lambda x: x.active), None
 
     def deliver(self, text: str, named_only: bool = False) -> dict | None:
         """Queue `text` for its addressee; the utterance, or None when no agent listens (or none is named)."""
@@ -109,19 +171,21 @@ class Hearing:
             text=text,
             heard_at=datetime.now().astimezone().isoformat(timespec="seconds"),
             addressed=named,
-            to=listener.name or listener.client,
+            to=listener.name or listener.kind or listener.client,
         )
         listener.heard.append(heard)
         listener.wake.set()
         return heard
 
-    async def next(self, client: str, name: str | None, timeout_s: float, gone=None) -> dict | None:
+    async def next(self, client: str, name: str | None, timeout_s: float, gone=None, kind=None) -> dict | None:
         """The next utterance for `client`, or None after `timeout_s` or once
         `gone` (the caller hung up) completes."""
         if not 0 < timeout_s <= MAX_LISTEN_S:
             raise ValueError(f"timeout_s must be more than 0 and at most {MAX_LISTEN_S:.0f}")
-        listener = self.touch(client, clean_name(name))
+        listener = self.touch(client, kind, clean_name(name))
         listener.listens = True
+        listener.waiting += 1
+        self.changed()
         try:
             async with asyncio.timeout(timeout_s):
                 while not listener.heard:
@@ -137,7 +201,9 @@ class Hearing:
         except TimeoutError:
             return None
         finally:
+            listener.waiting -= 1
             listener.active = self.clock()
+            self.changed()
         return listener.heard.popleft()
 
     def give_back(self, client: str, heard: dict) -> None:

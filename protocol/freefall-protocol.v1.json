@@ -73,10 +73,10 @@
         "type": {"enum": [
           "session.create", "input.text.append", "input.audio.end", "computer.command.results", "computer.input.nack",
           "task.activate", "task.dismiss", "task.finish", "confirm.reply", "client.state", "media.frame.meta",
-          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set", "voices.set",
+          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set", "voices.set", "agent.name",
           "session.created", "computer.label.updated", "input.audio.ended", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
-          "live.state", "live.transcript", "live.activity", "ax.query"
+          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
         "session": {"type": ["string", "null"], "maxLength": 128},
@@ -102,6 +102,7 @@
         {"if": {"properties": {"type": {"const": "voices.set"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/VoicesSet"}}}},
         {"if": {"properties": {"type": {"const": "answer.insert"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AnswerInsert"}}}},
         {"if": {"properties": {"type": {"const": "draw.event"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/DrawEvent"}}}},
+        {"if": {"properties": {"type": {"const": "agent.name"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AgentName"}}}},
         {"if": {"properties": {"type": {"const": "session.created"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SessionCreated"}}}},
         {"if": {"properties": {"type": {"const": "computer.label.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LabelUpdated"}}}},
         {"if": {"properties": {"type": {"const": "input.audio.ended"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AudioEnded"}}}},
@@ -116,7 +117,8 @@
         {"if": {"properties": {"type": {"const": "live.state"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveState"}}}},
         {"if": {"properties": {"type": {"const": "live.transcript"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveTranscript"}}}},
         {"if": {"properties": {"type": {"const": "live.activity"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveActivity"}}}},
-        {"if": {"properties": {"type": {"const": "ax.query"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AXQuery"}}}}
+        {"if": {"properties": {"type": {"const": "ax.query"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AXQuery"}}}},
+        {"if": {"properties": {"type": {"const": "agents.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AgentsUpdated"}}}}
       ]
     },
     "BrainEnvelope": {
@@ -409,6 +411,30 @@
         "detail": {"type": "string"}
       },
       "examples": [{"label": "Listening"}]
+    },
+    "AgentsUpdated": {
+      "x-events": ["agents.updated"], "x-direction": "brain-to-client", "x-swift": "AgentsUpdated",
+      "description": "The agents connected to the brain over MCP (each Claude chat, Codex ...), sent when a session opens and whenever the list changes: an agent appears, is named, starts or stops waiting in freefall_listen, or goes quiet.",
+      "type": "object", "required": ["agents"], "additionalProperties": false,
+      "properties": {"agents": {"type": "array", "items": {"$ref": "#/$defs/Agent"}}},
+      "examples": [{"agents": []}, {"agents": [{"id": "mcp_0f3a", "name": "Ada", "kind": "claude-code", "listening": true}, {"id": "mcp_77c1", "name": null, "kind": "codex", "listening": false}]}]
+    },
+    "Agent": {
+      "x-swift": "AgentSeen", "x-direction": "brain-to-client",
+      "type": "object", "required": ["id", "name", "kind", "listening"], "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "description": "This MCP connection, new each time the agent's freefall mcp starts."},
+        "name": {"type": ["string", "null"], "description": "The name it answers to: the one the user gave it (agent.name), else the one it chose; saying it sends speech to it."},
+        "kind": {"type": ["string", "null"], "description": "What the MCP client calls itself (clientInfo.name: claude-code, codex ...)."},
+        "listening": {"type": "boolean", "description": "It is waiting in freefall_listen right now."}
+      }
+    },
+    "AgentName": {
+      "x-events": ["agent.name"], "x-direction": "client-to-brain", "x-swift": "AgentName",
+      "description": "The user names an agent from agents.updated (\"\": back to its own name). The agent reads it from the freefall://agent MCP resource, and speech that says it reaches that agent.",
+      "type": "object", "required": ["id", "name"], "additionalProperties": false,
+      "properties": {"id": {"type": "string", "maxLength": 128}, "name": {"type": "string", "maxLength": 64}},
+      "examples": [{"id": "mcp_0f3a", "name": "Ada"}]
     },
     "AudioEnded": {
       "x-events": ["input.audio.ended"], "x-direction": "brain-to-client",

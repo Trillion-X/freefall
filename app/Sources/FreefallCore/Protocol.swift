@@ -27,11 +27,15 @@ public enum EventType {
     public static let answerInsert = "answer.insert"
     /// The user cleared, dismissed or paused drawings, or one moved (docs/draw.md).
     public static let drawEvent = "draw.event"
+    /// The user names an agent from agents.updated ("": back to its own name).
+    public static let agentName = "agent.name"
     // brain -> client
     public static let liveState = "live.state"
     public static let liveTranscript = "live.transcript"
     public static let liveActivity = "live.activity"
     public static let axQuery = "ax.query"
+    /// The agents connected to the brain over MCP, whenever that list changes.
+    public static let agentsUpdated = "agents.updated"
     public static let sessionCreated = "session.created"
     public static let labelUpdated = "computer.label.updated"
     /// The brain ended an utterance on silence (session.create end_on_silence_ms).
@@ -525,6 +529,39 @@ public enum AgentLabel: String, Codable, CaseIterable, Sendable {
     case paused = "Paused"
     case waiting = "Waiting for you"
     case idle = "Idle"
+}
+
+/// One agent connected to the brain over MCP (a Claude chat, Codex ...).
+public struct AgentSeen: Codable, Equatable, Identifiable, Sendable {
+    /// This MCP connection; new each time the agent's `freefall mcp` starts.
+    public var id: String
+    /// The name it answers to: the one the user gave it, else its own.
+    public var name: String?
+    /// What the MCP client calls itself: claude-code, codex ...
+    public var kind: String?
+    /// It is waiting for what the user says right now.
+    public var listening: Bool
+    public init(id: String, name: String?, kind: String?, listening: Bool) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.listening = listening
+    }
+}
+
+public struct AgentsUpdated: Codable, Equatable, Sendable {
+    public var agents: [AgentSeen]
+    public init(agents: [AgentSeen]) { self.agents = agents }
+}
+
+/// The user names an agent; speech that says the name reaches it ("": back to the agent's own name).
+public struct AgentName: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
 }
 
 public struct LabelUpdated: Codable, Equatable, Sendable {

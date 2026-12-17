@@ -663,6 +663,8 @@ class Session:
             # those are not a request, so nothing is planned for them.
             text = clean_transcript(text)
             if not text:
+                # Logged (never the audio): an utterance that ended unheard is told apart from one that never ended.
+                log(f"push to talk: no speech heard in {len(pcm) / 48000:.1f} s of audio")
                 await self.emit("error", code="audio", message="No speech heard")
                 return
             failure = "Speech recognized. Task did not start."
@@ -677,8 +679,10 @@ class Session:
                 await self.emit("computer.label.updated", label=self.status, detail=f"Sent to {heard['to']}")
                 return
             if self.addressed_only:
+                log("push to talk: heard, no agent named")
                 return  # the talk mode answers only when an agent is named: this was said to someone else
             if not self.guard_tripped():
+                log("push to talk: heard, no agent listening: planned")
                 await self.start(text, user=True)  # spoken by the user
         except MissingSTTKey as exc:
             await self.audio_error(
@@ -855,6 +859,11 @@ class Session:
                     await self.live_start(d.get("provider"), speak=d.get("speak") is True)
             case "live.stop":
                 await self.live_stop()
+            case "agent.name":
+                # The user named an agent in the app: what they say reaches it by that name.
+                if self.hearing is None:
+                    raise ValueError("no agents in this session")
+                self.hearing.give_name(d.get("id"), d.get("name"))
             case "ax.result":
                 self.resolve(d["query_id"], d)
             case "ax.elements":

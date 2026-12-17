@@ -62,6 +62,9 @@ class Bridge:
         # This MCP client (one Claude chat, Codex, ...) to the brain: what the
         # user says goes to the client they name, else the one active last.
         self.client = "mcp_" + uuid.uuid4().hex
+        # What this MCP client calls itself (clientInfo.name: claude-code,
+        # codex, ...), read per request by build(); None outside a request.
+        self.kind = lambda: None
 
     async def close(self):
         if self.local:
@@ -96,7 +99,7 @@ class Bridge:
                 pass
         if conn is not None:
             reader, writer, token = conn
-            request = dict(op=op, client=self.client, **args)
+            request = dict(op=op, client=self.client, kind=self.kind(), **args)
             if token is not None:
                 request["token"] = token
             try:
@@ -112,8 +115,8 @@ class Bridge:
             if "value" in response:
                 await self.close()
                 return response["value"]
-        if op == "listen":
-            raise ValueError(NOT_RUNNING)  # only the app hears push to talk
+        if op in ("listen", "whoami"):
+            raise ValueError(NOT_RUNNING)  # only the app hears push to talk and names agents
         if not self.local:
             self.local = Session(load_config())
         return await self.local.call(op, **args)
@@ -139,6 +142,21 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
         stateless_http=http,
         lifespan=None if http else lifespan,
     )
+
+    def kind():
+        try:
+            info = m.get_context().session.client_params.clientInfo
+        except (AttributeError, LookupError, ValueError):
+            return None
+        return info.name[:64] if info and info.name else None
+
+    bridge.kind = kind
+
+    @m.resource("freefall://agent", mime_type="application/json")
+    async def freefall_agent() -> str:
+        """Who you are to the user: {id, name, given, kind}. `given` is the name the user gave you in the
+        Freefall app; when set, pass it as freefall_listen's name, and say it is the name you answer to."""
+        return json.dumps(await bridge.call("whoami"))
 
     @m.tool()
     async def freefall_observe():
@@ -199,7 +217,8 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
     async def freefall_listen(timeout_s: float = 60, name: str | None = None) -> dict:
         """Wait up to timeout_s seconds (at most 600) for the next thing the user says to Freefall
         with push to talk, and return {heard, text, heard_at, addressed, to}; {heard: false} when
-        nothing was said for you. `name` is the name you go by: saying it reaches you. What the user
+        nothing was said for you. `name` is the name you go by (a name the user gave you in the app,
+        read from the freefall://agent resource, wins): saying it reaches you. What the user
         says without naming anyone goes to the agent that called Freefall most recently. While an
         agent listens, speech goes to agents, not to Freefall's own planner; "stop" still stops.
         Call it again after each answer to keep listening."""

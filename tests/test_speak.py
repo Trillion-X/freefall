@@ -58,7 +58,7 @@ def test_the_app_set_voice_wins_for_that_agents_mcp_calls():
     from freefall.server.hearing import Hearing
 
     hearing = Hearing()
-    hearing.touch("mcp_1", "Claude")
+    hearing.touch("mcp_1", name="Claude")
     hearing.voices.update({"Claude": "record:voice:lewis"})
     assert hearing.voice_for("mcp_1") == "record:voice:lewis"
     assert hearing.voice_for("mcp_2") is None and hearing.voice_for(None) is None

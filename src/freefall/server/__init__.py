@@ -18,6 +18,7 @@ import secrets
 import struct
 import sys
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 
 from websockets.asyncio.server import serve as listen
@@ -91,6 +92,30 @@ class Hub:
         # The MCP clients listening for what the user says (hearing.py),
         # shared by every session: a reconnecting app keeps its listeners.
         self.hearing = Hearing()
+        self.hearing.on_change = self.agents_changed
+        self._telling: set[asyncio.Task] = set()
+
+    def agents_changed(self, agents: list[dict]) -> None:
+        """Tell every app session which agents are there (agents.updated)."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return  # no app is connected outside the brain's loop
+        for s in list(self.sessions):
+            task = loop.create_task(self._tell_agents(s, agents))
+            self._telling.add(task)  # kept until sent: a dropped task could be collected mid-send
+            task.add_done_callback(self._telling.discard)
+
+    @staticmethod
+    async def _tell_agents(s, agents: list[dict]) -> None:
+        with suppress(ConnectionClosed):  # the app left; its next session gets the list on create
+            await s.emit("agents.updated", agents=agents)
+
+    async def sweep_agents(self, every_s: float = 15.0) -> None:
+        """Agents that went quiet leave the app's list within every_s of their TTL."""
+        while True:
+            await asyncio.sleep(every_s)
+            self.hearing.sweep()
 
     @property
     def owner_only(self) -> bool:
@@ -138,6 +163,7 @@ class Hub:
             s.owner_proof = proof
             await s.create(first["data"])
             self.sessions.add(s)
+            await s.emit("agents.updated", agents=self.hearing.agents())
             async for msg in ws:
                 try:
                     await s.receive(msg)
@@ -198,10 +224,15 @@ class Hub:
             # Each MCP client names itself: its calls make it the most
             # recently active listener (hearing.py).
             client = req.pop("client", None)
+            kind = req.pop("kind", None)
             if client is not None:
-                self.hearing.touch(client)
+                self.hearing.touch(client, kind)
             if req.get("op") == "listen":
                 result = {"value": (heard := await self.listen(reader, client, req))}
+            elif req.get("op") == "whoami":
+                if not isinstance(client, str):
+                    raise ValueError("whoami needs a client")
+                result = {"value": self.hearing.whoami(client)}
             elif not self.sessions:
                 result = {"offline": True}
             elif len(self.sessions) > 1:
@@ -295,4 +326,4 @@ async def serve(host, port, cfg):
         else:
             control = await asyncio.start_unix_server(hub.control, path)
         async with control:
-            await asyncio.Future()
+            await hub.sweep_agents()
