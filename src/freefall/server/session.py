@@ -555,10 +555,14 @@ class Session:
                     if ev.kind == "end":
                         self.onset = None
                         asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm))
+                if self.onset is not None and (self.speaker is None or not self.speaker.busy):
+                    self.onset = None  # the line ended: nothing left to stop
                 if self.onset is not None:
                     self.onset.extend(payload)
                     if len(self.onset) * 1000 >= STOP_ON_ONSET["confirm_ms"] * 24000 * 2:
-                        heard, self.onset = bytes(self.onset), None
+                        # Each confirm_ms window of the sound is scored until it ends, as Pipecat's VAD keeps
+                        # scoring the stream: speech that starts after a clatter still stops the line.
+                        heard, self.onset = bytes(self.onset), bytearray()
                         asyncio.get_running_loop().create_task(self.confirm_onset(heard))
                 return
             if self.audio_overflow:
