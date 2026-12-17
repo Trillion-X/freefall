@@ -20,6 +20,7 @@ from ..app_notes import AppNotes
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.speak import Speaker
+from . import answer
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
@@ -676,10 +677,18 @@ class Session:
                 failure = "Heard stop. Could not stop the task."
                 await self.stop()
                 return
-            if self.hearing is not None and (heard := self.hearing.deliver(text, self.addressed_only)) is not None:
+            wake = True
+            if (row := answer.read_row(self.cfg.answer_routes)) is not None and not self.guard_tripped():
+                wake = await self.answer_now(row, text)
+            if (
+                self.hearing is not None
+                and (heard := self.hearing.deliver(text, self.addressed_only, wake)) is not None
+            ):
                 log(f"push to talk: heard for {redact(heard['to'])}")
                 await self.emit("computer.label.updated", label=self.status, detail=f"Sent to {heard['to']}")
                 return
+            if not wake:
+                return  # answered out loud already: nothing for the planner to do
             if self.addressed_only:
                 log("push to talk: heard, no agent named")
                 return  # the talk mode answers only when an agent is named: this was said to someone else
@@ -722,6 +731,22 @@ class Session:
             await self.audio_error(
                 failure or _transcription_error(self.cfg.stt, exc), f"{type(exc).__name__}: {exc}"[:300]
             )
+
+    async def answer_now(self, row, text) -> bool:
+        """Acknowledge the words at once (no model), then have the route row's models answer them out loud
+        (server/answer.py). True when they are real work the agent must be woken for."""
+        t0 = time.perf_counter()
+        target = self.hearing.addressee(text, self.addressed_only) if self.hearing is not None else None
+        name = (target[0].name if target else None) or PLANNER_NAME
+        await self.emit("computer.label.updated", label=self.status, detail=f"Heard, {name} is answering")
+        log(f"answer: acknowledged in {(time.perf_counter() - t0) * 1000:.1f} ms")
+
+        def speak(sentence):
+            if self.speaker is not None:
+                self.speaker.say(sentence, self.agent_voice(name))
+
+        choice = await answer.answer(row, text, name, speak, log)
+        return choice != row.get("router", {}).get("answers_now_when")
 
     async def audio_error(self, short: str, detail: str) -> None:
         """A push-to-talk failure: `short` is the whole line the app's overlay
