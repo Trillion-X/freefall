@@ -25,8 +25,10 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from .dispatch import DryRunOnly, MissingKey
+from . import wake
 from .hearing import Hearing, clean_name, listener_id
-from .session import Session
+from ..redact import redact
+from .session import PLANNER_NAME, Session, log
 
 NOT_RUNNING = "Freefall is not open: open the Freefall app, then talk with push to talk"
 
@@ -93,6 +95,7 @@ class Hub:
         # shared by every session: a reconnecting app keeps its listeners.
         self.hearing = Hearing()
         self.hearing.on_change = self.agents_changed
+        self.hearing.on_unanswered = self.wake_chat
         self._telling: set[asyncio.Task] = set()
 
     def agents_changed(self, agents: list[dict]) -> None:
@@ -105,6 +108,46 @@ class Hub:
             task = loop.create_task(self._tell_agents(s, agents))
             self._telling.add(task)  # kept until sent: a dropped task could be collected mid-send
             task.add_done_callback(self._telling.discard)
+
+    def wake_chat(self, listener, heard: dict) -> bool:
+        """The person spoke to an agent that is not inside freefall_listen: hand its chat the words as a new
+        turn (wake.py). True when this agent's chat can be woken; False keeps the line queued for its next listen."""
+        argv = wake.command(listener.where)
+        if argv is None:
+            return False
+        name = listener.name or listener.kind or "you"
+        try:
+            task = asyncio.get_running_loop().create_task(self._wake_chat(listener, argv, heard, name))
+        except RuntimeError:
+            return False
+        self._telling.add(task)
+        task.add_done_callback(self._telling.discard)
+        return True
+
+    def answered_since(self, listener, t: float) -> bool:
+        """The agent (any listener of its connection) called the brain after `t`."""
+        connection = listener.client.split("#", 1)[0]
+        return any(
+            x.active > t and (x.client == connection or x.client.startswith(connection + "#"))
+            for x in self.hearing.listeners.values()
+        )
+
+    async def _wake_chat(self, listener, argv, heard: dict, name: str) -> None:
+        t0 = self.hearing.clock()
+        failed = await wake.run(argv, wake.message(heard, name))
+        if failed is not None:
+            log(f"push to talk: could not wake {redact(name)}'s chat ({failed}): kept for its next listen")
+            listener.heard.append(heard)
+            listener.wake.set()
+            return
+        log(f"push to talk: woke {redact(name)}'s chat")
+        await asyncio.sleep(max(0.0, wake.RULES["hold_after_s"] - (self.hearing.clock() - t0)))
+        if self.answered_since(listener, t0):
+            return
+        log(f"push to talk: {redact(name)} has not answered in {wake.RULES['hold_after_s']} s: said who is taking it")
+        for s in list(self.sessions):  # nobody answered yet: say who is taking it
+            if s.speaker is not None:
+                s.speaker.say(wake.holding_line(name), s.agent_voice(PLANNER_NAME))
 
     @staticmethod
     async def _tell_agents(s, agents: list[dict]) -> None:
@@ -228,8 +271,9 @@ class Hub:
             # recently active listener (hearing.py).
             client = req.pop("client", None)
             kind = req.pop("kind", None)
+            where = wake.clean_where(req.pop("where", None))  # which chat it is, to wake it (wake.py)
             if client is not None:
-                self.hearing.touch(client, kind)
+                self.hearing.touch(client, kind, where=where)
             if req.get("op") == "listen":
                 result = {"value": (heard := await self.listen(reader, client, req))}
             elif req.get("op") == "whoami":

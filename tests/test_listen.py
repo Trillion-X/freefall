@@ -382,3 +382,72 @@ def test_one_name_never_answers_for_two_agents_and_the_conversation_keeps_its_li
             h.give_name("chat#freefall-speak", "Claude")
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("answers", [False, True])
+def test_speech_for_an_agent_not_listening_wakes_its_chat_and_a_holding_line_follows(monkeypatch, tmp_path, answers):
+    """Jibran, Dec 16 2026 8:58 PM CST: "i say stuff outliud and no one is repsonding to me". A line for an agent that
+    is not inside freefall_listen goes into its chat as a new turn (the chat's own command, here a stand-in for
+    `t3 thread send <thread> -`), and after hold_after_s with no call from it Freefall says who is taking it."""
+    import sys
+
+    from freefall.server import wake
+
+    got = tmp_path / "turn.txt"
+    route = [
+        sys.executable,
+        "-c",
+        "import sys,pathlib; pathlib.Path(sys.argv[1]).write_text(sys.argv[2] + '|' + sys.stdin.read())",
+    ]
+    rules = dict(wake.RULES, hold_after_s=0.3)
+    rules["routes"] = [
+        {"id": "stand-in", "needs": ["T3CODE_THREAD_ID"], "run": [*route, str(got), "{T3CODE_THREAD_ID}"]}
+    ]
+    monkeypatch.setattr(wake, "RULES", rules)
+
+    async def transcribe(pcm, rate):
+        return "are you there"
+
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+
+    async def run():
+        h = hub()
+        with socket_dir() as tmp:
+            async with app_session(h, tmp, "app") as (ws, s):
+                said = []
+                s.speaker = SimpleNamespace(say=lambda text, voice=None: said.append(text), speaking=False)
+                await control(
+                    h,
+                    op="tasks",
+                    client="mcp_1",
+                    kind="claude-code",
+                    where={"T3CODE_THREAD_ID": "import:claudeAgent:abc"},
+                )
+                assert await control(h, op="listen", client="mcp_1", name="Clive", timeout_s=0.01) == {"value": None}
+                await s.listen(b"\x00\x20" * 4800)  # nobody is inside freefall_listen now
+                for _ in range(200):
+                    if got.exists():
+                        break
+                    await asyncio.sleep(0.01)
+                thread, words = got.read_text().split("|", 1)
+                assert thread == "import:claudeAgent:abc"
+                assert '"are you there"' in words and 'freefall_listen with name "Clive"' in words
+                assert not h.hearing.listeners["mcp_1#clive"].heard  # in its chat, not queued as well
+                if answers:
+                    await control(h, op="tasks", client="mcp_1")  # the woken chat calls back in time
+                await asyncio.sleep(0.5)
+                assert said == ([] if answers else ["Clive is on it."])
+
+    asyncio.run(run())
+
+
+def test_a_chat_id_that_is_not_a_plain_id_is_never_used():
+    from freefall.server import wake
+
+    assert wake.clean_where({"T3CODE_THREAD_ID": "abc; rm -rf ~", "CLAUDE_CODE_SESSION_ID": "ca36-1"}) == {
+        "CLAUDE_CODE_SESSION_ID": "ca36-1"
+    }
+    assert wake.where_of({"T3CODE_THREAD_ID": "import:claudeAgent:x", "OTHER": "y"}) == {
+        "T3CODE_THREAD_ID": "import:claudeAgent:x"
+    }

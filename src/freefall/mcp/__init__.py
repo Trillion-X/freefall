@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from ..config import load_config
 from ..server import NOT_RUNNING, Session, socket_path
+from ..server.wake import where_of
 
 Mode = Literal["dry-run", "background", "drive", "guide"]
 # The voice row this client's `say` lines are spoken in (audio/speak.py); "" = the brain's.
@@ -65,6 +66,8 @@ class Bridge:
         # What this MCP client calls itself (clientInfo.name: claude-code,
         # codex, ...), read per request by build(); None outside a request.
         self.kind = lambda: None
+        # Which chat this MCP server belongs to, so speech for it can wake that chat (server/wake.py).
+        self.where = where_of()
 
     async def close(self):
         if self.local:
@@ -99,7 +102,7 @@ class Bridge:
                 pass
         if conn is not None:
             reader, writer, token = conn
-            request = dict(op=op, client=self.client, kind=self.kind(), **args)
+            request = dict(op=op, client=self.client, kind=self.kind(), where=self.where, **args)
             if token is not None:
                 request["token"] = token
             try:
