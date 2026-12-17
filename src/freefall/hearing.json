@@ -3,9 +3,12 @@
   "fresh_s": 180,
   "measured": "Dec 17 2026 12:31 PM CST, from the two Claude Code transcripts of this Mac's ai-command-center project that call freefall_listen (ca36ca93-9964-4598-8a36-c6704b72dca9, ea68ace0-2a8b-4aa7-a9a5-b85217cb977f): 36 gaps from a listen answering heard:true to that agent's next freefall_listen call, p50 3.0 s, p75 4.5 s, p90 69.6 s, p95 158.2 s, max 51268.3 s (the night's queue handed out the next day). fresh_s is the first whole minute above p95, equal to the module's CONVERSATION_S, the time the agent the person last spoke to keeps what they say next.",
   "stop_on_onset": {
-    "about": "While a line plays, the first speech the open microphone hears stops it at once, when this Mac's sound goes to a device the microphone cannot hear (headphones). On a loudspeaker the microphone hears the line itself, so loudness alone never stops it there. `loudspeaker_transports` are the Core Audio transport types (src/freefall/audio/output_device.py) that count as a loudspeaker. Jibran, Dec 17 2026 3:06 PM CST, on Bluetooth headphones: \"I started talking, and then you just kept going ... singing the entire song.\"",
+    "about": "While a line plays, the first speech the open microphone hears stops it at once, when this Mac's sound goes to a device the microphone cannot hear (headphones). On a loudspeaker the microphone hears the line itself, so loudness alone never stops it there. `loudspeaker_transports` are the Core Audio transport types (src/freefall/audio/output_device.py) that count as a loudspeaker. Jibran, Dec 17 2026 3:06 PM CST, on Bluetooth headphones: \"I started talking, and then you just kept going ... singing the entire song.\" An onset only stops the line once its first `confirm_ms` score as speech: at least `speech_share` of Silero's windows at `speech_threshold` or more (src/freefall/audio/speech_check.py; Pipecat's Silero defaults are 0.2 s at confidence 0.7). Jibran, Dec 17 2026 3:13 PM CST: \"you just end up stopping, and I haven't even said anything yet\".",
     "loudspeaker_transports": [
       "bltn"
-    ]
+    ],
+    "confirm_ms": 250,
+    "speech_threshold": 0.7,
+    "speech_share": 0.6
   }
 }

@@ -168,10 +168,38 @@ def test_on_headphones_the_persons_first_sound_stops_a_line_and_on_a_loudspeaker
                 stops.append(1)
 
             session.speaker.stop = stop
+            monkeypatch.setattr("freefall.server.session.speech_share", lambda pcm, rate, t: 1.0)
             done = asyncio.Event()
             saying(session.speaker, LINE, done)
-            await feed([SPEECH] * 4)  # the first fraction of a second, no pause yet
+            await feed([SPEECH] * 4)  # the first 0.4 s, no pause yet
+            for _ in range(10):
+                await asyncio.sleep(0)
             assert bool(stops) is stopped, transport
             done.set()
+
+    asyncio.run(run())
+
+
+def test_on_headphones_a_sound_that_is_not_speech_never_stops_a_line(monkeypatch):
+    """Dec 17 2026 3:13 PM CST: "you just end up stopping, and I haven't even said anything yet"."""
+
+    async def run():
+        session, feed, heard, planned = hands_free(monkeypatch, ["", ""])
+        monkeypatch.setattr("freefall.server.session.output_transport", lambda: "blue")
+        monkeypatch.setattr("freefall.server.session.speech_share", lambda pcm, rate, t: 0.1)
+        await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
+        stops = []
+
+        async def stop():
+            stops.append(1)
+
+        session.speaker.stop = stop
+        done = asyncio.Event()
+        saying(session.speaker, LINE, done)
+        await feed([SPEECH] * 4)
+        for _ in range(10):
+            await asyncio.sleep(0)
+        assert stops == []
+        done.set()
 
     asyncio.run(run())
