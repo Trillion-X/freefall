@@ -101,6 +101,8 @@ public struct SessionEvents {
     public var agents: ([AgentSeen]) -> Void = { _ in }
     /// The actor rows as they are now (sent on connect and whenever one changes).
     public var actors: ([ActorSeen]) -> Void = { _ in }
+    /// Every actor name and alias to its row's voice (actors.updated agent_voices).
+    public var agentVoices: ([String: String]) -> Void = { _ in }
     public var task: (TaskUpdated) -> Void = { _ in }
     public var clock: (ClockReport) -> Void = { _ in }
     public var say: (String) -> Void = { _ in }
@@ -861,7 +863,10 @@ public final class ClientSession {
         case EventType.agentsUpdated:
             if let a = try? env.payload(AgentsUpdated.self) { events.agents(a.agents) }
         case EventType.actorsUpdated:
-            if let a = try? env.payload(ActorsUpdated.self) { events.actors(a.actors) }
+            if let a = try? env.payload(ActorsUpdated.self) {
+                events.actors(a.actors)
+                if let voices = a.agent_voices { events.agentVoices(voices) }
+            }
         case EventType.commands:
             guard !takeoverPending else { return }  // old commands may still be in flight
             if let c = try? env.payload(CommandsEvent.self) {

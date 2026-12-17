@@ -319,6 +319,8 @@ final class AppState: ObservableObject {
     @Published var agentNames: [String] = []
     /// Every actor row the brain reports (actors.updated), in the order sent: the Teammates list.
     @Published var actors: [ActorSeen] = []
+    /// Every actor name and alias to the voice its actor row names (session.created, actors.updated).
+    @Published var agentVoices: [String: String] = [:]
     /// Freefall's own planner speaks under this name (the brain's PLANNER_NAME), so it has a voice of its own too.
     static let ownAgentName = "Freefall"
     /// Every agent the menu offers a voice for: Freefall itself, the ones there now, and every actor row.
@@ -327,9 +329,9 @@ final class AppState: ObservableObject {
         for name in agentNames + actors.map(\.name) where !out.contains(name) { out.append(name) }
         return out
     }
-    /// The voice an agent speaks in: the one its actor row names, else the server's default.
+    /// The voice an agent speaks in: the one its actor row names (by name or alias), else the server's default.
     func voice(of agent: String) -> String? {
-        actors.first { $0.name == agent }?.voice ?? voices.first { $0.default }?.id
+        agentVoices[agent] ?? voices.first { $0.default }?.id
     }
     /// Keep `voice` on the agent's actor row; the brain reads the rows back and sends them (actors.updated).
     func setVoice(_ voice: String, of agent: String) { session?.setVoices([agent: voice]) }
@@ -848,6 +850,7 @@ final class AppState: ObservableObject {
             self.rememberedTaskIDs.removeAll()
             self.sendMemory()  // before any queued request, so its plan gets it
             self.voices = created.speaks == true ? created.voices ?? [] : []
+            self.agentVoices = created.agent_voices ?? [:]
             self.startIfAlwaysListening()
             let queued = self.pendingText
             self.pendingText.removeAll()
@@ -893,6 +896,10 @@ final class AppState: ObservableObject {
         s.events.actors = { [weak self, weak s] actors in
             guard let self, let s, self.session === s else { return }
             self.actors = actors
+        }
+        s.events.agentVoices = { [weak self, weak s] voices in
+            guard let self, let s, self.session === s else { return }
+            self.agentVoices = voices
         }
         // The brain ended an utterance on silence: the talk mode keeps the mic open for the next one, or closes it.
         s.events.audioEnded = { [weak self, weak s] in

@@ -12,7 +12,7 @@ from freefall.actors import ActorRows
 from freefall.config import ConfigError, load_config
 from test_server import send, until
 from test_task_ids_across_sessions import app_session, hub
-from ws_test_server import socket_dir
+from ws_test_server import owner_fields, socket_dir, ws_connection
 
 # A store outside the brain, as the actor_voice_set command sees it: reads {"name", "voice"} on stdin and keeps
 # that voice on the row of that name (or alias) in the JSON file named by its argument.
@@ -142,7 +142,22 @@ def test_the_app_picks_a_voice_and_gets_the_rows_back(tmp_path):
                         "speaking": False,
                     }
                 ]
+                # by alias too: the app shows "claude" (the name its MCP client goes by) in Ada's voice
+                assert shown["agent_voices"] == {"Ada": "record:voice:clive", "claude": "record:voice:clive"}
         assert json.loads(store.read_text())[0]["voice"] == "record:voice:clive"
         assert h.hearing.voices == {"Ada": "record:voice:clive", "claude": "record:voice:clive"}
+
+    asyncio.run(run())
+
+
+def test_session_created_carries_each_actors_voice_by_name_and_alias():
+    async def run():
+        h = hub()
+        h.set_actors([{"id": "ai:ada", "name": "Ada", "aliases": ["claude"], "voice": "record:voice:clive"}])
+        with socket_dir() as tmp:
+            async with ws_connection(h.websocket, f"{tmp}/app") as ws:
+                await send(ws, "session.create", mode="dry-run", modes=["dry-run"], **owner_fields())
+                created = await until(ws, "session.created", brain="freefall/0.2")
+                assert created["agent_voices"] == {"Ada": "record:voice:clive", "claude": "record:voice:clive"}
 
     asyncio.run(run())

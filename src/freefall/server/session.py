@@ -502,6 +502,8 @@ class Session:
             # The brain speaks every `say` on this Mac (audio/speak.py): the app does not speak them a second time,
             # and offers these voices for each agent.
             **({"speaks": True, "voices": voices} if voices is not None else {"speaks": False}),
+            # {actor name or alias -> voice}, read from the actor rows: the voice the app shows for each agent.
+            agent_voices=dict(self.hearing.voices) if self.hearing is not None else {},
             **({"routines": True} if "routines" in self.capabilities else {}),
             **({"owner_proof": self.owner_proof} if self.owner_proof else {}),
         )

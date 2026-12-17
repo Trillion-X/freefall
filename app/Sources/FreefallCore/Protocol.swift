@@ -519,6 +519,8 @@ public struct SessionCreated: Codable, Equatable, Sendable {
     public var speaks: Bool? = nil
     /// With `speaks`: every voice the brain's voice server speaks in now (rows of its voice list, never a list in code).
     public var voices: [VoiceChoice]? = nil
+    /// Every actor name and alias to the voice its actor row names. Absent from older brains.
+    public var agent_voices: [String: String]? = nil
     /// The brain's half of the owner proof (BrainLaunch.ownerProof), only
     /// to the app that started it. Absent from any other brain.
     public var owner_proof: String? = nil
@@ -572,7 +574,12 @@ public struct ActorSeen: Codable, Equatable, Identifiable, Sendable {
 
 public struct ActorsUpdated: Codable, Equatable, Sendable {
     public var actors: [ActorSeen]
-    public init(actors: [ActorSeen]) { self.actors = actors }
+    /// Every actor name and alias to the voice its actor row names. Absent from older brains.
+    public var agent_voices: [String: String]?
+    public init(actors: [ActorSeen], agent_voices: [String: String]? = nil) {
+        self.actors = actors
+        self.agent_voices = agent_voices
+    }
 }
 
 public struct AgentsUpdated: Codable, Equatable, Sendable {

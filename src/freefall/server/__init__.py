@@ -118,11 +118,12 @@ class Hub:
         """The actor rows as they are now: each actor's `say` lines are spoken in its row's voice (Hearing.voices),
         and the rows are kept for the apps that connect later and told to every app session when they differ
         from what was last told (actors.updated)."""
-        self.hearing.voices.clear()
-        self.hearing.voices.update(actor_rows.voices(rows))
+        voices = actor_rows.voices(rows)
         actors = [actor_rows.shown(row) for row in rows]
-        if actors == self.actors:
+        if actors == self.actors and voices == self.hearing.voices:
             return
+        self.hearing.voices.clear()
+        self.hearing.voices.update(voices)
         self.actors = actors
         try:
             loop = asyncio.get_running_loop()
@@ -133,10 +134,9 @@ class Hub:
             self._telling.add(task)
             task.add_done_callback(self._telling.discard)
 
-    @staticmethod
-    async def _tell_actors(s, actors: list[dict]) -> None:
+    async def _tell_actors(self, s, actors: list[dict]) -> None:
         with suppress(ConnectionClosed):
-            await s.emit("actors.updated", actors=actors)
+            await s.emit("actors.updated", actors=actors, agent_voices=dict(self.hearing.voices))
 
     def agents_changed(self, agents: list[dict]) -> None:
         """Tell every app session which agents are there (agents.updated)."""
@@ -247,7 +247,7 @@ class Hub:
             await s.create(first["data"])
             self.sessions.add(s)
             await s.emit("agents.updated", agents=self.hearing.agents())
-            await s.emit("actors.updated", actors=self.actors)
+            await s.emit("actors.updated", actors=self.actors, agent_voices=dict(self.hearing.voices))
             async for msg in ws:
                 try:
                     await s.receive(msg)
