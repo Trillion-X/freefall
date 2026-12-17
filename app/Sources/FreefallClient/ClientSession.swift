@@ -68,6 +68,10 @@ public struct SessionConfig {
     /// on by default). Full-screen capture only: Private mode frames never
     /// hold the drawing layer.
     public var drawingsVisible = true
+    /// The talk mode asks the brain to end each utterance after this much silence (TalkMode.end_on_silence_ms).
+    public var endOnSilenceMs: Int?
+    /// The talk mode answers only speech that names a listening agent (TalkMode.addressed_only).
+    public var addressedOnly = false
     public init() {}
 }
 
@@ -91,6 +95,10 @@ public struct SessionEvents {
     public var connected: (SessionCreated) -> Void = { _ in }
     public var disconnected: (String) -> Void = { _ in }
     public var label: (LabelUpdated) -> Void = { _ in }
+    /// The brain ended an utterance on silence and is transcribing it.
+    public var audioEnded: () -> Void = {}
+    /// The agents connected to the brain over MCP (sent on connect and whenever the list changes).
+    public var agents: ([AgentSeen]) -> Void = { _ in }
     public var task: (TaskUpdated) -> Void = { _ in }
     public var clock: (ClockReport) -> Void = { _ in }
     public var say: (String) -> Void = { _ in }
@@ -190,6 +198,8 @@ public final class ClientSession {
 
     /// Speaks `say` lines; nil = silent. Replaceable (tests use a fake).
     public var speaker: SpeechEngine?
+    /// The brain speaks `say` lines itself (session.created `speaks`): `speaker` stays silent for them.
+    public private(set) var brainSpeaks = false
 
     /// For a drawing at a point: the window under it (the drawing follows it)
     /// and the password fields of the app to check (frames only). Tests
@@ -333,11 +343,14 @@ public final class ClientSession {
 
     func opened() {
         let displays = Displays.all().map(Displays.info)
-        let create = SessionCreate(displays: displays, mode: config.mode, inputBackend: executor.inputBackend, targetApp: config.targetApp,
+        let create = SessionCreate(displays: displays, mode: config.mode, offered: InputMode.offered(accessibility: AXIsProcessTrusted()),
+                                   inputBackend: executor.inputBackend, targetApp: config.targetApp,
                                    capture: config.captureMode, confirmations: config.confirmations, capabilities: capabilities)
         var data = (try? JSONValue.from(create)) ?? [:]
         if case .object(var o) = data {
             o["drive_consent"] = .bool(config.driveConsent)
+            if let ms = config.endOnSilenceMs { o["end_on_silence_ms"] = .number(Double(ms)) }
+            if config.addressedOnly { o["addressed_only"] = .bool(true) }
             if let token = config.ownerToken {
                 // Prove the token without sending it, and ask the brain to prove it too.
                 let nonce = BrainLaunch.newOwnerToken()
@@ -519,9 +532,21 @@ public final class ClientSession {
 
     public func taskAction(_ type: String, id: String) { send(type, ["task_id": id]) }
 
+    /// Name an agent from `events.agents` ("": back to its own name); saying the name reaches it.
+    public func nameAgent(id: String, name: String) {
+        send(EventType.agentName, AgentName(id: id, name: name.prefixScalars(64)))  // the brain refuses longer
+    }
+
     /// Planner context from the local memory ("" clears it on the brain).
     public func setMemory(_ text: String) {
         send(EventType.memorySet, ["text": text.prefixScalars(WireLimits.memoryChars)])  // the brain refuses longer
+    }
+
+    /// The voice each agent's `say` lines are spoken in, by the name the agent
+    /// goes by ("Freefall" = the planner): voice row ids from session.created
+    /// `voices`. Replaces the last map; [:] clears it.
+    public func setVoices(_ agents: [String: String]) {
+        send(EventType.voicesSet, ["agents": agents])
     }
 
     /// Ask the brain to type `text` into the focused field. It runs as a
@@ -813,6 +838,7 @@ public final class ClientSession {
             guard !brainVerified else { return }  // one per session
             if let c = try? env.payload(SessionCreated.self), created(c) {
                 sessionID = c.session
+                brainSpeaks = c.speaks == true
                 seenCmds.reset()  // a new session numbers its commands from 1 again
                 events.connected(c)
             }
@@ -828,6 +854,10 @@ public final class ClientSession {
                 overlay?.model.setLabel(Self.shownLabel(l.label, microphoneOpen: microphoneCapturing), detail: l.detail)
                 events.label(l)
             }
+        case EventType.inputAudioEnded:
+            events.audioEnded()
+        case EventType.agentsUpdated:
+            if let a = try? env.payload(AgentsUpdated.self) { events.agents(a.agents) }
         case EventType.commands:
             guard !takeoverPending else { return }  // old commands may still be in flight
             if let c = try? env.payload(CommandsEvent.self) {
@@ -950,7 +980,7 @@ public final class ClientSession {
     /// A `say` line: the bubble, and the voice unless Live is talking itself.
     func say(_ text: String) {
         overlay?.model.say(text)
-        if live == nil, !stopped { speaker?.speak(text) }
+        if live == nil, !stopped, !brainSpeaks { speaker?.speak(text) }
         events.say(text)
     }
 

@@ -336,8 +336,13 @@ Tools:
 | `freefall_point` | Hand one mouse step (`Click the "Apply" button`) to the optional pointer lane |
 | `freefall_stop` | Stop the planner and cancel pending commands |
 | `freefall_set_mode` | Switch between `dry-run`, `background`, `drive` and `guide` while idle |
+| `freefall_listen` | Wait (`timeout_s`, at most 600) for the next thing you say with push to talk, and return its text and time |
 
 Run `freefall serve` with the app connected and the MCP server drives the app through the same brain. With no app connected, it captures the screen itself and runs in dry-run only.
+
+### Talk to your agents
+
+Every connected agent (each Claude chat, Codex, Cursor) can call `freefall_listen` with the `name` it goes by. What you say with push to talk then goes to an agent instead of Freefall's own planner: to the one whose name you say ("Codex, run the tests"), else to the agent that called Freefall most recently. Each agent hears only what was sent to it, and what you say while it is busy waits for its next `freefall_listen`. "Stop" still stops Freefall. An agent that has not called Freefall for 10 minutes stops listening; when no agent listens, push to talk plans and acts as before. The talk mode "Always listening, answers when you say an agent's name" makes each agent's name its wake word: speech that names no listening agent is dropped, never sent or planned. The app lists the connected agents (by the name they answer to, else by kind: claude-code, codex) and can give each one a name; an agent reads the name it was given from the `freefall://agent` MCP resource.
 
 ## Use any model
 

@@ -79,4 +79,14 @@ import Testing
         #expect(BrainLaunch.effectiveMode(requested: .drive, provider: "Demo", driveConsent: true) == .dryRun)
         #expect(SessionCreate(displays: [], mode: .guide, inputBackend: "none").modes == ["dry-run", "guide"])
     }
+
+    /// An MCP agent shares the app's session, so the session offers every mode the client can run, not only the app's own.
+    @Test func sessionOffersEveryModeThisClientCanRun() {
+        #expect(InputMode.offered(accessibility: false) == [.dryRun, .guide])
+        #expect(InputMode.offered(accessibility: true) == [.dryRun, .background, .drive, .guide])
+        #expect(SessionCreate(displays: [], mode: .dryRun, offered: InputMode.offered(accessibility: false), inputBackend: "none").modes
+                == ["dry-run", "guide"])
+        #expect(SessionCreate(displays: [], mode: .dryRun, offered: InputMode.offered(accessibility: true), inputBackend: "none").modes
+                == ["dry-run", "background", "drive", "guide"])
+    }
 }

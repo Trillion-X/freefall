@@ -21,17 +21,25 @@ public enum EventType {
     /// The user's local memory as short planner context ("" = none).
     public static let memorySet = "memory.set"
     public static let routinesSet = "routines.set"
+    /// {agent name -> voice row id}: the voice each agent's say lines are spoken in ("Freefall" = the planner).
+    public static let voicesSet = "voices.set"
     /// Type an answer into the focused field (safety gate and mode apply).
     public static let answerInsert = "answer.insert"
     /// The user cleared, dismissed or paused drawings, or one moved (docs/draw.md).
     public static let drawEvent = "draw.event"
+    /// The user names an agent from agents.updated ("": back to its own name).
+    public static let agentName = "agent.name"
     // brain -> client
     public static let liveState = "live.state"
     public static let liveTranscript = "live.transcript"
     public static let liveActivity = "live.activity"
     public static let axQuery = "ax.query"
+    /// The agents connected to the brain over MCP, whenever that list changes.
+    public static let agentsUpdated = "agents.updated"
     public static let sessionCreated = "session.created"
     public static let labelUpdated = "computer.label.updated"
+    /// The brain ended an utterance on silence (session.create end_on_silence_ms).
+    public static let inputAudioEnded = "input.audio.ended"
     public static let commands = "computer.commands"
     public static let safetyStarted = "computer.safety.started"
     public static let safetyFinished = "computer.safety.finished"
@@ -102,6 +110,16 @@ public enum InputMode: String, Codable, CaseIterable, Sendable {
     /// Explain, point and draw; never act. The executor refuses every acting
     /// command in this mode (Command.isGuideSafe) and posts no OS event.
     case guide
+
+    /// Background and Drive post input events, which macOS allows only with Accessibility.
+    public var postsInput: Bool { self == .background || self == .drive }
+
+    /// The modes this client can run, so any client of its session (the app, an MCP agent) may pick one: the modes that
+    /// post no input always, the ones that do only with Accessibility. Drive still needs the app's own consent, which
+    /// the brain checks on every switch (drive_consent).
+    public static func offered(accessibility: Bool) -> [InputMode] {
+        allCases.filter { !$0.postsInput || accessibility }
+    }
 }
 
 public struct SessionCreate: Codable, Equatable, Sendable {
@@ -119,12 +137,15 @@ public struct SessionCreate: Codable, Equatable, Sendable {
     /// "draw" (shapes, ink and the answer card), "draw.visible" (drawings are in the frames).
     public var capabilities: [String]?
 
-    public init(client: String = Freefall.clientName, displays: [DisplayInfo], mode: InputMode, inputBackend: String, targetApp: String? = nil,
+    /// `offered`: the other modes this client can run (InputMode.offered); the session always offers dry-run and `mode`.
+    public init(client: String = Freefall.clientName, displays: [DisplayInfo], mode: InputMode, offered: [InputMode] = [],
+                inputBackend: String, targetApp: String? = nil,
                 capture: CaptureMode = .defaultMode, confirmations: Bool = true,
                 capabilities: [String]? = Freefall.capabilities) {
         self.client = client
         self.displays = displays
-        self.modes = mode == .dryRun ? ["dry-run"] : ["dry-run", mode.rawValue]
+        let modes = Set(offered + [.dryRun, mode])
+        self.modes = InputMode.allCases.filter(modes.contains).map(\.rawValue)
         self.mode = mode.rawValue
         self.input_backend = inputBackend
         self.target_app = targetApp
@@ -472,6 +493,18 @@ public struct FrameMeta: Codable, Equatable, Sendable {
 
 // MARK: - Typed payloads (brain -> client)
 
+/// One voice the brain's voice server speaks in (session.created `voices`).
+public struct VoiceChoice: Codable, Equatable, Hashable, Sendable {
+    public var id: String
+    public var label: String
+    public var `default`: Bool
+    public init(id: String, label: String, default: Bool = false) {
+        self.id = id
+        self.label = label
+        self.default = `default`
+    }
+}
+
 public struct SessionCreated: Codable, Equatable, Sendable {
     public var routines: Bool? = nil
     public var session: String
@@ -480,6 +513,10 @@ public struct SessionCreated: Codable, Equatable, Sendable {
     public var decider: String?
     /// The brain's speech-to-text runs on this Mac (whisper-local). Absent from older brains.
     public var voice_local: Bool?
+    /// The brain speaks every `say` on this Mac (its voice server): the client never speaks them a second time.
+    public var speaks: Bool? = nil
+    /// With `speaks`: every voice the brain's voice server speaks in now (rows of its voice list, never a list in code).
+    public var voices: [VoiceChoice]? = nil
     /// The brain's half of the owner proof (BrainLaunch.ownerProof), only
     /// to the app that started it. Absent from any other brain.
     public var owner_proof: String? = nil
@@ -492,6 +529,39 @@ public enum AgentLabel: String, Codable, CaseIterable, Sendable {
     case paused = "Paused"
     case waiting = "Waiting for you"
     case idle = "Idle"
+}
+
+/// One agent connected to the brain over MCP (a Claude chat, Codex ...).
+public struct AgentSeen: Codable, Equatable, Identifiable, Sendable {
+    /// This MCP connection; new each time the agent's `freefall mcp` starts.
+    public var id: String
+    /// The name it answers to: the one the user gave it, else its own.
+    public var name: String?
+    /// What the MCP client calls itself: claude-code, codex ...
+    public var kind: String?
+    /// It is waiting for what the user says right now.
+    public var listening: Bool
+    public init(id: String, name: String?, kind: String?, listening: Bool) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.listening = listening
+    }
+}
+
+public struct AgentsUpdated: Codable, Equatable, Sendable {
+    public var agents: [AgentSeen]
+    public init(agents: [AgentSeen]) { self.agents = agents }
+}
+
+/// The user names an agent; speech that says the name reaches it ("": back to the agent's own name).
+public struct AgentName: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
 }
 
 public struct LabelUpdated: Codable, Equatable, Sendable {

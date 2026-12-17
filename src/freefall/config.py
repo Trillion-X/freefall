@@ -52,6 +52,9 @@ DEFAULT_BASE_URLS: dict[str, str] = {
     # Local Whisper server for speech-to-text (README: Voice that stays on your Mac). Loopback only:
     # audio/stt.py refuses any other host.
     "whisper-local": "http://127.0.0.1:8178/v1",
+    # Local voice server that speaks `say` lines on this Mac (tools/voice-local-server). Loopback only:
+    # audio/speak.py refuses any other host.
+    "voice-local": "http://127.0.0.1:8179/v1",
 }
 
 FREEFALL_ENVS = {
@@ -97,6 +100,7 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         "provider",
         "stt",
         "stt_early",
+        "speak",
         # Live mode streams screen frames and the microphone to live_provider,
         # and sends screen crops to the grounder.
         "live_provider",
@@ -253,6 +257,12 @@ class Config:
     # (audio/early.py). "auto": only when speech-to-text stays on this
     # computer; "on": any vendor (a cloud service may be called twice); "off".
     stt_early: str = "auto"
+    # Every `say` line is spoken on this Mac by this local voice server
+    # (audio/speak.py), in every mode; "" = say lines stay unspoken.
+    speak: str = "voice-local"
+    # The voice row a `say` is spoken in when the client names none; "" = the
+    # server's default row. MCP clients name theirs with FREEFALL_VOICE.
+    voice: str = ""
 
     # live mode (README: Live mode)
     live_provider: str = "gemini-live:gemini-4-live"

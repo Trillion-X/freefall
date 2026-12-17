@@ -65,6 +65,13 @@ pub struct SessionCreate {
     pub platform: Option<Platform>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_notes: Option<bool>,
+    /// The talk mode asks the brain to end each utterance after this much
+    /// silence (200 to 10000 ms); absent: only input.audio.end ends one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_on_silence_ms: Option<u32>,
+    /// The talk mode answers only speech that names a listening agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addressed_only: Option<bool>,
     /// The app that started the brain proves its owner token with a fresh
     /// nonce and HMAC-SHA256(token, "freefall owner app\n" + nonce); the
     /// token itself never crosses the socket.
@@ -282,6 +289,14 @@ pub struct MemorySet {
     pub text: String,
 }
 
+/// The user names an agent; "" puts back the agent's own name.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct AgentName {
+    pub id: String,
+    pub name: String,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum RoutineAction {
@@ -324,6 +339,13 @@ pub struct Routine {
 #[serde(deny_unknown_fields)]
 pub struct RoutinesSet {
     pub routines: Vec<Routine>,
+}
+
+/// {agent name -> voice row id}: the voice each agent's say lines are spoken in.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct VoicesSet {
+    pub agents: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -379,8 +401,10 @@ pub enum ClientEvent {
     AxElements(AxElements),
     MemorySet(MemorySet),
     RoutinesSet(RoutinesSet),
+    VoicesSet(VoicesSet),
     AnswerInsert(AnswerInsert),
     DrawEvent(DrawEvent),
+    AgentName(AgentName),
 }
 
 /// One received text frame: the envelope's fields and the decoded event.
@@ -417,8 +441,10 @@ impl ClientEvent {
             ev::AX_ELEMENTS => ClientEvent::AxElements(d(kind, data)?),
             ev::MEMORY_SET => ClientEvent::MemorySet(d(kind, data)?),
             ev::ROUTINES_SET => ClientEvent::RoutinesSet(d(kind, data)?),
+            ev::VOICES_SET => ClientEvent::VoicesSet(d(kind, data)?),
             ev::ANSWER_INSERT => ClientEvent::AnswerInsert(d(kind, data)?),
             ev::DRAW_EVENT => ClientEvent::DrawEvent(d(kind, data)?),
+            ev::AGENT_NAME => ClientEvent::AgentName(d(kind, data)?),
             other if BRAIN_TO_CLIENT.contains(&other) => return Err(format!("{other} goes brain to client")),
             other => return Err(format!("unknown event {other}")),
         })
@@ -444,8 +470,10 @@ impl ClientEvent {
             ClientEvent::AxElements(_) => ev::AX_ELEMENTS,
             ClientEvent::MemorySet(_) => ev::MEMORY_SET,
             ClientEvent::RoutinesSet(_) => ev::ROUTINES_SET,
+            ClientEvent::VoicesSet(_) => ev::VOICES_SET,
             ClientEvent::AnswerInsert(_) => ev::ANSWER_INSERT,
             ClientEvent::DrawEvent(_) => ev::DRAW_EVENT,
+            ClientEvent::AgentName(_) => ev::AGENT_NAME,
         }
     }
 }

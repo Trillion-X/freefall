@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 import sys
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -16,9 +17,11 @@ from starlette.responses import Response
 from pydantic import BaseModel, Field
 
 from ..config import load_config
-from ..server import Session, socket_path
+from ..server import NOT_RUNNING, Session, socket_path
 
 Mode = Literal["dry-run", "background", "drive", "guide"]
+# The voice row this client's `say` lines are spoken in (audio/speak.py); "" = the brain's.
+VOICE = os.environ.get("FREEFALL_VOICE", "").strip() or None
 
 
 class LocalHTTP(FastMCP):
@@ -56,6 +59,12 @@ class Decision(BaseModel):
 class Bridge:
     def __init__(self):
         self.local = None
+        # This MCP client (one Claude chat, Codex, ...) to the brain: what the
+        # user says goes to the client they name, else the one active last.
+        self.client = "mcp_" + uuid.uuid4().hex
+        # What this MCP client calls itself (clientInfo.name: claude-code,
+        # codex, ...), read per request by build(); None outside a request.
+        self.kind = lambda: None
 
     async def close(self):
         if self.local:
@@ -90,7 +99,7 @@ class Bridge:
                 pass
         if conn is not None:
             reader, writer, token = conn
-            request = dict(op=op, **args)
+            request = dict(op=op, client=self.client, kind=self.kind(), **args)
             if token is not None:
                 request["token"] = token
             try:
@@ -106,6 +115,8 @@ class Bridge:
             if "value" in response:
                 await self.close()
                 return response["value"]
+        if op in ("listen", "whoami"):
+            raise ValueError(NOT_RUNNING)  # only the app hears push to talk and names agents
         if not self.local:
             self.local = Session(load_config())
         return await self.local.call(op, **args)
@@ -132,6 +143,21 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
         lifespan=None if http else lifespan,
     )
 
+    def kind():
+        try:
+            info = m.get_context().session.client_params.clientInfo
+        except (AttributeError, LookupError, ValueError):
+            return None
+        return info.name[:64] if info and info.name else None
+
+    bridge.kind = kind
+
+    @m.resource("freefall://agent", mime_type="application/json")
+    async def freefall_agent() -> str:
+        """Who you are to the user: {id, name, given, kind}. `given` is the name the user gave you in the
+        Freefall app; when set, pass it as freefall_listen's name, and say it is the name you answer to."""
+        return json.dumps(await bridge.call("whoami"))
+
     @m.tool()
     async def freefall_observe():
         """Return the latest JPEG, frame sequence, mode, label and task states."""
@@ -151,7 +177,7 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
     ) -> dict:
         """Start a task in `mode`, or in the app's current mode (Background by default; dry-run
         without the app). Poll freefall_task_status with task_id. Drive needs explicit app consent."""
-        return await bridge.call("run_task", text=text, mode=mode, provider=provider, decider=decider)
+        return await bridge.call("run_task", text=text, mode=mode, provider=provider, decider=decider, voice=VOICE)
 
     @m.tool()
     async def freefall_task_status(id: int) -> dict:
@@ -167,7 +193,7 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
     @m.tool()
     async def freefall_act(lines: list[str]) -> list[str]:
         """Run validated command lines in order through safety in the current mode. Coordinates are JPEG pixels."""
-        return await bridge.call("act", lines=lines)
+        return await bridge.call("act", lines=lines, voice=VOICE)
 
     @m.tool()
     async def freefall_point(instruction: str) -> list[str]:
@@ -175,7 +201,7 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
         Its clicks, moves and scrolls run through safety in the current mode. Needs FREEFALL_POINTER
         and a client capturing one target app."""
         quoted = instruction.replace("\\", "\\\\").replace('"', '\\"')
-        return await bridge.call("act", lines=[f'point "{quoted}"'])
+        return await bridge.call("act", lines=[f'point "{quoted}"'], voice=VOICE)
 
     @m.tool()
     async def freefall_decide(questions: list[Decision]) -> list[dict]:
@@ -186,6 +212,18 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
     async def freefall_stop() -> dict:
         """Cancel the current task and pending commands. A fresh frame is required to resume."""
         return await bridge.call("stop")
+
+    @m.tool()
+    async def freefall_listen(timeout_s: float = 60, name: str | None = None) -> dict:
+        """Wait up to timeout_s seconds (at most 600) for the next thing the user says to Freefall
+        with push to talk, and return {heard, text, heard_at, addressed, to}; {heard: false} when
+        nothing was said for you. `name` is the name you go by (a name the user gave you in the app,
+        read from the freefall://agent resource, wins): saying it reaches you. What the user
+        says without naming anyone goes to the agent that called Freefall most recently. While an
+        agent listens, speech goes to agents, not to Freefall's own planner; "stop" still stops.
+        Call it again after each answer to keep listening."""
+        heard = await bridge.call("listen", timeout_s=timeout_s, name=name)
+        return {"heard": True, **heard} if heard else {"heard": False}
 
     @m.tool()
     async def freefall_set_mode(mode: Mode) -> dict:

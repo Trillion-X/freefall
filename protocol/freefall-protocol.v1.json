@@ -73,10 +73,10 @@
         "type": {"enum": [
           "session.create", "input.text.append", "input.audio.end", "computer.command.results", "computer.input.nack",
           "task.activate", "task.dismiss", "task.finish", "confirm.reply", "client.state", "media.frame.meta",
-          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set",
-          "session.created", "computer.label.updated", "computer.commands", "computer.safety.started",
+          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set", "voices.set", "agent.name",
+          "session.created", "computer.label.updated", "input.audio.ended", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
-          "live.state", "live.transcript", "live.activity", "ax.query"
+          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
         "session": {"type": ["string", "null"], "maxLength": 128},
@@ -99,10 +99,13 @@
         {"if": {"properties": {"type": {"const": "ax.elements"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AXElements"}}}},
         {"if": {"properties": {"type": {"const": "memory.set"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/MemorySet"}}}},
         {"if": {"properties": {"type": {"const": "routines.set"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/RoutinesSet"}}}},
+        {"if": {"properties": {"type": {"const": "voices.set"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/VoicesSet"}}}},
         {"if": {"properties": {"type": {"const": "answer.insert"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AnswerInsert"}}}},
         {"if": {"properties": {"type": {"const": "draw.event"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/DrawEvent"}}}},
+        {"if": {"properties": {"type": {"const": "agent.name"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AgentName"}}}},
         {"if": {"properties": {"type": {"const": "session.created"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SessionCreated"}}}},
         {"if": {"properties": {"type": {"const": "computer.label.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LabelUpdated"}}}},
+        {"if": {"properties": {"type": {"const": "input.audio.ended"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AudioEnded"}}}},
         {"if": {"properties": {"type": {"const": "computer.commands"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/Commands"}}}},
         {"if": {"properties": {"type": {"enum": ["computer.safety.started", "computer.safety.finished"]}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SafetyEvent"}}}},
         {"if": {"properties": {"type": {"const": "confirm.request"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/ConfirmRequest"}}}},
@@ -114,7 +117,8 @@
         {"if": {"properties": {"type": {"const": "live.state"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveState"}}}},
         {"if": {"properties": {"type": {"const": "live.transcript"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveTranscript"}}}},
         {"if": {"properties": {"type": {"const": "live.activity"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveActivity"}}}},
-        {"if": {"properties": {"type": {"const": "ax.query"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AXQuery"}}}}
+        {"if": {"properties": {"type": {"const": "ax.query"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AXQuery"}}}},
+        {"if": {"properties": {"type": {"const": "agents.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AgentsUpdated"}}}}
       ]
     },
     "BrainEnvelope": {
@@ -149,6 +153,8 @@
         "confirmations": {"type": "boolean"},
         "platform": {"enum": ["macos", "windows", "linux"], "description": "The keyboard the planner writes for: ctrl shortcuts on windows and linux, cmd on macos. Absent: the brain assumes its own OS."},
         "app_notes": {"type": "boolean"},
+        "end_on_silence_ms": {"type": "integer", "minimum": 200, "maximum": 10000, "description": "The client's talk mode asks the brain to end each utterance after this much silence (its VAD); the brain then sends input.audio.ended. Absent: utterances end only on input.audio.end."},
+        "addressed_only": {"type": "boolean", "description": "The client's talk mode answers only speech that names a listening agent (freefall_listen name): anything else said is neither sent to an agent nor planned. Absent or false: speech that names no agent goes to the agent active last, else the planner."},
         "owner_nonce": {"type": "string", "pattern": "^[A-Za-z0-9]{32,128}$", "description": "Fresh per session, from the app that started the brain only."},
         "owner_proof": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "hex HMAC-SHA256(owner token, \"freefall owner app\\n\" + owner_nonce). The token itself is never sent."}
       },
@@ -212,6 +218,17 @@
         }}
       },
       "examples": [{"routines": []}, {"routines": [{"name": "weekly report", "plan": {"request": "Export this week", "target": "FixtureApp", "steps": [{"action": "press", "role": "AXButton", "label": "Export"}]}}]}]
+    },
+    "VoicesSet": {
+      "x-events": ["voices.set"], "x-direction": "client-to-brain",
+      "description": "Replace the voice each agent's say lines are spoken in, by the name the agent goes by (freefall_listen name); \"Freefall\" names the planner's own lines. A voice is a voice row id from the voice server's GET /v1/audio/voices. An agent not named speaks in its MCP server's FREEFALL_VOICE, else config voice, else the server's default. An empty object clears them.",
+      "type": "object", "required": ["agents"], "additionalProperties": false,
+      "properties": {
+        "agents": {"type": "object", "maxProperties": 64,
+                   "propertyNames": {"minLength": 1, "maxLength": 80},
+                   "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 200}}
+      },
+      "examples": [{"agents": {}}, {"agents": {"Claude": "record:voice:clive", "Freefall": "record:voice:lewis"}}]
     },
     "MemorySet": {
       "x-events": ["memory.set"], "x-direction": "client-to-brain",
@@ -380,6 +397,8 @@
         "decider": {"type": ["string", "null"]},
         "routines": {"type": "boolean", "description": "The brain accepts routines.set from this client."},
         "voice_local": {"type": "boolean", "description": "speech-to-text runs on this Mac (whisper-local); Live is refused"},
+        "speaks": {"type": "boolean", "description": "the brain speaks every say line on this Mac through its voice server; the client does not speak them itself"},
+        "voices": {"type": "array", "description": "with speaks: the voices the voice server can speak in now, for the client to offer per agent", "items": {"type": "object", "required": ["id", "label", "default"], "additionalProperties": false, "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "default": {"type": "boolean"}}}},
         "owner_proof": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Only to the session that proved the owner token: hex HMAC-SHA256(owner token, \"freefall owner brain\\n\" + owner_nonce). The app sends nothing else until it checks."}
       },
       "examples": [{"session": "s_1", "brain": "freefall/0.2", "provider": "fake:demo", "decider": "local", "voice_local": false}]
@@ -392,6 +411,36 @@
         "detail": {"type": "string"}
       },
       "examples": [{"label": "Listening"}]
+    },
+    "AgentsUpdated": {
+      "x-events": ["agents.updated"], "x-direction": "brain-to-client", "x-swift": "AgentsUpdated",
+      "description": "The agents connected to the brain over MCP (each Claude chat, Codex ...), sent when a session opens and whenever the list changes: an agent appears, is named, starts or stops waiting in freefall_listen, or goes quiet.",
+      "type": "object", "required": ["agents"], "additionalProperties": false,
+      "properties": {"agents": {"type": "array", "items": {"$ref": "#/$defs/Agent"}}},
+      "examples": [{"agents": []}, {"agents": [{"id": "mcp_0f3a", "name": "Ada", "kind": "claude-code", "listening": true}, {"id": "mcp_77c1", "name": null, "kind": "codex", "listening": false}]}]
+    },
+    "Agent": {
+      "x-swift": "AgentSeen", "x-direction": "brain-to-client",
+      "type": "object", "required": ["id", "name", "kind", "listening"], "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "description": "This MCP connection, new each time the agent's freefall mcp starts."},
+        "name": {"type": ["string", "null"], "description": "The name it answers to: the one the user gave it (agent.name), else the one it chose; saying it sends speech to it."},
+        "kind": {"type": ["string", "null"], "description": "What the MCP client calls itself (clientInfo.name: claude-code, codex ...)."},
+        "listening": {"type": "boolean", "description": "It is waiting in freefall_listen right now."}
+      }
+    },
+    "AgentName": {
+      "x-events": ["agent.name"], "x-direction": "client-to-brain", "x-swift": "AgentName",
+      "description": "The user names an agent from agents.updated (\"\": back to its own name). The agent reads it from the freefall://agent MCP resource, and speech that says it reaches that agent.",
+      "type": "object", "required": ["id", "name"], "additionalProperties": false,
+      "properties": {"id": {"type": "string", "maxLength": 128}, "name": {"type": "string", "maxLength": 64}},
+      "examples": [{"id": "mcp_0f3a", "name": "Ada"}]
+    },
+    "AudioEnded": {
+      "x-events": ["input.audio.ended"], "x-direction": "brain-to-client",
+      "description": "The brain heard the end of an utterance after end_on_silence_ms of silence and is transcribing it; the client's talk mode keeps or closes its microphone.",
+      "type": "object", "additionalProperties": false, "properties": {},
+      "examples": [{}]
     },
     "Commands": {
       "x-events": ["computer.commands"], "x-direction": "brain-to-client", "x-swift": "CommandsEvent",

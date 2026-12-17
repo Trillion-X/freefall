@@ -651,10 +651,11 @@ def brain_entitlements(adhoc: bool, out_dir: Path) -> Path:
     return path
 
 
-def codesign_args(identity: str | None, entitlements: Path | None = None) -> list[str]:
+def codesign_args(identity: str | None, entitlements: Path | None = None, local: bool = False) -> list[str]:
+    """`local`: the self-signed identity of app/scripts/local-identity.sh, which Apple's timestamp server refuses."""
     args = ["codesign", "--force", "--options", "runtime"]
     if identity:
-        args += ["--timestamp", "--sign", identity]
+        args += ["--timestamp=none" if local else "--timestamp", "--sign", identity]
     else:
         args += ["--sign", "-"]
     if entitlements:
@@ -662,25 +663,24 @@ def codesign_args(identity: str | None, entitlements: Path | None = None) -> lis
     return args
 
 
-def sign(app: Path, identity: str | None, work: Path) -> None:
+def sign(app: Path, identity: str | None, work: Path, local: bool = False) -> None:
     brain = app / BRAIN_DIR
     libs, exes = macho_files(brain)
-    ents = brain_entitlements(identity is None, work)
+    # A local identity has no team ID either, so the brain's libraries cannot share one.
+    ents = brain_entitlements(identity is None or local, work)
     for chunk in range(0, len(libs), 64):
         subprocess.run(
-            codesign_args(identity) + [str(p) for p in libs[chunk : chunk + 64]],
+            codesign_args(identity, local=local) + [str(p) for p in libs[chunk : chunk + 64]],
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-    subprocess.run(codesign_args(identity, ents) + [str(p) for p in exes], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(codesign_args(identity, ents, local) + [str(p) for p in exes], check=True, stderr=subprocess.DEVNULL)
     app_ents = ROOT / "app/Resources/Freefall.entitlements"
-    subprocess.run(codesign_args(identity, app_ents) + [str(app)], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run(codesign_args(identity, app_ents, local) + [str(app)], check=True, stderr=subprocess.DEVNULL)
     subprocess.run(["codesign", "--verify", "--strict", "--deep", str(app)], check=True)
-    log(
-        f"signed {len(libs)} libraries, {len(exes)} brain executables and the app "
-        f"({'Developer ID' if identity else 'ad-hoc'}, hardened runtime)"
-    )
+    kind = "local identity" if local else "Developer ID" if identity else "ad-hoc"
+    log(f"signed {len(libs)} libraries, {len(exes)} brain executables and the app ({kind}, hardened runtime)")
 
 
 # ---------------------------------------------------------------- plan
@@ -706,6 +706,15 @@ def plan(env: dict[str, str]) -> dict:
         missing = [n for n, v in zip(names, key) if not v]
     else:
         missing = ["FREEFALL_NOTARY_PROFILE (or FREEFALL_NOTARY_KEY, FREEFALL_NOTARY_KEY_ID, FREEFALL_NOTARY_ISSUER)"]
+    local = env.get("FREEFALL_LOCAL_IDENTITY", "").strip()
+    if not identity and local:
+        return {
+            "mode": "local",
+            "identity": local,
+            "notary": [],
+            "why": "FREEFALL_LOCAL_SIGN: this Mac's own signing identity, so macOS permissions survive rebuilds; "
+            "not notarized, for this Mac only",
+        }
     if not identity:
         return {
             "mode": "adhoc",
@@ -747,6 +756,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--app", type=Path, required=True)
     g.add_argument("--identity", default="")
     g.add_argument("--work", type=Path, required=True)
+    g.add_argument("--local", action="store_true", help="the identity is this Mac's local one (no timestamp, no team)")
     p = sub.add_parser("plan")
     p.add_argument("--field", choices=["mode", "identity", "notary", "why"])
     sub.add_parser("lock")
@@ -766,7 +776,7 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "stage":
         stage(a.app, a.cache)
     elif a.cmd == "sign":
-        sign(a.app, a.identity or None, a.work)
+        sign(a.app, a.identity or None, a.work, a.local)
     elif a.cmd == "lock":
         for target in TARGETS:
             write_lock(target=target)

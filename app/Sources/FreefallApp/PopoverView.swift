@@ -173,7 +173,7 @@ struct PopoverView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(state.listening ? "Stop listening" : "Talk")
-            .help("Talk: hold \(state.companion.talk.display)")
+            .help("Talk: \(state.companion.talk.display), \(state.talkMode.name.lowercased())")
             TextField("Ask Freefall to do something", text: $state.draft)
                 .textFieldStyle(.plain)
                 .font(T.body)
@@ -192,15 +192,14 @@ struct PopoverView: View {
     /// shortcut that already existed), plus the instant commands.
     var talkHint: some View {
         HStack(spacing: 6) {
-            Text("Hold").font(T.caption).foregroundStyle(P.ink2)
             Keycap(text: state.companion.talk.display)
-            Text("to talk from any app").font(T.caption).foregroundStyle(P.ink2)
+            Text(state.talkMode.name).font(T.caption).foregroundStyle(P.ink2).lineLimit(1)
             Spacer(minLength: 4)
             Text("Instant: \u{201C}scroll down\u{201D}").font(T.caption).foregroundStyle(P.ink3).lineLimit(1)
                 .help("Instant commands need no model: " + Freefall.instantExamples.joined(separator: ", "))
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Talk shortcut: hold \(state.companion.talk.words), from any app")
+        .accessibilityLabel("Talk shortcut: \(state.companion.talk.words), \(state.talkMode.name.lowercased()), from any app")
     }
 
     /// Under the talk hint: the shortcut was changed for this Mac, or the
@@ -240,7 +239,7 @@ struct PopoverView: View {
                     .font(T.caption).foregroundStyle(P.ink2).lineLimit(1)
             }
             Spacer()
-            Toggle("", isOn: Binding(get: { state.live }, set: { state.setLive($0) }))
+            Toggle("", isOn: Binding(get: { state.live || state.handsFree }, set: { state.setLive($0) }))
                 .toggleStyle(.switch).controlSize(.small).labelsHidden()
                 .accessibilityLabel("Live mode")
         }

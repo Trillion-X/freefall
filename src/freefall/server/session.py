@@ -19,8 +19,10 @@ from .. import draw, instant
 from ..app_notes import AppNotes
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
+from ..audio.speak import Speaker
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
+from ..audio.vad import EnergyVAD
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
 from ..commands import PIXELS
@@ -28,7 +30,7 @@ from ..config import split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
 from ..capture.ring import FrameRing
 from ..clock import SessionClock
-from ..commands import MAX_TYPE_CHARS, quote
+from ..commands import MAX_TYPE_CHARS, Command, parse_line, quote
 from ..decide import Question, get_decider
 from ..providers import get_provider
 from ..redact import error_text, redact
@@ -53,6 +55,21 @@ WARM_VENDORS = {"chatgpt", "codex"}
 TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that game", "under that")
 HISTORY_TTL_S = 30 * 60  # an earlier task is context for half an hour
 MAX_MEMORY_CHARS = 2000
+MAX_AGENT_VOICES = 64
+# The name the planner's own `say` lines go by in voices.set.
+PLANNER_NAME = "Freefall"
+
+
+def said_only(lines):
+    """The parsed commands when every line of an act is a `say`, else None."""
+    if (
+        not isinstance(lines, list)
+        or not lines
+        or not all(isinstance(x, str) and "\n" not in x and "\r" not in x for x in lines)
+    ):
+        return None
+    cmds = [parse_line(line) for line in lines]
+    return cmds if all(isinstance(c, Command) and c.verb == "say" for c in cmds) else None
 
 
 class LiveStartError(ValueError):
@@ -222,8 +239,11 @@ MAX_TALK_S = 120
 
 
 class Session:
-    def __init__(self, cfg, ws=None, task_ids=None):
+    def __init__(self, cfg, ws=None, task_ids=None, hearing=None):
         self.ws = ws
+        # The brain's MCP listeners (Hub.hearing): what the user says goes to
+        # the agent they talk to while one listens, else to the planner.
+        self.hearing = hearing
         self.local = ws is None
         self.cfg = cfg
         self.id = "s_" + uuid.uuid4().hex
@@ -235,6 +255,13 @@ class Session:
         self.tasks = TaskStore(next_id=task_ids)
         self.mode = "dry-run"
         self.modes = {"dry-run"}
+        # Speaks every `say` line on this Mac (audio/speak.py), in every mode.
+        # `voice` is the voice row the client now acting asked for (MCP:
+        # FREEFALL_VOICE); None = config `voice`, else the server's default.
+        self.speaker = Speaker.from_config(cfg)
+        self.voice = None
+        # voices.set lives on the Hub's Hearing, shared with every MCP call.
+        self.agent_voices = hearing.voices if hearing is not None else {}
         self.consent = False
         self._publish_lock = asyncio.Lock()
         self._published_tasks: dict[int, tuple[str, bool, bool]] = {}
@@ -245,6 +272,14 @@ class Session:
         self.audio = bytearray()
         # Push to talk ran past MAX_TALK_S: the rest is dropped and input.audio.end says so.
         self.audio_overflow = False
+        # The client's talk mode asked the brain to end each utterance after this much silence
+        # (session.create `end_on_silence_ms`): the brain's own VAD segments the audio, so the mic may
+        # stay open between utterances and nothing but speech is kept or transcribed.
+        self.silence_vad: EnergyVAD | None = None
+        # The talk mode answers only speech that names a listening agent
+        # (session.create `addressed_only`): the agent's name is the wake word,
+        # and anything else said is neither sent to an agent nor planned.
+        self.addressed_only = False
         self.job = None
         # A Live `act` or `draw` batch holds the turn (live_turn). idle()
         # watches this as well as `job`: Live does not use `job`, and a second
@@ -447,6 +482,15 @@ class Session:
         self.platform = platform
         if data.get("app_notes") is False:
             self.app_notes = False
+        silence = data.get("end_on_silence_ms")
+        if silence is not None and not (type(silence) is int and 200 <= silence <= 10000):
+            raise ValueError("invalid end_on_silence_ms")
+        self.silence_vad = EnergyVAD(rate=24000, hangover_ms=silence) if silence else None
+        addressed_only = data.get("addressed_only", False)
+        if type(addressed_only) is not bool:
+            raise ValueError("invalid addressed_only")
+        self.addressed_only = addressed_only
+        voices = await self.speaker.voices() if self.speaker else None
         await self.emit(
             "session.created",
             session=self.id,
@@ -456,6 +500,9 @@ class Session:
             # Speech-to-text runs on this Mac (whisper-local): the app says
             # "your voice stays on this Mac" only when its brain reports this.
             voice_local=voice_stays_local(self.cfg),
+            # The brain speaks every `say` on this Mac (audio/speak.py): the app does not speak them a second time,
+            # and offers these voices for each agent.
+            **({"speaks": True, "voices": voices} if voices is not None else {"speaks": False}),
             **({"routines": True} if "routines" in self.capabilities else {}),
             **({"owner_proof": self.owner_proof} if self.owner_proof else {}),
         )
@@ -490,6 +537,13 @@ class Session:
             if len(payload) % 2:
                 self.drop_audio()
                 raise ValueError("invalid PCM16")
+            if self.silence_vad is not None:
+                if self.speaker is not None and self.speaker.speaking:
+                    return  # the open mic hears this Mac's own voice, never taken for the person (audio/speak.py)
+                for ev in self.silence_vad.feed(payload, emit_speech=False):
+                    if ev.kind == "end":
+                        asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm))
+                return
             if self.audio_overflow:
                 return  # past the cap: dropped until input.audio.end, which says so
             if len(self.audio) + len(payload) > 24000 * 2 * MAX_TALK_S:
@@ -574,6 +628,24 @@ class Session:
                 return  # a bad setting or STT: transcribe at release as before
         self.early.feed(payload, self.audio)
 
+    async def hear_utterance(self, pcm, early=None):
+        """One utterance ended (talk keys or silence): transcribe it, unless the last one is still being transcribed."""
+        if self.transcription and not self.transcription.done():
+            if early is not None:
+                early.cancel()  # never prepend it to the next utterance
+            await self.emit("error", code="audio_busy", message="Still transcribing, try again")
+            return
+        if not pcm:
+            await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
+            return
+        self.transcription = asyncio.create_task(self.listen(pcm, early))
+
+    async def silence_ended(self, pcm):
+        """The VAD heard the end of an utterance: the client's talk mode closes or keeps its mic (input.audio.ended)."""
+        self.request_pointer = None
+        await self.hear_utterance(pcm)
+        await self.emit("input.audio.ended")
+
     async def listen(self, pcm, early=None):
         try:
             failure = None
@@ -591,6 +663,8 @@ class Session:
             # those are not a request, so nothing is planned for them.
             text = clean_transcript(text)
             if not text:
+                # Logged (never the audio): an utterance that ended unheard is told apart from one that never ended.
+                log(f"push to talk: no speech heard in {len(pcm) / 48000:.1f} s of audio")
                 await self.emit("error", code="audio", message="No speech heard")
                 return
             failure = "Speech recognized. Task did not start."
@@ -600,7 +674,15 @@ class Session:
                 failure = "Heard stop. Could not stop the task."
                 await self.stop()
                 return
+            if self.hearing is not None and (heard := self.hearing.deliver(text, self.addressed_only)) is not None:
+                log(f"push to talk: heard for {redact(heard['to'])}")
+                await self.emit("computer.label.updated", label=self.status, detail=f"Sent to {heard['to']}")
+                return
+            if self.addressed_only:
+                log("push to talk: heard, no agent named")
+                return  # the talk mode answers only when an agent is named: this was said to someone else
             if not self.guard_tripped():
+                log("push to talk: heard, no agent listening: planned")
                 await self.start(text, user=True)  # spoken by the user
         except MissingSTTKey as exc:
             await self.audio_error(
@@ -697,19 +779,18 @@ class Session:
                 # Both are ordinary at the talk keys, not protocol errors: a
                 # tap shorter than the mic's start-up sends no PCM, and a
                 # second utterance can end while the first is transcribing.
-                if self.transcription and not self.transcription.done():
-                    self.drop_audio()  # never prepend it to the next utterance
-                    await self.emit("error", code="audio_busy", message="Still transcribing, try again")
-                    return
-                if not self.audio:
-                    await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
-                    return
                 # Where a spoken "click" lands: the pointer when the talk keys
                 # were released (instant commands).
                 self.request_pointer = _point(d.get("pointer"))
+                if self.silence_vad is not None:
+                    # The talk key closed the mic mid-utterance: what the VAD holds is the request.
+                    await self.hear_utterance(self.silence_vad.utterance())
+                    self.silence_vad = EnergyVAD(rate=24000, hangover_ms=self.silence_vad.hangover_ms)
+                    return
                 early, self.early = self.early, None
-                self.transcription = asyncio.create_task(self.listen(bytes(self.audio), early))
+                pcm = bytes(self.audio)
                 self.audio.clear()
+                await self.hear_utterance(pcm, early)
             case "input.text.append":
                 self.request_pointer = _point(d.get("pointer"))
                 replay = d.get("replay", False)
@@ -754,6 +835,8 @@ class Session:
                 await self.stop()
                 if d.get("scope") == "escape":
                     await self.live_stop()  # Esc twice ends the live session too
+            case "voices.set":
+                self.set_voices(d.get("agents"))
             case "routines.set":
                 if "routines" not in self.capabilities:
                     raise ValueError("routines unavailable")
@@ -776,6 +859,11 @@ class Session:
                     await self.live_start(d.get("provider"), speak=d.get("speak") is True)
             case "live.stop":
                 await self.live_stop()
+            case "agent.name":
+                # The user named an agent in the app: what they say reaches it by that name.
+                if self.hearing is None:
+                    raise ValueError("no agents in this session")
+                self.hearing.give_name(d.get("id"), d.get("name"))
             case "ax.result":
                 self.resolve(d["query_id"], d)
             case "ax.elements":
@@ -991,6 +1079,8 @@ class Session:
         self.idle()
         if not text.strip():
             raise ValueError("empty task")
+        if user:
+            self.voice = self.agent_voice(PLANNER_NAME)  # the planner's own lines
         self.validate_mode(mode or self.mode)
         routine = None
         if user and key is None and provider is None:
@@ -1498,8 +1588,26 @@ class Session:
         self.job = asyncio.create_task(run())
         return self.job
 
+    def set_voices(self, agents):
+        """voices.set: {agent name -> voice row id}, replacing the last one."""
+        if not isinstance(agents, dict) or len(agents) > MAX_AGENT_VOICES:
+            raise ValueError("invalid voices")
+        for name, voice in agents.items():
+            if not (
+                isinstance(name, str) and 1 <= len(name) <= 80 and isinstance(voice, str) and 1 <= len(voice) <= 200
+            ):
+                raise ValueError("invalid voices")
+        self.agent_voices.clear()
+        self.agent_voices.update(agents)
+
+    def agent_voice(self, name):
+        """The voice the app set for `name`, else None (config `voice`, else the server's default)."""
+        return self.agent_voices.get(name)
+
     async def stop(self, notify=True):
         self.stopping = True
+        if self.speaker:
+            await self.speaker.stop()
         try:
             cancelled = []
             tools = []
@@ -1551,6 +1659,16 @@ class Session:
             await self.stop(False)
 
     async def call(self, op, **args):
+        if op == "act" and (said := said_only(args.get("lines"))):
+            # Speaking acts on nothing on the screen: it needs no frame, no
+            # capture and no Screen Recording, in any mode.
+            self.idle()
+            self.voice = args.get("voice")
+            for cmd in said:
+                await self.emit("say", text=cmd.args["text"])
+                if self.speaker:
+                    self.speaker.say(cmd.args["text"], self.voice)
+            return [f"{cmd.as_written} (ok)" for cmd in said]
         if self.local and op == "run_task":
             self.validate_mode(args.get("mode") or self.mode)
         if self.local and op in ("observe", "run_task", "act", "decide") and not self.capture:
@@ -1606,6 +1724,7 @@ class Session:
                 return dict(stopped=True)
             case "run_task":
                 args.pop("user", None)
+                self.voice = args.pop("voice", None)
                 # The caller names where frames go only within what the user
                 # configured (public #957): anything else is refused, never
                 # swapped for another backend.
@@ -1619,6 +1738,7 @@ class Session:
                 return await self.start(**args, user=False)  # an MCP client, not the user
             case "act":
                 self.idle()
+                self.voice = args.get("voice")
                 self.validate_mode(self.mode)
 
                 async def act():

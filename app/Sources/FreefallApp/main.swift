@@ -278,8 +278,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let talk = state.companion.talk
         refreshIndicator()  // the tooltip names the chosen talk shortcut
         let h = Hotkey(id: 1, keyCode: UInt32(talk.keyCode), modifiers: talk.carbonModifiers,
-                       down: { [weak self] in self?.state.startListening() },
-                       up: { [weak self] in self?.state.stopListening() })
+                       down: { [weak self] in self?.state.talk(.keyDown) },
+                       up: { [weak self] in self?.state.talk(.keyUp) })
         if h.registered { hotkey = h } else { taken.append(talk.display) }
         if let stop = state.companion.stop {
             let s = Hotkey(id: 2, keyCode: UInt32(stop.keyCode), modifiers: stop.carbonModifiers,
@@ -370,6 +370,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             }
             m.addItem(.separator())
         }
+        m.addItem(talkModeMenu())
+        if !state.voices.isEmpty { m.addItem(agentVoicesMenu()) }
+        m.addItem(.separator())
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         m.addItem(settings)
@@ -378,6 +381,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc func openSettingsWindow() { show("settings") }
+
+    /// "Talk": one item per talk-mode row, the one in use checked.
+    func talkModeMenu() -> NSMenuItem {
+        let item = NSMenuItem(title: "Talk", action: nil, keyEquivalent: "")
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for mode in state.talkModes {
+            let choice = NSMenuItem(title: mode.name, action: #selector(pickTalkMode(_:)), keyEquivalent: "")
+            choice.target = self
+            choice.representedObject = mode.id
+            choice.state = mode.id == state.talkMode.id ? .on : .off
+            menu.addItem(choice)
+        }
+        item.submenu = menu
+        return item
+    }
+
+    /// "Voices": each agent (Freefall itself and every agent connected or remembered), each with every voice the
+    /// brain's voice server speaks in, the agent's own checked. The voices are the server's rows, never a list here.
+    func agentVoicesMenu() -> NSMenuItem {
+        let item = NSMenuItem(title: "Voices", action: nil, keyEquivalent: "")
+        let agents = NSMenu()
+        agents.autoenablesItems = false
+        for agent in state.agentsWithVoices {
+            let current = state.voice(of: agent)
+            let label = state.voices.first { $0.id == current }?.label
+            let agentItem = NSMenuItem(title: label.map { "\(agent): \($0)" } ?? agent, action: nil, keyEquivalent: "")
+            let choices = NSMenu()
+            choices.autoenablesItems = false
+            for voice in state.voices {
+                let choice = NSMenuItem(title: voice.label, action: #selector(pickAgentVoice(_:)), keyEquivalent: "")
+                choice.target = self
+                choice.representedObject = [agent, voice.id]
+                choice.state = voice.id == current ? .on : .off
+                choices.addItem(choice)
+            }
+            agentItem.submenu = choices
+            agents.addItem(agentItem)
+        }
+        item.submenu = agents
+        return item
+    }
+
+    @objc func pickAgentVoice(_ sender: NSMenuItem) {
+        guard let pick = sender.representedObject as? [String], pick.count == 2 else { return }
+        state.setVoice(pick[1], of: pick[0])
+    }
+
+    @objc func pickTalkMode(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        state.companion.talkMode = id
+    }
 
     /// The app menu's update item follows the update phase (title, progress, enabled).
     func refreshUpdateItem() {

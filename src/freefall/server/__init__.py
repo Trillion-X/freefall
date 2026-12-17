@@ -18,13 +18,17 @@ import secrets
 import struct
 import sys
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 
 from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from .dispatch import DryRunOnly, MissingKey
+from .hearing import Hearing
 from .session import Session
+
+NOT_RUNNING = "Freefall is not open: open the Freefall app, then talk with push to talk"
 
 
 def socket_path(port):
@@ -85,6 +89,33 @@ class Hub:
         # before it gets "unknown task", not a newer task (public #1039).
         self.task_ids = functools.partial(next, itertools.count(1))
         self._nonces = set()  # owner nonces already used: a proof is good once
+        # The MCP clients listening for what the user says (hearing.py),
+        # shared by every session: a reconnecting app keeps its listeners.
+        self.hearing = Hearing()
+        self.hearing.on_change = self.agents_changed
+        self._telling: set[asyncio.Task] = set()
+
+    def agents_changed(self, agents: list[dict]) -> None:
+        """Tell every app session which agents are there (agents.updated)."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return  # no app is connected outside the brain's loop
+        for s in list(self.sessions):
+            task = loop.create_task(self._tell_agents(s, agents))
+            self._telling.add(task)  # kept until sent: a dropped task could be collected mid-send
+            task.add_done_callback(self._telling.discard)
+
+    @staticmethod
+    async def _tell_agents(s, agents: list[dict]) -> None:
+        with suppress(ConnectionClosed):  # the app left; its next session gets the list on create
+            await s.emit("agents.updated", agents=agents)
+
+    async def sweep_agents(self, every_s: float = 15.0) -> None:
+        """Agents that went quiet leave the app's list within every_s of their TTL."""
+        while True:
+            await asyncio.sleep(every_s)
+            self.hearing.sweep()
 
     @property
     def owner_only(self) -> bool:
@@ -111,7 +142,7 @@ class Hub:
         if ws.request.path != "/v1/session":
             await ws.close(1008, "expected /v1/session")
             return
-        s = Session(self.cfg, ws, task_ids=self.task_ids)
+        s = Session(self.cfg, ws, task_ids=self.task_ids, hearing=self.hearing)
         try:
             async with asyncio.timeout(10):
                 raw = await ws.recv()
@@ -132,6 +163,7 @@ class Hub:
             s.owner_proof = proof
             await s.create(first["data"])
             self.sessions.add(s)
+            await s.emit("agents.updated", agents=self.hearing.agents())
             async for msg in ws:
                 try:
                     await s.receive(msg)
@@ -163,7 +195,24 @@ class Hub:
             self.sessions.discard(s)
             await s.close()
 
+    async def listen(self, reader, client, req) -> dict | None:
+        """The next utterance for `client`; None after the timeout or once
+        the caller hangs up (its end of the connection closes)."""
+        if not isinstance(client, str):
+            raise ValueError("listen needs a client")
+        if not self.sessions:
+            raise ValueError(NOT_RUNNING)
+        timeout_s = req.get("timeout_s", 60)
+        if not isinstance(timeout_s, (int, float)) or isinstance(timeout_s, bool):
+            raise ValueError("invalid timeout_s")
+        gone = asyncio.ensure_future(reader.read(1))
+        try:
+            return await self.hearing.next(client, req.get("name"), float(timeout_s), gone)
+        finally:
+            gone.cancel()
+
     async def control(self, reader, writer, *, token=None):
+        client = heard = None
         try:
             async with asyncio.timeout(5):
                 line = await reader.readline()
@@ -172,11 +221,27 @@ class Hub:
                 presented = req.pop("token", None) if isinstance(req, dict) else None
                 if not isinstance(presented, str) or not hmac.compare_digest(presented, token):
                     raise ValueError("unauthorized")
-            if not self.sessions:
+            # Each MCP client names itself: its calls make it the most
+            # recently active listener (hearing.py).
+            client = req.pop("client", None)
+            kind = req.pop("kind", None)
+            if client is not None:
+                self.hearing.touch(client, kind)
+            if req.get("op") == "listen":
+                result = {"value": (heard := await self.listen(reader, client, req))}
+            elif req.get("op") == "whoami":
+                if not isinstance(client, str):
+                    raise ValueError("whoami needs a client")
+                result = {"value": self.hearing.whoami(client)}
+            elif not self.sessions:
                 result = {"offline": True}
             elif len(self.sessions) > 1:
                 raise ValueError("connect only one app for MCP control")
             else:
+                # The voice the app set for this agent's name wins over the one
+                # its MCP server was started with (FREEFALL_VOICE).
+                if req.get("op") in ("act", "run_task") and (voice := self.hearing.voice_for(client)):
+                    req["voice"] = voice
                 result = {"value": await next(iter(self.sessions)).call(**req)}
         except ValueError as exc:
             result = {"error": str(exc)}
@@ -185,6 +250,9 @@ class Hub:
         try:
             writer.write(json.dumps(result).encode() + b"\n")
             await writer.drain()
+        except (ConnectionError, OSError):
+            if heard is not None:
+                self.hearing.give_back(client, heard)  # never lost to a caller that hung up
         finally:
             writer.close()
 
@@ -258,4 +326,4 @@ async def serve(host, port, cfg):
         else:
             control = await asyncio.start_unix_server(hub.control, path)
         async with control:
-            await asyncio.Future()
+            await hub.sweep_agents()

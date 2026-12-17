@@ -35,13 +35,18 @@ pub mod ev {
     /// macOS app companion events; this skeleton does not send them yet.
     pub const MEMORY_SET: &str = "memory.set";
     pub const ROUTINES_SET: &str = "routines.set";
+    pub const VOICES_SET: &str = "voices.set";
     pub const ANSWER_INSERT: &str = "answer.insert";
     /// TODO(draw): drawing feedback (docs/draw.md); sent only by clients with
     /// the `draw` capability, which this client does not have yet.
     pub const DRAW_EVENT: &str = "draw.event";
+    /// The user names an agent from agents.updated ("": back to its own name).
+    pub const AGENT_NAME: &str = "agent.name";
     // brain -> client
     pub const SESSION_CREATED: &str = "session.created";
     pub const LABEL_UPDATED: &str = "computer.label.updated";
+    /// The brain ended an utterance on silence (session.create end_on_silence_ms).
+    pub const INPUT_AUDIO_ENDED: &str = "input.audio.ended";
     pub const COMMANDS: &str = "computer.commands";
     pub const SAFETY_STARTED: &str = "computer.safety.started";
     pub const SAFETY_FINISHED: &str = "computer.safety.finished";
@@ -55,9 +60,11 @@ pub mod ev {
     pub const LIVE_TRANSCRIPT: &str = "live.transcript";
     pub const LIVE_ACTIVITY: &str = "live.activity";
     pub const AX_QUERY: &str = "ax.query";
+    /// The agents connected to the brain over MCP, whenever that list changes.
+    pub const AGENTS_UPDATED: &str = "agents.updated";
 }
 
-pub const CLIENT_TO_BRAIN: [&str; 19] = [
+pub const CLIENT_TO_BRAIN: [&str; 21] = [
     ev::SESSION_CREATE,
     ev::INPUT_TEXT_APPEND,
     ev::INPUT_AUDIO_END,
@@ -75,12 +82,15 @@ pub const CLIENT_TO_BRAIN: [&str; 19] = [
     ev::AX_ELEMENTS,
     ev::MEMORY_SET,
     ev::ROUTINES_SET,
+    ev::VOICES_SET,
     ev::ANSWER_INSERT,
     ev::DRAW_EVENT,
+    ev::AGENT_NAME,
 ];
-pub const BRAIN_TO_CLIENT: [&str; 15] = [
+pub const BRAIN_TO_CLIENT: [&str; 17] = [
     ev::SESSION_CREATED,
     ev::LABEL_UPDATED,
+    ev::INPUT_AUDIO_ENDED,
     ev::COMMANDS,
     ev::SAFETY_STARTED,
     ev::SAFETY_FINISHED,
@@ -94,6 +104,7 @@ pub const BRAIN_TO_CLIENT: [&str; 15] = [
     ev::LIVE_TRANSCRIPT,
     ev::LIVE_ACTIVITY,
     ev::AX_QUERY,
+    ev::AGENTS_UPDATED,
 ];
 
 /// Capabilities this skeleton implements. `live` and `voice.out` come later.

@@ -281,7 +281,64 @@ final class AppState: ObservableObject {
                 shortcutsChanged?()
             }
             if companion.memoryEnabled != oldValue.memoryEnabled { sendMemory() }
+            if companion.talkMode != oldValue.talkMode { talkModeChanged(from: oldTalkMode(oldValue)) }
+            if companion.agentVoices != oldValue.agentVoices { sendAgentVoices() }
         }
+    }
+
+    private func talkModeChanged(from old: TalkMode) {
+        if listening { stopListening() }
+        // The brain's silence ending is set when its session opens; the new session opens the mic itself if it should.
+        if talkMode.end_on_silence_ms != old.end_on_silence_ms || talkMode.addressed_only != old.addressed_only {
+            connect()
+        } else {
+            startIfAlwaysListening()
+        }
+    }
+
+    /// Every way to talk: the app's rows and the person's own (TalkModes).
+    let talkModes = TalkModes.load(shipped: Bundle.main.url(forResource: "talk-modes", withExtension: "json"))
+    /// The talk mode in use. The app always ships its rows, so one is there.
+    var talkMode: TalkMode { oldTalkMode(companion) }
+    private func oldTalkMode(_ c: CompanionSettings) -> TalkMode {
+        TalkModes.chosen(c.talkMode, in: talkModes)
+            ?? TalkMode(id: "hold", name: "Hold to talk", starts: .keyDown, stops: [.keyUp])
+    }
+
+    /// The talk shortcut or the connection did something: open or close the microphone as the talk mode says.
+    func talk(_ event: TalkMode.Event) {
+        switch TalkModes.action(event, mode: talkMode, listening: listening) {
+        case .start: startListening()
+        case .stop: stopListening()
+        case .none: if event == .keyDown { session?.stopSpeaking() }  // the talk shortcut still silences Freefall
+        }
+    }
+
+    /// The voices the brain's voice server speaks in (session.created `voices`); empty when the brain speaks nothing.
+    @Published var voices: [VoiceChoice] = []
+    /// The agents the brain reports (agents.updated), by the name each goes by.
+    @Published var agentNames: [String] = []
+    /// Freefall's own planner speaks under this name (the brain's PLANNER_NAME), so it has a voice of its own too.
+    static let ownAgentName = "Freefall"
+    /// Every agent the menu offers a voice for: Freefall itself, the ones there now, and any with a saved voice.
+    var agentsWithVoices: [String] {
+        var out = [Self.ownAgentName]
+        for name in agentNames + (companion.agentVoices ?? [:]).keys.sorted() where !out.contains(name) { out.append(name) }
+        return out
+    }
+    /// The voice an agent speaks in: its pick, else the server's default.
+    func voice(of agent: String) -> String? {
+        companion.agentVoices?[agent] ?? voices.first { $0.default }?.id
+    }
+    func setVoice(_ voice: String, of agent: String) {
+        var picks = companion.agentVoices ?? [:]
+        picks[agent] = voice
+        companion.agentVoices = picks
+    }
+    func sendAgentVoices() { session?.setVoices(companion.agentVoices ?? [:]) }
+
+    private func startIfAlwaysListening() {
+        if talkMode.starts == .connected, status == .connected, !listening { talk(.connected) }
     }
     /// Set by the app delegate: re-register the global shortcuts.
     var shortcutsChanged: (() -> Void)?
@@ -348,7 +405,10 @@ final class AppState: ObservableObject {
     let overlay = OverlayController()
     let brain = BrainProcess()
     /// Keychain read for the brain we start; `--self-test` reads nothing.
-    var brainKeys: ([String]) -> [String: String] = { KeychainStore.keys(for: $0) }
+    /// Keys the Keychain lacks come from the person's key helper when one is set (KeyHelper).
+    lazy var brainKeys: ([String]) -> [String: String] = { [defaults] accounts in
+        KeyHelper.keys(for: accounts, keychain: KeychainStore.keys(for: accounts), helper: KeyHelper.load(from: defaults))
+    }
     /// Is a key saved for this account (existence only); `--shot` answers without the Keychain.
     var keyIsSaved: (String) -> Bool = { AppState.keyPresence.has($0) }
     /// Remembered for a few seconds: the popover's model card asks on every redraw.
@@ -759,6 +819,8 @@ final class AppState: ObservableObject {
         cfg.drawingsVisible = drawingsVisible
         overlay.drawing.setVisibleToModel(drawingsVisible)
         cfg.speakLive = liveVoice
+        cfg.endOnSilenceMs = talkMode.end_on_silence_ms
+        cfg.addressedOnly = talkMode.addressed_only == true
         cfg.speech = speechSettings
         // Read only when the cloud voice is picked; it stays in this process.
         cfg.speechKey = { KeychainStore.read(account: "OPENAI_API_KEY") }
@@ -788,6 +850,9 @@ final class AppState: ObservableObject {
             self.brainReportsVoiceLocal = created.voice_local
             self.rememberedTaskIDs.removeAll()
             self.sendMemory()  // before any queued request, so its plan gets it
+            self.voices = created.speaks == true ? created.voices ?? [] : []
+            self.sendAgentVoices()
+            self.startIfAlwaysListening()
             let queued = self.pendingText
             self.pendingText.removeAll()
             queued.forEach { self.session?.sendText($0.text, replay: $0.replay) }
@@ -824,6 +889,16 @@ final class AppState: ObservableObject {
             self?.showAnswer(text)
         }
         s.events.label = { [weak self] l in self?.label = BuddyState(label: l.label) }
+        // The agents connected now, by the name each answers to (else what its client calls itself): the Voices menu.
+        s.events.agents = { [weak self, weak s] agents in
+            guard let self, let s, self.session === s else { return }
+            self.agentNames = agents.map { $0.name ?? $0.kind ?? $0.id }
+        }
+        // The brain ended an utterance on silence: the talk mode keeps the mic open for the next one, or closes it.
+        s.events.audioEnded = { [weak self, weak s] in
+            guard let self, let s, self.session === s, self.listening, self.talkMode.keeps_listening != true else { return }
+            self.closeMicrophone()
+        }
         // The companion shows the brain's resting Listening only while the
         // mic is open; the stall stop (`checkMicrophoneAudio`) closes it too.
         s.microphoneOpen = { [weak self] in self.map { $0.listening || $0.live } ?? false }
@@ -1033,6 +1108,9 @@ final class AppState: ObservableObject {
     /// Live on: the mic streams continuously to the live model, which watches
     /// the screen and acts through the same safety gate and modes.
     func setLive(_ on: Bool) {
+        // Live on this Mac: with the voice kept local nothing streams to a cloud model; Live is hands-free talking
+        // through the local pipeline (mic, the brain's VAD, local speech-to-text, the agent or the planner).
+        if voiceKeptLocal || voiceStaysLocal { setHandsFree(on); return }
         if on == live { return }
         if !on { wantsLive = false; endLive(notify: true); return }
         // Live streams the mic to its model: refused while the voice stays on
@@ -1062,6 +1140,15 @@ final class AppState: ObservableObject {
         liveDetail = "Starting"
         if let session, status == .connected { session.startLive(provider: LiveProviders.forApp(liveProvider)) } else if status != .connecting { connect() }
         overlay.model.set(state: .listening)
+    }
+
+    /// The talk mode keeps the microphone open between utterances (no key needed).
+    var handsFree: Bool { talkMode.keeps_listening == true }
+    /// Hands-free on: the first hands-free row that answers everything; off: the first row the talk key starts.
+    func setHandsFree(_ on: Bool) {
+        let row = on ? talkModes.first { $0.keeps_listening == true && $0.addressed_only != true }
+                     : talkModes.first { $0.starts == .keyDown }
+        if let row { companion.talkMode = row.id }
     }
 
     func endLive(notify: Bool) {
@@ -1096,10 +1183,15 @@ final class AppState: ObservableObject {
 
     func stopListening() {
         guard listening, !live else { return }
+        closeMicrophone()
+        session?.endAudio()
+    }
+
+    /// The microphone stops; the utterance already went to the brain (talk keys or its silence ending).
+    func closeMicrophone() {
         mic.stop()
         endAudioCapture()
         listening = false
-        session?.endAudio()
         overlay.model.set(state: .thinking)
     }
 
