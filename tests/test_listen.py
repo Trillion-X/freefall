@@ -416,7 +416,9 @@ def test_speech_for_an_agent_not_listening_wakes_its_chat_and_a_holding_line_fol
         with socket_dir() as tmp:
             async with app_session(h, tmp, "app") as (ws, s):
                 said = []
-                s.speaker = SimpleNamespace(say=lambda text, voice=None: said.append(text), speaking=False)
+                s.speaker = SimpleNamespace(
+                    say=lambda text, voice=None: said.append(text), own_voice=lambda text: False
+                )
                 await control(
                     h,
                     op="tasks",

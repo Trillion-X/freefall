@@ -1,47 +1,125 @@
-"""A hands-free microphone never takes this Mac's own spoken reply for the person."""
+"""A hands-free microphone never takes this Mac's own spoken reply for the person, and never stops hearing the person
+while a reply is made, waits or plays (Dec 16 2026 9:00 and 9:12 PM CST: after a say, nothing the person said was heard)."""
 
 import asyncio
 import json
+import time
 from types import SimpleNamespace
 
+from freefall.audio.speak import ECHO_TAIL_S, Speaker
 from freefall.config import Config
 from freefall.server.session import HEADER, Session
 
 SPEECH = b"\x00\x20" * 2400  # 100 ms of loud PCM16 at 24 kHz
 QUIET = b"\x00\x00" * 2400
+LINE = "Hi Brian, this is Claude speaking through Freefall."
 
 
-def test_audio_heard_while_the_brain_speaks_is_dropped(monkeypatch):
+def hands_free(monkeypatch, transcripts):
+    """A session with an open microphone whose speech-to-text answers `transcripts` in turn; returns (session, feed,
+    heard, planned)."""
+    heard, planned = [], []
+
+    async def transcribe(pcm, rate):
+        text = transcripts.pop(0)
+        heard.append(text)
+        return text
+
+    async def send(raw):
+        json.loads(raw)
+
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    session = Session(
+        Config(provider="fake", decider="fake", stt="fake", speak="voice-local"), ws=SimpleNamespace(send=send)
+    )
+
+    async def start(text, user=False):
+        planned.append(text)
+
+    session.start = start
+    seq = 0
+
+    async def feed(chunks):
+        nonlocal seq
+        for chunk in chunks:
+            seq += 1
+            await session.receive(HEADER.pack(2, seq / 10, seq) + chunk)
+        for _ in range(20):
+            await asyncio.sleep(0)
+
+    return session, feed, heard, planned
+
+
+def saying(speaker, text, done):
+    """Speaker.say with a voice server that answers only when `done` is set (a line that is made slowly, waits, or never
+    finishes)."""
+
+    async def slow(self, text, voice):
+        await done.wait()
+
+    speaker._say = slow.__get__(speaker)
+    speaker.say(text)
+
+
+def test_the_person_is_heard_while_a_line_is_still_being_said(monkeypatch):
     async def run():
-        heard = []
+        session, feed, heard, planned = hands_free(monkeypatch, ["open my calendar", "and the weather"])
+        await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
+        done = asyncio.Event()
+        saying(session.speaker, LINE, done)  # never finishes during this test
+        await feed([SPEECH] * 10 + [QUIET] * 5)
+        await feed([SPEECH] * 10 + [QUIET] * 5)
+        assert planned == ["open my calendar", "and the weather"]  # each utterance, one after another, no key
+        done.set()
 
-        async def transcribe(pcm, rate):
-            heard.append(len(pcm))
-            return ""
+    asyncio.run(run())
 
-        async def send(raw):
-            json.loads(raw)
 
-        monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
-        session = Session(
-            Config(provider="fake", decider="fake", stt="fake", speak="voice-local"), ws=SimpleNamespace(send=send)
+def test_this_macs_own_line_is_dropped_and_the_next_utterance_is_heard(monkeypatch):
+    async def run():
+        session, feed, heard, planned = hands_free(
+            monkeypatch, ["this is Claude speaking through Freefall", "what time is it"]
         )
         await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
-        seq = 0
+        done = asyncio.Event()
+        saying(session.speaker, LINE, done)
+        await feed([SPEECH] * 10 + [QUIET] * 5)  # the microphone hears the line
+        done.set()
+        for _ in range(5):
+            await asyncio.sleep(0)
+        await feed([SPEECH] * 10 + [QUIET] * 5)  # then the person
+        assert heard == ["this is Claude speaking through Freefall", "what time is it"]
+        assert planned == ["what time is it"]
 
-        async def feed(chunks):
-            nonlocal seq
-            for chunk in chunks:
-                seq += 1
-                await session.receive(HEADER.pack(2, seq / 10, seq) + chunk)
-            for _ in range(20):
-                await asyncio.sleep(0)
+    asyncio.run(run())
 
-        monkeypatch.setattr(type(session.speaker), "speaking", property(lambda self: True))
+
+def test_the_person_talking_over_a_line_keeps_their_words(monkeypatch):
+    async def run():
+        session, feed, heard, planned = hands_free(monkeypatch, ["stop that and open the forehand video for me"])
+        await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
+        done = asyncio.Event()
+        saying(session.speaker, LINE, done)
         await feed([SPEECH] * 10 + [QUIET] * 5)
-        assert heard == []  # its own voice: nothing transcribed
-        monkeypatch.setattr(type(session.speaker), "speaking", property(lambda self: False))
-        await feed([SPEECH] * 10 + [QUIET] * 5)
-        assert len(heard) == 1  # the person, once it is quiet again
+        assert planned == ["stop that and open the forehand video for me"]
+        done.set()
+
+    asyncio.run(run())
+
+
+def test_a_line_is_forgotten_once_its_tail_has_passed(monkeypatch):
+    async def run():
+        speaker = Speaker("http://127.0.0.1:8179/v1")
+        done = asyncio.Event()
+        saying(speaker, LINE, done)
+        assert speaker.own_voice("claude speaking through freefall")
+        done.set()
+        for _ in range(5):
+            await asyncio.sleep(0)
+        assert speaker.own_voice("claude speaking through freefall")  # the room still carries it
+        later = time.monotonic() + ECHO_TAIL_S + 1
+        monkeypatch.setattr("freefall.audio.speak.time.monotonic", lambda: later)
+        assert not speaker.own_voice("claude speaking through freefall")  # the person may say the same words later
+        assert not speaker.own_voice("")
 
     asyncio.run(run())
