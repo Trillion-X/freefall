@@ -23,7 +23,6 @@ from ..audio.speak import Speaker
 from . import answer
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
-from ..audio import turn as end_of_turn
 from ..audio.vad import EnergyVAD
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
@@ -735,8 +734,18 @@ class Session:
 
     def turn_model(self):
         """The end-of-turn model the answer route row names (audio/turn.py), or None: then quiet alone ends a line."""
+        row = answer.read_row(self.cfg.answer_routes)
+        if not isinstance((row or {}).get("turn"), dict):
+            return None
         try:
-            return end_of_turn.from_row(answer.read_row(self.cfg.answer_routes))
+            from ..audio import turn as end_of_turn  # numpy and onnxruntime: the local-stt extra
+        except ImportError as exc:
+            log(
+                f"end of turn: the turn model needs the local-stt extra ({exc}); a line ends after end_on_silence_ms of quiet"
+            )
+            return None
+        try:
+            return end_of_turn.from_row(row)
         except end_of_turn.TurnModelMissing as exc:
             log(f"end of turn: {exc}; a line ends after end_on_silence_ms of quiet")
             return None

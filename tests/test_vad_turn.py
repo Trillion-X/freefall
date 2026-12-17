@@ -5,10 +5,8 @@ from __future__ import annotations
 import array
 import math
 
-import numpy as np
 import pytest
 
-from freefall.audio import turn
 from freefall.audio.vad import EnergyVAD
 
 RATE = 24000
@@ -71,12 +69,14 @@ def test_no_turn_model_is_the_hangover_alone():
 
 
 def test_a_row_without_a_turn_entry_names_no_model():
+    turn = pytest.importorskip("freefall.audio.turn")  # numpy: the local-stt extra
     assert turn.from_row({"answerer": {}}) is None
     assert turn.from_row(None) is None
 
 
 def test_a_model_not_in_the_cache_says_where_it_looked(tmp_path, monkeypatch):
     pytest.importorskip("onnxruntime")
+    turn = pytest.importorskip("freefall.audio.turn")
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
     entry = {
         "model": "org/model",
@@ -92,6 +92,8 @@ def test_a_model_not_in_the_cache_says_where_it_looked(tmp_path, monkeypatch):
 
 
 def test_log_mel_has_whispers_shape_and_range():
+    np = pytest.importorskip("numpy")
+    turn = pytest.importorskip("freefall.audio.turn")
     x = np.sin(2 * np.pi * 440 * np.arange(8 * 16000) / 16000).astype(np.float32)
     feats = turn.log_mel(x, 16000, turn._mel_filters(16000))
     assert feats.shape == (80, 800)
