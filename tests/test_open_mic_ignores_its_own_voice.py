@@ -186,3 +186,35 @@ def test_talking_over_a_line_with_no_pause_stops_its_voice_within_the_utterance(
         done.set()
 
     asyncio.run(run())
+
+
+def test_what_the_person_said_over_a_line_reaches_the_agent_after_it_stops(monkeypatch):
+    """Dec 17 2026 2:52 PM CST: the voice stopped, then nothing answered: the utterance mixed the line's words with the
+    person's and was dropped as this Mac's own voice."""
+
+    async def run():
+        session, feed, heard, planned = hands_free(monkeypatch, [])
+        monkeypatch.setattr("freefall.server.session.OVERTALK", {"check_ms": 500, "window_ms": 2000})
+        await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
+
+        async def stop():
+            pass
+
+        session.speaker.stop = stop
+        done = asyncio.Event()
+        saying(session.speaker, LINE, done)
+        mixed = "this is Claude speaking through Freefall okay stop"
+
+        calls = []
+
+        async def transcribe(pcm, rate):
+            # The first window checked mid-utterance is the person's; the whole utterance mixes both voices.
+            calls.append(len(pcm))
+            return "wait stop" if len(calls) == 1 else mixed
+
+        monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+        await feed([SPEECH] * 20 + [QUIET] * 5)
+        assert planned == [mixed]
+        done.set()
+
+    asyncio.run(run())
