@@ -13,8 +13,9 @@ struct TalkModesTests {
         let modes = TalkModes.load(shipped: Self.shipped, user: URL(fileURLWithPath: "/nonexistent/talk-modes.json"))
         #expect(modes.count >= 4)
         let mode = try #require(TalkModes.chosen(nil, in: modes))
-        #expect(mode.id == "press-once")
-        #expect(mode.starts == .keyDown && mode.stops == [.keyDown])
+        // Hands-free: the mic opens on connect, each utterance ends on a pause, no key is ever needed.
+        #expect(mode.id == "always-listening")
+        #expect(mode.starts == .connected && mode.keeps_listening == true && mode.end_on_silence_ms == 800)
         #expect(Set(modes.map(\.id)).count == modes.count)
     }
 

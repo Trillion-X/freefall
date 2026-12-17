@@ -381,7 +381,10 @@ final class AppState: ObservableObject {
     let overlay = OverlayController()
     let brain = BrainProcess()
     /// Keychain read for the brain we start; `--self-test` reads nothing.
-    var brainKeys: ([String]) -> [String: String] = { KeychainStore.keys(for: $0) }
+    /// Keys the Keychain lacks come from the person's key helper when one is set (KeyHelper).
+    lazy var brainKeys: ([String]) -> [String: String] = { [defaults] accounts in
+        KeyHelper.keys(for: accounts, keychain: KeychainStore.keys(for: accounts), helper: KeyHelper.load(from: defaults))
+    }
     /// Is a key saved for this account (existence only); `--shot` answers without the Keychain.
     var keyIsSaved: (String) -> Bool = { AppState.keyPresence.has($0) }
     /// Remembered for a few seconds: the popover's model card asks on every redraw.
@@ -1074,6 +1077,9 @@ final class AppState: ObservableObject {
     /// Live on: the mic streams continuously to the live model, which watches
     /// the screen and acts through the same safety gate and modes.
     func setLive(_ on: Bool) {
+        // Live on this Mac: with the voice kept local nothing streams to a cloud model; Live is hands-free talking
+        // through the local pipeline (mic, the brain's VAD, local speech-to-text, the agent or the planner).
+        if voiceKeptLocal || voiceStaysLocal { setHandsFree(on); return }
         if on == live { return }
         if !on { wantsLive = false; endLive(notify: true); return }
         // Live streams the mic to its model: refused while the voice stays on
@@ -1103,6 +1109,15 @@ final class AppState: ObservableObject {
         liveDetail = "Starting"
         if let session, status == .connected { session.startLive(provider: LiveProviders.forApp(liveProvider)) } else if status != .connecting { connect() }
         overlay.model.set(state: .listening)
+    }
+
+    /// The talk mode keeps the microphone open between utterances (no key needed).
+    var handsFree: Bool { talkMode.keeps_listening == true }
+    /// Hands-free on: the first hands-free row that answers everything; off: the first row the talk key starts.
+    func setHandsFree(_ on: Bool) {
+        let row = on ? talkModes.first { $0.keeps_listening == true && $0.addressed_only != true }
+                     : talkModes.first { $0.starts == .keyDown }
+        if let row { companion.talkMode = row.id }
     }
 
     func endLive(notify: Bool) {

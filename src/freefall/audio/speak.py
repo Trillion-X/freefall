@@ -13,10 +13,14 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import time
 
 import httpx
 
 from .stt import LocalURLError, loopback_url
+
+# After a line ends, the room still carries it for a moment: an open microphone ignores this much more.
+ECHO_TAIL_S = 0.4
 
 
 class Speaker:
@@ -26,6 +30,17 @@ class Speaker:
         self._lock = asyncio.Lock()  # FIFO: lines are sent in the order they were said
         self._tasks: set[asyncio.Task] = set()
         self._warned = False
+        self._ended = float("-inf")  # monotonic time the last line ended
+
+    @property
+    def speaking(self) -> bool:
+        """A line is playing or waiting, or ended under ECHO_TAIL_S ago: an open microphone would hear this Mac's
+        own voice, so what it picks up now is not the person."""
+        return bool(self._tasks) or time.monotonic() - self._ended < ECHO_TAIL_S
+
+    def _done(self, task: asyncio.Task) -> None:
+        self._tasks.discard(task)
+        self._ended = time.monotonic()
 
     @classmethod
     def from_config(cls, cfg) -> Speaker | None:
@@ -44,7 +59,7 @@ class Speaker:
         """Speak `text` after every line said before it; returns at once."""
         task = asyncio.get_running_loop().create_task(self._say(text, voice or self.voice))
         self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        task.add_done_callback(self._done)
 
     async def _say(self, text: str, voice: str) -> None:
         body = {"input": text, **({"voice": voice} if voice else {})}

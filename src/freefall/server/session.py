@@ -526,6 +526,8 @@ class Session:
                 self.drop_audio()
                 raise ValueError("invalid PCM16")
             if self.silence_vad is not None:
+                if self.speaker is not None and self.speaker.speaking:
+                    return  # the open mic hears this Mac's own voice, never taken for the person (audio/speak.py)
                 for ev in self.silence_vad.feed(payload, emit_speech=False):
                     if ev.kind == "end":
                         asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm))

@@ -45,7 +45,9 @@ def test_an_utterance_ends_after_its_silence_and_only_its_speech_is_heard(monkey
 @pytest.mark.parametrize("bad", [0, 100, 20000, "800", 800.0, True])
 def test_end_on_silence_must_be_whole_milliseconds_in_range(bad):
     async def run():
-        session = Session(Config(provider="fake", decider="fake", stt="fake"), ws=SimpleNamespace(send=lambda raw: asyncio.sleep(0)))
+        session = Session(
+            Config(provider="fake", decider="fake", stt="fake"), ws=SimpleNamespace(send=lambda raw: asyncio.sleep(0))
+        )
         with pytest.raises(ValueError, match="end_on_silence_ms"):
             await session.create({"modes": ["dry-run"], "end_on_silence_ms": bad})
 
