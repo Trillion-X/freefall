@@ -20,12 +20,20 @@ waiting, or goes quiet).
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import time
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
+from importlib.resources import files
 from typing import Callable
+
+# How long a queued line stays new speech (src/freefall/hearing.json `fresh_s`, measured from real turn gaps). A line
+# older than this when a listener asks is never handed out: it was kept as a seed when it was said, and answering it
+# now would answer something the person said long ago (Dec 17 2026: lines from 10 PM the night before were handed
+# out at 12:15 PM as if new).
+FRESH_S = float(json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["fresh_s"])
 
 # An agent that has not called the brain for this long is gone (its chat
 # closed): what the user says next goes to someone else, or to the planner.
@@ -79,9 +87,12 @@ def name_pattern(name: str) -> re.Pattern:
 
 
 class Hearing:
-    def __init__(self, clock=time.monotonic, ttl_s: float = LISTENER_TTL_S):
+    def __init__(self, clock=time.monotonic, ttl_s: float = LISTENER_TTL_S, now=None, fresh_s: float = FRESH_S):
         self.clock = clock
         self.ttl_s = ttl_s
+        # The wall clock a line's heard_at is read against, and how old a queued line may be when it is handed out.
+        self.now = now or (lambda: datetime.now().astimezone())
+        self.fresh_s = fresh_s
         self.listeners: dict[str, Listener] = {}
         # {agent name -> voice row id} from the app's voices.set: an agent's
         # `say` lines are spoken in its voice (audio/speak.py). "Freefall" names
@@ -202,7 +213,7 @@ class Hearing:
         listener, named = target
         heard = dict(
             text=text,
-            heard_at=datetime.now().astimezone().isoformat(timespec="seconds"),
+            heard_at=self.now().isoformat(timespec="seconds"),
             addressed=named,
             to=listener.name or listener.kind or listener.client,
         )
@@ -235,7 +246,7 @@ class Hearing:
         self.changed()
         try:
             async with asyncio.timeout(timeout_s):
-                while not listener.heard:
+                while not self.drop_stale(listener):
                     listener.wake.clear()
                     waits = [asyncio.ensure_future(listener.wake.wait())]
                     if gone is not None:
@@ -252,6 +263,17 @@ class Hearing:
             listener.active = self.clock()
             self.changed()
         return listener.heard.popleft()
+
+    def drop_stale(self, listener: Listener) -> bool:
+        """Drop from `listener`'s queue every line heard more than `fresh_s` ago (it stays a seed, never new speech);
+        whether a fresh line is left to hand out."""
+        now = self.now()
+        while (
+            listener.heard
+            and (now - datetime.fromisoformat(listener.heard[0]["heard_at"])).total_seconds() > self.fresh_s
+        ):
+            listener.heard.popleft()
+        return bool(listener.heard)
 
     def give_back(self, client: str, heard: dict) -> None:
         """An utterance taken by a caller that hung up before it was sent."""

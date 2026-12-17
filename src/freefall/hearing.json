@@ -1,0 +1,5 @@
+{
+  "about": "How long a line the person said stays new speech while it waits in a listener's queue (src/freefall/server/hearing.py drop_stale). A line older than fresh_s when the listener asks is dropped from the queue, never handed out; it was already kept as a seed when it was said.",
+  "fresh_s": 180,
+  "measured": "Dec 17 2026 12:31 PM CST, from the two Claude Code transcripts of this Mac's ai-command-center project that call freefall_listen (ca36ca93-9964-4598-8a36-c6704b72dca9, ea68ace0-2a8b-4aa7-a9a5-b85217cb977f): 36 gaps from a listen answering heard:true to that agent's next freefall_listen call, p50 3.0 s, p75 4.5 s, p90 69.6 s, p95 158.2 s, max 51268.3 s (the night's queue handed out the next day). fresh_s is the first whole minute above p95, equal to the module's CONVERSATION_S, the time the agent the person last spoke to keeps what they say next."
+}

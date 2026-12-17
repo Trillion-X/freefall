@@ -121,6 +121,30 @@ def test_an_utterance_waits_for_the_next_listen_and_times_out_empty():
     asyncio.run(run())
 
 
+def test_a_line_queued_overnight_is_never_handed_out_as_new_speech():
+    """Replay of Dec 17 2026: lines said at 10:00-10:09 PM to a chat that was not waiting sat in its queue and were
+    handed out at 12:15 PM the next day as if just said. A line older than fresh_s is dropped; a fresh one still waits."""
+    from datetime import datetime, timedelta
+
+    async def run():
+        wall = [datetime.fromisoformat("2026-12-16T22:00:09-06:00")]
+        h = Hearing(now=lambda: wall[0], fresh_s=180)
+        assert await h.next("c", "Claude", 0.05) is None  # the chat listened once, then stopped waiting
+        assert h.deliver("Yes, Gibran, I hear you. What's 10 plus 10?", wake=False)["to"] == "Claude"
+        h.deliver("What thingy?", wake=False)
+        assert len(h.listeners["c#claude"].heard) == 2  # queued while it was not waiting
+        wall[0] += timedelta(hours=14, minutes=15)
+        assert await h.next("c", "Claude", 0.05) is None  # the night's lines are not new speech
+        h.deliver("is this one fresh")
+        wall[0] += timedelta(seconds=179)
+        assert (await h.next("c", "Claude", 1))["text"] == "is this one fresh"  # within fresh_s it still waits
+        h.deliver("too late")
+        wall[0] += timedelta(seconds=181)
+        assert await h.next("c", "Claude", 0.05) is None
+
+    asyncio.run(run())
+
+
 def test_a_caller_that_hangs_up_stops_waiting_and_loses_nothing():
     async def run():
         h = Hearing()
@@ -522,7 +546,9 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
         with socket_dir() as tmp:
             async with app_session(h, tmp, "app") as (ws, s):
                 said = []
-                s.speaker = SimpleNamespace(say=lambda text, voice=None: said.append(text), speaking=False, own_voice=lambda text: False)
+                s.speaker = SimpleNamespace(
+                    say=lambda text, voice=None: said.append(text), speaking=False, own_voice=lambda text: False
+                )
                 started = []
 
                 async def start(*a, **k):
