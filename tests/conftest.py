@@ -91,6 +91,17 @@ def _acting_lock_per_test(tmp_path_factory: pytest.TempPathFactory, monkeypatch:
 
 
 @pytest.fixture(autouse=True)
+def _conversation_rows_stay_in_the_test(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
+    """Every line a test hears or says would be kept as a conversation row in the real home folder, where the
+    person's seeds keeper reads them as his own words (Dec 16 2026 11:50 PM CST: 82 test lines became his seeds):
+    each test keeps its rows in its own folder."""
+    from freefall.server import conversation
+
+    folder = tmp_path_factory.mktemp("conversation")
+    monkeypatch.setattr(conversation.Conversation, "__init__", lambda self, data_dir: setattr(self, "folder", folder))
+
+
+@pytest.fixture(autouse=True)
 def _say_lines_never_reach_this_computers_speakers(monkeypatch: pytest.MonkeyPatch):
     """A voice server running on the test's computer would speak every test's
     `say` lines: tests post to a recorder instead (tests/test_speak.py)."""

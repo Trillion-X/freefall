@@ -146,6 +146,7 @@ class Hub:
             return
         log(f"push to talk: {redact(name)} has not answered in {wake.RULES['hold_after_s']} s: said who is taking it")
         for s in list(self.sessions):  # nobody answered yet: say who is taking it
+            s.conversation.keep("ai", PLANNER_NAME, wake.holding_line(name))
             if s.speaker is not None:
                 s.speaker.say(wake.holding_line(name), s.agent_voice(PLANNER_NAME))
 
@@ -287,8 +288,12 @@ class Hub:
             else:
                 # The voice the app set for this agent's name wins over the one
                 # its MCP server was started with (FREEFALL_VOICE).
-                if req.get("op") in ("act", "run_task") and (voice := self.hearing.voice_for(client)):
-                    req["voice"] = voice
+                if req.get("op") in ("act", "run_task"):
+                    if voice := self.hearing.voice_for(client):
+                        req["voice"] = voice
+                    # Whose lines these are, for the conversation rows (conversation.py).
+                    agent = self.hearing.agent_of(client) if client else None
+                    req["by"] = (agent.name or agent.kind) if agent else None
                 result = {"value": await next(iter(self.sessions)).call(**req)}
         except ValueError as exc:
             result = {"error": str(exc)}

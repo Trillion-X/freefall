@@ -194,7 +194,7 @@ class Hearing:
         waiting = [x for x in listeners if x.waiting] or listeners
         return max(waiting, key=lambda x: x.active), None
 
-    def deliver(self, text: str, named_only: bool = False, wake: bool = True) -> dict | None:
+    def deliver(self, text: str, named_only: bool = False) -> dict | None:
         """Queue `text` for its addressee; the utterance, or None when no agent listens (or none is named)."""
         target = self.addressee(text, named_only)
         if target is None:
@@ -207,7 +207,7 @@ class Hearing:
             to=listener.name or listener.kind or listener.client,
         )
         self.talking_to = (listener.client, self.clock())
-        if wake and not listener.waiting and self.on_unanswered is not None and self.on_unanswered(listener, heard):
+        if not listener.waiting and self.on_unanswered is not None and self.on_unanswered(listener, heard):
             return heard  # in its chat now, as a new turn: not queued as well
         listener.heard.append(heard)
         listener.wake.set()
