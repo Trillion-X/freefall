@@ -284,8 +284,6 @@ class Session:
         # the last one started.
         self.overtalk_task: asyncio.Task | None = None
         self.overtalk_at = 0
-        # The person talked over a line in the utterance still open: its words are theirs, even mixed with the line's.
-        self.overtalked = False
         # The talk mode answers only speech that names a listening agent
         # (session.create `addressed_only`): the agent's name is the wake word,
         # and anything else said is neither sent to an agent nor planned.
@@ -673,7 +671,6 @@ class Session:
             return
         if text and self.speaker is not None and self.speaker.busy and not self.speaker.own_voice(text):
             log("overtalk: the person is talking over a line, its voice stopped")
-            self.overtalked = True
             await self.speaker.stop()
 
     async def silence_ended(self, pcm):
@@ -703,8 +700,7 @@ class Session:
                 log(f"push to talk: no speech heard in {len(pcm) / 48000:.1f} s of audio")
                 await self.emit("error", code="audio", message="No speech heard")
                 return
-            overtalked, self.overtalked = self.overtalked, False
-            if self.speaker is not None and not overtalked and self.speaker.own_voice(text):
+            if self.speaker is not None and self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
                 return
             if self.speaker is not None and self.speaker.busy:
