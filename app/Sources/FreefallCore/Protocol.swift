@@ -102,6 +102,16 @@ public enum InputMode: String, Codable, CaseIterable, Sendable {
     /// Explain, point and draw; never act. The executor refuses every acting
     /// command in this mode (Command.isGuideSafe) and posts no OS event.
     case guide
+
+    /// Background and Drive post input events, which macOS allows only with Accessibility.
+    public var postsInput: Bool { self == .background || self == .drive }
+
+    /// The modes this client can run, so any client of its session (the app, an MCP agent) may pick one: the modes that
+    /// post no input always, the ones that do only with Accessibility. Drive still needs the app's own consent, which
+    /// the brain checks on every switch (drive_consent).
+    public static func offered(accessibility: Bool) -> [InputMode] {
+        allCases.filter { !$0.postsInput || accessibility }
+    }
 }
 
 public struct SessionCreate: Codable, Equatable, Sendable {
@@ -119,12 +129,15 @@ public struct SessionCreate: Codable, Equatable, Sendable {
     /// "draw" (shapes, ink and the answer card), "draw.visible" (drawings are in the frames).
     public var capabilities: [String]?
 
-    public init(client: String = Freefall.clientName, displays: [DisplayInfo], mode: InputMode, inputBackend: String, targetApp: String? = nil,
+    /// `offered`: the other modes this client can run (InputMode.offered); the session always offers dry-run and `mode`.
+    public init(client: String = Freefall.clientName, displays: [DisplayInfo], mode: InputMode, offered: [InputMode] = [],
+                inputBackend: String, targetApp: String? = nil,
                 capture: CaptureMode = .defaultMode, confirmations: Bool = true,
                 capabilities: [String]? = Freefall.capabilities) {
         self.client = client
         self.displays = displays
-        self.modes = mode == .dryRun ? ["dry-run"] : ["dry-run", mode.rawValue]
+        let modes = Set(offered + [.dryRun, mode])
+        self.modes = InputMode.allCases.filter(modes.contains).map(\.rawValue)
         self.mode = mode.rawValue
         self.input_backend = inputBackend
         self.target_app = targetApp

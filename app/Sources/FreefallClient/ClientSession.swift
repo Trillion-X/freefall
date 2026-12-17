@@ -333,7 +333,8 @@ public final class ClientSession {
 
     func opened() {
         let displays = Displays.all().map(Displays.info)
-        let create = SessionCreate(displays: displays, mode: config.mode, inputBackend: executor.inputBackend, targetApp: config.targetApp,
+        let create = SessionCreate(displays: displays, mode: config.mode, offered: InputMode.offered(accessibility: AXIsProcessTrusted()),
+                                   inputBackend: executor.inputBackend, targetApp: config.targetApp,
                                    capture: config.captureMode, confirmations: config.confirmations, capabilities: capabilities)
         var data = (try? JSONValue.from(create)) ?? [:]
         if case .object(var o) = data {
