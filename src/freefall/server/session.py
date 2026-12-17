@@ -473,6 +473,7 @@ class Session:
         if type(addressed_only) is not bool:
             raise ValueError("invalid addressed_only")
         self.addressed_only = addressed_only
+        voices = await self.speaker.voices() if self.speaker else None
         await self.emit(
             "session.created",
             session=self.id,
@@ -482,8 +483,9 @@ class Session:
             # Speech-to-text runs on this Mac (whisper-local): the app says
             # "your voice stays on this Mac" only when its brain reports this.
             voice_local=voice_stays_local(self.cfg),
-            # The brain speaks every `say` on this Mac (audio/speak.py): the app does not speak them a second time.
-            speaks=bool(self.speaker and await self.speaker.answers()),
+            # The brain speaks every `say` on this Mac (audio/speak.py): the app does not speak them a second time,
+            # and offers these voices for each agent.
+            **({"speaks": True, "voices": voices} if voices is not None else {"speaks": False}),
             **({"routines": True} if "routines" in self.capabilities else {}),
             **({"owner_proof": self.owner_proof} if self.owner_proof else {}),
         )

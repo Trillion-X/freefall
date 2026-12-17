@@ -105,11 +105,11 @@ def _say_lines_never_reach_this_computers_speakers(monkeypatch: pytest.MonkeyPat
         said.append(("<stop>", ""))
 
     async def no_server(self, timeout_s=1.0):
-        return False  # nor does a test ask that voice server whether it answers
+        return None  # nor does a test ask that voice server for its voices
 
     monkeypatch.setattr(speak.Speaker, "_say", unspoken)
     monkeypatch.setattr(speak.Speaker, "stop", unstopped)
-    monkeypatch.setattr(speak.Speaker, "answers", no_server)
+    monkeypatch.setattr(speak.Speaker, "voices", no_server)
     monkeypatch.setattr(speak, "SAID", said, raising=False)
 
 

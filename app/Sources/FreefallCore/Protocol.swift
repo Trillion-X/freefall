@@ -487,6 +487,18 @@ public struct FrameMeta: Codable, Equatable, Sendable {
 
 // MARK: - Typed payloads (brain -> client)
 
+/// One voice the brain's voice server speaks in (session.created `voices`).
+public struct VoiceChoice: Codable, Equatable, Hashable, Sendable {
+    public var id: String
+    public var label: String
+    public var `default`: Bool
+    public init(id: String, label: String, default: Bool = false) {
+        self.id = id
+        self.label = label
+        self.default = `default`
+    }
+}
+
 public struct SessionCreated: Codable, Equatable, Sendable {
     public var routines: Bool? = nil
     public var session: String
@@ -497,6 +509,8 @@ public struct SessionCreated: Codable, Equatable, Sendable {
     public var voice_local: Bool?
     /// The brain speaks every `say` on this Mac (its voice server): the client never speaks them a second time.
     public var speaks: Bool? = nil
+    /// With `speaks`: every voice the brain's voice server speaks in now (rows of its voice list, never a list in code).
+    public var voices: [VoiceChoice]? = nil
     /// The brain's half of the owner proof (BrainLaunch.ownerProof), only
     /// to the app that started it. Absent from any other brain.
     public var owner_proof: String? = nil
