@@ -19,6 +19,7 @@ import json
 import os
 import subprocess
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from email.parser import BytesParser
 from email.policy import HTTP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,7 +31,9 @@ import numpy as np  # noqa: E402
 
 RATE = 16000
 ROUTES = Path("tools") / "route-model-calls" / "src" / "model-routes.json"
-GPU = threading.Lock()  # one transcription at a time on the GPU
+# One thread loads the model and does every transcription: MLX arrays belong to the thread that made them, and the
+# GPU takes one at a time. Requests arrive on threads of their own and wait for it.
+WORKER = ThreadPoolExecutor(max_workers=1)
 
 
 def place_at(record: str) -> str:
@@ -114,8 +117,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400, {"error": "multipart field `file` is required"})
             language = (form.get("language") or b"").decode().strip() or None
             samples = decode(form["file"])
-            with GPU:
-                text = type(self).hear(samples, language)
+            text = WORKER.submit(type(self).hear, samples, language).result()
             self.reply(200, {"text": text})
         except subprocess.CalledProcessError as e:
             self.reply(400, {"error": "audio could not be decoded: " + e.stderr.decode()[:200]})
@@ -135,10 +137,9 @@ def watch(record: str, started: str, server: ThreadingHTTPServer) -> None:
         except (OSError, ValueError, KeyError):
             continue  # a record being rewritten: look again next time
         if now != started:
-            with GPU:
-                print(f"tool place moved to {now}: ending", flush=True)
-                server.shutdown()
-                return
+            WORKER.submit(print, f"tool place moved to {now}: ending", flush=True).result()  # after the queued lines
+            server.shutdown()
+            return
 
 
 if __name__ == "__main__":
@@ -148,7 +149,7 @@ if __name__ == "__main__":
     args = ap.parse_args()
     tree = place_at(args.place)
     row = hearing_row(tree)
-    Handler.hear = staticmethod(hearer(row))
+    Handler.hear = staticmethod(WORKER.submit(hearer, row).result())
     Handler.model = row["model"]
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     threading.Thread(target=watch, args=(args.place, tree, server), daemon=True).start()
