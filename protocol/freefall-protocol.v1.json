@@ -151,6 +151,7 @@
         "platform": {"enum": ["macos", "windows", "linux"], "description": "The keyboard the planner writes for: ctrl shortcuts on windows and linux, cmd on macos. Absent: the brain assumes its own OS."},
         "app_notes": {"type": "boolean"},
         "end_on_silence_ms": {"type": "integer", "minimum": 200, "maximum": 10000, "description": "The client's talk mode asks the brain to end each utterance after this much silence (its VAD); the brain then sends input.audio.ended. Absent: utterances end only on input.audio.end."},
+        "addressed_only": {"type": "boolean", "description": "The client's talk mode answers only speech that names a listening agent (freefall_listen name): anything else said is neither sent to an agent nor planned. Absent or false: speech that names no agent goes to the agent active last, else the planner."},
         "owner_nonce": {"type": "string", "pattern": "^[A-Za-z0-9]{32,128}$", "description": "Fresh per session, from the app that started the brain only."},
         "owner_proof": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "hex HMAC-SHA256(owner token, \"freefall owner app\\n\" + owner_nonce). The token itself is never sent."}
       },

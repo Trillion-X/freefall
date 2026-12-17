@@ -25,17 +25,21 @@ public struct TalkMode: Codable, Equatable, Identifiable, Sendable {
     public var end_on_silence_ms: Int?
     /// After the brain ends an utterance on silence the microphone stays open for the next one.
     public var keeps_listening: Bool?
+    /// The brain answers only speech that names a listening agent: the agent's name is the wake word, and anything
+    /// else said is neither sent to an agent nor planned.
+    public var addressed_only: Bool?
     /// The mode a person who never picked one gets. One row is the default.
     public var `default`: Bool?
 
     public init(id: String, name: String, starts: Event, stops: [Event], end_on_silence_ms: Int? = nil,
-                keeps_listening: Bool? = nil, default: Bool? = nil) {
+                keeps_listening: Bool? = nil, addressed_only: Bool? = nil, default: Bool? = nil) {
         self.id = id
         self.name = name
         self.starts = starts
         self.stops = stops
         self.end_on_silence_ms = end_on_silence_ms
         self.keeps_listening = keeps_listening
+        self.addressed_only = addressed_only
         self.default = `default`
     }
 }

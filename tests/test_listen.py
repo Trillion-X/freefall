@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
+from test_server import client, until
 from test_task_ids_across_sessions import _Writer, app_session, control, hub
 from ws_test_server import socket_dir
 
@@ -196,5 +197,63 @@ def test_push_to_talk_reaches_the_listening_agent_and_not_the_planner(monkeypatc
                     assert not started
                     quiet = await c.call_tool("freefall_listen", {"timeout_s": 0.05})
                     assert json.loads(quiet.content[0].text) == {"heard": False}
+
+    asyncio.run(run())
+
+
+def test_addressed_only_answers_only_a_named_agent():
+    clock = Clock()
+    h = Hearing(clock=clock)
+    listening(h, clock, "a", "Claude")
+    assert h.deliver("what is for dinner", named_only=True) is None
+    assert h.deliver("Claude, what is for dinner", named_only=True)["to"] == "Claude"
+    assert h.deliver("what is for dinner")["to"] == "Claude"  # the other talk modes: the last caller
+
+
+@pytest.mark.parametrize("addressed_only", [False, True])
+def test_the_wake_word_mode_drops_unnamed_speech_and_says_where_speech_went(monkeypatch, addressed_only):
+    said = iter(["is the oven on", "Claude, open the build log"])
+
+    async def transcribe(pcm, rate):
+        return next(said)
+
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+
+    async def run():
+        h = hub()
+        h.hearing.touch("chat", "Claude").listens = True
+        with socket_dir() as tmp:
+            async with app_session(h, tmp, "app") as (ws, s):
+                s.addressed_only = addressed_only
+                started = []
+
+                async def start(*a, **k):
+                    started.append(a)
+
+                s.start = start
+                for _ in range(2):
+                    await s.listen(b"\x00\x20" * 4800)
+                    if _ == 0:
+                        assert len(h.hearing.listeners["chat"].heard) == (0 if addressed_only else 1)
+                label = await until(ws, "computer.label.updated", detail="Sent to Claude")
+                assert label["label"] == s.status
+                heard = [u["text"] for u in h.hearing.listeners["chat"].heard]
+                assert heard == (
+                    ["Claude, open the build log"]
+                    if addressed_only
+                    else ["is the oven on", "Claude, open the build log"]
+                )
+                assert not started
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("bad", ["yes", 1, None])
+def test_addressed_only_must_be_true_or_false(bad):
+    async def run():
+        async with client() as (_, s):
+            with pytest.raises(ValueError, match="addressed_only"):
+                await s.create({"modes": ["dry-run"], "addressed_only": bad})
 
     asyncio.run(run())

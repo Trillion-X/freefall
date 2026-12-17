@@ -3,6 +3,7 @@
     {"id": "press-once", "name": "Press once to talk, press again to send", "starts": "key-down", "stops": ["key-down"], "default": true},
     {"id": "press-once-ends-on-pause", "name": "Press once, sends when you pause", "starts": "key-down", "stops": ["key-down"], "end_on_silence_ms": 800},
     {"id": "hold", "name": "Hold to talk", "starts": "key-down", "stops": ["key-up"]},
-    {"id": "always-listening", "name": "Always listening, sends when you pause", "starts": "connected", "stops": ["key-down"], "end_on_silence_ms": 800, "keeps_listening": true}
+    {"id": "always-listening", "name": "Always listening, sends when you pause", "starts": "connected", "stops": ["key-down"], "end_on_silence_ms": 800, "keeps_listening": true},
+    {"id": "say-an-agents-name", "name": "Always listening, answers when you say an agent's name", "starts": "connected", "stops": ["key-down"], "end_on_silence_ms": 800, "keeps_listening": true, "addressed_only": true}
   ]
 }

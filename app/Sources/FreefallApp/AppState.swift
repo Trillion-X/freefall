@@ -288,7 +288,11 @@ final class AppState: ObservableObject {
     private func talkModeChanged(from old: TalkMode) {
         if listening { stopListening() }
         // The brain's silence ending is set when its session opens; the new session opens the mic itself if it should.
-        if talkMode.end_on_silence_ms != old.end_on_silence_ms { connect() } else { startIfAlwaysListening() }
+        if talkMode.end_on_silence_ms != old.end_on_silence_ms || talkMode.addressed_only != old.addressed_only {
+            connect()
+        } else {
+            startIfAlwaysListening()
+        }
     }
 
     /// Every way to talk: the app's rows and the person's own (TalkModes).
@@ -789,6 +793,7 @@ final class AppState: ObservableObject {
         overlay.drawing.setVisibleToModel(drawingsVisible)
         cfg.speakLive = liveVoice
         cfg.endOnSilenceMs = talkMode.end_on_silence_ms
+        cfg.addressedOnly = talkMode.addressed_only == true
         cfg.speech = speechSettings
         // Read only when the cloud voice is picked; it stays in this process.
         cfg.speechKey = { KeychainStore.read(account: "OPENAI_API_KEY") }

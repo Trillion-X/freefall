@@ -76,9 +76,11 @@ class Hearing:
             del self.listeners[client]
         return [x for x in self.listeners.values() if x.listens and now - x.active <= self.ttl_s]
 
-    def addressee(self, text: str) -> tuple[Listener, str | None] | None:
+    def addressee(self, text: str, named_only: bool = False) -> tuple[Listener, str | None] | None:
         """The listener the user named (earliest name in the text), else the
-        most recently active one; None when nobody listens."""
+        most recently active one (never with `named_only`, the talk mode's
+        `addressed_only`: an agent's name is the wake word); None when
+        nobody listens."""
         listeners = self.alive()
         if not listeners:
             return None
@@ -86,11 +88,11 @@ class Hearing:
         if named:
             x = min(named, key=lambda n: n[:2])[2]
             return x, x.name
-        return max(listeners, key=lambda x: x.active), None
+        return None if named_only else (max(listeners, key=lambda x: x.active), None)
 
-    def deliver(self, text: str) -> dict | None:
-        """Queue `text` for its addressee; the utterance, or None when no agent listens."""
-        target = self.addressee(text)
+    def deliver(self, text: str, named_only: bool = False) -> dict | None:
+        """Queue `text` for its addressee; the utterance, or None when no agent listens (or none is named)."""
+        target = self.addressee(text, named_only)
         if target is None:
             return None
         listener, named = target

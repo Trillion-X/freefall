@@ -70,6 +70,8 @@ public struct SessionConfig {
     public var drawingsVisible = true
     /// The talk mode asks the brain to end each utterance after this much silence (TalkMode.end_on_silence_ms).
     public var endOnSilenceMs: Int?
+    /// The talk mode answers only speech that names a listening agent (TalkMode.addressed_only).
+    public var addressedOnly = false
     public init() {}
 }
 
@@ -344,6 +346,7 @@ public final class ClientSession {
         if case .object(var o) = data {
             o["drive_consent"] = .bool(config.driveConsent)
             if let ms = config.endOnSilenceMs { o["end_on_silence_ms"] = .number(Double(ms)) }
+            if config.addressedOnly { o["addressed_only"] = .bool(true) }
             if let token = config.ownerToken {
                 // Prove the token without sending it, and ask the brain to prove it too.
                 let nonce = BrainLaunch.newOwnerToken()

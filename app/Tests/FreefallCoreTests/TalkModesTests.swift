@@ -38,6 +38,13 @@ struct TalkModesTests {
         #expect(TalkModes.action(.keyDown, mode: m, listening: false) == .none)
     }
 
+    @Test func sayingAnAgentsNameIsAShippedWakeWordMode() throws {
+        let modes = TalkModes.load(shipped: Self.shipped, user: URL(fileURLWithPath: "/nonexistent/talk-modes.json"))
+        let m = try #require(modes.first { $0.id == "say-an-agents-name" })
+        #expect(m.addressed_only == true && m.keeps_listening == true && m.starts == .connected)
+        #expect(modes.filter { $0.addressed_only == true }.map(\.id) == ["say-an-agents-name"])
+    }
+
     @Test func aPersonsRowReplacesTheSameIdAndAddsNewOnes() {
         let shipped = [TalkMode(id: "hold", name: "Hold", starts: .keyDown, stops: [.keyUp], default: true)]
         let user = [TalkMode(id: "hold", name: "Hold it", starts: .keyDown, stops: [.keyUp]),

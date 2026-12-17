@@ -253,6 +253,10 @@ class Session:
         # (session.create `end_on_silence_ms`): the brain's own VAD segments the audio, so the mic may
         # stay open between utterances and nothing but speech is kept or transcribed.
         self.silence_vad: EnergyVAD | None = None
+        # The talk mode answers only speech that names a listening agent
+        # (session.create `addressed_only`): the agent's name is the wake word,
+        # and anything else said is neither sent to an agent nor planned.
+        self.addressed_only = False
         self.job = None
         # A Live `act` or `draw` batch holds the turn (live_turn). idle()
         # watches this as well as `job`: Live does not use `job`, and a second
@@ -459,6 +463,10 @@ class Session:
         if silence is not None and not (type(silence) is int and 200 <= silence <= 10000):
             raise ValueError("invalid end_on_silence_ms")
         self.silence_vad = EnergyVAD(rate=24000, hangover_ms=silence) if silence else None
+        addressed_only = data.get("addressed_only", False)
+        if type(addressed_only) is not bool:
+            raise ValueError("invalid addressed_only")
+        self.addressed_only = addressed_only
         await self.emit(
             "session.created",
             session=self.id,
@@ -635,9 +643,12 @@ class Session:
                 failure = "Heard stop. Could not stop the task."
                 await self.stop()
                 return
-            if self.hearing is not None and (heard := self.hearing.deliver(text)) is not None:
+            if self.hearing is not None and (heard := self.hearing.deliver(text, self.addressed_only)) is not None:
                 log(f"push to talk: heard for {redact(heard['to'])}")
+                await self.emit("computer.label.updated", label=self.status, detail=f"Sent to {heard['to']}")
                 return
+            if self.addressed_only:
+                return  # the talk mode answers only when an agent is named: this was said to someone else
             if not self.guard_tripped():
                 await self.start(text, user=True)  # spoken by the user
         except MissingSTTKey as exc:
