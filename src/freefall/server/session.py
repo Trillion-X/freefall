@@ -24,6 +24,8 @@ from . import answer
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
+from ..audio.output_device import output_transport
+from importlib.resources import files as _files
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
 from ..commands import PIXELS
@@ -236,6 +238,8 @@ def failure_note(result, message: str) -> str:
 LIVE_TOOL_STOP_WAIT_S = 2.0
 
 # Longest push to talk transcribed (24 kHz PCM16 in the buffer); also DeepSeek's cap.
+# A line stops at the person's first sound on headphones (src/freefall/hearing.json `stop_on_onset`).
+STOP_ON_ONSET = json.loads(_files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["stop_on_onset"]
 MAX_TALK_S = 120
 
 
@@ -541,6 +545,11 @@ class Session:
             if self.silence_vad is not None:
                 # Never closed while this Mac speaks: its own voice is told apart by its words (Speaker.own_voice).
                 for ev in self.silence_vad.feed(payload, emit_speech=False):
+                    if ev.kind == "start" and self.speaker is not None and self.speaker.busy:
+                        transport = output_transport()
+                        if transport is not None and transport not in STOP_ON_ONSET["loudspeaker_transports"]:
+                            log(f"onset: the person started talking over a line on {transport!r} output, its voice stopped")
+                            asyncio.get_running_loop().create_task(self.speaker.stop())
                     if ev.kind == "end":
                         asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm))
                 return

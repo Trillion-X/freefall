@@ -29,6 +29,8 @@ def hands_free(monkeypatch, transcripts):
         json.loads(raw)
 
     monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    # Never this Mac's real output device: a test that wants one names it.
+    monkeypatch.setattr("freefall.server.session.output_transport", lambda: None)
     session = Session(
         Config(provider="fake", decider="fake", stt="fake", speak="voice-local"), ws=SimpleNamespace(send=send)
     )
@@ -148,5 +150,28 @@ def test_the_person_talking_over_a_line_stops_its_voice_and_this_macs_own_line_d
         assert len(stops) == 1
         assert planned == ["wait hold on a second"]
         done.set()
+
+    asyncio.run(run())
+
+
+def test_on_headphones_the_persons_first_sound_stops_a_line_and_on_a_loudspeaker_it_does_not(monkeypatch):
+    """Dec 17 2026 3:06 PM CST, on Bluetooth headphones: the song went on after he started talking."""
+
+    async def run():
+        for transport, stopped in (("blue", True), ("bltn", False), (None, False)):
+            session, feed, heard, planned = hands_free(monkeypatch, ["hold on", "hold on"])
+            monkeypatch.setattr("freefall.server.session.output_transport", lambda t=transport: t)
+            await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
+            stops = []
+
+            async def stop():
+                stops.append(1)
+
+            session.speaker.stop = stop
+            done = asyncio.Event()
+            saying(session.speaker, LINE, done)
+            await feed([SPEECH] * 4)  # the first fraction of a second, no pause yet
+            assert bool(stops) is stopped, transport
+            done.set()
 
     asyncio.run(run())
