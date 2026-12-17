@@ -1074,9 +1074,22 @@ def cmd_run(args) -> int:
         if sys.platform == "win32" and args.no_tap:
             print("Windows live input requires the Esc and user-input hooks. Remove --no-tap.")
             return 2
+    if getattr(args, "silent_model", None):
+        if args.voice or args.voice_file or (args.text or "").strip():
+            print("pass one of --silent-model, --text or --voice/--voice-file", file=sys.stderr)
+            return 2
+        from .audio.silent_words import SilentWordsFailed, read_silent_words
+
+        print(f"mouth your task with no sound ({args.silent_seconds:g} s from your first movement)")
+        try:
+            args.text = read_silent_words(args.silent_model, args.silent_seconds)
+        except SilentWordsFailed as exc:
+            print(f"error: silent words: {exc}", file=sys.stderr)
+            return 2
+        print(f"heard: {args.text}")
     # Before the live confirmation and before capture starts.
     if not (args.voice or args.voice_file or (args.text or "").strip()):
-        print("nothing to do: pass --text or --voice/--voice-file")
+        print("nothing to do: pass --text, --voice/--voice-file or --silent-model")
         return 2
     if args.live:
         cfg.dry_run = False
@@ -1299,6 +1312,13 @@ def build_parser() -> argparse.ArgumentParser:
         "whisper-local to keep the audio on this Mac (setup: the README section Voice that stays on your Mac)",
     )
     r.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
+    r.add_argument(
+        "--silent-model",
+        metavar="MODEL.json",
+        help="mouth the task with no sound, AirPods in: read from their head motion with this trained model "
+        "(tools/read-silently-mouthed-words-from-headphone-motion)",
+    )
+    r.add_argument("--silent-seconds", type=float, default=3.0, help="length of the silent take (default 3)")
     mode = r.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", default=True, help="print commands, inject nothing (default)")
     mode.add_argument("--live", action="store_true", help="inject real input")
