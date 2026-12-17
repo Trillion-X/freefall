@@ -5,6 +5,7 @@
 //   answers OpenAI-compatible text-to-speech on 127.0.0.1 for any client that wants the sound itself:
 //
 //     node serve.mjs --speech <folder holding speak.mjs> --rows "<command printing the voice rows as JSON>" [--port 8179]
+//       [--warm <engine ids kept loaded, default kokoro>] [--mute]
 //
 //   GET  /v1/audio/voices   -> { voices: [{ id, name, engine, paid, default }] }   the voices offered to agents whose
 //                                                                         engine runs here, read from the rows, default first;
@@ -27,6 +28,11 @@
 //      this server's own folder (SOUNDS) and removed once it is played or sent.
 //   4. One speech program stays warm while lines come and is closed after IDLE_MS without a line, so a large model
 //      (Ming Tiny holds ~18 GB and the one-model lock, speak-with-mlx.py invariant 5) never sits loaded while idle.
+//      An engine named by --warm (default kokoro: 82M, 0.63-1.6 s a sentence once loaded and 16-20 s the first time,
+//      speak.json) stays loaded, and the default voice is loaded at start, so a line never waits on a load.
+//   6. A line is said sentence by sentence: the first sentence plays as soon as it is made and the next is made
+//      while it plays, so speaking starts after one sentence's making, not the whole line's (Jibran, Dec 16 2026
+//      9:01 PM CST: a 21.2 s line took 30.26 s before any sound).
 //   5. A voice that cannot be made is an error naming why; it is never swapped for another voice.
 import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -52,6 +58,9 @@ const { engineFor, sayHere, speakSettings, warmSpeaker } = await import(pathToFi
 
 const ROWS_FRESH_MS = 5_000;
 const IDLE_MS = 120_000;
+// --mute: every line is made and timed as if played, and nothing comes out of the speakers (tests and proofs).
+const MUTE = process.argv.includes('--mute');
+const WARM = new Set(argument('--warm', 'kokoro').split(',').map(id => id.trim()).filter(Boolean));
 const SOUNDS = path.join(os.homedir(), 'Library', 'Caches', 'freefall-voice-local');
 mkdirSync(SOUNDS, { recursive: true, mode: 0o700 });
 
@@ -95,16 +104,30 @@ async function pickVoice(asked) {
 
 let warm = null;
 let idle = null;
+let keepWarm = false; // the last line's engine is one --warm names
 function speaker() {
   clearTimeout(idle);
-  idle = setTimeout(() => { warm?.close(); warm = null; }, IDLE_MS);
+  if (!keepWarm) idle = setTimeout(() => { warm?.close(); warm = null; }, IDLE_MS);
   warm ??= warmSpeaker({ settings });
   return warm;
+}
+
+// One sentence at a time (invariant 6); a piece under MIN_PIECE characters joins the next one.
+const MIN_PIECE = 24;
+export function sentences(text) {
+  const pieces = text.split(/(?<=[.!?…])\s+/).filter(Boolean);
+  const out = [];
+  for (const piece of pieces) {
+    if (out.length && out[out.length - 1].length < MIN_PIECE) out[out.length - 1] += ` ${piece}`;
+    else out.push(piece);
+  }
+  return out.length ? out : [text];
 }
 
 let made = 0;
 async function makeSound(text, asked) {
   const { row, list } = await pickVoice(asked);
+  keepWarm = WARM.has(engineFor(row, settings)?.id);
   const out = path.join(SOUNDS, `line-${process.pid}-${++made}.wav`);
   const person = { chosen: row.id, voices: list, speed: row.speed ?? null };
   try {
@@ -121,7 +144,8 @@ async function makeSound(text, asked) {
 let queue = Promise.resolve();
 let generation = 0;
 let playing = null;
-function play(file, speed) {
+function play(file, speed, seconds) {
+  if (MUTE) return new Promise(resolve => setTimeout(resolve, (seconds ?? 0) * 1000 / (speed || 1)));
   return new Promise(resolve => {
     const rate = speed && speed !== 1 ? ['-r', String(speed)] : [];
     playing = spawn('/usr/bin/afplay', [...rate, file], { stdio: 'ignore' });
@@ -133,11 +157,27 @@ function sayAloud(text, asked) {
   const mine = generation;
   const turn = queue.then(async () => {
     if (mine !== generation) return { stopped: true };
-    const sound = await makeSound(text, asked);
-    try {
-      if (mine === generation) await play(sound.out, sound.speed);
-      return { voice: sound.voice, seconds: sound.seconds, took_seconds: sound.took_seconds, stopped: mine !== generation };
-    } finally { rmSync(sound.out, { force: true }); }
+    const started = Date.now();
+    const parts = sentences(text);
+    let first = null;
+    let seconds = 0;
+    let voice = null;
+    let next = makeSound(parts[0], asked);
+    for (let i = 0; i < parts.length && next; i += 1) {
+      const sound = await next;
+      // The next sentence is made while this one plays.
+      next = i + 1 < parts.length && mine === generation ? makeSound(parts[i + 1], asked) : null;
+      next?.catch(() => {}); // its error is thrown when it is awaited
+      try {
+        if (mine !== generation) break;
+        first ??= (Date.now() - started) / 1000;
+        voice ??= sound.voice;
+        seconds += sound.seconds ?? 0;
+        await play(sound.out, sound.speed, sound.seconds);
+      } finally { rmSync(sound.out, { force: true }); }
+    }
+    next?.then(sound => rmSync(sound.out, { force: true }), () => {}); // stopped before it played
+    return { voice, seconds, sentences: parts.length, first_sound_after_seconds: first, stopped: mine !== generation };
   });
   queue = turn.catch(() => {});
   return turn;
@@ -204,6 +244,14 @@ http.createServer(async (request, response) => {
     reply(response, error.status ?? 500, { error: String(error?.message ?? error) });
   }
 }).listen(port, '127.0.0.1', () => currentRows().then(
-  () => console.log(`voice-local ready on 127.0.0.1:${port}`),
+  async () => {
+    // Load the default voice now, so the first line said does not wait on the model (invariant 4).
+    const warmed = Date.now();
+    try {
+      const sound = await makeSound('Ready.', null);
+      rmSync(sound.out, { force: true });
+      console.log(`voice-local ready on 127.0.0.1:${port}, default voice loaded in ${((Date.now() - warmed) / 1000).toFixed(1)} s`);
+    } catch (error) { console.log(`voice-local ready on 127.0.0.1:${port}; the default voice did not load: ${error.message}`); }
+  },
   error => console.log(`voice-local on 127.0.0.1:${port}; ${error.message}`),
 ));

@@ -538,8 +538,7 @@ class Session:
                 self.drop_audio()
                 raise ValueError("invalid PCM16")
             if self.silence_vad is not None:
-                if self.speaker is not None and self.speaker.speaking:
-                    return  # the open mic hears this Mac's own voice, never taken for the person (audio/speak.py)
+                # Never closed while this Mac speaks: its own voice is told apart by its words (Speaker.own_voice).
                 for ev in self.silence_vad.feed(payload, emit_speech=False):
                     if ev.kind == "end":
                         asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm))
@@ -666,6 +665,9 @@ class Session:
                 # Logged (never the audio): an utterance that ended unheard is told apart from one that never ended.
                 log(f"push to talk: no speech heard in {len(pcm) / 48000:.1f} s of audio")
                 await self.emit("error", code="audio", message="No speech heard")
+                return
+            if self.speaker is not None and self.speaker.own_voice(text):
+                log("push to talk: heard this Mac's own voice, dropped")
                 return
             failure = "Speech recognized. Task did not start."
             if is_stop(text):

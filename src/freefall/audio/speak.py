@@ -12,6 +12,7 @@ is said once in the log and the lines go on unspoken.
 from __future__ import annotations
 
 import asyncio
+import re
 import sys
 import time
 
@@ -19,28 +20,40 @@ import httpx
 
 from .stt import LocalURLError, loopback_url
 
-# After a line ends, the room still carries it for a moment: an open microphone ignores this much more.
-ECHO_TAIL_S = 0.4
+# A line's words stay recognisable this long after it ends: the transcript of an utterance that ended on its tail
+# arrives a moment later.
+ECHO_TAIL_S = 5.0
+# An utterance is this Mac's own voice when at least this share of its words are words of a line being said.
+OWN_WORDS_SHARE = 0.7
+
+
+def words(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
 
 
 class Speaker:
+    """The open microphone is never closed while a line is said (making the sound can take seconds, and a line can
+    wait behind others or for the server): every utterance is transcribed, and one made of the words being said is
+    this Mac's own voice (own_voice), never the person's. The person talking over a line keeps their own words."""
+
     def __init__(self, base_url: str, voice: str = ""):
         self.base_url = base_url
         self.voice = voice
         self._lock = asyncio.Lock()  # FIFO: lines are sent in the order they were said
         self._tasks: set[asyncio.Task] = set()
         self._warned = False
-        self._ended = float("-inf")  # monotonic time the last line ended
+        self._lines: list[dict] = []  # {"words": set, "ended": monotonic time or None while waiting or playing}
 
-    @property
-    def speaking(self) -> bool:
-        """A line is playing or waiting, or ended under ECHO_TAIL_S ago: an open microphone would hear this Mac's
-        own voice, so what it picks up now is not the person."""
-        return bool(self._tasks) or time.monotonic() - self._ended < ECHO_TAIL_S
-
-    def _done(self, task: asyncio.Task) -> None:
-        self._tasks.discard(task)
-        self._ended = time.monotonic()
+    def own_voice(self, text: str) -> bool:
+        """True when `text`, heard by the microphone, is mostly the words of a line this Mac is saying or ended
+        under ECHO_TAIL_S ago."""
+        now = time.monotonic()
+        self._lines = [line for line in self._lines if line["ended"] is None or now - line["ended"] < ECHO_TAIL_S]
+        heard = words(text)
+        if not heard or not self._lines:
+            return False
+        said = set().union(*(line["words"] for line in self._lines))
+        return sum(w in said for w in heard) >= OWN_WORDS_SHARE * len(heard)
 
     @classmethod
     def from_config(cls, cfg) -> Speaker | None:
@@ -57,9 +70,16 @@ class Speaker:
 
     def say(self, text: str, voice: str | None = None) -> None:
         """Speak `text` after every line said before it; returns at once."""
+        line = {"words": set(words(text)), "ended": None}
+        self._lines.append(line)
         task = asyncio.get_running_loop().create_task(self._say(text, voice or self.voice))
         self._tasks.add(task)
-        task.add_done_callback(self._done)
+
+        def done(task: asyncio.Task) -> None:
+            self._tasks.discard(task)
+            line["ended"] = time.monotonic()
+
+        task.add_done_callback(done)
 
     async def _say(self, text: str, voice: str) -> None:
         body = {"input": text, **({"voice": voice} if voice else {})}

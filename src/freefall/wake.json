@@ -1,0 +1,11 @@
+{
+  "about": "How the brain wakes an agent's chat when the person speaks to it and it is not inside freefall_listen. Each route names the environment variables its chat's MCP server inherits (needs) and the command that hands that chat a new turn, its words on standard input. The first route whose needs an agent has is used. A new kind of chat is a new row.",
+  "routes": [
+    {"id": "t3-thread", "needs": ["T3CODE_THREAD_ID"], "run": ["t3", "thread", "send", "{T3CODE_THREAD_ID}", "-"]},
+    {"id": "claude-session", "needs": ["CLAUDE_CODE_SESSION_ID"], "run": ["claude", "--resume", "{CLAUDE_CODE_SESSION_ID}", "--print"]}
+  ],
+  "search_path": ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"],
+  "message": "The person just said this to you out loud through Freefall ({heard_at}): \"{text}\"\nAnswer them out loud now: call freefall_act with one say line of one or two short sentences, then call freefall_listen with name \"{name}\" to hear what they say next.",
+  "hold_after_s": 5,
+  "hold": "{name} is on it."
+}

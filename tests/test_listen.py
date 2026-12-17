@@ -63,12 +63,17 @@ def test_the_named_agent_hears_it_else_the_most_recent():
     # "codexes" is not the name Codex.
     unnamed = h.deliver("open the codexes folder")
     assert unnamed["to"] == "Codex" and unnamed["addressed"] is None
-    h.touch("a")  # a called the brain last
-    assert h.deliver("what time is it")["to"] == "freefall-voices"
+    # Unnamed: the conversation (the agent the last line went to) keeps it, whoever called last.
+    h.touch("a")
+    assert h.deliver("what time is it")["to"] == "Codex"
+    clock.t += 181  # the conversation is over: the agent that called last takes it
+    h.touch("a")
+    assert h.deliver("what time is it now")["to"] == "freefall-voices"
     assert [u["text"] for u in h.listeners["b"].heard] == [
         "codex run the tests",
         "Codex and freefall-voices both",
         "open the codexes folder",
+        "what time is it",
     ]
 
 
@@ -103,8 +108,8 @@ def test_an_utterance_waits_for_the_next_listen_and_times_out_empty():
         h = Hearing()
         assert await h.next("c", "Claude", 0.05) is None
         h.deliver("said while busy")
-        assert (await h.next("c", None, 1))["text"] == "said while busy"
-        later = asyncio.create_task(h.next("c", None, 2))
+        assert (await h.next("c", "Claude", 1))["text"] == "said while busy"
+        later = asyncio.create_task(h.next("c", "Claude", 2))
         await asyncio.sleep(0.01)
         h.deliver("said while waiting")
         assert (await later)["text"] == "said while waiting"
@@ -286,11 +291,12 @@ def test_a_name_the_user_gave_wins_and_reaches_the_agent():
         told = []
         h.on_change = told.append
         h.touch("a", "codex")
-        h.give_name("a", "Ada")
+        assert await h.next("a", "codex-chat", 0.01) is None  # listens once under its own name
+        h.give_name("a#codex-chat", "Ada")  # the user names it in the app (agents.updated id)
         waiting = asyncio.create_task(h.next("a", "codex-chat", 2))
         await asyncio.sleep(0.01)
-        assert told[-1] == [dict(id="a", name="Ada", kind="codex", listening=True)]
-        assert h.whoami("a") == dict(id="a", name="Ada", given="Ada", kind="codex")
+        assert told[-1][-1] == dict(id="a#codex-chat", name="Ada", kind="codex", listening=True)
+        assert h.whoami("a") == dict(id="a#codex-chat", name="Ada", given="Ada", kind="codex")
         assert h.deliver("Ada, open the notes")["addressed"] == "Ada"
         assert (await waiting)["to"] == "Ada"
         assert told[-1][0]["listening"] is False
@@ -350,3 +356,100 @@ def test_unnamed_speech_goes_to_the_agent_waiting_not_one_that_stopped():
         assert h.deliver("checker, are you there")["to"] == "checker"  # a name still reaches it
 
     asyncio.run(run())
+
+
+def test_one_name_never_answers_for_two_agents_and_the_conversation_keeps_its_lines():
+    """Jibran, Dec 16 2026 9:04 PM CST: the lead listened as "Claude" while a helper started from the same chat (one
+    MCP connection) listened as "Claude" too and took his line. Each name is now one agent."""
+
+    async def run():
+        clock = Clock()
+        h = Hearing(clock=clock)
+        lead = asyncio.create_task(h.next("chat", "Claude", 2))
+        await asyncio.sleep(0.01)
+        with pytest.raises(ValueError, match="already answers to Claude"):
+            await h.next("other-chat", "claude", 0.01)  # another connection, same name: refused
+        helper = asyncio.create_task(h.next("chat", "freefall-speak", 2))  # same connection, its own name
+        await asyncio.sleep(0.01)
+        assert h.deliver("Claude, can you hear me")["to"] == "Claude"
+        assert (await lead)["text"] == "Claude, can you hear me"
+        clock.t += 1
+        assert h.deliver("did you hear what I said")["to"] == "Claude"  # unnamed: still his conversation
+        assert h.deliver("freefall speak, say hi")["to"] == "freefall-speak"
+        assert (await helper)["text"] == "freefall speak, say hi"
+        assert h.deliver("and you")["to"] == "freefall-speak"  # the named one is now the conversation
+        with pytest.raises(ValueError, match="already answers to Claude"):
+            h.give_name("chat#freefall-speak", "Claude")
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("answers", [False, True])
+def test_speech_for_an_agent_not_listening_wakes_its_chat_and_a_holding_line_follows(monkeypatch, tmp_path, answers):
+    """Jibran, Dec 16 2026 8:58 PM CST: "i say stuff outliud and no one is repsonding to me". A line for an agent that
+    is not inside freefall_listen goes into its chat as a new turn (the chat's own command, here a stand-in for
+    `t3 thread send <thread> -`), and after hold_after_s with no call from it Freefall says who is taking it."""
+    import sys
+
+    from freefall.server import wake
+
+    got = tmp_path / "turn.txt"
+    route = [
+        sys.executable,
+        "-c",
+        "import sys,pathlib; pathlib.Path(sys.argv[1]).write_text(sys.argv[2] + '|' + sys.stdin.read())",
+    ]
+    rules = dict(wake.RULES, hold_after_s=0.3)
+    rules["routes"] = [
+        {"id": "stand-in", "needs": ["T3CODE_THREAD_ID"], "run": [*route, str(got), "{T3CODE_THREAD_ID}"]}
+    ]
+    monkeypatch.setattr(wake, "RULES", rules)
+
+    async def transcribe(pcm, rate):
+        return "are you there"
+
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+
+    async def run():
+        h = hub()
+        with socket_dir() as tmp:
+            async with app_session(h, tmp, "app") as (ws, s):
+                said = []
+                s.speaker = SimpleNamespace(
+                    say=lambda text, voice=None: said.append(text), own_voice=lambda text: False
+                )
+                await control(
+                    h,
+                    op="tasks",
+                    client="mcp_1",
+                    kind="claude-code",
+                    where={"T3CODE_THREAD_ID": "import:claudeAgent:abc"},
+                )
+                assert await control(h, op="listen", client="mcp_1", name="Clive", timeout_s=0.01) == {"value": None}
+                await s.listen(b"\x00\x20" * 4800)  # nobody is inside freefall_listen now
+                for _ in range(200):
+                    if got.exists():
+                        break
+                    await asyncio.sleep(0.01)
+                thread, words = got.read_text().split("|", 1)
+                assert thread == "import:claudeAgent:abc"
+                assert '"are you there"' in words and 'freefall_listen with name "Clive"' in words
+                assert not h.hearing.listeners["mcp_1#clive"].heard  # in its chat, not queued as well
+                if answers:
+                    await control(h, op="tasks", client="mcp_1")  # the woken chat calls back in time
+                await asyncio.sleep(0.5)
+                assert said == ([] if answers else ["Clive is on it."])
+
+    asyncio.run(run())
+
+
+def test_a_chat_id_that_is_not_a_plain_id_is_never_used():
+    from freefall.server import wake
+
+    assert wake.clean_where({"T3CODE_THREAD_ID": "abc; rm -rf ~", "CLAUDE_CODE_SESSION_ID": "ca36-1"}) == {
+        "CLAUDE_CODE_SESSION_ID": "ca36-1"
+    }
+    assert wake.where_of({"T3CODE_THREAD_ID": "import:claudeAgent:x", "OTHER": "y"}) == {
+        "T3CODE_THREAD_ID": "import:claudeAgent:x"
+    }
