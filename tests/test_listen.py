@@ -627,3 +627,50 @@ def test_a_held_present_connection_wakes_the_chat_after_the_ttl(monkeypatch, tmp
                 assert h.hearing.listeners["mcp_9"].present == 0
 
     asyncio.run(run())
+
+
+@pytest.mark.skipif(__import__("sys").platform == "win32", reason="the brain's control channel is a Unix socket here")
+def test_the_mcp_server_stays_present_and_comes_back_after_a_brain_restart(monkeypatch):
+    import freefall.mcp as mcp_module
+
+    async def run():
+        with socket_dir() as tmp:
+            path = f"{tmp}/control.sock"
+            monkeypatch.setattr(mcp_module, "socket_path", lambda port: path)
+            bridge = Bridge()
+            bridge.where = {"T3CODE_THREAD_ID": "import:claudeAgent:p1"}
+            bridge.last_name = "Clive"
+
+            ends = []  # the brain's end of each control connection
+
+            async def brain_until_present():
+                h = hub()
+
+                async def control(reader, writer):
+                    ends.append(writer)
+                    await h.control(reader, writer)
+
+                server = await asyncio.start_unix_server(control, path)
+                for _ in range(300):
+                    connection = h.hearing.listeners.get(bridge.client)
+                    if connection is not None and connection.present:
+                        return h, server, connection
+                    await asyncio.sleep(0.01)
+                raise AssertionError("the MCP server never said it is present")
+
+            held = asyncio.create_task(bridge.stay_present(retry_s=0.05))
+            try:
+                h, server, connection = await brain_until_present()
+                assert connection.where == bridge.where
+                assert "Clive" in [a["name"] for a in h.hearing.agents()]
+                server.close()  # the brain exits: its socket and every connection close
+                for end in ends:
+                    end.close()
+                __import__("pathlib").Path(path).unlink(missing_ok=True)  # Python 3.13 removes it on close
+                await brain_until_present()  # a new brain: the MCP server comes back by itself
+            finally:
+                held.cancel()
+                for end in ends:
+                    end.close()
+
+    asyncio.run(run())

@@ -164,16 +164,18 @@ class Bridge:
         return await self.local.call(op, **args)
 
 
-def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
+def build(bridge=None, host="127.0.0.1", port=8766, *, http=False, present=False):
+    """`present`: hold the brain's `present` connection while serving (the real MCP server for a chat)."""
     bridge = bridge or Bridge()
 
     @asynccontextmanager
     async def lifespan(server):
-        present = asyncio.create_task(bridge.stay_present())  # this chat is open while this MCP server runs
+        held = asyncio.create_task(bridge.stay_present()) if present else None  # this chat is open while it runs
         try:
             yield {}
         finally:
-            present.cancel()
+            if held is not None:
+                held.cancel()
             await bridge.close()
 
     # Resolve the SDK lifespan forward reference before settings validation.
@@ -279,7 +281,7 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
 
 def run(http):
     if not http:
-        return build().run()
+        return build(present=True).run()
     host, port = http.rsplit(":", 1)
     if host != "127.0.0.1":
         raise ValueError("MCP HTTP requires 127.0.0.1")
