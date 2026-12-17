@@ -284,6 +284,8 @@ class Session:
         self.silence_vad: EnergyVAD | None = None
         # The sound since an onset while a line plays, until it is scored as speech (hearing.json `stop_on_onset`).
         self.onset: bytearray | None = None
+        # Between the energy VAD's start and end: some sound is going on now.
+        self.sounding = False
         # The talk mode answers only speech that names a listening agent
         # (session.create `addressed_only`): the agent's name is the wake word,
         # and anything else said is neither sent to an agent nor planned.
@@ -548,13 +550,18 @@ class Session:
             if self.silence_vad is not None:
                 # Never closed while this Mac speaks: its own voice is told apart by its words (Speaker.own_voice).
                 for ev in self.silence_vad.feed(payload, emit_speech=False):
-                    if ev.kind == "start" and self.speaker is not None and self.speaker.busy:
-                        transport = output_transport()
-                        if transport is not None and transport not in STOP_ON_ONSET["loudspeaker_transports"]:
-                            self.onset = bytearray()  # its first confirm_ms are scored as speech before the line stops
+                    if ev.kind == "start":
+                        self.sounding = True
                     if ev.kind == "end":
+                        self.sounding = False
                         self.onset = None
                         asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm))
+                # A line that starts while the person is already talking is scored the same way as one they start
+                # talking over (Jibran, Dec 17 2026 4:08 PM CST: "You're still talking while I'm talking right now").
+                if self.sounding and self.onset is None and self.speaker is not None and self.speaker.busy:
+                    transport = output_transport()
+                    if transport is not None and transport not in STOP_ON_ONSET["loudspeaker_transports"]:
+                        self.onset = bytearray()  # each confirm_ms window is scored as speech before the line stops
                 if self.onset is not None and (self.speaker is None or not self.speaker.busy):
                     self.onset = None  # the line ended: nothing left to stop
                 if self.onset is not None:
