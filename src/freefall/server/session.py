@@ -24,7 +24,6 @@ from . import answer
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
-from importlib.resources import files as _files
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
 from ..commands import PIXELS
@@ -237,8 +236,6 @@ def failure_note(result, message: str) -> str:
 LIVE_TOOL_STOP_WAIT_S = 2.0
 
 # Longest push to talk transcribed (24 kHz PCM16 in the buffer); also DeepSeek's cap.
-# The person talking over a line (src/freefall/hearing.json `overtalk`).
-OVERTALK = json.loads(_files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["overtalk"]
 MAX_TALK_S = 120
 
 
@@ -280,12 +277,6 @@ class Session:
         # (session.create `end_on_silence_ms`): the brain's own VAD segments the audio, so the mic may
         # stay open between utterances and nothing but speech is kept or transcribed.
         self.silence_vad: EnergyVAD | None = None
-        # The person talking over a line (hearing.json `overtalk`): the check running now, and the samples heard when
-        # the last one started.
-        self.overtalk_task: asyncio.Task | None = None
-        self.overtalk_at = 0
-        # The person talked over a line in the utterance still open: its words are theirs, even mixed with the line's.
-        self.overtalked = False
         # The talk mode answers only speech that names a listening agent
         # (session.create `addressed_only`): the agent's name is the wake word,
         # and anything else said is neither sent to an agent nor planned.
@@ -552,7 +543,6 @@ class Session:
                 for ev in self.silence_vad.feed(payload, emit_speech=False):
                     if ev.kind == "end":
                         asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm))
-                self.check_overtalk()
                 return
             if self.audio_overflow:
                 return  # past the cap: dropped until input.audio.end, which says so
@@ -650,32 +640,6 @@ class Session:
             return
         self.transcription = asyncio.create_task(self.listen(pcm, early))
 
-    def check_overtalk(self) -> None:
-        """While a line is said and the microphone holds an utterance, transcribe its last OVERTALK window every
-        OVERTALK check: words that are not this Mac's own line are the person talking over it, and every line stops.
-        One check at a time; nothing is kept or sent anywhere but the local speech-to-text."""
-        vad = self.silence_vad
-        if vad is None or self.speaker is None or not self.speaker.busy or not vad._active:
-            return
-        if self.overtalk_task is not None and not self.overtalk_task.done():
-            return
-        if (vad._total_samples - self.overtalk_at) * 1000 < OVERTALK["check_ms"] * vad.rate:
-            return
-        self.overtalk_at = vad._total_samples
-        window = bytes(vad._buf[-int(vad.rate * OVERTALK["window_ms"] / 1000) * 2 :])
-        self.overtalk_task = asyncio.get_running_loop().create_task(self.overtalk(window, vad.rate))
-
-    async def overtalk(self, pcm: bytes, rate: int) -> None:
-        try:
-            text = clean_transcript(await make_stt(self.cfg.stt, self.cfg).transcribe(pcm, rate))
-        except Exception as exc:  # a failed check never stops a line or the session
-            log(f"overtalk check failed: {type(exc).__name__}")
-            return
-        if text and self.speaker is not None and self.speaker.busy and not self.speaker.own_voice(text):
-            log("overtalk: the person is talking over a line, its voice stopped")
-            self.overtalked = True
-            await self.speaker.stop()
-
     async def silence_ended(self, pcm):
         """The VAD heard the end of an utterance: the client's talk mode closes or keeps its mic (input.audio.ended)."""
         self.request_pointer = None
@@ -703,8 +667,7 @@ class Session:
                 log(f"push to talk: no speech heard in {len(pcm) / 48000:.1f} s of audio")
                 await self.emit("error", code="audio", message="No speech heard")
                 return
-            overtalked, self.overtalked = self.overtalked, False
-            if self.speaker is not None and not overtalked and self.speaker.own_voice(text):
+            if self.speaker is not None and self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
                 return
             if self.speaker is not None and self.speaker.busy:
