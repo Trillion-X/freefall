@@ -371,6 +371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             m.addItem(.separator())
         }
         m.addItem(talkModeMenu())
+        if !state.voices.isEmpty { m.addItem(agentVoicesMenu()) }
         m.addItem(.separator())
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
@@ -395,6 +396,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         item.submenu = menu
         return item
+    }
+
+    /// "Voices": each agent (Freefall itself and every agent connected or remembered), each with every voice the
+    /// brain's voice server speaks in, the agent's own checked. The voices are the server's rows, never a list here.
+    func agentVoicesMenu() -> NSMenuItem {
+        let item = NSMenuItem(title: "Voices", action: nil, keyEquivalent: "")
+        let agents = NSMenu()
+        agents.autoenablesItems = false
+        for agent in state.agentsWithVoices {
+            let current = state.voice(of: agent)
+            let label = state.voices.first { $0.id == current }?.label
+            let agentItem = NSMenuItem(title: label.map { "\(agent): \($0)" } ?? agent, action: nil, keyEquivalent: "")
+            let choices = NSMenu()
+            choices.autoenablesItems = false
+            for voice in state.voices {
+                let choice = NSMenuItem(title: voice.label, action: #selector(pickAgentVoice(_:)), keyEquivalent: "")
+                choice.target = self
+                choice.representedObject = [agent, voice.id]
+                choice.state = voice.id == current ? .on : .off
+                choices.addItem(choice)
+            }
+            agentItem.submenu = choices
+            agents.addItem(agentItem)
+        }
+        item.submenu = agents
+        return item
+    }
+
+    @objc func pickAgentVoice(_ sender: NSMenuItem) {
+        guard let pick = sender.representedObject as? [String], pick.count == 2 else { return }
+        state.setVoice(pick[1], of: pick[0])
     }
 
     @objc func pickTalkMode(_ sender: NSMenuItem) {

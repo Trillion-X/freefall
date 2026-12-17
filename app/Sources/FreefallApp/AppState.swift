@@ -282,6 +282,7 @@ final class AppState: ObservableObject {
             }
             if companion.memoryEnabled != oldValue.memoryEnabled { sendMemory() }
             if companion.talkMode != oldValue.talkMode { talkModeChanged(from: oldTalkMode(oldValue)) }
+            if companion.agentVoices != oldValue.agentVoices { sendAgentVoices() }
         }
     }
 
@@ -312,6 +313,29 @@ final class AppState: ObservableObject {
         case .none: if event == .keyDown { session?.stopSpeaking() }  // the talk shortcut still silences Freefall
         }
     }
+
+    /// The voices the brain's voice server speaks in (session.created `voices`); empty when the brain speaks nothing.
+    @Published var voices: [VoiceChoice] = []
+    /// The agents the brain reports (agents.updated), by the name each goes by.
+    @Published var agentNames: [String] = []
+    /// Freefall's own planner speaks under this name (the brain's PLANNER_NAME), so it has a voice of its own too.
+    static let ownAgentName = "Freefall"
+    /// Every agent the menu offers a voice for: Freefall itself, the ones there now, and any with a saved voice.
+    var agentsWithVoices: [String] {
+        var out = [Self.ownAgentName]
+        for name in agentNames + (companion.agentVoices ?? [:]).keys.sorted() where !out.contains(name) { out.append(name) }
+        return out
+    }
+    /// The voice an agent speaks in: its pick, else the server's default.
+    func voice(of agent: String) -> String? {
+        companion.agentVoices?[agent] ?? voices.first { $0.default }?.id
+    }
+    func setVoice(_ voice: String, of agent: String) {
+        var picks = companion.agentVoices ?? [:]
+        picks[agent] = voice
+        companion.agentVoices = picks
+    }
+    func sendAgentVoices() { session?.setVoices(companion.agentVoices ?? [:]) }
 
     private func startIfAlwaysListening() {
         if talkMode.starts == .connected, status == .connected, !listening { talk(.connected) }
@@ -826,6 +850,8 @@ final class AppState: ObservableObject {
             self.brainReportsVoiceLocal = created.voice_local
             self.rememberedTaskIDs.removeAll()
             self.sendMemory()  // before any queued request, so its plan gets it
+            self.voices = created.speaks == true ? created.voices ?? [] : []
+            self.sendAgentVoices()
             self.startIfAlwaysListening()
             let queued = self.pendingText
             self.pendingText.removeAll()
