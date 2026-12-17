@@ -62,6 +62,7 @@ FREEFALL_ENVS = {
     "FREEFALL_DEXTER_URL": "dexter_url",
     "FREEFALL_POINTER_GUARD_BOX": "pointer_guard_box",
     "FREEFALL_DEXTER_ALLOW_CLEARTEXT": "dexter_allow_cleartext",
+    "FREEFALL_ANSWER_ROUTES": "answer_routes",
 }
 
 CWD_CONFIG = Path("freefall.toml")
@@ -101,6 +102,7 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         "stt",
         "stt_early",
         "speak",
+        "answer_routes",
         # Live mode streams screen frames and the microphone to live_provider,
         # and sends screen crops to the grounder.
         "live_provider",
@@ -263,6 +265,10 @@ class Config:
     # The voice row a `say` is spoken in when the client names none; "" = the
     # server's default row. MCP clients name theirs with FREEFALL_VOICE.
     voice: str = ""
+    # A file of model route rows (tool:route-model-calls model-routes.json): its
+    # answer-a-persons-message row names the models that route and answer what the
+    # person says at once (server/answer.py); "" = no instant answer.
+    answer_routes: str = ""
 
     # live mode (README: Live mode)
     live_provider: str = "gemini-live:gemini-4-live"

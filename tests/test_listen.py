@@ -453,3 +453,73 @@ def test_a_chat_id_that_is_not_a_plain_id_is_never_used():
     assert wake.where_of({"T3CODE_THREAD_ID": "import:claudeAgent:x", "OTHER": "y"}) == {
         "T3CODE_THREAD_ID": "import:claudeAgent:x"
     }
+
+
+@pytest.mark.parametrize("choice, woken", [("answer now", False), ("real work", True), (None, True)])
+def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_agent(
+    monkeypatch, tmp_path, choice, woken
+):
+    """Jibran, Dec 16 2026 10:01 PM CST: "2 seconds is TOO FUCKGIN SLWO". The words are acknowledged with no
+    model, the answer-a-persons-message row's answerer is spoken sentence by sentence, and only real work (or a
+    router that did not answer) wakes the agent. The models come from the row, never from Freefall."""
+    from freefall.server import answer
+
+    routes = tmp_path / "model-routes.json"
+    routes.write_text(
+        json.dumps(
+            {
+                "answer-a-persons-message": {
+                    "router": {
+                        "model": "router-x",
+                        "url": "http://127.0.0.1:1/r",
+                        "question": "q",
+                        "options": ["answer now", "real work"],
+                        "answers_now_when": "answer now",
+                    },
+                    "answerer": {"model": "answerer-y", "url": "http://127.0.0.1:1/a", "system": "You are {name}."},
+                }
+            }
+        )
+    )
+
+    async def route(row, text):
+        assert row["router"]["model"] == "router-x"
+        return choice
+
+    async def sentences(row, text, name):
+        assert row["answerer"]["model"] == "answerer-y" and name == "Clive"
+        yield "Yes, I hear you."
+        yield "On it."
+
+    async def transcribe(pcm, rate):
+        return "Clive, can you hear me"
+
+    monkeypatch.setattr(answer, "route", route)
+    monkeypatch.setattr(answer, "sentences", sentences)
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+
+    async def run():
+        h = hub()
+        h.cfg.answer_routes = str(routes)
+        woke = []
+        h.hearing.on_unanswered = lambda listener, heard: woke.append(heard["text"]) or True
+        with socket_dir() as tmp:
+            async with app_session(h, tmp, "app") as (ws, s):
+                said = []
+                s.speaker = SimpleNamespace(say=lambda text, voice=None: said.append(text), speaking=False, own_voice=lambda text: False)
+                started = []
+
+                async def start(*a, **k):
+                    started.append(a)
+
+                s.start = start
+                await control(h, op="tasks", client="mcp_1")
+                assert await control(h, op="listen", client="mcp_1", name="Clive", timeout_s=0.01) == {"value": None}
+                await s.listen(b"\x00\x20" * 4800)
+                await until(ws, "computer.label.updated", detail="Heard, Clive is answering")
+                assert said == ["Yes, I hear you.", "On it."]
+                assert woke == (["Clive, can you hear me"] if woken else [])
+                assert not started
+
+    asyncio.run(run())
