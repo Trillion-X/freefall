@@ -101,7 +101,7 @@ def test_the_apps_voices_set_reaches_a_say_from_the_named_mcp_client():
         with socket_dir() as tmp:
             async with app_session(h, tmp, "a") as (ws, s):
                 await send(ws, "voices.set", agents={"Claude": "record:voice:clive-ming"})
-                h.hearing.touch("mcp_claude", "Claude")
+                h.hearing.touch("mcp_claude", name="Claude")
                 for _ in range(100):  # the brain reads voices.set off the socket
                     if s.agent_voices:
                         break
