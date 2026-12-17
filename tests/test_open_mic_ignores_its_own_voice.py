@@ -203,3 +203,30 @@ def test_on_headphones_a_sound_that_is_not_speech_never_stops_a_line(monkeypatch
         done.set()
 
     asyncio.run(run())
+
+
+def test_on_headphones_speech_that_follows_a_clatter_still_stops_a_line(monkeypatch):
+    """Dec 17 2026 3:38 PM CST, in the kitchen: the onset's first window scored 0.12 and the line went on while he
+    talked ("you just kept talking and talking and talking"). Every window of the sound is scored until it ends."""
+
+    async def run():
+        session, feed, heard, planned = hands_free(monkeypatch, ["hold on", "hold on"])
+        monkeypatch.setattr("freefall.server.session.output_transport", lambda: "blue")
+        scores = iter([0.12, 1.0, 1.0, 1.0])
+        monkeypatch.setattr("freefall.server.session.speech_share", lambda pcm, rate, t: next(scores))
+        await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
+        stops = []
+
+        async def stop():
+            stops.append(1)
+
+        session.speaker.stop = stop
+        done = asyncio.Event()
+        saying(session.speaker, LINE, done)
+        await feed([SPEECH] * 7)  # a clatter's 0.25 s, then his words, no pause
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert stops, "speech after the first window must stop the line"
+        done.set()
+
+    asyncio.run(run())
