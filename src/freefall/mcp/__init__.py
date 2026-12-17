@@ -20,6 +20,8 @@ from ..config import load_config
 from ..server import NOT_RUNNING, Session, socket_path
 
 Mode = Literal["dry-run", "background", "drive", "guide"]
+# The voice row this client's `say` lines are spoken in (audio/speak.py); "" = the brain's.
+VOICE = os.environ.get("FREEFALL_VOICE", "").strip() or None
 
 
 class LocalHTTP(FastMCP):
@@ -157,7 +159,7 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
     ) -> dict:
         """Start a task in `mode`, or in the app's current mode (Background by default; dry-run
         without the app). Poll freefall_task_status with task_id. Drive needs explicit app consent."""
-        return await bridge.call("run_task", text=text, mode=mode, provider=provider, decider=decider)
+        return await bridge.call("run_task", text=text, mode=mode, provider=provider, decider=decider, voice=VOICE)
 
     @m.tool()
     async def freefall_task_status(id: int) -> dict:
@@ -173,7 +175,7 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
     @m.tool()
     async def freefall_act(lines: list[str]) -> list[str]:
         """Run validated command lines in order through safety in the current mode. Coordinates are JPEG pixels."""
-        return await bridge.call("act", lines=lines)
+        return await bridge.call("act", lines=lines, voice=VOICE)
 
     @m.tool()
     async def freefall_point(instruction: str) -> list[str]:
@@ -181,7 +183,7 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
         Its clicks, moves and scrolls run through safety in the current mode. Needs FREEFALL_POINTER
         and a client capturing one target app."""
         quoted = instruction.replace("\\", "\\\\").replace('"', '\\"')
-        return await bridge.call("act", lines=[f'point "{quoted}"'])
+        return await bridge.call("act", lines=[f'point "{quoted}"'], voice=VOICE)
 
     @m.tool()
     async def freefall_decide(questions: list[Decision]) -> list[dict]:

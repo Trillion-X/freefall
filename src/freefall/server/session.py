@@ -19,6 +19,7 @@ from .. import draw, instant
 from ..app_notes import AppNotes
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
+from ..audio.speak import Speaker
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
@@ -239,6 +240,11 @@ class Session:
         self.tasks = TaskStore(next_id=task_ids)
         self.mode = "dry-run"
         self.modes = {"dry-run"}
+        # Speaks every `say` line on this Mac (audio/speak.py), in every mode.
+        # `voice` is the voice row the client now acting asked for (MCP:
+        # FREEFALL_VOICE); None = config `voice`, else the server's default.
+        self.speaker = Speaker.from_config(cfg)
+        self.voice = None
         self.consent = False
         self._publish_lock = asyncio.Lock()
         self._published_tasks: dict[int, tuple[str, bool, bool]] = {}
@@ -1039,6 +1045,8 @@ class Session:
         self.idle()
         if not text.strip():
             raise ValueError("empty task")
+        if user:
+            self.voice = None  # the user's own task speaks in their configured voice
         self.validate_mode(mode or self.mode)
         routine = None
         if user and key is None and provider is None:
@@ -1548,6 +1556,8 @@ class Session:
 
     async def stop(self, notify=True):
         self.stopping = True
+        if self.speaker:
+            await self.speaker.stop()
         try:
             cancelled = []
             tools = []
@@ -1654,6 +1664,7 @@ class Session:
                 return dict(stopped=True)
             case "run_task":
                 args.pop("user", None)
+                self.voice = args.pop("voice", None)
                 # The caller names where frames go only within what the user
                 # configured (public #957): anything else is refused, never
                 # swapped for another backend.
@@ -1667,6 +1678,7 @@ class Session:
                 return await self.start(**args, user=False)  # an MCP client, not the user
             case "act":
                 self.idle()
+                self.voice = args.get("voice")
                 self.validate_mode(self.mode)
 
                 async def act():

@@ -91,6 +91,25 @@ def _acting_lock_per_test(tmp_path_factory: pytest.TempPathFactory, monkeypatch:
 
 
 @pytest.fixture(autouse=True)
+def _say_lines_never_reach_this_computers_speakers(monkeypatch: pytest.MonkeyPatch):
+    """A voice server running on the test's computer would speak every test's
+    `say` lines: tests post to a recorder instead (tests/test_speak.py)."""
+    from freefall.audio import speak
+
+    said: list[tuple[str, str]] = []
+
+    async def unspoken(self, text, voice):
+        said.append((text, voice))
+
+    async def unstopped(self):
+        said.append(("<stop>", ""))
+
+    monkeypatch.setattr(speak.Speaker, "_say", unspoken)
+    monkeypatch.setattr(speak.Speaker, "stop", unstopped)
+    monkeypatch.setattr(speak, "SAID", said, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _tests_do_not_depend_on_the_host(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
     import brain_host
 
