@@ -23,6 +23,7 @@ from ..audio.speak import Speaker
 from . import answer
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
+from ..audio import turn as end_of_turn
 from ..audio.vad import EnergyVAD
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
@@ -486,7 +487,7 @@ class Session:
         silence = data.get("end_on_silence_ms")
         if silence is not None and not (type(silence) is int and 200 <= silence <= 10000):
             raise ValueError("invalid end_on_silence_ms")
-        self.silence_vad = EnergyVAD(rate=24000, hangover_ms=silence) if silence else None
+        self.silence_vad = EnergyVAD(rate=24000, hangover_ms=silence, turn=self.turn_model()) if silence else None
         addressed_only = data.get("addressed_only", False)
         if type(addressed_only) is not bool:
             raise ValueError("invalid addressed_only")
@@ -732,6 +733,14 @@ class Session:
                 failure or _transcription_error(self.cfg.stt, exc), f"{type(exc).__name__}: {exc}"[:300]
             )
 
+    def turn_model(self):
+        """The end-of-turn model the answer route row names (audio/turn.py), or None: then quiet alone ends a line."""
+        try:
+            return end_of_turn.from_row(answer.read_row(self.cfg.answer_routes))
+        except end_of_turn.TurnModelMissing as exc:
+            log(f"end of turn: {exc}; a line ends after end_on_silence_ms of quiet")
+            return None
+
     async def answer_now(self, row, text) -> bool:
         """Acknowledge the words at once (no model), then have the route row's models answer them out loud
         (server/answer.py). True when they are real work the agent must be woken for."""
@@ -812,7 +821,9 @@ class Session:
                 if self.silence_vad is not None:
                     # The talk key closed the mic mid-utterance: what the VAD holds is the request.
                     await self.hear_utterance(self.silence_vad.utterance())
-                    self.silence_vad = EnergyVAD(rate=24000, hangover_ms=self.silence_vad.hangover_ms)
+                    self.silence_vad = EnergyVAD(
+                        rate=24000, hangover_ms=self.silence_vad.hangover_ms, turn=self.silence_vad.turn
+                    )
                     return
                 early, self.early = self.early, None
                 pcm = bytes(self.audio)

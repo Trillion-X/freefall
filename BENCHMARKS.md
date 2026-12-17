@@ -235,3 +235,65 @@ A steady sound well below the speech, held for a while, now ends the request.
 - `scroll+fan` endpoint p50: none before, 820 ms now.
 - `scroll+fan` no end: 30/30 before, 0/30 now.
 - `trailing` cut off early: 0/30 before, 0/30 now.
+
+## Hot path: last word to first sound
+
+Each stage between the person's last word and the first sound of a reply, for every candidate model in [`benchmarks/hot-path-candidates.json`](benchmarks/hot-path-candidates.json), on 30 of the person's own lines (spoken by the voice server's default voice). Each candidate runs in a process of its own: cold is its first call after loading, warm the calls after. The chosen models are named by the answer route row, never here.
+
+`.venv/bin/python scripts/bench_hot_path.py --lines L --actors A --seeds S --audio D --out benchmarks/hot-path.json`: arm64 26.4, Python 3.12.9, 2026-12-17 00:43 CST. Raw: [`hot-path.json`](benchmarks/hot-path.json).
+
+### Which actor a line is about
+
+Every actor's description is embedded once when it changes; a line costs one embedding and one product. Right: the actor the line was typed to, out of 505.
+
+| candidate | load ms | cold ms | warm p50 / p95 ms | result |
+|---|---:|---:|---:|---|
+| words | 0 | 0.811 | 0.281 / 0.664 | 5/30 first, 12/30 in top 3 |
+| potion-base-8M | 222.6 | 0.072 | 0.011 / 0.013 | 7/30 first, 9/30 in top 3 |
+| potion-retrieval-32M | 288.5 | 0.082 | 0.013 / 0.015 | 6/30 first, 12/30 in top 3 |
+| bge-small-en-v1.5 | 192.2 | 10.477 | 5.404 / 11.412 | 5/30 first, 6/30 in top 3 |
+| potion-retrieval-32M+talking-with-3 | 954.4 | 0.105 | 0.015 / 0.019 | 19/30 first, 27/30 in top 3 |
+| potion-base-8M+talking-with-3 | 140.6 | 0.092 | 0.013 / 0.024 | 17/30 first, 27/30 in top 3 |
+| words+talking-with-3 | 0 | 0.663 | 0.307 / 0.679 | 17/30 first, 27/30 in top 3 |
+
+### Has the person finished
+
+Each line whole and cut after its middle word, then quiet. A VAD cannot tell the two apart; it ends both after its hangover. The policy rows are the brain's own end of turn (audio/turn.py): asked at each quiet point, the first finished ends the line.
+
+| candidate | load ms | cold ms | warm p50 / p95 ms | result |
+|---|---:|---:|---:|---|
+| energy-vad-800 | 75.8 | 8.873 | 1.418 / 6.579 | cannot tell; ends every line after 800 ms of quiet |
+| silero-vad | 86.6 | 0.528 | 0.053 / 0.083 | cannot tell a pause from an end |
+| smart-turn-v3.2-1-thread | 155.9 | 92.89 | 43.49 / 52.758 | 47/60 right after 200 ms of quiet; 6/30 cut lines called finished |
+| smart-turn-v3.2-asked-at-each-quiet-point | 210.2 | - | 23.91 / 29.794 | finished lines ended 29.71 / 800 ms after the last word; 6/30 left to the 800 ms hangover; 7/30 cut lines ended early |
+| smart-turn-v3.2-asked-at-each-quiet-point-above-0.85 | 288.1 | - | 26.844 / 36.407 | finished lines ended 126.362 / 800 ms after the last word; 14/30 left to the 800 ms hangover; 4/30 cut lines ended early |
+| smart-turn-v3.2-asked-at-each-quiet-point-above-0.7 | 341.3 | - | 24.734 / 31.061 | finished lines ended 44.954 / 800 ms after the last word; 7/30 left to the 800 ms hangover; 6/30 cut lines ended early |
+| smart-turn-v3.2 | 404.2 | 30.6 | 20.713 / 47.299 | 47/60 right after 200 ms of quiet; 6/30 cut lines called finished |
+| smart-turn-v3.2-after-20-ms | 176.4 | 14.197 | 18.985 / 21.859 | 45/60 right after 20 ms of quiet; 4/30 cut lines called finished |
+| smart-turn-v3.2-after-0-ms | 246.6 | 16.153 | 18.731 / 20.707 | 45/60 right after 0 ms of quiet; 2/30 cut lines called finished |
+| smart-turn-v3.2-after-50-ms | 149.1 | 14.544 | 16.756 / 24.853 | 45/60 right after 50 ms of quiet; 4/30 cut lines called finished |
+| smart-turn-v3.2-after-100-ms | 329.7 | 19.844 | 19.797 / 28.071 | 47/60 right after 100 ms of quiet; 2/30 cut lines called finished |
+| livekit-turn-detector | 1056.7 | 23.134 | 9.059 / 22.504 | 41/60 right after 200 ms of quiet; 2/30 cut lines called finished |
+| decider-2b | - | - | - / - | failed: For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503 |
+
+### Speech to text
+
+The whole line (5.3 s at the median). Error is word error against the typed words, typos and ids included, so it compares models, not truth. tail: the wait after the last piece of sound when streaming.
+
+| candidate | load ms | cold ms | warm p50 / p95 ms | result |
+|---|---:|---:|---:|---|
+| whisper-large-v3-turbo-server | 109.8 | 312.371 | 250.535 / 355.36 | error 0.347 |
+| whisper-large-v3-turbo | 1838.1 | 202.152 | 166.356 / 276.992 | error 0.375 |
+| whisper-small | 1247.8 | 423.302 | 130.607 / 394.315 | error 0.341 |
+| parakeet-tdt-0.6b-v3 | 467.4 | 219.831 | 83.192 / 314.341 | error 0.407 |
+| parakeet-tdt-0.6b-v3-streaming-160-ms | 911.8 | 19924.1 | 2391.34 / 13014.9 | error 0.475; tail 89.868 / 184.514 ms |
+
+### The first sound of a reply
+
+Kokoro: the first bytes of a short reply from the voice server. Kept sound: a reply already made, handed to an output stream that is already open, plus the latency the output device reports.
+
+| candidate | load ms | cold ms | warm p50 / p95 ms | result |
+|---|---:|---:|---:|---|
+| kokoro-server | 42.2 | 83.661 | 63.965 / 86.54 |  |
+| kept-sound | 19.2 | 26.054 | 28.282 / 33.609 | output device latency 23.0 ms |
+| kept-sound-48k-64 | 14.7 | 26.847 | 28.672 / 28.919 | output device latency 13.0 ms |
