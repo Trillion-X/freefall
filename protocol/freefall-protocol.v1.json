@@ -222,14 +222,14 @@
     },
     "VoicesSet": {
       "x-events": ["voices.set"], "x-direction": "client-to-brain",
-      "description": "Replace the voice each agent's say lines are spoken in, by the name the agent goes by (freefall_listen name); \"Freefall\" names the planner's own lines. A voice is a voice row id from the voice server's GET /v1/audio/voices. An agent not named speaks in its MCP server's FREEFALL_VOICE, else config voice, else the server's default. An empty object clears them.",
+      "description": "Keep a voice on each named actor's row, by the name the actor goes by (freefall_listen name); \"Freefall\" names the planner's own lines. A voice is a voice row id from the voice server's GET /v1/audio/voices; null clears it. Actors not named keep their row's voice. The brain reads the rows back and sends them in actors.updated; an actor whose row names no voice speaks in its MCP server's FREEFALL_VOICE, else config voice, else the server's default.",
       "type": "object", "required": ["agents"], "additionalProperties": false,
       "properties": {
-        "agents": {"type": "object", "maxProperties": 64,
+        "agents": {"type": "object", "minProperties": 1, "maxProperties": 64,
                    "propertyNames": {"minLength": 1, "maxLength": 80},
-                   "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 200}}
+                   "additionalProperties": {"type": ["string", "null"], "minLength": 1, "maxLength": 200}}
       },
-      "examples": [{"agents": {}}, {"agents": {"Claude": "record:voice:clive", "Freefall": "record:voice:lewis"}}]
+      "examples": [{"agents": {"Claude": null}}, {"agents": {"Claude": "record:voice:clive", "Freefall": "record:voice:lewis"}}]
     },
     "MemorySet": {
       "x-events": ["memory.set"], "x-direction": "client-to-brain",

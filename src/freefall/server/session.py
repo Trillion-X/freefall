@@ -56,8 +56,8 @@ WARM_VENDORS = {"chatgpt", "codex"}
 TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that game", "under that")
 HISTORY_TTL_S = 30 * 60  # an earlier task is context for half an hour
 MAX_MEMORY_CHARS = 2000
-MAX_AGENT_VOICES = 64
-# The name the planner's own `say` lines go by in voices.set.
+MAX_AGENT_VOICES = 64  # actors named in one voices.set; the rows themselves have no limit
+# The name the planner's own `say` lines go by: its actor row's name.
 PLANNER_NAME = "Freefall"
 
 
@@ -261,8 +261,6 @@ class Session:
         # FREEFALL_VOICE); None = config `voice`, else the server's default.
         self.speaker = Speaker.from_config(cfg)
         self.voice = None
-        # voices.set lives on the Hub's Hearing, shared with every MCP call.
-        self.agent_voices = hearing.voices if hearing is not None else {}
         self.consent = False
         self._publish_lock = asyncio.Lock()
         self._published_tasks: dict[int, tuple[str, bool, bool]] = {}
@@ -883,7 +881,7 @@ class Session:
                 if d.get("scope") == "escape":
                     await self.live_stop()  # Esc twice ends the live session too
             case "voices.set":
-                self.set_voices(d.get("agents"))
+                await self.set_voices(d.get("agents"))
             case "routines.set":
                 if "routines" not in self.capabilities:
                     raise ValueError("routines unavailable")
@@ -1635,21 +1633,24 @@ class Session:
         self.job = asyncio.create_task(run())
         return self.job
 
-    def set_voices(self, agents):
-        """voices.set: {agent name -> voice row id}, replacing the last one."""
-        if not isinstance(agents, dict) or len(agents) > MAX_AGENT_VOICES:
+    async def set_voices(self, agents):
+        """voices.set: {actor name -> voice row id, or null for the server's default}, kept on each actor's row."""
+        if not isinstance(agents, dict) or not 1 <= len(agents) <= MAX_AGENT_VOICES:
             raise ValueError("invalid voices")
         for name, voice in agents.items():
             if not (
-                isinstance(name, str) and 1 <= len(name) <= 80 and isinstance(voice, str) and 1 <= len(voice) <= 200
+                isinstance(name, str)
+                and 1 <= len(name) <= 80
+                and (voice is None or (isinstance(voice, str) and 1 <= len(voice) <= 200))
             ):
                 raise ValueError("invalid voices")
-        self.agent_voices.clear()
-        self.agent_voices.update(agents)
+        if self.hearing is None or self.hearing.on_voices_set is None:
+            raise ValueError("this brain keeps no actor rows")
+        await self.hearing.on_voices_set(agents)
 
     def agent_voice(self, name):
-        """The voice the app set for `name`, else None (config `voice`, else the server's default)."""
-        return self.agent_voices.get(name)
+        """The voice `name`'s actor row names, else None (config `voice`, else the server's default)."""
+        return self.hearing.voices.get(name) if self.hearing is not None else None
 
     async def stop(self, notify=True):
         self.stopping = True

@@ -16,7 +16,7 @@ from test_task_ids_across_sessions import _Writer, app_session, control, hub
 from ws_test_server import socket_dir
 
 from freefall.mcp import Bridge, build
-from freefall.server import NOT_RUNNING, Hub
+from freefall.server import NOT_RUNNING
 from freefall.server.hearing import Hearing, name_pattern
 from freefall.server.session import HEADER
 
@@ -152,7 +152,7 @@ def test_a_listen_whose_caller_hung_up_returns_nothing_and_keeps_the_utterance()
 
 def test_listen_needs_the_app():
     async def run():
-        h = Hub(None)
+        h = hub()
         result = await control(h, op="listen", client="mcp_1", timeout_s=0.05)
         assert result == {"error": NOT_RUNNING}
 
@@ -522,7 +522,9 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
         with socket_dir() as tmp:
             async with app_session(h, tmp, "app") as (ws, s):
                 said = []
-                s.speaker = SimpleNamespace(say=lambda text, voice=None: said.append(text), speaking=False, own_voice=lambda text: False)
+                s.speaker = SimpleNamespace(
+                    say=lambda text, voice=None: said.append(text), speaking=False, own_voice=lambda text: False
+                )
                 started = []
 
                 async def start(*a, **k):

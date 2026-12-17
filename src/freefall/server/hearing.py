@@ -25,7 +25,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Callable
+from typing import Awaitable, Callable
 
 # An agent that has not called the brain for this long is gone (its chat
 # closed): what the user says next goes to someone else, or to the planner.
@@ -83,10 +83,11 @@ class Hearing:
         self.clock = clock
         self.ttl_s = ttl_s
         self.listeners: dict[str, Listener] = {}
-        # {agent name -> voice row id} from the app's voices.set: an agent's
-        # `say` lines are spoken in its voice (audio/speak.py). "Freefall" names
-        # the planner's own lines.
+        # {actor name or alias -> voice row id}, read from the actor rows (Hub.set_actors): an agent's `say`
+        # lines are spoken in its voice (audio/speak.py). "Freefall" names the planner's own lines.
         self.voices: dict[str, str] = {}
+        # Keeps {actor name -> voice} on the actor rows and reads them back (Hub.set_actor_voices).
+        self.on_voices_set: Callable[[dict[str, str | None]], Awaitable[None]] | None = None
         # Called with agents() whenever that list changes (Hub sends agents.updated).
         self.on_change: Callable[[list[dict]], None] | None = None
         self._said: list[dict] = []
@@ -103,7 +104,7 @@ class Hearing:
         return max(mine, key=lambda x: (x.listens, x.active)) if mine else None
 
     def voice_for(self, client: str | None) -> str | None:
-        """The voice row the app set for `client`'s name (voices.set), if any."""
+        """The voice row `client`'s actor row names, if any."""
         listener = self.agent_of(client) if client else None
         return self.voices.get(listener.name) if listener and listener.name else None
 

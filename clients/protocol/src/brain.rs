@@ -341,11 +341,11 @@ pub struct RoutinesSet {
     pub routines: Vec<Routine>,
 }
 
-/// {agent name -> voice row id}: the voice each agent's say lines are spoken in.
+/// {actor name -> voice row id, or None to clear it}: kept on each named actor's row.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct VoicesSet {
-    pub agents: std::collections::BTreeMap<String, String>,
+    pub agents: std::collections::BTreeMap<String, Option<String>>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

@@ -24,6 +24,7 @@ from pathlib import Path
 from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
+from .. import actors as actor_rows
 from .dispatch import DryRunOnly, MissingKey
 from . import wake
 from .hearing import Hearing, clean_name, listener_id
@@ -94,14 +95,32 @@ class Hub:
         # The MCP clients listening for what the user says (hearing.py),
         # shared by every session: a reconnecting app keeps its listeners.
         self.hearing = Hearing()
-        self.actors: list[dict] = []  # the actor rows last given to set_actors
+        # Where the actor rows live (actors.py, config actor_rows): the one place each actor's voice is kept.
+        self.actor_rows = actor_rows.ActorRows.from_config(cfg)
+        self.actors: list[dict] = []  # the actor rows last given to set_actors, as the app's Actor
         self.hearing.on_change = self.agents_changed
         self.hearing.on_unanswered = self.wake_chat
+        self.hearing.on_voices_set = self.set_actor_voices
         self._telling: set[asyncio.Task] = set()
 
-    def set_actors(self, actors: list[dict]) -> None:
-        """The actor rows as they are now (id, name, voice, working_on, speaking): kept for the apps that
-        connect later and told to every app session when they differ from what was last told (actors.updated)."""
+    async def read_actors(self) -> None:
+        """Read the actor rows again from where they live (set_actors)."""
+        self.set_actors(await asyncio.to_thread(self.actor_rows.rows))
+
+    async def set_actor_voices(self, voices: dict[str, str | None]) -> None:
+        """Keep each {actor name -> voice} on that actor's row, then read the rows back: what is spoken and shown
+        is what the rows hold, never what was asked."""
+        for name, voice in voices.items():
+            await asyncio.to_thread(self.actor_rows.set_voice, name, voice)
+        await self.read_actors()
+
+    def set_actors(self, rows: list[dict]) -> None:
+        """The actor rows as they are now: each actor's `say` lines are spoken in its row's voice (Hearing.voices),
+        and the rows are kept for the apps that connect later and told to every app session when they differ
+        from what was last told (actors.updated)."""
+        self.hearing.voices.clear()
+        self.hearing.voices.update(actor_rows.voices(rows))
+        actors = [actor_rows.shown(row) for row in rows]
         if actors == self.actors:
             return
         self.actors = actors
@@ -395,4 +414,8 @@ async def serve(host, port, cfg):
         else:
             control = await asyncio.start_unix_server(hub.control, path)
         async with control:
+            try:
+                await hub.read_actors()
+            except ValueError as exc:
+                log(f"actor rows not read: {exc}")
             await hub.sweep_agents()

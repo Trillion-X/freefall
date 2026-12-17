@@ -66,4 +66,14 @@ struct TalkModesTests {
         #expect(s.talkMode == nil)
         #expect(s.memoryEnabled == false)
     }
+
+    @Test func settingsThatStillHoldAgentVoicesLoad() throws {
+        // A build before actor rows kept each agent's voice in the settings; the actor row holds it now.
+        var saved = CompanionSettings()
+        saved.memoryEnabled = false
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as? [String: Any])
+        object["agentVoices"] = ["Claude": "record:voice:clive"]
+        let s = try JSONDecoder().decode(CompanionSettings.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(s.memoryEnabled == false)
+    }
 }

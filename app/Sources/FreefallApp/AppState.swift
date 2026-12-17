@@ -282,7 +282,6 @@ final class AppState: ObservableObject {
             }
             if companion.memoryEnabled != oldValue.memoryEnabled { sendMemory() }
             if companion.talkMode != oldValue.talkMode { talkModeChanged(from: oldTalkMode(oldValue)) }
-            if companion.agentVoices != oldValue.agentVoices { sendAgentVoices() }
         }
     }
 
@@ -322,22 +321,18 @@ final class AppState: ObservableObject {
     @Published var actors: [ActorSeen] = []
     /// Freefall's own planner speaks under this name (the brain's PLANNER_NAME), so it has a voice of its own too.
     static let ownAgentName = "Freefall"
-    /// Every agent the menu offers a voice for: Freefall itself, the ones there now, and any with a saved voice.
+    /// Every agent the menu offers a voice for: Freefall itself, the ones there now, and every actor row.
     var agentsWithVoices: [String] {
         var out = [Self.ownAgentName]
-        for name in agentNames + (companion.agentVoices ?? [:]).keys.sorted() where !out.contains(name) { out.append(name) }
+        for name in agentNames + actors.map(\.name) where !out.contains(name) { out.append(name) }
         return out
     }
-    /// The voice an agent speaks in: its pick, else the server's default.
+    /// The voice an agent speaks in: the one its actor row names, else the server's default.
     func voice(of agent: String) -> String? {
-        companion.agentVoices?[agent] ?? voices.first { $0.default }?.id
+        actors.first { $0.name == agent }?.voice ?? voices.first { $0.default }?.id
     }
-    func setVoice(_ voice: String, of agent: String) {
-        var picks = companion.agentVoices ?? [:]
-        picks[agent] = voice
-        companion.agentVoices = picks
-    }
-    func sendAgentVoices() { session?.setVoices(companion.agentVoices ?? [:]) }
+    /// Keep `voice` on the agent's actor row; the brain reads the rows back and sends them (actors.updated).
+    func setVoice(_ voice: String, of agent: String) { session?.setVoices([agent: voice]) }
 
     private func startIfAlwaysListening() {
         if talkMode.starts == .connected, status == .connected, !listening { talk(.connected) }
@@ -853,7 +848,6 @@ final class AppState: ObservableObject {
             self.rememberedTaskIDs.removeAll()
             self.sendMemory()  // before any queued request, so its plan gets it
             self.voices = created.speaks == true ? created.voices ?? [] : []
-            self.sendAgentVoices()
             self.startIfAlwaysListening()
             let queued = self.pendingText
             self.pendingText.removeAll()

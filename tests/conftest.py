@@ -91,6 +91,24 @@ def _acting_lock_per_test(tmp_path_factory: pytest.TempPathFactory, monkeypatch:
 
 
 @pytest.fixture(autouse=True)
+def _actor_rows_per_test(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
+    """A brain keeps its actor rows in data_dir/actors.json (actors.py): each test gets its own folder for them,
+    never the real home folder's."""
+    from freefall import actors
+
+    folder = tmp_path_factory.mktemp("actors")
+    from_config = actors.ActorRows.from_config.__func__
+
+    def in_test_folder(cls, cfg):
+        rows = from_config(cls, cfg)
+        if not rows.read_command:
+            rows.path = folder / actors.FILE_NAME
+        return rows
+
+    monkeypatch.setattr(actors.ActorRows, "from_config", classmethod(in_test_folder))
+
+
+@pytest.fixture(autouse=True)
 def _say_lines_never_reach_this_computers_speakers(monkeypatch: pytest.MonkeyPatch):
     """A voice server running on the test's computer would speak every test's
     `say` lines: tests post to a recorder instead (tests/test_speak.py)."""

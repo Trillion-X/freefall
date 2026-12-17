@@ -544,9 +544,9 @@ public final class ClientSession {
         send(EventType.memorySet, ["text": text.prefixScalars(WireLimits.memoryChars)])  // the brain refuses longer
     }
 
-    /// The voice each agent's `say` lines are spoken in, by the name the agent
-    /// goes by ("Freefall" = the planner): voice row ids from session.created
-    /// `voices`. Replaces the last map; [:] clears it.
+    /// Keep a voice on each named actor's row, by the name the actor goes by
+    /// ("Freefall" = the planner): voice row ids from session.created `voices`.
+    /// The brain reads the rows back and sends them in actors.updated.
     public func setVoices(_ agents: [String: String]) {
         send(EventType.voicesSet, ["agents": agents])
     }

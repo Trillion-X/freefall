@@ -103,6 +103,9 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         "stt_early",
         "speak",
         "answer_routes",
+        # Commands the brain runs to read and write the actor rows.
+        "actor_rows",
+        "actor_voice_set",
         # Live mode streams screen frames and the microphone to live_provider,
         # and sends screen crops to the grounder.
         "live_provider",
@@ -265,6 +268,12 @@ class Config:
     # The voice row a `say` is spoken in when the client names none; "" = the
     # server's default row. MCP clients name theirs with FREEFALL_VOICE.
     voice: str = ""
+    # The actor rows (actors.py): each AI by name, with the voice row it speaks
+    # in. A command that prints them as a JSON array, and a command that reads
+    # {"name", "voice"} on stdin and keeps that voice on that row; set both or
+    # neither. "" = the file actors.json in data_dir.
+    actor_rows: str = ""
+    actor_voice_set: str = ""
     # A file of model route rows (tool:route-model-calls model-routes.json): its
     # answer-a-persons-message row names the models that route and answer what the
     # person says at once (server/answer.py); "" = no instant answer.
@@ -533,6 +542,8 @@ def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None
     cfg.named = frozenset(named)
     # Path("") is the current directory. Only store notes, tasks or logs
     # there if the user chose it explicitly (e.g. ".").
+    if bool(cfg.actor_rows.strip()) != bool(cfg.actor_voice_set.strip()):
+        raise ConfigError("actor_rows and actor_voice_set are set together, or neither")
     if not cfg.data_dir.strip():
         raise ConfigError("data_dir cannot be blank (check FREEFALL_DATA_DIR or the config file)")
     if not cfg.runs_dir.strip():

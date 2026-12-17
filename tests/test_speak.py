@@ -36,17 +36,20 @@ def test_an_mcp_say_is_spoken_in_dry_run_in_the_clients_voice():
     asyncio.run(run())
 
 
-def test_voices_set_names_each_agents_voice_and_the_planners():
+def test_voices_set_keeps_each_voice_on_its_actor_row():
     async def run():
         async with client("dry-run") as (ws, s):
-            s.set_voices({"Freefall": "record:voice:lewis-fable", "Claude": "record:voice:daniel"})
+            await s.set_voices({"Freefall": "record:voice:lewis-fable", "Claude": "record:voice:daniel"})
             assert s.agent_voice("Claude") == "record:voice:daniel"
             assert s.agent_voice("Freefall") == "record:voice:lewis-fable"
-            s.set_voices({})
+            await s.set_voices({"Claude": "record:voice:clive"})  # one actor's row; the other keeps its voice
+            assert s.agent_voice("Claude") == "record:voice:clive"
+            assert s.agent_voice("Freefall") == "record:voice:lewis-fable"
+            await s.set_voices({"Claude": None})
             assert s.agent_voice("Claude") is None
-            for bad in (None, {"": "x"}, {"a": 3}, {str(i): "v" for i in range(65)}):
+            for bad in (None, {}, {"": "x"}, {"a": 3}, {"a": ""}, {str(i): "v" for i in range(65)}):
                 try:
-                    s.set_voices(bad)
+                    await s.set_voices(bad)
                 except ValueError:
                     continue
                 raise AssertionError(f"accepted {bad!r}")
@@ -59,7 +62,7 @@ def test_the_app_set_voice_wins_for_that_agents_mcp_calls():
 
     hearing = Hearing()
     hearing.touch("mcp_1", name="Claude")
-    hearing.voices.update({"Claude": "record:voice:lewis"})
+    hearing.voices.update({"Claude": "record:voice:lewis"})  # what Hub.set_actors reads from the rows
     assert hearing.voice_for("mcp_1") == "record:voice:lewis"
     assert hearing.voice_for("mcp_2") is None and hearing.voice_for(None) is None
 
@@ -89,9 +92,10 @@ def test_a_batch_with_any_other_line_is_not_said_without_a_frame():
 
 
 def test_the_apps_voices_set_reaches_a_say_from_the_named_mcp_client():
-    """The whole wire: the app sends voices.set on its WebSocket, an MCP client named
-    "Claude" (freefall_listen name) sends act over the control socket, and its say is
-    spoken in the voice the app set for "Claude"; another client keeps its own."""
+    """The whole wire: the app sends voices.set on its WebSocket, the brain keeps it on
+    the "Claude" actor row and reads the rows back, an MCP client named "Claude"
+    (freefall_listen name) sends act over the control socket, and its say is spoken
+    in that row's voice; another client keeps its own."""
     from test_server import send
     from test_task_ids_across_sessions import app_session, control, hub
     from ws_test_server import socket_dir
@@ -103,7 +107,7 @@ def test_the_apps_voices_set_reaches_a_say_from_the_named_mcp_client():
                 await send(ws, "voices.set", agents={"Claude": "record:voice:clive-ming"})
                 h.hearing.touch("mcp_claude", name="Claude")
                 for _ in range(100):  # the brain reads voices.set off the socket
-                    if s.agent_voices:
+                    if s.agent_voice("Claude"):
                         break
                     await asyncio.sleep(0.01)
                 said = await control(h, op="act", client="mcp_claude", lines=['say "named"'], voice=None)
