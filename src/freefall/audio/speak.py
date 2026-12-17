@@ -55,6 +55,11 @@ class Speaker:
         said = set().union(*(line["words"] for line in self._lines))
         return sum(w in said for w in heard) >= OWN_WORDS_SHARE * len(heard)
 
+    @property
+    def busy(self) -> bool:
+        """True while a line is being made, waits its turn or plays."""
+        return bool(self._tasks)
+
     @classmethod
     def from_config(cls, cfg) -> Speaker | None:
         """The speaker `cfg.speak` names, or None when spoken replies are off."""

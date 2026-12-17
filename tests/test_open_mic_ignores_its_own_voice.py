@@ -12,7 +12,7 @@ from freefall.server.session import HEADER, Session
 
 SPEECH = b"\x00\x20" * 2400  # 100 ms of loud PCM16 at 24 kHz
 QUIET = b"\x00\x00" * 2400
-LINE = "Hi Brian, this is Claude speaking through Freefall."
+LINE = "Hi Jibran, this is Claude speaking through Freefall."
 
 
 def hands_free(monkeypatch, transcripts):
@@ -121,5 +121,32 @@ def test_a_line_is_forgotten_once_its_tail_has_passed(monkeypatch):
         monkeypatch.setattr("freefall.audio.speak.time.monotonic", lambda: later)
         assert not speaker.own_voice("claude speaking through freefall")  # the person may say the same words later
         assert not speaker.own_voice("")
+
+    asyncio.run(run())
+
+
+def test_the_person_talking_over_a_line_stops_its_voice_and_this_macs_own_line_does_not(monkeypatch):
+    """Dec 17 2026 2:30 PM CST: "you kept talking when I started talking". The person's words stop the line; the
+    microphone hearing this Mac's own line (its speaker, no headphones) never does."""
+
+    async def run():
+        session, feed, heard, planned = hands_free(
+            monkeypatch, ["this is Claude speaking through Freefall", "wait hold on a second"]
+        )
+        await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
+        stops = []
+
+        async def stop():
+            stops.append(time.monotonic())
+
+        session.speaker.stop = stop
+        done = asyncio.Event()
+        saying(session.speaker, LINE, done)
+        await feed([SPEECH] * 10 + [QUIET] * 5)  # the microphone hears the line itself
+        assert stops == []
+        await feed([SPEECH] * 10 + [QUIET] * 5)  # the person talks over it
+        assert len(stops) == 1
+        assert planned == ["wait hold on a second"]
+        done.set()
 
     asyncio.run(run())
