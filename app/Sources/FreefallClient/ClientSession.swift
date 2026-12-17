@@ -535,6 +535,13 @@ public final class ClientSession {
         send(EventType.memorySet, ["text": text.prefixScalars(WireLimits.memoryChars)])  // the brain refuses longer
     }
 
+    /// The voice each agent's `say` lines are spoken in, by the name the agent
+    /// goes by ("Freefall" = the planner): voice row ids from session.created
+    /// `voices`. Replaces the last map; [:] clears it.
+    public func setVoices(_ agents: [String: String]) {
+        send(EventType.voicesSet, ["agents": agents])
+    }
+
     /// Ask the brain to type `text` into the focused field. It runs as a
     /// `type` command through the safety gate in the session's mode, and
     /// comes back down as a normal command. False when there is nothing to type.

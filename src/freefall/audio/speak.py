@@ -64,7 +64,7 @@ class Speaker:
                     print(f"[freefall] say not spoken: no voice server at {self.base_url}", file=sys.stderr, flush=True)
 
     async def voices(self, timeout_s: float = 1.0) -> list[dict] | None:
-        """The voice server's voices now ([{id, label, default}]), or None when it does not answer: a client that
+        """The voice server's voices now ([{id, label, default}], label from its `name`), or None when it does not answer: a client that
         speaks lines itself stays silent only when this Mac really speaks them, and picks each agent's voice from these."""
         try:
             async with httpx.AsyncClient(timeout=timeout_s) as client:
@@ -75,7 +75,7 @@ class Speaker:
         if not isinstance(rows, list):
             return None
         return [
-            {"id": v["id"], "label": str(v.get("label") or v["id"]), "default": v.get("default") is True}
+            {"id": v["id"], "label": str(v.get("name") or v["id"]), "default": v.get("default") is True}
             for v in rows
             if isinstance(v, dict) and isinstance(v.get("id"), str)
         ]

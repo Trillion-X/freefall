@@ -19,7 +19,8 @@
 //   1. Voices are rows, never a list here: `--rows` prints a JSON array of { id, label, engine, speaker?, reference?,
 //      reference_text?, lang_code?, speed?, agents }, and only rows whose `agents` is "default" or "offered" are spoken
 //      or listed; exactly one row is "default" and speaks when a request names no voice. Adding a voice is adding a row;
-//      the rows are read again when they are older than ROWS_FRESH_MS, so a changed row speaks on the next line.
+//      the rows are read at start and again in the background when older than ROWS_FRESH_MS, so a changed row speaks
+//      within seconds and no request waits on the store.
 //   2. The speaking itself is the speech tool's own code (`speak.mjs` of tool:generate-speech: sayHere, warmSpeaker and
 //      its speak.json engines and loudness); this file only chooses the row and plays the sound.
 //   3. Nothing leaves this computer: it listens on 127.0.0.1 only, the model runs here, and each sound is written to
@@ -71,7 +72,17 @@ function readRows() {
     } catch (parse) { reject(new Error(`the voice rows are not a JSON array: ${parse.message}`)); }
   }));
 }
-const currentRows = () => (Date.now() - rows.at < ROWS_FRESH_MS ? Promise.resolve(rows.list) : readRows());
+// Rows are read once at start and again in the background when older than ROWS_FRESH_MS, so no request waits on the
+// store (a read takes about 1.5 s on this Mac, Dec 16 2026 7:46 PM CST) and a changed row speaks within seconds.
+let reading = null;
+function currentRows() {
+  if (Date.now() - rows.at >= ROWS_FRESH_MS) {
+    // A failed background read keeps the rows last read; with none read yet the caller gets the error.
+    reading ??= readRows().catch(error => { if (!rows.at) throw error; console.log(error.message); return rows.list; })
+      .finally(() => { reading = null; });
+  }
+  return rows.at ? Promise.resolve(rows.list) : reading;
+}
 
 async function pickVoice(asked) {
   const list = await currentRows();
@@ -170,7 +181,7 @@ http.createServer(async (request, response) => {
     const route = `${request.method} ${request.url}`;
     if (route === 'GET /health') return reply(response, 200, { status: 'ok' });
     if (route === 'GET /v1/audio/voices') {
-      const list = await readRows();
+      const list = await currentRows();
       return reply(response, 200, { voices: list.map(row => ({ id: row.id, name: row.label, engine: engineFor(row, settings).id, paid: false, default: row.agents === 'default' })) });
     }
     if (route === 'POST /v1/audio/stop') { stop(); return reply(response, 200, { stopped: true }); }
@@ -192,4 +203,7 @@ http.createServer(async (request, response) => {
   } catch (error) {
     reply(response, error.status ?? 500, { error: String(error?.message ?? error) });
   }
-}).listen(port, '127.0.0.1', () => console.log(`voice-local ready on 127.0.0.1:${port}`));
+}).listen(port, '127.0.0.1', () => currentRows().then(
+  () => console.log(`voice-local ready on 127.0.0.1:${port}`),
+  error => console.log(`voice-local on 127.0.0.1:${port}; ${error.message}`),
+));
