@@ -11,6 +11,7 @@
 # variables (names only below, values never printed):
 #
 #   FREEFALL_SIGN_ID          "Developer ID Application: Name (TEAMID)", in the login keychain
+#   FREEFALL_LOCAL_SIGN=1     no Developer ID: this Mac's own identity (as make app-stable), for this Mac only
 #   FREEFALL_NOTARY_PROFILE   notarytool keychain profile (xcrun notarytool store-credentials NAME)
 #     or FREEFALL_NOTARY_KEY + FREEFALL_NOTARY_KEY_ID + FREEFALL_NOTARY_ISSUER (App Store Connect API key)
 #
@@ -53,6 +54,23 @@ pick_python() {
 HOST_PY="$(pick_python)" || fail "the build helper needs Python 3.11+ on the build machine (make brain-only, or brew install python)"
 HELPER="$ROOT/scripts/dmg_brain.py"
 
+# FREEFALL_LOCAL_SIGN=1 without FREEFALL_SIGN_ID: sign with this Mac's own identity (app/scripts/local-identity.sh,
+# as `make app-stable` does), so an install from this DMG keeps its macOS permissions across rebuilds. Its keychain
+# is on the search list only while this script runs.
+if [ -z "${FREEFALL_SIGN_ID:-}" ] && [ "${FREEFALL_LOCAL_SIGN:-0}" = 1 ]; then
+  keychains() { security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"[[:space:]]*$//'; }
+  set_keychains() {
+    set --
+    while IFS= read -r kc; do [ -n "$kc" ] && set -- "$@" "$kc"; done
+    security list-keychains -d user -s "$@"
+  }
+  OLD_KCS="$(keychains)"
+  trap 'printf "%s\n" "$OLD_KCS" | set_keychains' EXIT
+  FREEFALL_LOCAL_IDENTITY="$(cd "$ROOT/app" && scripts/local-identity.sh)"
+  export FREEFALL_LOCAL_IDENTITY
+  printf '%s\n%s\n' "$OLD_KCS" "$HOME/Library/Keychains/freefall-signing.keychain-db" | set_keychains
+fi
+
 MODE="$("$HOST_PY" "$HELPER" plan --field mode)"
 IDENTITY="$("$HOST_PY" "$HELPER" plan --field identity)"
 WHY="$("$HOST_PY" "$HELPER" plan --field why)"
@@ -77,7 +95,10 @@ step "Bundled brain (pinned runtime and dependencies)"
 "$HOST_PY" "$HELPER" stage --app "$APP" --cache "$WORK/cache"
 
 step "Signature"
-"$HOST_PY" "$HELPER" sign --app "$APP" --identity "$IDENTITY" --work "$WORK"
+LOCAL_FLAG=""
+[ "$MODE" = local ] && LOCAL_FLAG="--local"
+# shellcheck disable=SC2086
+"$HOST_PY" "$HELPER" sign --app "$APP" --identity "$IDENTITY" --work "$WORK" $LOCAL_FLAG
 
 # Every build, not only with --check: a DMG never ships with this machine's paths.
 step "Leak check"
@@ -113,7 +134,11 @@ ln -s /Applications "$ROOTDIR/Applications"
 hdiutil create -quiet -volname Freefall -srcfolder "$ROOTDIR" -fs APFS -format ULMO -ov "$DMG"
 rm -rf "$ROOTDIR"
 if [ -n "$IDENTITY" ]; then
-  codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+  if [ "$MODE" = local ]; then
+    codesign --force --timestamp=none --sign "$IDENTITY" "$DMG"
+  else
+    codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+  fi
 fi
 if [ "$MODE" = notarize ]; then
   step "Notarize and staple the DMG"
