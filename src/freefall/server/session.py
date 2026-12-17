@@ -30,7 +30,7 @@ from ..config import split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
 from ..capture.ring import FrameRing
 from ..clock import SessionClock
-from ..commands import MAX_TYPE_CHARS, quote
+from ..commands import MAX_TYPE_CHARS, Command, parse_line, quote
 from ..decide import Question, get_decider
 from ..providers import get_provider
 from ..redact import error_text, redact
@@ -58,6 +58,18 @@ MAX_MEMORY_CHARS = 2000
 MAX_AGENT_VOICES = 64
 # The name the planner's own `say` lines go by in voices.set.
 PLANNER_NAME = "Freefall"
+
+
+def said_only(lines):
+    """The parsed commands when every line of an act is a `say`, else None."""
+    if (
+        not isinstance(lines, list)
+        or not lines
+        or not all(isinstance(x, str) and "\n" not in x and "\r" not in x for x in lines)
+    ):
+        return None
+    cmds = [parse_line(line) for line in lines]
+    return cmds if all(isinstance(c, Command) and c.verb == "say" for c in cmds) else None
 
 
 class LiveStartError(ValueError):
@@ -1638,6 +1650,16 @@ class Session:
             await self.stop(False)
 
     async def call(self, op, **args):
+        if op == "act" and (said := said_only(args.get("lines"))):
+            # Speaking acts on nothing on the screen: it needs no frame, no
+            # capture and no Screen Recording, in any mode.
+            self.idle()
+            self.voice = args.get("voice")
+            for cmd in said:
+                await self.emit("say", text=cmd.args["text"])
+                if self.speaker:
+                    self.speaker.say(cmd.args["text"], self.voice)
+            return [f"{cmd.as_written} (ok)" for cmd in said]
         if self.local and op == "run_task":
             self.validate_mode(args.get("mode") or self.mode)
         if self.local and op in ("observe", "run_task", "act", "decide") and not self.capture:

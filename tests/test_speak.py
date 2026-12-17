@@ -7,7 +7,7 @@ import asyncio
 from freefall.audio import speak
 from freefall.audio.speak import Speaker
 from freefall.config import load_config
-from test_server import ack, client, until
+from test_server import client, until
 
 
 def test_speaker_is_off_without_a_server_and_refuses_one_off_this_mac(monkeypatch):
@@ -25,9 +25,8 @@ def test_an_mcp_say_is_spoken_in_dry_run_in_the_clients_voice():
         async with client("dry-run") as (ws, s):
             assert s.mode == "dry-run"
             for line, voice in (('say "first"', "record:voice:lewis"), ('say "second"', None)):
-                work = asyncio.create_task(s.call("act", lines=[line], voice=voice))
-                await ack(ws, (await until(ws, "computer.commands"))["cmds"][0])  # the app shows the line
-                await work
+                assert await s.call("act", lines=[line], voice=voice) == [f"{line} (ok)"]
+                assert (await until(ws, "say"))["text"] in line  # the app still shows the line
             await asyncio.sleep(0)  # the speaker's tasks run
             assert ("first", "record:voice:lewis") in speak.SAID
             assert ("second", s.speaker.voice) in speak.SAID
@@ -63,3 +62,27 @@ def test_the_app_set_voice_wins_for_that_agents_mcp_calls():
     hearing.voices.update({"Claude": "record:voice:lewis"})
     assert hearing.voice_for("mcp_1") == "record:voice:lewis"
     assert hearing.voice_for("mcp_2") is None and hearing.voice_for(None) is None
+
+
+def test_a_say_only_act_needs_no_frame_or_screen_recording():
+    """Speaking acts on nothing on the screen: with no frame at all, a say batch is spoken; any other line still needs one."""
+    from freefall.server.session import Session
+
+    async def run():
+        s = Session(load_config())  # local: no client, no frame, nothing captured
+        assert s.ring.newest() is None
+        out = await s.call("act", lines=['say "no frame needed"'], voice="record:voice:clive")
+        assert out == ['say "no frame needed" (ok)']
+        await asyncio.sleep(0)
+        assert ("no frame needed", "record:voice:clive") in speak.SAID
+        assert s.capture is None  # nothing started capturing the screen
+
+    asyncio.run(run())
+
+
+def test_a_batch_with_any_other_line_is_not_said_without_a_frame():
+    from freefall.server.session import said_only
+
+    assert said_only(['say "a"', 'say "b"']) is not None
+    for lines in ([], ['say "a"', "click 1 2"], ["wait 1"], None, ['say "a\nb"']):
+        assert said_only(lines) is None
