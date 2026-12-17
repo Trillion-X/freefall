@@ -63,12 +63,17 @@ def test_the_named_agent_hears_it_else_the_most_recent():
     # "codexes" is not the name Codex.
     unnamed = h.deliver("open the codexes folder")
     assert unnamed["to"] == "Codex" and unnamed["addressed"] is None
-    h.touch("a")  # a called the brain last
-    assert h.deliver("what time is it")["to"] == "freefall-voices"
+    # Unnamed: the conversation (the agent the last line went to) keeps it, whoever called last.
+    h.touch("a")
+    assert h.deliver("what time is it")["to"] == "Codex"
+    clock.t += 181  # the conversation is over: the agent that called last takes it
+    h.touch("a")
+    assert h.deliver("what time is it now")["to"] == "freefall-voices"
     assert [u["text"] for u in h.listeners["b"].heard] == [
         "codex run the tests",
         "Codex and freefall-voices both",
         "open the codexes folder",
+        "what time is it",
     ]
 
 
@@ -103,8 +108,8 @@ def test_an_utterance_waits_for_the_next_listen_and_times_out_empty():
         h = Hearing()
         assert await h.next("c", "Claude", 0.05) is None
         h.deliver("said while busy")
-        assert (await h.next("c", None, 1))["text"] == "said while busy"
-        later = asyncio.create_task(h.next("c", None, 2))
+        assert (await h.next("c", "Claude", 1))["text"] == "said while busy"
+        later = asyncio.create_task(h.next("c", "Claude", 2))
         await asyncio.sleep(0.01)
         h.deliver("said while waiting")
         assert (await later)["text"] == "said while waiting"
@@ -286,11 +291,12 @@ def test_a_name_the_user_gave_wins_and_reaches_the_agent():
         told = []
         h.on_change = told.append
         h.touch("a", "codex")
-        h.give_name("a", "Ada")
+        assert await h.next("a", "codex-chat", 0.01) is None  # listens once under its own name
+        h.give_name("a#codex-chat", "Ada")  # the user names it in the app (agents.updated id)
         waiting = asyncio.create_task(h.next("a", "codex-chat", 2))
         await asyncio.sleep(0.01)
-        assert told[-1] == [dict(id="a", name="Ada", kind="codex", listening=True)]
-        assert h.whoami("a") == dict(id="a", name="Ada", given="Ada", kind="codex")
+        assert told[-1][-1] == dict(id="a#codex-chat", name="Ada", kind="codex", listening=True)
+        assert h.whoami("a") == dict(id="a#codex-chat", name="Ada", given="Ada", kind="codex")
         assert h.deliver("Ada, open the notes")["addressed"] == "Ada"
         assert (await waiting)["to"] == "Ada"
         assert told[-1][0]["listening"] is False
@@ -348,5 +354,31 @@ def test_unnamed_speech_goes_to_the_agent_waiting_not_one_that_stopped():
         assert h.deliver("press it again")["to"] == "main"
         assert (await waiting)["text"] == "press it again"
         assert h.deliver("checker, are you there")["to"] == "checker"  # a name still reaches it
+
+    asyncio.run(run())
+
+
+def test_one_name_never_answers_for_two_agents_and_the_conversation_keeps_its_lines():
+    """Jibran, Dec 16 2026 9:04 PM CST: the lead listened as "Claude" while a helper started from the same chat (one
+    MCP connection) listened as "Claude" too and took his line. Each name is now one agent."""
+
+    async def run():
+        clock = Clock()
+        h = Hearing(clock=clock)
+        lead = asyncio.create_task(h.next("chat", "Claude", 2))
+        await asyncio.sleep(0.01)
+        with pytest.raises(ValueError, match="already answers to Claude"):
+            await h.next("other-chat", "claude", 0.01)  # another connection, same name: refused
+        helper = asyncio.create_task(h.next("chat", "freefall-speak", 2))  # same connection, its own name
+        await asyncio.sleep(0.01)
+        assert h.deliver("Claude, can you hear me")["to"] == "Claude"
+        assert (await lead)["text"] == "Claude, can you hear me"
+        clock.t += 1
+        assert h.deliver("did you hear what I said")["to"] == "Claude"  # unnamed: still his conversation
+        assert h.deliver("freefall speak, say hi")["to"] == "freefall-speak"
+        assert (await helper)["text"] == "freefall speak, say hi"
+        assert h.deliver("and you")["to"] == "freefall-speak"  # the named one is now the conversation
+        with pytest.raises(ValueError, match="already answers to Claude"):
+            h.give_name("chat#freefall-speak", "Claude")
 
     asyncio.run(run())

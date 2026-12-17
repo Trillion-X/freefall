@@ -30,6 +30,9 @@ from typing import Callable
 # An agent that has not called the brain for this long is gone (its chat
 # closed): what the user says next goes to someone else, or to the planner.
 LISTENER_TTL_S = 600.0
+# The agent the user last spoke to keeps what they say next without a name
+# for this long; saying another agent's name moves the conversation there.
+CONVERSATION_S = 180.0
 # Utterances held for a listener that is not waiting right now.
 QUEUE_MAX = 32
 MAX_NAME_CHARS = 64
@@ -61,6 +64,12 @@ def clean_name(name, what: str = "name") -> str | None:
     return name.strip() or None
 
 
+def listener_id(client: str, name: str | None) -> str:
+    """Agents that share one MCP connection (a chat and the helpers it started) are told apart by the name each
+    listens under."""
+    return f"{client}#{name.casefold()}" if name else client
+
+
 def name_pattern(name: str) -> re.Pattern:
     """`freefall-voices` matches "freefall voices", "Freefall-Voices" and
     "freefallvoices"; never a part of a longer word."""
@@ -80,6 +89,8 @@ class Hearing:
         # Called with agents() whenever that list changes (Hub sends agents.updated).
         self.on_change: Callable[[list[dict]], None] | None = None
         self._said: list[dict] = []
+        # (listener id, clock) of the agent the last line went to (CONVERSATION_S).
+        self.talking_to: tuple[str, float] | None = None
 
     def voice_for(self, client: str | None) -> str | None:
         """The voice row the app set for `client`'s name (voices.set), if any."""
@@ -131,12 +142,18 @@ class Hearing:
         listener = self.listeners.get(client) if isinstance(client, str) else None
         if listener is None:
             raise ValueError("unknown agent")
-        listener.given = clean_name(name)
+        given = clean_name(name)
+        if given and any(x is not listener and x.name and x.name.casefold() == given.casefold() for x in self.alive()):
+            raise ValueError(f"another agent already answers to {given}")
+        listener.given = given
         self.changed()
 
     def whoami(self, client: str) -> dict:
-        listener = self.touch(client)
-        return dict(id=client, name=listener.name, given=listener.given, kind=listener.kind)
+        """This connection's agent: the one that listens under a name here (most recent), else the connection."""
+        self.touch(client)
+        mine = [x for x in self.listeners.values() if x.client == client or x.client.startswith(client + "#")]
+        listener = max(mine, key=lambda x: (x.listens, x.active))
+        return dict(id=listener.client, name=listener.name, given=listener.given, kind=listener.kind)
 
     def alive(self) -> list[Listener]:
         now = self.clock()
@@ -156,6 +173,11 @@ class Hearing:
             return x, x.name
         if named_only:
             return None
+        # The conversation the user is in keeps what they say next.
+        if self.talking_to and self.clock() - self.talking_to[1] <= CONVERSATION_S:
+            current = next((x for x in listeners if x.client == self.talking_to[0]), None)
+            if current is not None:
+                return current, None
         # An agent waiting in listen right now is the one being talked to; a
         # listener that stopped waiting never takes speech from one that waits.
         waiting = [x for x in listeners if x.waiting] or listeners
@@ -175,6 +197,7 @@ class Hearing:
         )
         listener.heard.append(heard)
         listener.wake.set()
+        self.talking_to = (listener.client, self.clock())
         return heard
 
     async def next(self, client: str, name: str | None, timeout_s: float, gone=None, kind=None) -> dict | None:
@@ -182,7 +205,17 @@ class Hearing:
         `gone` (the caller hung up) completes."""
         if not 0 < timeout_s <= MAX_LISTEN_S:
             raise ValueError(f"timeout_s must be more than 0 and at most {MAX_LISTEN_S:.0f}")
-        listener = self.touch(client, kind, clean_name(name))
+        name = clean_name(name)
+        connection = self.listeners.get(client)
+        kind = kind or (connection.kind if connection else None)
+        if name is not None:
+            # Agents that share one MCP connection (a chat and the helpers it started) are told apart by the
+            # name each listens under; a name another agent listens under is refused, never shared.
+            client = listener_id(client, name)
+            taken = [x for x in self.alive() if x.client != client and x.name and x.name.casefold() == name.casefold()]
+            if taken:
+                raise ValueError(f"another agent already answers to {taken[0].name}: listen under another name")
+        listener = self.touch(client, kind, name)
         listener.listens = True
         listener.waiting += 1
         self.changed()

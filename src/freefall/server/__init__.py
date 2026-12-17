@@ -25,7 +25,7 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from .dispatch import DryRunOnly, MissingKey
-from .hearing import Hearing
+from .hearing import Hearing, clean_name, listener_id
 from .session import Session
 
 NOT_RUNNING = "Freefall is not open: open the Freefall app, then talk with push to talk"
@@ -207,7 +207,10 @@ class Hub:
             raise ValueError("invalid timeout_s")
         gone = asyncio.ensure_future(reader.read(1))
         try:
-            return await self.hearing.next(client, req.get("name"), float(timeout_s), gone)
+            heard = await self.hearing.next(client, req.get("name"), float(timeout_s), gone)
+            if heard is not None:
+                heard["id"] = listener_id(client, clean_name(req.get("name")))  # who to give it back to
+            return heard
         finally:
             gone.cancel()
 
@@ -252,7 +255,7 @@ class Hub:
             await writer.drain()
         except (ConnectionError, OSError):
             if heard is not None:
-                self.hearing.give_back(client, heard)  # never lost to a caller that hung up
+                self.hearing.give_back(heard.pop("id"), heard)  # never lost to a caller that hung up
         finally:
             writer.close()
 
