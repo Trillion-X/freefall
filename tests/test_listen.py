@@ -538,3 +538,92 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
                 assert not started
 
     asyncio.run(run())
+
+
+def test_an_open_chat_that_never_listened_is_woken_however_long_it_was_quiet():
+    """Brian, Dec 17 2026 12:27 PM CST: "i just talked aloud then u had kept talking". His chat's MCP server was
+    running but had not called the brain for 600 s, so his words went to the planner. A chat counts while its MCP
+    server holds `present`; one that can be woken takes speech though it never listened."""
+    clock = Clock()
+    h = Hearing(clock=clock, ttl_s=60)
+    h.can_wake = lambda x: bool(x.where)
+    chat = h.touch("chat", "claude-code", where={"T3CODE_THREAD_ID": "t1"})
+    chat.present = 1
+    h.touch("observer")  # called once, no chat to wake, holds nothing
+    clock.t += 3600
+    assert h.deliver("are you there")["to"] == "claude-code"
+    # Listening under a name makes it that one agent, never two.
+    listening(h, clock, "chat#claude", "Claude").where = chat.where
+    assert [x.client for x in h.alive()] == ["chat#claude"]
+    clock.t += 3600
+    assert h.deliver("still there")["to"] == "Claude"
+    # Its chat closed (the MCP server let go): after the TTL it is gone and the planner takes speech again.
+    chat.present = 0
+    clock.t += 61
+    h.sweep()
+    assert h.deliver("anyone") is None and "observer" not in h.listeners
+
+
+def test_a_held_present_connection_wakes_the_chat_after_the_ttl(monkeypatch, tmp_path):
+    import sys
+
+    from freefall.server import wake
+
+    got = tmp_path / "turn.txt"
+    rules = dict(wake.RULES, hold_after_s=0.1)
+    rules["routes"] = [
+        {
+            "id": "stand-in",
+            "needs": ["T3CODE_THREAD_ID"],
+            "run": [
+                sys.executable,
+                "-c",
+                "import sys,pathlib; pathlib.Path(sys.argv[1]).write_text(sys.argv[2] + '|' + sys.stdin.read())",
+                str(got),
+                "{T3CODE_THREAD_ID}",
+            ],
+        }
+    ]
+    monkeypatch.setattr(wake, "RULES", rules)
+
+    async def transcribe(pcm, rate):
+        return "are you there"
+
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+
+    async def run():
+        h = hub()
+        with socket_dir() as tmp:
+            async with app_session(h, tmp, "app") as (ws, s):
+                s.speaker = SimpleNamespace(say=lambda text, voice=None: None, own_voice=lambda text: False)
+                reader = asyncio.StreamReader()
+                req = dict(
+                    op="present",
+                    client="mcp_9",
+                    kind="claude-code",
+                    where={"T3CODE_THREAD_ID": "import:claudeAgent:xyz"},
+                    name="Clive",
+                    ago_s=5000,  # it last called long before this brain started
+                )
+                reader.feed_data(json.dumps(req).encode() + b"\n")
+                w = _Writer()
+                held = asyncio.create_task(h.control(reader, w))
+                for _ in range(100):
+                    if w.out:
+                        break
+                    await asyncio.sleep(0.01)
+                assert json.loads(w.out) == {"value": "present"}
+                assert [a["name"] for a in h.hearing.agents() if a["id"].startswith("mcp_9")] == [None, "Clive"]
+                await s.listen(b"\x00\x20" * 4800)
+                for _ in range(200):
+                    if got.exists():
+                        break
+                    await asyncio.sleep(0.01)
+                thread, words = got.read_text().split("|", 1)
+                assert thread == "import:claudeAgent:xyz" and 'freefall_listen with name "Clive"' in words
+                reader.feed_eof()  # the MCP server exited
+                await held
+                assert h.hearing.listeners["mcp_9"].present == 0
+
+    asyncio.run(run())

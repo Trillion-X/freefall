@@ -49,6 +49,7 @@ class Listener:
     listens: bool = False  # it called `listen` at least once
     waiting: int = 0  # `listen` calls waiting right now
     where: dict = field(default_factory=dict)  # which chat it is (wake.py where_of): how to wake it
+    present: int = 0  # open `present` connections from its MCP server: its chat is open while one is held
     heard: deque = field(default_factory=lambda: deque(maxlen=QUEUE_MAX))
     wake: asyncio.Event = field(default_factory=asyncio.Event)
 
@@ -95,6 +96,17 @@ class Hearing:
         self.on_unanswered: Callable[[Listener, dict], bool] | None = None
         # (listener id, clock) of the agent the last line went to (CONVERSATION_S).
         self.talking_to: tuple[str, float] | None = None
+        # True when this agent's chat can be handed a new turn (Hub: a wake.json route it has, found on this Mac).
+        self.can_wake: Callable[[Listener], bool] = lambda listener: False
+
+    def held(self, listener: Listener) -> bool:
+        """Its chat is open: the MCP server of its connection holds a `present` connection to the brain."""
+        connection = self.listeners.get(listener.client.split("#", 1)[0])
+        return connection is not None and connection.present > 0
+
+    def present(self, listener: Listener) -> bool:
+        """It counts as there: it called the brain within the TTL, waits in listen, or its chat is open."""
+        return self.clock() - listener.active <= self.ttl_s or listener.waiting > 0 or self.held(listener)
 
     def agent_of(self, client: str) -> Listener | None:
         """The agent behind connection `client`: the one listening under a name there (most recent), else the
@@ -109,11 +121,10 @@ class Hearing:
 
     def agents(self) -> list[dict]:
         """Every agent present, in the order each first called the brain."""
-        now = self.clock()
         return [
             dict(id=x.client, name=x.name, kind=x.kind, listening=x.waiting > 0)
             for x in self.listeners.values()
-            if now - x.active <= self.ttl_s or x.waiting
+            if self.present(x)
         ]
 
     def changed(self) -> None:
@@ -126,10 +137,7 @@ class Hearing:
 
     def sweep(self) -> None:
         """Forget agents gone quiet (nothing held for them) and say so."""
-        now = self.clock()
-        for client in [
-            c for c, x in self.listeners.items() if now - x.active > self.ttl_s and not x.heard and not x.waiting
-        ]:
+        for client in [c for c, x in self.listeners.items() if not self.present(x) and not x.heard]:
             del self.listeners[client]
         self.changed()
 
@@ -167,8 +175,14 @@ class Hearing:
         return dict(id=listener.client, name=listener.name, given=listener.given, kind=listener.kind)
 
     def alive(self) -> list[Listener]:
-        now = self.clock()
-        return [x for x in self.listeners.values() if x.listens and (now - x.active <= self.ttl_s or x.waiting)]
+        """The agents speech can go to: each that listens, and each open chat that can be woken though it never
+        listened (its words become a new turn in that chat). A connection that also listens under a name is that
+        named agent, never a second one."""
+        out = [
+            x for x in self.listeners.values() if self.present(x) and (x.listens or (self.held(x) and self.can_wake(x)))
+        ]
+        named = {x.client.split("#", 1)[0] for x in out if "#" in x.client}
+        return [x for x in out if x.listens or x.client not in named]
 
     def addressee(self, text: str, named_only: bool = False) -> tuple[Listener, str | None] | None:
         """The listener the user named (earliest name in the text), else the

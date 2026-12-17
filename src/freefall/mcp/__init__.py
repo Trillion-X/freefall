@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 import sys
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -68,6 +69,10 @@ class Bridge:
         self.kind = lambda: None
         # Which chat this MCP server belongs to, so speech for it can wake that chat (server/wake.py).
         self.where = where_of()
+        # What `present` tells a brain that (re)starts: when this client last called, its kind, its listen name.
+        self.last_call = time.monotonic()
+        self.last_kind = None
+        self.last_name = None
 
     async def close(self):
         if self.local:
@@ -89,17 +94,51 @@ class Bridge:
             return None
         return reader, writer, token
 
-    async def call(self, op, **args):
+    async def _open(self):
+        """(reader, writer, token) for the brain's control channel, or None when no brain is running."""
         path = socket_path(int(os.getenv("FREEFALL_PORT", "8765")))
-        conn = None
         if sys.platform == "win32":
-            conn = await self._open_windows(path)
-        else:
-            try:
-                reader, writer = await asyncio.open_unix_connection(path, limit=16 << 20)
-                conn = reader, writer, None
-            except (FileNotFoundError, ConnectionRefusedError):
-                pass
+            return await self._open_windows(path)
+        try:
+            reader, writer = await asyncio.open_unix_connection(path, limit=16 << 20)
+        except (FileNotFoundError, ConnectionRefusedError):
+            return None
+        return reader, writer, None
+
+    async def stay_present(self, retry_s: float = 2.0):
+        """Hold one `present` connection to the brain while this MCP server runs, so the brain knows this chat is
+        open and wakes it when the person speaks to it; opened again whenever the brain (re)starts."""
+        while True:
+            conn = await self._open()
+            if conn is not None:
+                reader, writer, token = conn
+                request = dict(
+                    op="present",
+                    client=self.client,
+                    kind=self.last_kind,
+                    where=self.where,
+                    name=self.last_name,
+                    ago_s=time.monotonic() - self.last_call,
+                )
+                if token is not None:
+                    request["token"] = token
+                try:
+                    writer.write(json.dumps(request).encode() + b"\n")
+                    await writer.drain()
+                    while await reader.read(1024):
+                        pass  # the brain keeps it open until it exits
+                except (ConnectionError, OSError):
+                    pass
+                finally:
+                    writer.close()
+            await asyncio.sleep(retry_s)
+
+    async def call(self, op, **args):
+        self.last_call = time.monotonic()
+        self.last_kind = self.kind() or self.last_kind
+        if op == "listen" and args.get("name"):
+            self.last_name = args["name"]
+        conn = await self._open()
         if conn is not None:
             reader, writer, token = conn
             request = dict(op=op, client=self.client, kind=self.kind(), where=self.where, **args)
@@ -130,9 +169,11 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
 
     @asynccontextmanager
     async def lifespan(server):
+        present = asyncio.create_task(bridge.stay_present())  # this chat is open while this MCP server runs
         try:
             yield {}
         finally:
+            present.cancel()
             await bridge.close()
 
     # Resolve the SDK lifespan forward reference before settings validation.
@@ -246,9 +287,11 @@ def run(http):
     async def serve_http():
         # A shared local brain must survive individual stateless HTTP requests.
         bridge = Bridge()
+        present = asyncio.create_task(bridge.stay_present())
         try:
             await build(bridge, host, int(port), http=True).run_streamable_http_async()
         finally:
+            present.cancel()
             await bridge.close()
 
     asyncio.run(serve_http())

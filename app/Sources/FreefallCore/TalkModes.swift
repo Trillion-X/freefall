@@ -12,13 +12,16 @@ public struct TalkMode: Codable, Equatable, Identifiable, Sendable {
         case keyUp = "key-up"
         /// The app is connected to its brain (the microphone opens by itself).
         case connected
+        /// The Mac woke from sleep, its default microphone changed, or an open microphone stopped delivering sound:
+        /// a microphone that closed without the person asking can open again.
+        case woke
     }
 
     public var id: String
     /// What the menu shows.
     public var name: String
-    /// The event that opens the microphone.
-    public var starts: Event
+    /// Any of these opens the microphone while it is closed. A row may give one event or a list.
+    public var starts: [Event]
     /// Any of these closes it while it is open; none means only silence (or quitting) ends it.
     public var stops: [Event]
     /// The brain ends each utterance after this much silence (its VAD) and transcribes it.
@@ -31,7 +34,7 @@ public struct TalkMode: Codable, Equatable, Identifiable, Sendable {
     /// The mode a person who never picked one gets. One row is the default.
     public var `default`: Bool?
 
-    public init(id: String, name: String, starts: Event, stops: [Event], end_on_silence_ms: Int? = nil,
+    public init(id: String, name: String, starts: [Event], stops: [Event], end_on_silence_ms: Int? = nil,
                 keeps_listening: Bool? = nil, addressed_only: Bool? = nil, default: Bool? = nil) {
         self.id = id
         self.name = name
@@ -41,6 +44,27 @@ public struct TalkMode: Codable, Equatable, Identifiable, Sendable {
         self.keeps_listening = keeps_listening
         self.addressed_only = addressed_only
         self.default = `default`
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, starts, stops, end_on_silence_ms, keeps_listening, addressed_only, `default`
+    }
+
+    /// `starts` is one event (a row written before lists) or a list of them.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        if let one = try? c.decode(Event.self, forKey: .starts) {
+            starts = [one]
+        } else {
+            starts = try c.decode([Event].self, forKey: .starts)
+        }
+        stops = try c.decode([Event].self, forKey: .stops)
+        end_on_silence_ms = try c.decodeIfPresent(Int.self, forKey: .end_on_silence_ms)
+        keeps_listening = try c.decodeIfPresent(Bool.self, forKey: .keeps_listening)
+        addressed_only = try c.decodeIfPresent(Bool.self, forKey: .addressed_only)
+        `default` = try c.decodeIfPresent(Bool.self, forKey: .default)
     }
 }
 
@@ -77,9 +101,9 @@ public enum TalkModes {
 
     public enum Action: Equatable, Sendable { case start, stop, none }
 
-    /// What one observed event does: a closed microphone opens on `starts`, an open one closes on any of `stops`.
+    /// What one observed event does: a closed microphone opens on any of `starts`, an open one closes on any of `stops`.
     public static func action(_ event: TalkMode.Event, mode: TalkMode, listening: Bool) -> Action {
         if listening { return mode.stops.contains(event) ? .stop : .none }
-        return mode.starts == event ? .start : .none
+        return mode.starts.contains(event) ? .start : .none
     }
 }

@@ -1,9 +1,9 @@
 {
   "modes": [
-    {"id": "always-listening", "name": "Always listening, sends when you pause", "starts": "connected", "stops": ["key-down"], "end_on_silence_ms": 800, "keeps_listening": true, "default": true},
-    {"id": "say-an-agents-name", "name": "Always listening, answers when you say an agent's name", "starts": "connected", "stops": ["key-down"], "end_on_silence_ms": 800, "keeps_listening": true, "addressed_only": true},
-    {"id": "press-once-ends-on-pause", "name": "Press once to talk, sends when you pause", "starts": "key-down", "stops": ["key-down"], "end_on_silence_ms": 800},
-    {"id": "press-once", "name": "Press once to talk, press again to send", "starts": "key-down", "stops": ["key-down"]},
-    {"id": "hold", "name": "Hold to talk", "starts": "key-down", "stops": ["key-up"]}
+    {"id": "always-listening", "name": "Always listening, sends when you pause", "starts": ["connected", "key-down", "woke"], "stops": ["key-down"], "end_on_silence_ms": 800, "keeps_listening": true, "default": true},
+    {"id": "say-an-agents-name", "name": "Always listening, answers when you say an agent's name", "starts": ["connected", "key-down", "woke"], "stops": ["key-down"], "end_on_silence_ms": 800, "keeps_listening": true, "addressed_only": true},
+    {"id": "press-once-ends-on-pause", "name": "Press once to talk, sends when you pause", "starts": ["key-down"], "stops": ["key-down"], "end_on_silence_ms": 800},
+    {"id": "press-once", "name": "Press once to talk, press again to send", "starts": ["key-down"], "stops": ["key-down"]},
+    {"id": "hold", "name": "Hold to talk", "starts": ["key-down"], "stops": ["key-up"]}
   ]
 }
