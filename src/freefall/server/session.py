@@ -670,6 +670,13 @@ class Session:
             if self.speaker is not None and self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
                 return
+            if self.speaker is not None and self.speaker.busy:
+                # The person talked over a line (Jibran, Dec 17 2026 2:30 PM CST: "you kept talking when I started
+                # talking"): their words are not this Mac's own voice, so every line playing or waiting stops now.
+                # Judged on the words, not on loudness: the microphone also hears this Mac's speaker, so a loudness
+                # onset would stop every line on its own sound.
+                log("push to talk: the person talked over a line, its voice stopped")
+                await self.speaker.stop()
             failure = "Speech recognized. Task did not start."
             if is_stop(text):
                 # "stop", "arrête", "توقف" ...: stop like Esc twice, even while
