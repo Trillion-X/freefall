@@ -473,7 +473,7 @@ def test_speech_for_an_agent_not_listening_wakes_its_chat_and_a_holding_line_fol
                     await asyncio.sleep(0.01)
                 thread, words = got.read_text().split("|", 1)
                 assert thread == "import:claudeAgent:abc"
-                assert '"are you there"' in words and 'freefall_listen with name "Clive"' in words
+                assert '"are you there"' in words and 'Do not call freefall_listen' in words
                 assert not h.hearing.listeners["mcp_1#clive"].heard  # in its chat, not queued as well
                 if answers:
                     await control(h, op="tasks", client="mcp_1")  # the woken chat calls back in time
@@ -647,7 +647,7 @@ def test_a_held_present_connection_wakes_the_chat_after_the_ttl(monkeypatch, tmp
                         break
                     await asyncio.sleep(0.01)
                 thread, words = got.read_text().split("|", 1)
-                assert thread == "import:claudeAgent:xyz" and 'freefall_listen with name "Clive"' in words
+                assert thread == "import:claudeAgent:xyz" and 'Do not call freefall_listen' in words
                 reader.feed_eof()  # the MCP server exited
                 await held
                 assert h.hearing.listeners["mcp_9"].present == 0
