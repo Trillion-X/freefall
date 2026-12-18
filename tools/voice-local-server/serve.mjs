@@ -67,6 +67,13 @@ mkdirSync(SOUNDS, { recursive: true, mode: 0o700 });
 const settings = speakSettings();
 const OFFERED = new Set(['default', 'offered']);
 
+// The sex of a voice: the row's own sex when it has one, else the Kokoro speaker code's second letter
+// (af_ and bf_ are women, am_ and bm_ are men); null for a voice without one (Ming, a clone).
+function sexOf(row) {
+  if (row.sex === 'female' || row.sex === 'male') return row.sex;
+  const code = /^[a-z]([fm])_/.exec(String(row.speaker || ''));
+  return code ? (code[1] === 'f' ? 'female' : 'male') : null;
+}
 let rows = { at: 0, list: [] };
 function readRows() {
   return new Promise((resolve, reject) => execFile('/bin/sh', ['-c', rowsCommand], { maxBuffer: 4 << 20, timeout: 30_000 }, (error, stdout, stderr) => {
@@ -222,7 +229,7 @@ http.createServer(async (request, response) => {
     if (route === 'GET /health') return reply(response, 200, { status: 'ok' });
     if (route === 'GET /v1/audio/voices') {
       const list = await currentRows();
-      return reply(response, 200, { voices: list.map(row => ({ id: row.id, name: row.label, engine: engineFor(row, settings).id, paid: false, default: row.agents === 'default', sex: row.sex ?? null })) });
+      return reply(response, 200, { voices: list.map(row => ({ id: row.id, name: row.label, engine: engineFor(row, settings).id, paid: false, default: row.agents === 'default', sex: sexOf(row) })) });
     }
     if (route === 'POST /v1/audio/stop') { stop(); return reply(response, 200, { stopped: true }); }
     if (route === 'POST /v1/audio/say') {
