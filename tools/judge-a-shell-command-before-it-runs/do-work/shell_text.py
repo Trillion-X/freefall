@@ -10,6 +10,21 @@ import bisect
 import re
 
 
+import json as _json
+from pathlib import Path as _Path
+
+_ROWS = _json.loads((_Path(__file__).resolve().parent.parent / "read-data" / "patterns.json").read_text(encoding="utf-8"))
+
+
+def _pattern(name):
+    row = _ROWS["patterns"][name]
+    return re.compile(row["source"], row["flags"])
+
+
+def _text(name):
+    return _ROWS["texts"][name]
+
+
 # Running a script straight from the network, however it is spelled:
 # - piped into a shell later on the same line (`curl x | sh`, `| /bin/bash`,
 #   `| tee f | sh`), also behind a wrapper (`| env -i sh`, `| xargs sh`,
@@ -33,10 +48,10 @@ import re
 # the target's own, about 0.7 s (now under 1 ms). The slowest input found
 # (`sh$(` repeated, every group left open) takes about 10-12 ms at the
 # 2,000-character `type` cap (Apple M-series, Python 3.11 and 3.13).
-_SHELL = r"(?:(?:ba|z|da|k|a|c|tc|mk|ya)?sh|fish)\b"
+_SHELL = _text('_SHELL')
 
 
-_FETCH = r"\b(?:curl|wget)\b"
+_FETCH = _text('_FETCH')
 
 
 # Script interpreters. After a pipe they run the fetched text when they read
@@ -51,42 +66,33 @@ _FETCH = r"\b(?:curl|wget)\b"
 # command (end of line, `;`, `&`, `&&`, `)`), never before `|` or `>`, so a
 # Markdown table (`| curl | python |`) or prose (`curl | python3 >= 3.11`)
 # is not a pipe into Python.
-_INTERP = r"(?:python[0-9.]*|perl[0-9.]*|ruby|node(?:js)?|php[0-9.]*|osascript)\b"
+_INTERP = _text('_INTERP')
 
 
-_PS = r"(?:pwsh|powershell)(?:\.exe)?\b"
+_PS = _text('_PS')
 
 
-_STDIN = r"(?:-|/dev/stdin|/dev/fd/0|/proc/self/fd/0)(?=\s|$|[;&|)])"
+_STDIN = _text('_STDIN')
 
 
-_END = r"(?=\s*+(?:[;&|)#\r\n]|[0-9]*+>(?!=)|$))"
+_END = _text('_END')
 
 
-_STDIN_INTERP = (
-    rf"{_INTERP}(?:\s++(?:-(?![a-z0-9]*[cemrp])[a-z0-9]++|--(?!eval|print|command)[\w-]++))*+"
-    rf"(?:(?:\s++--)?\s++{_STDIN}|{_END})"
-    rf"|{_PS}(?:\s++-(?!(?:c|command|commandwithargs|cwa|e|ec|encodedcommand|f|file)\b)\w++"
-    r"(?:\s++(?!-)[^\s;&|()<>]++)?)*+"
-    rf"(?:\s++(?:-(?:c|command|f|file)\s++)?{_STDIN}|{_END})"
-)
+_STDIN_INTERP = _text('_STDIN_INTERP')
 
 
 # Programs that run the command after them: `| env -i sh`, `| xargs -0 sh -c`,
 # `| arch -arm64 sh`, `| flock /tmp/l sh`.
-_WRAP = (
-    r"(?:env|command|exec|nohup|xargs|busybox|nice|setsid|time|stdbuf|timeout|sudo|doas|"
-    r"caffeinate|unbuffer|arch|ionice|chrt|flock)"
-)
+_WRAP = _text('_WRAP')
 
 
-_PIPE = r"(?<!\|)(?<!\|\s)\|(?!\|)&?"
+_PIPE = _text('_PIPE')
 
 
 # The path before a wrapper or shell: anything up to its last /, except
 # whitespace and shell operators (`~/sh`, `a@b/sh`, `$HOME/bin/bash`, a soft
 # hyphen inside a directory name).
-_PATH = r"[^\s|;&()<>`]*/"
+_PATH = _text('_PATH')
 
 
 # What runs the fetched text, after any number of opening brackets (`|
@@ -97,30 +103,18 @@ _PATH = r"[^\s|;&()<>`]*/"
 # pipe or after a wrapper and its options, numbers and paths (`| nohup
 # /bin/s?`, `| flock /l /bin/s?`), not after another word (`| xargs ls
 # *.txt`).
-_TARGET = (
-    r"(?:[({]\s*+)*+"
-    rf"(?:(?:(?:{_PATH})?{_WRAP}\b[^|;&()\r\n]*?\s)?"
-    rf"(?:(?:{_PATH})?{_SHELL}|[\"']?\$\{{?SHELL\b"
-    r"|(?:source|\.)\s++(?:/dev/stdin|/dev/fd/0|/proc/self/fd/0|-)(?=\s|$|[;&|)])"
-    rf"|\"[^\"\r\n]*/{_SHELL}\"|'[^'\r\n]*/{_SHELL}'"
-    rf"|(?:`|\$\()[^`)|;&\r\n]*?\b{_SHELL})"
-    rf"|(?:(?:{_PATH})?{_WRAP}\b(?:\s++(?:-[^\s]++|[0-9.]++|(?!-)[^\s/|;&()]*+/[^\s]*+))*\s++)?"
-    rf"(?:{_PATH})?[\w.-]*+(?:[?*]|\[[^\]\s/]++\])[\w.?*\[\]-]*+(?=\s|$|[;&|)]))"
-)
+_TARGET = _text('_TARGET')
 
 
 # An interpreter reading stdin after a pipe from a fetch that has an
 # argument of its own (`curl x | ruby`, not the prose `curl or wget | ruby`).
-_INTERP_TARGET = (
-    r"(?:[({]\s*+)*+"
-    rf"(?:(?:{_PATH})?{_WRAP}\b[^|;&()\r\n]*?\s)?(?:{_PATH})?(?:{_STDIN_INTERP})"
-)
+_INTERP_TARGET = _text('_INTERP_TARGET')
 
 
-_OPEN = r"(?:\$\(|<\(|(?<![\w\]])=\(|`)"
+_OPEN = _text('_OPEN')
 
 
-_STARTER = rf"(?:\b{_SHELL}|\beval\b|\bsource\b|(?:^|(?<=[\s;&|(]))\.(?=\s))"
+_STARTER = _text('_STARTER')
 
 
 # An interpreter whose program is the fetch: a substitution as its first
@@ -135,30 +129,18 @@ _STARTER = rf"(?:\b{_SHELL}|\beval\b|\bsource\b|(?:^|(?<=[\s;&|(]))\.(?=\s))"
 # Not right after "-": an option token (`-python3`) is never a start, so
 # one start's options never run over the next (`python3 -` repeated grew
 # with the square of the length).
-_INTERP_RUNS = rf"(?<!-)\b(?:{_INTERP}|{_PS})(?:\s++-[\w-]++)*+(?:\s++-(?=\s))?(?:\s*+(?:<<<|<)\s*+|\s++)[\"']?{_OPEN}[^)`]*?{_FETCH}"
+_INTERP_RUNS = _text('_INTERP_RUNS')
 
 
 # Between the shell word and the substitution: no ; & | or line break outside
 # a $(...) group, and no second shell word (its own match starts there).
-_BETWEEN = (
-    rf"(?:(?!{_OPEN}|{_STARTER})[^;&|\r\n]"
-    r"|(?:\$\(|<\(|(?<![\w\]])=\()[^)]*+\)|`[^`]*+`)*?"
-)
+_BETWEEN = _text('_BETWEEN')
 
 
-_REMOTE_SCRIPT = (
-    rf"{_FETCH}(?:(?!{_FETCH})[^\r\n])*?(?:{_PIPE}|>\()\s*+{_TARGET}"
-    rf"|{_STARTER}{_BETWEEN}{_OPEN}[^)`]*?{_FETCH}"
-    rf"|{_FETCH}\s++[^|\s](?:(?!{_FETCH})[^\r\n])*?(?:{_PIPE}|>\()\s*+{_INTERP_TARGET}"
-    rf"|{_INTERP_RUNS}"
-)
+_REMOTE_SCRIPT = _text('_REMOTE_SCRIPT')
 
 
-DENY_TEXT = re.compile(
-    r"(rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r|\bsudo\b|\bmkfs\b|\bdd\s+if=|:\(\)\s*\{|"
-    rf"{_REMOTE_SCRIPT}|\bdiskutil\s+erase|csrutil\s+disable)",
-    re.I | re.M,
-)
+DENY_TEXT = _pattern('DENY_TEXT')
 
 
 # Match command positions (including shell wrappers and pipelines) instead
@@ -180,37 +162,26 @@ DENY_TEXT = re.compile(
 # `IEX(New-Object Net.WebClient).DownloadString(x)`) or follow an assignment
 # (`$x = iex (irm x)`), and a script block made from text runs it
 # (`& ([scriptblock]::Create((irm x)))`).
-_WIN_COMMANDS = (
-    r"(?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|cipher|remove-item|ri|rm|clear-disk|"
-    r"initialize-disk|format-volume|remove-partition|remove-volume|stop-computer|restart-computer|stop-process|"
-    r"invoke-expression|iex|format|sc|reg|vssadmin|wmic)(?:\.exe|\.com)?\b"
-)
+_WIN_COMMANDS = _text('_WIN_COMMANDS')
 
 
 # PowerShell reads a switch after -, / or a dash look-alike (en dash, em
 # dash, horizontal bar). Some of its switches take a value
 # (`-ExecutionPolicy Bypass`, `-w hidden`, `-Verb RunAs`); only those take
 # one here, so in `-File build.ps1 -e prod` the -e belongs to the script.
-_PS_DASH = "[-/–—―]"
+_PS_DASH = _text('_PS_DASH')
 
 
-_PS_VALUED = (
-    r"(?:ep|ex\w*+|w\w*+|v\w*+|o\w*+|if|inp\w*+|psc\w*+|config\w*+|custom\w*+|settings\w*+)"
-    r"""\s++(?:"[^"\r\n]*+"|'[^'\r\n]*+'|[^\s;&|()<>"'/-][^\s;&|()<>"']*+)"""
-)
+_PS_VALUED = _text('_PS_VALUED')
 
 
 # Between a shell and its switches may stand what Start-Process passes on:
 # quotes, commas and @( (`Start-Process cmd -ArgumentList '/c del x'`,
 # `saps powershell @('-c', 'Remove-Item x')`).
-_ARGS_SEP = r"""[\s'",@(]"""
+_ARGS_SEP = _text('_ARGS_SEP')
 
 
-_WIN_SHELL = (
-    r"(?:(?:\b(?:cmd|powershell|pwsh)(?:\.exe)?|%comspec%|\$env:comspec\b|\$\{env:comspec\})\"?"
-    rf"(?:(?:{_ARGS_SEP}*+(?:-{_PS_VALUED}|[/-](?!{_WIN_COMMANDS})[\w:]++))++\s*+"
-    rf"|(?:{_ARGS_SEP}*+[/-][\w:]++)++\s++|\s++))"
-)
+_WIN_SHELL = _text('_WIN_SHELL')
 
 
 # Start-Process (also saps, and cmd's start) as the command starts the
@@ -219,21 +190,17 @@ _WIN_SHELL = (
 # as a command, so "please start rm work" in prose is not one.
 # A command position may also hold invisible marks before the command
 # (_INVISIBLE_MARKS), as in "\u200bdel C:\x".
-_WIN_START_WORD = (
-    r"""(?:start-process|saps|start)\b"""
-    r"""(?:\s++(?:[-/](?:verb|wi\w*+|wo\w*+|cr\w*+|red\w*+|d)\s++(?:"[^"\r\n]*+"|'[^'\r\n]*+'|[^\s;&|()<>"'/-][^\s]*+)"""
-    r"""|[-/][\w:]++|"[^"\r\n]*+"))*+\s++['"]?"""
-)
+_WIN_START_WORD = _text('_WIN_START_WORD')
 
 
-_WIN_START = rf"(?:{_WIN_START_WORD})?"
+_WIN_START = _text('_WIN_START')
 
 
 # Start-Process or start also counts after cmd's @ (echo off for the line),
 # an assignment ($p = Start-Process ...) and the cmd keywords do, call, else
 # and if ... (for /l %i in (1,1,1) do start shutdown /s, if exist x start
 # taskkill ...): there the start word itself is required.
-_START_AFTER = r"(?:@|=\s*+|\b(?:do|call|else)\s++|\bif\s[^;&|\r\n]{0,256}?\s)"
+_START_AFTER = _text('_START_AFTER')
 
 
 # PowerShell with an encoded command, which nobody can read before it runs:
@@ -241,14 +208,10 @@ _START_AFTER = r"(?:@|=\s*+|\b(?:do|call|else)\s++|\bif\s[^;&|\r\n]{0,256}?\s)"
 # quoted (-"enc") or with its value after a colon (-enc:x), after other
 # switches and what Start-Process passes on. A quoted path to it may hold
 # spaces ("C:\Program Files\PowerShell\7\pwsh.exe" -enc x).
-_PS_ENCODED = rf"""{_PS_DASH}['"]?e(?:c|n(?:c(?:o(?:d(?:ed?\w*+)?)?)?)?)?['"]?(?=[\s'",:])"""
+_PS_ENCODED = _text('_PS_ENCODED')
 
 
-_PS_RUNS_ENCODED = (
-    r"""(?:[a-z]:(?:[^"\r\n\\/:]*+[\\/])*+)?"""
-    rf"""(?:powershell|pwsh)(?:\.exe)?['"]?{_ARGS_SEP}++"""
-    rf"(?:(?!{_PS_ENCODED}){_PS_DASH}(?:{_PS_VALUED}|[\w:]++){_ARGS_SEP}++)*+{_PS_ENCODED}"
-)
+_PS_RUNS_ENCODED = _text('_PS_RUNS_ENCODED')
 
 
 # Turning Microsoft Defender off or excluding paths from it: Set-MpPreference
@@ -258,104 +221,25 @@ _PS_RUNS_ENCODED = (
 # -DisableRealtimeMonitoring $false turns it back on (and asks); -Debug and
 # -DefinitionUpdatesChannel are not switches that turn it off (but the
 # alias -demsc, DisableEmailScanning, is).
-_DEFENDER_OFF = (
-    r"(?:set|add)-mppreference\b[^;&|\r\n]*?\s[-–—―]"
-    r"(?:exclusion\w*+|d(?!e[bf])\w*+(?!(?::|\s++)['\"]?(?:\$false|false|0)['\"]?(?=[\s;&|)]|$)))"
-)
+_DEFENDER_OFF = _text('_DEFENDER_OFF')
 
 
 # Invisible marks, as regular expression escapes: the format characters
 # decide/local.py drops (soft hyphen, zero-width characters, direction
 # marks, variation selectors) and combining marks.
-_INVISIBLE_MARKS = (
-    r"\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e"
-    r"\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f"
-)
+_INVISIBLE_MARKS = _text('_INVISIBLE_MARKS')
 
 
-_MARKS = re.compile(f"[{_INVISIBLE_MARKS}]")
+_MARKS = _pattern('_MARKS')
 
 
-WINDOWS_DENY_TEXT = re.compile(
-    rf"""(?:(?:^|[;&|({{'\r\n"]|{_WIN_SHELL})(?:\s|[{_INVISIBLE_MARKS}])*+{_WIN_START}"""
-    rf"""|{_START_AFTER}{_WIN_START_WORD})"""
-    r"""
-        @?(?:(?:[a-z]:|\$env:\w++|\$\{env:\w++\})?[^\s;&|(){}<>'":]*[\\/])?
-        (?:
-            (?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|cipher\s+/w|
-               remove-item|ri|rm|clear-disk|initialize-disk|format-volume|remove-partition|
-               remove-volume|stop-computer|restart-computer|stop-process|invoke-expression|iex)
-               (?:\.exe)?(?=[\s/;"']|$)
-          | (?:invoke-expression|iex)\s*+\(
-          | \[scriptblock\]::create\s*+\(
-          | format(?:\.com|\.exe)?\s+(?:[a-z]:|/)
-          | sc(?:\.exe)?\s+delete\b
-          | reg(?:\.exe)?\s+(?:delete|import|restore)\b
-          | vssadmin(?:\.exe)?\s+delete\b
-          | wmic(?:\.exe)?\s++shadowcopy\b[^;&|\r\n]*?\bdelete\b
-          | """
-    + _PS_RUNS_ENCODED
-    + r"""
-          | """
-    + _DEFENDER_OFF
-    + r"""
-        )
-      | =\s*+(?:invoke-expression|iex)(?=[\s(])""",
-    re.I | re.X,
-)
+WINDOWS_DENY_TEXT = _pattern('WINDOWS_DENY_TEXT')
 
 
 # main's WINDOWS_DENY_TEXT before the round-two Windows changes, kept as it
 # was: tests check that the gate never denies less than it except where a
 # Defender change asks or start sits inside a sentence.
-WINDOWS_DENY_TEXT_V1 = re.compile(
-    r"""(?:^|[;&|({'\r\n"]|(?:(?:\b(?:cmd|powershell|pwsh)(?:\.exe)?|%comspec%|\$env:comspec\b|\$\{env:c"""
-    r"""omspec\})\"?(?:(?:[\s'",@(]*+(?:-(?:ep|ex\w*+|w\w*+|v\w*+|o\w*+|if|inp\w*+|psc\w*+|config\w*+|cu"""
-    r"""stom\w*+|settings\w*+)\s++(?:"[^"\r\n]*+"|'[^'\r\n]*+'|[^\s;&|()<>"'/-][^\s;&|()<>"']*+)|[/-](?!"""
-    r"""(?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|cipher|remove-item|ri|rm|clear-"""
-    r"""disk|initialize-disk|format-volume|remove-partition|remove-volume|stop-computer|restart-computer"""
-    r"""|stop-process|invoke-expression|iex|format|sc|reg|vssadmin|wmic)(?:\.exe|\.com)?\b)[\w:]++))++\s"""
-    r"""*+|(?:[\s'",@(]*+[/-][\w:]++)++\s++|\s++))|\b(?:start-process|saps|start)(?:\s++-f\w*+)?\s++['"]"""
-    r"""?)\s*+"""
-    "\n"
-    r"""        @?(?:(?:[a-z]:|\$env:\w++|\$\{env:\w++\})?[^\s;&|(){}<>'":]*[\\/])?"""
-    "\n"
-    r"""        (?:"""
-    "\n"
-    r"""            (?:del|erase|rd|rmdir|deltree|diskpart|shutdown|taskkill|bcdedit|cipher\s+/w|"""
-    "\n"
-    r"""               remove-item|ri|rm|clear-disk|initialize-disk|format-volume|remove-partition|"""
-    "\n"
-    r"""               remove-volume|stop-computer|restart-computer|stop-process|invoke-expression|iex)"""
-    "\n"
-    r"""               (?:\.exe)?(?=[\s/;"']|$)"""
-    "\n"
-    r"""          | (?:invoke-expression|iex)\s*+\("""
-    "\n"
-    r"""          | \[scriptblock\]::create\s*+\("""
-    "\n"
-    r"""          | format(?:\.com|\.exe)?\s+(?:[a-z]:|/)"""
-    "\n"
-    r"""          | sc(?:\.exe)?\s+delete\b"""
-    "\n"
-    r"""          | reg(?:\.exe)?\s+(?:delete|import|restore)\b"""
-    "\n"
-    r"""          | vssadmin(?:\.exe)?\s+delete\b"""
-    "\n"
-    r"""          | wmic(?:\.exe)?\s++shadowcopy\b[^;&|\r\n]*?\bdelete\b"""
-    "\n"
-    r"""          | (?:powershell|pwsh)(?:\.exe)?['"]?[\s'",@(]++(?:(?![-/–—―]e(?:c|n(?:c(?:o(?:d(?:ed?"""
-    r"""\w*+)?)?)?)?)?(?=[\s'",]))[-/–—―](?:(?:ep|ex\w*+|w\w*+|v\w*+|o\w*+|if|inp\w*+|psc\w*+|config\w*+"""
-    r"""|custom\w*+|settings\w*+)\s++(?:"[^"\r\n]*+"|'[^'\r\n]*+'|[^\s;&|()<>"'/-][^\s;&|()<>"']*+)|[\w:"""
-    r"""]++)[\s'",@(]++)*+[-/–—―]e(?:c|n(?:c(?:o(?:d(?:ed?\w*+)?)?)?)?)?(?=[\s'",])"""
-    "\n"
-    r"""          | (?:set|add)-mppreference\b[^;&|\r\n]*?\s[-–—―](?:d\w*+|exclusion\w*+)"""
-    "\n"
-    r"""        )"""
-    "\n"
-    r"""      | =\s*+(?:invoke-expression|iex)(?=[\s(])""",
-    re.I | re.X,
-)
+WINDOWS_DENY_TEXT_V1 = _pattern('WINDOWS_DENY_TEXT_V1')
 
 
 # Changes that lower Microsoft Defender's protection without turning it off
@@ -366,19 +250,10 @@ WINDOWS_DENY_TEXT_V1 = re.compile(
 # -ControlledFolderAccessAllowedApplications), its registry policy keys
 # through reg add, Set-ItemProperty or New-ItemProperty, its WMI or CIM class
 # MSFT_MpPreference, and stopping or reconfiguring its service WinDefend.
-WINDOWS_ASK_TEXT = re.compile(
-    r"\b(?:set|add)-mppreference\b"
-    r"|\breg(?:\.exe)?\s++add\b[^;&|\r\n]*windows\s*+defender"
-    r"|\b(?:set|new)-itemproperty\b[^;&|\r\n]*windows\s*+defender"
-    r"|\bmsft_mppreference\b"
-    r"|\bsc(?:\.exe)?\s++(?:stop|config|delete)\s++windefend\b"
-    r"|\b(?:stop|set|suspend)-service\b[^;&|\r\n]*\bwindefend\b"
-    r"|\bnet(?:\.exe)?\s++stop\s++windefend\b",
-    re.I,
-)
+WINDOWS_ASK_TEXT = _pattern('WINDOWS_ASK_TEXT')
 
 
-DEFENDER_REASON = "changes Microsoft Defender's protection"
+DEFENDER_REASON = _text('DEFENDER_REASON')
 
 
 def _windows_search(rx: re.Pattern, text: str) -> bool:
@@ -396,10 +271,10 @@ def _windows_search(rx: re.Pattern, text: str) -> bool:
 # them. windows_deny denies on it unless prose_start(text), so the gate is
 # laxer than main only on start inside a sentence and on Defender changes
 # that ask.
-_DEFENDER_ARM_V1 = "\n          | (?:set|add)-mppreference\\b[^;&|\\r\\n]*?\\s[-–—―](?:d\\w*+|exclusion\\w*+)"
+_DEFENDER_ARM_V1 = _text('_DEFENDER_ARM_V1')
 
 
-WINDOWS_DENY_TEXT_ANYWHERE = re.compile(WINDOWS_DENY_TEXT_V1.pattern.replace(_DEFENDER_ARM_V1, ""), re.I | re.X)
+WINDOWS_DENY_TEXT_ANYWHERE = _pattern('WINDOWS_DENY_TEXT_ANYWHERE')
 
 
 # Characters prose may hold besides letters, digits and whitespace.
@@ -480,12 +355,12 @@ def windows_asks(text: str) -> bool:
 # right after a quote or a slash is a regular expression's start anchor
 # (grep "^del", findstr "^rm ", Select-String '^rd ', s/^del //), not an
 # escape, and stays. After a bracket it is cmd's (`(^del x)` runs del).
-_CARET = re.compile(r"(?<![\"'/])\^")
+_CARET = _pattern('_CARET')
 
 
 # cmd /c "^del x": cmd strips the quotes around the /c or /k command, then
 # reads the ^ as an escape.
-_CMD_QUOTE_CARET = re.compile(r"(/[cCkK]\s*+\")\^")
+_CMD_QUOTE_CARET = _pattern('_CMD_QUOTE_CARET')
 
 
 def windows_deny(text: str) -> bool:
@@ -506,7 +381,7 @@ LINE_BREAKS = frozenset("\n\r\x03\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
 
 
 # The same set inside a regex character class.
-_BREAKS = "".join(re.escape(ch) for ch in sorted(LINE_BREAKS))
+_BREAKS = _text('_BREAKS')
 
 
 # Typing a command that starts another Freefall agent (public #63: under
@@ -517,36 +392,23 @@ _BREAKS = "".join(re.escape(ch) for ch in sorted(LINE_BREAKS))
 # as --no-confirm, so prefixes still count. A command typed in pieces is
 # checked again on Return (typed_line); history recall and aliases are not
 # seen here, and the acting lock (safety/acting.py) stops a second live run.
-_FREEFALL_AGENT = re.compile(
-    rf"""(?:\A|(?<=[\s;&|(`'"{_BREAKS}]))
-        (?:
-            (?:[\w.~:%$-]*[\\/])*(?:python[\d.]*|py)(?:\.exe)?['"]?(?:\s+-[\w.]+)*
-            \s+-m\s+(?:freefall|freefall)(?:\.cli)?
-          | (?:(?:uvx|pipx\s+run|uv\s+(?:tool\s+)?run)\s+)?
-            (?:['"][^'"{_BREAKS}]*[\\/]|(?:[\w.~:%$-]*[\\/])*)(?:freefall|freefall)(?:-client)?(?:\.exe)?['"]?
-        )
-        \s+(?:run|serve|connect|mcp)\b""",
-    re.I | re.X,
-)
+_FREEFALL_AGENT = _pattern('_FREEFALL_AGENT')
 
 
 _COMMAND_LEAD = frozenset(" \t'\"(`")  # skipped back over before a command start (with any \s)
 
 
-_COMMAND_END = re.compile(rf"[;&|`){_BREAKS}]")
+_COMMAND_END = _pattern('_COMMAND_END')
 
 
 # Separators inside quotes (a task text "open Notes (or Pages); then") do not
 # end the command; a line break does.
-_QUOTED = re.compile(rf"""'[^'{_BREAKS}]*'|"[^"{_BREAKS}]*\"""")
+_QUOTED = _pattern('_QUOTED')
 
 
 # --yes-live, --no-confirm and their prefixes; connect's --confirmations off
 # and --confirm yes (a headless client then says yes to every confirmation).
-_CHECKS_OFF = re.compile(
-    r"""(?<!\S)(?:--y[\w-]*|--no-c[\w-]*|--confirmations(?:\s+|=)['"]?off\b|--confirm(?:\s+|=)['"]?yes\b)""",
-    re.I,
-)
+_CHECKS_OFF = _pattern('_CHECKS_OFF')
 
 
 def at_command_position(text: str, start: int) -> bool:
@@ -567,7 +429,7 @@ def at_command_position(text: str, start: int) -> bool:
 
 # A backslash before any character that types as Return continues the command
 # on the next line, so the command is read as one line.
-_CONTINUATION = re.compile(rf"\\[{_BREAKS}]")
+_CONTINUATION = _pattern('_CONTINUATION')
 
 
 def starts_freefall_agent(text: str) -> str | None:
@@ -587,7 +449,7 @@ def starts_freefall_agent(text: str) -> str | None:
 
 # $'...' as bash reads it (ANSI-C quoting). One linear scan per string, no
 # regular expression: a body is read to its closing quote whatever it holds.
-_ANSI_C_KEEP = re.compile(r"[\w./-]")
+_ANSI_C_KEEP = _pattern('_ANSI_C_KEEP')
 
 
 _ANSI_C_SIMPLE = {
@@ -1077,10 +939,10 @@ def ansi_c_strings(text: str, quotes: bool = True, cut: bool = True, legacy: boo
 # octal escapes in a body of word characters, ".", "/" and "-", cut at a
 # NUL. normalize_for_deny checks it with the others, so the gate is never
 # laxer than that reading.
-_ANSI_C_V1 = re.compile(r"\$'((?:[\w./-]|\\x[0-9a-fA-F]{1,2}+|\\[0-7]{1,3}+)*+)'")
+_ANSI_C_V1 = _pattern('_ANSI_C_V1')
 
 
-_ANSI_C_V1_ESCAPE = re.compile(r"\\x([0-9a-fA-F]{1,2})|\\([0-7]{1,3})")
+_ANSI_C_V1_ESCAPE = _pattern('_ANSI_C_V1_ESCAPE')
 
 
 def _ansi_c_v1_char(m: re.Match) -> str:
@@ -1120,12 +982,12 @@ def ansi_c_spells_command(text: str) -> bool:
 
 
 # text_rules asks before text with such an escape (ansi_c_spells_command).
-ESCAPED_REASON = "types text spelled in escape codes"
+ESCAPED_REASON = _text('ESCAPED_REASON')
 
 
 # normalize_for_deny joins its readings with this: a line break ends each
 # command and the ";" keeps \s in a rule from spanning two readings.
-READINGS_SEP = "\n;\n"
+READINGS_SEP = _text('READINGS_SEP')
 
 
 def join_continuations(text: str) -> str:
