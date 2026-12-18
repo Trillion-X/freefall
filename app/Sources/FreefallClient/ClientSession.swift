@@ -438,7 +438,7 @@ public final class ClientSession {
         return true
     }
 
-    public static let unverifiedBrain = "Another program is answering on the brain's port and could not prove it is the brain Freefall started. Nothing was sent to it."
+    public static let unverifiedBrain = "Another program is answering on the brain's port and could not prove it is the brain xdive started. Nothing was sent to it."
 
     /// A capturer for this session. A restart (Private mode retry) continues
     /// the numbering: the brain refuses a frame whose seq is not above the
@@ -653,7 +653,7 @@ public final class ClientSession {
     }
 
     /// The voice each agent's `say` lines are spoken in, by the name the agent
-    /// goes by ("Freefall" = the planner): voice row ids from session.created
+    /// goes by ("xdive" = the planner): voice row ids from session.created
     /// `voices`. Replaces the last map; [:] clears it.
     public func setVoices(_ agents: [String: String]) {
         send(EventType.voicesSet, ["agents": agents])
