@@ -275,13 +275,18 @@ public enum BrainLaunch {
         /// A speech model the brain runs on this Mac (LocalSpeechModel id),
         /// "" = none. When set it is the speech-to-text, whatever `local` says.
         public var model: String
-        public init(local: Bool = false, language: String = "", model: String = "") {
+        /// The answer routes file of the Workshop place this Mac keeps (`answerRoutesFile`), "" = none found. When set,
+        /// `local` hears with the answer row's model in the brain; when "", `local` is the Whisper server.
+        public var answerRoutes: String
+        public init(local: Bool = false, language: String = "", model: String = "", answerRoutes: String = "") {
             self.local = local
             self.language = language
             self.model = model
+            self.answerRoutes = answerRoutes
         }
 
         public static let localSTT = "whisper-local"
+        public static let hearingSTT = "local"
         public static let localURL = "http://127.0.0.1:8178/v1"
 
         /// Shown in Settings > Voice; English names, codes as Whisper takes them.
@@ -298,7 +303,11 @@ public enum BrainLaunch {
             if let m = LocalSpeechModel.named(model) {
                 out += ["--stt", m.id]  // a speech model the brain runs itself
             } else if local {
-                out += ["--stt", Self.localSTT]
+                if answerRoutes.hasPrefix("/") {
+                    out += ["--stt", Self.hearingSTT, "--answer-routes", answerRoutes]  // the answer row's hearing model
+                } else {
+                    out += ["--stt", Self.localSTT]  // no routes file on this Mac: the Whisper server (retired in V3.5)
+                }
             }
             if Self.languages.contains(where: { $0.code == language && !$0.code.isEmpty }) {
                 out += ["--stt-language", language]
@@ -313,6 +322,35 @@ public enum BrainLaunch {
         /// reported local speech-to-text (`session.created.voice_local`).
         /// Before it reports, or for an older brain, false.
         public static func staysLocal(brainReported: Bool?) -> Bool { brainReported == true }
+    }
+
+    /// The answer routes file of the Workshop place this Mac's engine keeps, or nil. The engine writes one entry per
+    /// place, `<persons>/<person>/tool-places/workshop.json` = {label, place: {at}} (`tools:place`); `wf` (kept_entry in
+    /// workflow-host src/main.rs) and the place mover (kept_tool_tree in .claude/hooks/lib/move_places_after_a_landing.py)
+    /// read that same entry. Its `at` is the installed tree, and the routes file is that tree's
+    /// tools/route-model-calls/src/model-routes.json. Nothing here names a commit or a hash.
+    public static func answerRoutesFile(personFolders: [String], read: (String) -> Data?,
+                                        exists: (String) -> Bool) -> String? {
+        for folder in personFolders {
+            guard let data = read(folder + "/tool-places/workshop.json"),
+                  let entry = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  entry["label"] as? String == "workshop",
+                  let place = entry["place"] as? [String: Any], let at = place["at"] as? String, at.hasPrefix("/") else { continue }
+            let routes = at + "/tools/route-model-calls/src/model-routes.json"
+            if exists(routes) { return routes }
+        }
+        return nil
+    }
+
+    /// `answerRoutesFile` over this Mac's persons folder, named by its computer settings file (`persons`).
+    public static func liveAnswerRoutesFile(home: String = NSHomeDirectory()) -> String? {
+        let settingsPath = home + "/Library/Application Support/Trillion/computer/computer.json"
+        guard let data = FileManager.default.contents(atPath: settingsPath),
+              let settings = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let persons = settings["persons"] as? String, persons.hasPrefix("/") else { return nil }
+        let folders = ((try? FileManager.default.contentsOfDirectory(atPath: persons)) ?? []).sorted().map { persons + "/" + $0 }
+        return answerRoutesFile(personFolders: folders, read: { FileManager.default.contents(atPath: $0) },
+                                exists: { FileManager.default.fileExists(atPath: $0) })
     }
 
     /// Pick the command: the brain bundled in the app (DMG build), then the
