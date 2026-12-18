@@ -89,7 +89,7 @@ extension OnboardingView {
     }
 
     @ViewBuilder var agentStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 15) {
             LightspeedProofView()
             firstLookSection
             signedInSection
@@ -112,9 +112,9 @@ extension OnboardingView {
     // MARK: Signed in on this Mac
 
     @ViewBuilder var signedInSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Signed in on this Mac").font(.system(.headline)).foregroundStyle(OB.ink)
+                Text("Signed in on this Mac").font(.system(size: 14, weight: .semibold)).foregroundStyle(OB.ink)
                     .obLabel("Signed in on this Mac").accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Check again") { state.checkAgentAccounts() }
@@ -135,21 +135,19 @@ extension OnboardingView {
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(signedInCLIs.enumerated()), id: \.element) { i, cli in
-                        if i > 0 { Rectangle().fill(P.hairline).frame(height: 1).padding(.leading, 58) }
+                        if i > 0 { Rectangle().fill(P.hairline).frame(height: 1).padding(.leading, 64) }
                         accountRow(cli)
                     }
                 }
                 .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
             }
             if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.codex]) || state.chatgptSigningIn != .idle {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Codex is on this Mac but not signed in with ChatGPT. Sign in to use your ChatGPT plan, with no API key.")
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Sign in with ChatGPT to use your plan without an API key.")
                         .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
                     ChatGPTSignInControls(state: state)
                 }
             }
-            Text("xdive only asks each tool whether it is signed in. It never opens their sign-in files.")
-                .font(.caption).foregroundStyle(OB.ink2)
         }
     }
 
@@ -161,27 +159,23 @@ extension OnboardingView {
         }
     }
 
-    /// Clean `xdive` display strings for a signed-in agent CLI: reads bundled `agent-accounts.json`
-    /// first, sanitizes any legacy product name, and provides canonical fallbacks when run outside `.app`.
+    /// Crisp 1-line display strings for a signed-in agent CLI (zero wall of subtext).
     private func accountDisplay(_ cli: AgentCLI) -> (name: String, button: String, line: String) {
         let fallback: (String, String, String) = {
             switch cli {
             case .codex:
-                return ("ChatGPT", "Use ChatGPT", "Your ChatGPT plan through the Codex CLI. No API key.")
+                return ("ChatGPT", "Use ChatGPT", "Your ChatGPT plan — no API key needed.")
             case .claude:
-                return ("Claude", "Add Anthropic key", "Anthropic lets only its own apps use a Claude plan. Add an Anthropic API key instead.")
+                return ("Claude", "Add Anthropic key", "Connect with an Anthropic API key.")
             case .antigravity:
-                return ("Antigravity", "Add Gemini key", "xdive cannot use Antigravity yet. A Gemini API key works today.")
+                return ("Antigravity", "Add Gemini key", "Connect with a Gemini API key today.")
             }
         }()
         let rawName = cli.accountName.trimmingCharacters(in: .whitespacesAndNewlines)
         let rawButton = cli.buttonTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let rawLine = cli.cardLine.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = (rawName.isEmpty || rawName == cli.rawValue) ? fallback.0 : rawName
         let button = rawButton.isEmpty ? fallback.1 : rawButton
-        let cleanLine = rawLine.replacingOccurrences(of: "Freefall", with: "xdive")
-        let line = cleanLine.isEmpty ? fallback.2 : cleanLine
-        return (name, button, line)
+        return (name, button, fallback.2)
     }
 
     func accountRow(_ cli: AgentCLI) -> some View {
@@ -192,10 +186,16 @@ extension OnboardingView {
             case .manual: return false
             }
         }()
-        return HStack(spacing: 12) {
-            Image(systemName: accountIcon(cli)).font(.system(size: 14, weight: .semibold))
+        let subtitle: String = {
+            if case .provider(let name) = cli.route {
+                return "\(info.line) \(dataLine(name))."
+            }
+            return info.line
+        }()
+        return HStack(spacing: 14) {
+            Image(systemName: accountIcon(cli)).font(.system(size: 14.5, weight: .semibold))
                 .foregroundStyle(selected ? OB.actionText : P.ink)
-                .frame(width: 34, height: 34)
+                .frame(width: 36, height: 36)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                         .fill(selected ? P.canopy : P.glassElevated)
@@ -205,18 +205,15 @@ extension OnboardingView {
                         .strokeBorder(selected ? Color.clear : P.glassBorder, lineWidth: 0.5)
                 )
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(info.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(P.ink)
-                    Text("Signed in on this Mac").font(.system(size: 11.5)).foregroundStyle(P.ink3)
-                }
-                Text(info.line).font(.system(size: 12)).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
-                if case .provider(let name) = cli.route {
-                    Text(dataLine(name)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(P.ink)
-                }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(info.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(P.ink)
+                Text(subtitle)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(P.ink2)
+                    .lineLimit(1)
             }
             .accessibilityElement(children: .combine)
-            Spacer(minLength: 8)
+            Spacer(minLength: 10)
             if selected {
                 Label("Selected", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(OB.accentText).labelStyle(.titleAndIcon)
@@ -224,10 +221,10 @@ extension OnboardingView {
             } else {
                 Button(info.button) { use(cli) }
                     .buttonStyle(OBSecondaryButton())
-                    .obControl(info.button, hint: info.line)
+                    .obControl(info.button, hint: subtitle)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .padding(.horizontal, 16).padding(.vertical, 13)
     }
 
     func use(_ cli: AgentCLI) {
@@ -251,7 +248,7 @@ extension OnboardingView {
             .obControl("Configure manually", hint: "An API key, kept in the Keychain, or a model running on this Mac",
                        value: showManual ? "Open" : "Closed")
             if showManual {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 14) {
                     OBSegments(label: "Provider", options: Self.manualProviders,
                                selection: Binding(get: { state.provider }, set: { pick($0) }))
                     if Self.manualProviders.contains(where: { $0.value == state.provider }) {
@@ -270,7 +267,7 @@ extension OnboardingView {
                             .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(14)
+                .padding(18)
                 .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
             }
         }
