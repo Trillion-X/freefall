@@ -101,6 +101,8 @@ class Hearing:
         self.clock = clock
         # Seats (seats.py): a name and voice kept per chat, used when no voice was set for the agent's name.
         self.seats = seats
+        # Called with (seat, listener) when a seat is made: the server greets it by name in its voice.
+        self.on_new_seat = None
         self.ttl_s = ttl_s
         # The wall clock a line's heard_at is read against, and how old a queued line may be when it is handed out.
         self.now = now or (lambda: datetime.now().astimezone())
@@ -155,13 +157,19 @@ class Hearing:
             return self.voices[listener.name]
         if self.seats is None:
             return None
+        key = seat_key(listener)
+        new = key not in self.seats.seats
         live = {seat_key(x) for x in self.listeners.values() if self.present(x)}
-        return self.seats.assign(seat_key(listener), live=live)["voice"]
+        seat = self.seats.assign(key, live=live)
+        if new and self.on_new_seat is not None:
+            self.on_new_seat(seat, listener)
+        return seat["voice"]
 
     def agents(self) -> list[dict]:
         """Every agent present, in the order each first called the brain."""
         return [
-            dict(id=x.client, name=x.name, kind=x.kind, listening=x.waiting > 0)
+            dict(id=x.client, name=x.name, kind=x.kind, listening=x.waiting > 0,
+                 seat=(self.seats.seats.get(seat_key(x)) if self.seats is not None else None))
             for x in self.listeners.values()
             if self.present(x)
         ]
