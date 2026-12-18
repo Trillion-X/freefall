@@ -1,6 +1,5 @@
 {
   "owner": "tool:tell-our-own-voice-from-what-was-heard",
-  "tool_dir": "~/dev/tool-registry/tools/tell-our-own-voice-from-what-was-heard",
   "timeout_s": 5,
   "input": {
     "settings": {

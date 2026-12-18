@@ -12,6 +12,7 @@ is said once in the log and the lines go on unspoken.
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import os
 import shutil
@@ -22,6 +23,7 @@ from pathlib import Path
 
 import httpx
 
+from .. import tools_root
 from ..clock import ClockOffset, LineClock, keep_row
 from .reply_playback import ReplyPlayback
 from .stt import LocalURLError, loopback_url
@@ -30,8 +32,19 @@ from .stt import LocalURLError, loopback_url
 # arrives a moment later.
 ECHO_TAIL_S = 5.0
 # The own-voice check is the Workshop tool tell-our-own-voice-from-what-was-heard, run with node from its registry copy.
-# Its folder, echo settings and notification rows are data (own_voice.json), not code.
-OWN_VOICE = json.loads(Path(__file__).with_name("own_voice.json").read_text(encoding="utf-8"))
+# Its echo settings and notification rows are data (own_voice.json), not code.
+
+
+@functools.cache
+def _own_voice_rows() -> dict:
+    """The echo tool's input rows (audio/own_voice.json), read when first used, never at import: a brain without the
+    file still starts, and the check is off with one log line."""
+    return json.loads(Path(__file__).with_name("own_voice.json").read_text(encoding="utf-8"))
+
+
+# Where the copied tool is: the repo's tools/ in a checkout, the app's Resources/brain/tools in the packaged app
+# (src/freefall/brain_tools.json lists the files the build copies). The location is read when first used.
+OWN_VOICE_TOOL = "tell-our-own-voice-from-what-was-heard"
 # Runs the tool's do-work check: the JSON input comes on stdin, its answer goes to stdout as JSON.
 _OWN_VOICE_RUNNER = (
     "const [file] = process.argv.slice(1);"
@@ -72,6 +85,7 @@ class Speaker:
         self._lock = asyncio.Lock()  # FIFO: lines are sent in the order they were said
         self._tasks: set[asyncio.Task] = set()
         self._warned = False
+        self._own_voice_warned = False
         self._lines: list[dict] = []  # {"text": str, "ended": monotonic time or None while waiting or playing}
         self._queue: list[dict] = []  # {"text", "voice", "task"} of each line not yet finished, in the order said
         self.held = False  # paused (hold): lines said now are kept, not spoken
@@ -96,11 +110,14 @@ class Speaker:
             }
             for seq, line in enumerate(self._lines, start=1)
         ]
-        payload = {**OWN_VOICE["input"], "notices": notices, "text": text, "at": _iso(wall)}
+        payload = {**_own_voice_rows()["input"], "notices": notices, "text": text, "at": _iso(wall)}
         node = shutil.which("node")
-        tool = Path(OWN_VOICE["tool_dir"]).expanduser() / "do-work" / "check-heard-echo.mjs"
+        tool = tools_root.root() / OWN_VOICE_TOOL / "do-work" / "check-heard-echo.mjs"
         if node is None or not tool.is_file():
-            print(f"[freefall] own voice not checked: {OWN_VOICE['owner']} or node is missing", file=sys.stderr, flush=True)
+            # Said once: without node or the copied tool the person's words are kept, and every line still plays.
+            if not self._own_voice_warned:
+                self._own_voice_warned = True
+                print(f"[freefall] own voice not checked: {_own_voice_rows()['owner']} or node is missing", file=sys.stderr, flush=True)
             return False
         proc = await asyncio.create_subprocess_exec(
             node,
@@ -112,11 +129,11 @@ class Speaker:
             stderr=asyncio.subprocess.PIPE,
         )
         try:
-            out, err = await asyncio.wait_for(proc.communicate(json.dumps(payload).encode()), OWN_VOICE["timeout_s"])
+            out, err = await asyncio.wait_for(proc.communicate(json.dumps(payload).encode()), _own_voice_rows()["timeout_s"])
         except asyncio.TimeoutError:
             proc.kill()
             await proc.wait()
-            print(f"[freefall] own voice not checked: {OWN_VOICE['owner']} took over {OWN_VOICE['timeout_s']} s", file=sys.stderr, flush=True)
+            print(f"[freefall] own voice not checked: {_own_voice_rows()['owner']} took over {_own_voice_rows()['timeout_s']} s", file=sys.stderr, flush=True)
             return False
         if proc.returncode != 0:
             print(f"[freefall] own voice not checked: {err.decode(errors='replace')[:200]}", file=sys.stderr, flush=True)
