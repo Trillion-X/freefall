@@ -6,7 +6,7 @@ import Speech
 /// recognizer only (requiresOnDeviceRecognition): no audio leaves the app, and no frame goes to the brain.
 /// The phrases are the brain's data (hearing.json mic.resume_phrases, sent in mic.state); none is written here.
 public final class ResumeSpotter {
-    /// True when `text` contains one of `phrases` as whole words, in order: "Resume, Freefall." matches "resume freefall".
+    /// True when `text` contains one of `phrases` as whole words, in order: "Resume, xdive." matches "resume freefall".
     public static func matches(_ text: String, phrases: [String]) -> Bool {
         let heard = words(text)
         return phrases.contains { phrase in
