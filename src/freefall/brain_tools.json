@@ -1,0 +1,16 @@
+{
+  "_what": "The copied tools the brain imports, and the files of each it needs. The build (scripts/dmg_brain.py stage_tools) copies each listed file from the repo's tools/<name>/ into the app at Contents/Resources/brain/tools/<name>/, where freefall.tools_root finds them. Patterns are relative to the tool folder.",
+  "tools": {
+    "know-who-is-in-this": {
+      "files": [
+        "do-work/measure.py",
+        "read-data/*"
+      ]
+    },
+    "content-identity": {
+      "files": [
+        "read-data/made_from.py"
+      ]
+    }
+  }
+}

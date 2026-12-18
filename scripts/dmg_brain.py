@@ -395,6 +395,26 @@ def git_head(root: Path) -> str:
         return ""
 
 
+def stage_tools(brain: Path, root: Path = ROOT) -> list[str]:
+    """Copy the copied tools the brain imports (src/freefall/brain_tools.json: each tool, and the files of it that the
+    brain reads) from the repo's tools/<name>/ into brain/tools/<name>/, where freefall.tools_root looks in the app."""
+    rows = json.loads((root / "src" / "freefall" / "brain_tools.json").read_text(encoding="utf-8"))["tools"]
+    copied = []
+    for name, row in rows.items():
+        source = root / "tools" / name
+        for pattern in row["files"]:
+            matches = sorted(p for p in source.glob(pattern) if p.is_file())
+            if not matches:
+                raise SystemExit(f"error: brain tool {name} has no file matching {pattern} in {source}")
+            for found in matches:
+                target = brain / "tools" / name / found.relative_to(source)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(found, target)
+                copied.append(str(target.relative_to(brain)))
+    log(f"brain tools: {len(copied)} files from {len(rows)} copied tools")
+    return copied
+
+
 def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
     tarball = fetch(cache)
     brain = app / BRAIN_DIR
@@ -503,6 +523,7 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
         if script.is_file() and not script.is_symlink() and script.name not in ("python3", f"python{PY_MINOR}"):
             script.unlink()  # console scripts carry this build machine's absolute path
 
+    stage_tools(brain, root)
     manifest = {
         "runtime": dict(RUNTIME, url=RUNTIME_URL),
         "python": PY_REL,

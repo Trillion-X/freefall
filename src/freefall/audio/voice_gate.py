@@ -19,11 +19,11 @@ from pathlib import Path
 
 from ..audio.sources import resample
 from . import voice_model
+from .. import tools_root
 
 RATE = 16000  # the voice model's sample rate
 BRAIN_RATE = 24000  # the rate of the line the brain holds (session.listen's pcm)
-REPO = Path(__file__).resolve().parents[3]
-TOOL = REPO / "tools" / "know-who-is-in-this"
+TOOL = tools_root.root() / "know-who-is-in-this"  # a path only: nothing is read until the gate is used
 PRINTS = Path(os.environ.get("FREEFALL_PEOPLE_PRINTS") or Path.home() / ".local" / "share" / "people-prints" / "voice-print.json")
 
 
