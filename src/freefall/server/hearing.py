@@ -68,6 +68,13 @@ class Listener:
         return self.given or self.chosen
 
 
+def seat_key(listener) -> str:
+    """The seat a listener sits in: its chat ids when it has them, else its client name."""
+    if listener.where:
+        return "chat:" + json.dumps(listener.where, sort_keys=True)
+    return "client:" + listener.client.split("#")[0]
+
+
 def clean_name(name, what: str = "name") -> str | None:
     if name is None:
         return None
@@ -90,8 +97,10 @@ def name_pattern(name: str) -> re.Pattern:
 
 
 class Hearing:
-    def __init__(self, clock=time.monotonic, ttl_s: float = LISTENER_TTL_S, now=None, fresh_s: float = FRESH_S):
+    def __init__(self, clock=time.monotonic, ttl_s: float = LISTENER_TTL_S, now=None, fresh_s: float = FRESH_S, seats=None):
         self.clock = clock
+        # Seats (seats.py): a name and voice kept per chat, used when no voice was set for the agent's name.
+        self.seats = seats
         self.ttl_s = ttl_s
         # The wall clock a line's heard_at is read against, and how old a queued line may be when it is handed out.
         self.now = now or (lambda: datetime.now().astimezone())
@@ -138,9 +147,16 @@ class Hearing:
         return max(mine, key=lambda x: (x.listens, x.active)) if mine else None
 
     def voice_for(self, client: str | None) -> str | None:
-        """The voice row the app set for `client`'s name (voices.set), if any."""
+        """The voice row for `client`: the one the app set for its name (voices.set), else its seat's voice."""
         listener = self.agent_of(client) if client else None
-        return self.voices.get(listener.name) if listener and listener.name else None
+        if listener is None:
+            return None
+        if listener.name and listener.name in self.voices:
+            return self.voices[listener.name]
+        if self.seats is None:
+            return None
+        live = {seat_key(x) for x in self.listeners.values() if self.present(x)}
+        return self.seats.assign(seat_key(listener), live=live)["voice"]
 
     def agents(self) -> list[dict]:
         """Every agent present, in the order each first called the brain."""
