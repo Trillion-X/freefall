@@ -135,6 +135,7 @@ public final class BuddyModel: ObservableObject {
     var errorStart: Double?
     var stateReset: Double?
     var rawLevel: Double = 0
+    var micStage1: Double = 0
 
     public init() {
         let p = Displays.pointer
@@ -348,10 +349,17 @@ public final class BuddyModel: ObservableObject {
         lastAdvance = t
         var p = pose
         p.time = t
-        // mic level: 40 ms attack, 180 ms release
-        let tau = rawLevel > micLevel ? 0.04 : 0.18
-        let lv = micLevel + (rawLevel - micLevel) * (1 - exp(-dt / tau))
-        if abs(lv - micLevel) > 0.002 { micLevel = lv }
+        // Dual-stage smooth mic envelope (35 ms attack / 140 ms release -> 45 ms velocity-smooth follow),
+        // zero quantization deadband so 60/120 Hz visual signals glide continuously without steps.
+        let tau1 = rawLevel > micStage1 ? 0.035 : 0.140
+        micStage1 += (rawLevel - micStage1) * (1 - exp(-dt / tau1))
+        let tau2 = 0.045
+        let lv = micLevel + (micStage1 - micLevel) * (1 - exp(-dt / tau2))
+        if abs(lv - micLevel) > 1e-5 {
+            micLevel = lv
+        } else if rawLevel == 0 && micLevel > 0 && micLevel < 1e-4 {
+            micLevel = 0
+        }
 
         if let tr = tracePath, t >= tr.start, flight.map({ $0.finished(at: t) }) ?? true {
             flight = nil  // landed on the pen's start

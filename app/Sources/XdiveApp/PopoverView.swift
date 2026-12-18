@@ -348,7 +348,7 @@ struct PopoverView: View {
         return Button {
             state.listening ? state.stopListening() : state.startListening()
         } label: {
-            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { ctx in
+            TimelineView(.animation(paused: paused)) { ctx in
                 popoverWaveContent(at: ctx.date, active: active)
             }
             .frame(maxWidth: .infinity)
