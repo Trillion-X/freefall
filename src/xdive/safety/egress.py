@@ -27,8 +27,8 @@ from urllib.parse import urlsplit
 
 from ..config import Config, _is_loopback, split_spec
 
-# Deciders that never call out: the offline keyword check and the test fake.
-OFFLINE_DECIDERS = frozenset({"local", "heuristic", "none", "fake"})
+# Deciders that never call out: the offline keyword check, the local ONNX RLCD decider, and the test fake.
+OFFLINE_DECIDERS = frozenset({"local", "heuristic", "none", "fake", "rlcd"})
 # Providers that replay a script and send nothing anywhere.
 OFFLINE_PROVIDERS = frozenset({"fake"})
 # Vendors that talk to a server the user runs: local only when its configured

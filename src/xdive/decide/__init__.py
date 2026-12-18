@@ -13,6 +13,9 @@ Specs:
                                  e.g. jev:openrouter:typesafe/jev-1.14
   nemotron[:<model>]             NVIDIA Nemotron 3.5 Decision on your own
                                  vLLM or SGLang server (text only, no key)
+  rlcd[:<repo-or-path>]          Local non-autoregressive RLCD-ModernBERT ONNX
+                                 decider via check-an-action-before-an-ai-takes-it
+                                 (CPU, calibrated, offline, fail-closed fallback)
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ DECIDERS: dict[str, str] = {
     "jev": "jev",
     "typesafe": "jev",
     "nemotron": "nemotron",
+    "rlcd": "rlcd",
 }
 
 
