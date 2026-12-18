@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from freefall.config import Config
-from freefall.server.session import Session
+from xdive.config import Config
+from xdive.server.session import Session
 
 CLIVE = [{"id": "record:voice:clive", "label": "Clive", "default": True}]
 
@@ -31,7 +31,7 @@ def test_speaks_and_its_voices_only_when_a_voice_server_answers(monkeypatch, spe
         async def voices(self, timeout_s=1.0):
             return server
 
-        monkeypatch.setattr("freefall.audio.speak.Speaker.voices", voices)
+        monkeypatch.setattr("xdive.audio.speak.Speaker.voices", voices)
         session = Session(
             Config(provider="fake", decider="fake", stt="fake", speak=speak), ws=SimpleNamespace(send=send)
         )

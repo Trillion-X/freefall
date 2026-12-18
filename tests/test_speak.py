@@ -4,9 +4,9 @@ conftest records what would be spoken in speak.SAID instead of reaching a voice 
 
 import asyncio
 
-from freefall.audio import speak
-from freefall.audio.speak import Speaker
-from freefall.config import load_config
+from xdive.audio import speak
+from xdive.audio.speak import Speaker
+from xdive.config import load_config
 from test_server import client, until
 
 
@@ -55,7 +55,7 @@ def test_voices_set_names_each_agents_voice_and_the_planners():
 
 
 def test_the_app_set_voice_wins_for_that_agents_mcp_calls():
-    from freefall.server.hearing import Hearing
+    from xdive.server.hearing import Hearing
 
     hearing = Hearing()
     hearing.touch("mcp_1", name="Claude")
@@ -66,7 +66,7 @@ def test_the_app_set_voice_wins_for_that_agents_mcp_calls():
 
 def test_a_say_only_act_needs_no_frame_or_screen_recording():
     """Speaking acts on nothing on the screen: with no frame at all, a say batch is spoken; any other line still needs one."""
-    from freefall.server.session import Session
+    from xdive.server.session import Session
 
     async def run():
         s = Session(load_config())  # local: no client, no frame, nothing captured
@@ -81,7 +81,7 @@ def test_a_say_only_act_needs_no_frame_or_screen_recording():
 
 
 def test_a_batch_with_any_other_line_is_not_said_without_a_frame():
-    from freefall.server.session import said_only
+    from xdive.server.session import said_only
 
     assert said_only(['say "a"', 'say "b"']) is not None
     for lines in ([], ['say "a"', "click 1 2"], ["wait 1"], None, ['say "a\nb"']):

@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from freefall.config import Config
-from freefall.server.session import HEADER, Session
+from xdive.config import Config
+from xdive.server.session import HEADER, Session
 
 SPEECH = b"\x00\x20" * 2400  # 100 ms of loud PCM16 at 24 kHz
 QUIET = b"\x00\x00" * 2400  # 100 ms of silence
@@ -24,7 +24,7 @@ def test_an_utterance_ends_after_its_silence_and_only_its_speech_is_heard(monkey
         async def send(raw):
             events.append(json.loads(raw)["type"])
 
-        monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+        monkeypatch.setattr("xdive.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
         session = Session(Config(provider="fake", decider="fake", stt="fake"), ws=SimpleNamespace(send=send))
         await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
         seq = 0

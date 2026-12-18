@@ -1,7 +1,7 @@
-"""No vendor name in code: every per-vendor fact comes from src/freefall/vendors.json (V9)."""
+"""No vendor name in code: every per-vendor fact comes from src/xdive/vendors.json (V9)."""
 
-from freefall import vendors
-from freefall.providers import VENDORS
+from xdive import vendors
+from xdive.providers import VENDORS
 
 
 def test_the_planner_table_is_the_old_registry():
@@ -26,9 +26,9 @@ def test_labels_warm_keyless_and_model_optional_come_from_the_rows():
 
 
 def test_the_code_names_no_vendor_table():
-    import freefall.audio.stt as stt
-    import freefall.server.dispatch as dispatch
-    import freefall.server.session as session
+    import xdive.audio.stt as stt
+    import xdive.server.dispatch as dispatch
+    import xdive.server.session as session
 
     assert not hasattr(session, "WARM_VENDORS")
     assert not hasattr(stt, "VENDOR_LABELS") and not hasattr(stt, "KEYLESS_VENDORS")

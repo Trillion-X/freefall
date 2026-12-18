@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-import freefall.server as server
-from freefall.config import Config
+import xdive.server as server
+from xdive.config import Config
 
 from ws_test_server import socket_dir
 

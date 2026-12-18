@@ -7,8 +7,8 @@ Freefall's own 1.5 s: brain/loop.py:2276.
 import asyncio
 import time
 
-from freefall.server.dispatch import RECOVERY_HINTS, recoverable
-from freefall.server.hands import BUSY_S, hands_free, human_idle_s
+from xdive.server.dispatch import RECOVERY_HINTS, recoverable
+from xdive.server.hands import BUSY_S, hands_free, human_idle_s
 
 
 class Clock:

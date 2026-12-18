@@ -3,7 +3,7 @@
 import json
 from datetime import datetime
 
-from freefall.server.conversation import Conversation, audio_identity
+from xdive.server.conversation import Conversation, audio_identity
 
 
 def _rows(c: Conversation) -> list[dict]:

@@ -18,10 +18,18 @@
 #   rm "$HOME/Library/Application Support/Freefall/signing-keychain.pass"
 set -eu
 
-NAME="Freefall Local Signing"
-KC="$HOME/Library/Keychains/freefall-signing.keychain-db"
-SUPPORT="$HOME/Library/Application Support/Freefall"
+NAME="xdive Local Signing"
+KC="$HOME/Library/Keychains/xdive-signing.keychain-db"
+SUPPORT="$HOME/Library/Application Support/xdive"
 PASSFILE="$SUPPORT/signing-keychain.pass"
+# Legacy fallback: reuse existing Freefall Local Signing keychain if present and xdive keychain is not yet created.
+if [ ! -f "$KC" ] && [ -f "$HOME/Library/Keychains/freefall-signing.keychain-db" ]; then
+  NAME="Freefall Local Signing"
+  KC="$HOME/Library/Keychains/freefall-signing.keychain-db"
+  if [ ! -f "$PASSFILE" ] && [ -f "$HOME/Library/Application Support/Freefall/signing-keychain.pass" ]; then
+    PASSFILE="$HOME/Library/Application Support/Freefall/signing-keychain.pass"
+  fi
+fi
 
 identity() { security find-certificate -c "$NAME" -Z "$KC" 2>/dev/null | awk '/SHA-1/{print $3; exit}'; }
 

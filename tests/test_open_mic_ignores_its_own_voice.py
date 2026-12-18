@@ -6,9 +6,9 @@ import json
 import time
 from types import SimpleNamespace
 
-from freefall.audio.speak import ECHO_TAIL_S, Speaker
-from freefall.config import Config
-from freefall.server.session import HEADER, Session
+from xdive.audio.speak import ECHO_TAIL_S, Speaker
+from xdive.config import Config
+from xdive.server.session import HEADER, Session
 
 SPEECH = b"\x00\x20" * 2400  # 100 ms of loud PCM16 at 24 kHz
 QUIET = b"\x00\x00" * 2400
@@ -28,9 +28,9 @@ def hands_free(monkeypatch, transcripts):
     async def send(raw):
         json.loads(raw)
 
-    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("xdive.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
     # Never this Mac's real output device: a test that wants one names it.
-    monkeypatch.setattr("freefall.server.session.output_transport", lambda: None)
+    monkeypatch.setattr("xdive.server.session.output_transport", lambda: None)
     session = Session(
         Config(provider="fake", decider="fake", stt="fake", speak="voice-local"), ws=SimpleNamespace(send=send)
     )
@@ -120,7 +120,7 @@ def test_a_line_is_forgotten_once_its_tail_has_passed(monkeypatch):
             await asyncio.sleep(0)
         assert speaker.own_voice("claude speaking through freefall")  # the room still carries it
         later = time.monotonic() + ECHO_TAIL_S + 1
-        monkeypatch.setattr("freefall.audio.speak.time.monotonic", lambda: later)
+        monkeypatch.setattr("xdive.audio.speak.time.monotonic", lambda: later)
         assert not speaker.own_voice("claude speaking through freefall")  # the person may say the same words later
         assert not speaker.own_voice("")
 
@@ -160,7 +160,7 @@ def test_on_headphones_the_persons_first_sound_stops_a_line_and_on_a_loudspeaker
     async def run():
         for transport, stopped in (("blue", True), ("bltn", False), (None, False)):
             session, feed, heard, planned = hands_free(monkeypatch, ["hold on", "hold on"])
-            monkeypatch.setattr("freefall.server.session.output_transport", lambda t=transport: t)
+            monkeypatch.setattr("xdive.server.session.output_transport", lambda t=transport: t)
             await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
             stops = []
 
@@ -168,7 +168,7 @@ def test_on_headphones_the_persons_first_sound_stops_a_line_and_on_a_loudspeaker
                 stops.append(1)
 
             session.speaker.stop = stop
-            monkeypatch.setattr("freefall.server.session.speech_share", lambda pcm, rate, t: 1.0)
+            monkeypatch.setattr("xdive.server.session.speech_share", lambda pcm, rate, t: 1.0)
             done = asyncio.Event()
             saying(session.speaker, LINE, done)
             await feed([SPEECH] * 4)  # the first 0.4 s, no pause yet
@@ -185,8 +185,8 @@ def test_on_headphones_a_sound_that_is_not_speech_never_stops_a_line(monkeypatch
 
     async def run():
         session, feed, heard, planned = hands_free(monkeypatch, ["", ""])
-        monkeypatch.setattr("freefall.server.session.output_transport", lambda: "blue")
-        monkeypatch.setattr("freefall.server.session.speech_share", lambda pcm, rate, t: 0.1)
+        monkeypatch.setattr("xdive.server.session.output_transport", lambda: "blue")
+        monkeypatch.setattr("xdive.server.session.speech_share", lambda pcm, rate, t: 0.1)
         await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
         stops = []
 
@@ -211,9 +211,9 @@ def test_on_headphones_speech_that_follows_a_clatter_still_stops_a_line(monkeypa
 
     async def run():
         session, feed, heard, planned = hands_free(monkeypatch, ["hold on", "hold on"])
-        monkeypatch.setattr("freefall.server.session.output_transport", lambda: "blue")
+        monkeypatch.setattr("xdive.server.session.output_transport", lambda: "blue")
         scores = iter([0.12, 1.0, 1.0, 1.0])
-        monkeypatch.setattr("freefall.server.session.speech_share", lambda pcm, rate, t: next(scores))
+        monkeypatch.setattr("xdive.server.session.speech_share", lambda pcm, rate, t: next(scores))
         await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
         stops = []
 
@@ -238,8 +238,8 @@ def test_on_headphones_a_line_that_starts_while_the_person_talks_stops(monkeypat
 
     async def run():
         session, feed, heard, planned = hands_free(monkeypatch, ["hold on", "hold on"])
-        monkeypatch.setattr("freefall.server.session.output_transport", lambda: "blue")
-        monkeypatch.setattr("freefall.server.session.speech_share", lambda pcm, rate, t: 1.0)
+        monkeypatch.setattr("xdive.server.session.output_transport", lambda: "blue")
+        monkeypatch.setattr("xdive.server.session.speech_share", lambda pcm, rate, t: 1.0)
         await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
         stops = []
 

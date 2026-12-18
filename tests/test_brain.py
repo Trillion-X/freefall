@@ -1,17 +1,17 @@
 import asyncio
 from unittest.mock import patch
 
-from freefall.act.ax import AXElement
-from freefall.act.executor import Executor
-from freefall.act.quartz import DryRunBackend
-from freefall.brain import Brain, BrainConfig, timing_table
-from freefall.screen import FrameRing
-from freefall.clock import SessionClock
-from freefall.decide.fake import FakeDecider
-from freefall.providers.fake import FakeProvider
-from freefall.safety.gate import SafetyGate
-from freefall.safety.killswitch import KillSwitch
-from freefall.types import DisplayGeometry, Frame
+from xdive.act.ax import AXElement
+from xdive.act.executor import Executor
+from xdive.act.quartz import DryRunBackend
+from xdive.brain import Brain, BrainConfig, timing_table
+from xdive.screen import FrameRing
+from xdive.clock import SessionClock
+from xdive.decide.fake import FakeDecider
+from xdive.providers.fake import FakeProvider
+from xdive.safety.gate import SafetyGate
+from xdive.safety.killswitch import KillSwitch
+from xdive.types import DisplayGeometry, Frame
 
 DISPLAY = DisplayGeometry(1, 0, 0, 1512, 982, 2.0)
 
@@ -305,7 +305,7 @@ def test_step_done_timeout_does_not_report_success_or_repeat_an_action():
 
 
 def test_missing_step_done_probability_is_unverified():
-    from freefall.decide.base import Answer
+    from xdive.decide.base import Answer
 
     class NoProbability(FakeDecider):
         async def decide(self, questions, **kwargs):

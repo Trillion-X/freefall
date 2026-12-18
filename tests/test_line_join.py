@@ -10,8 +10,8 @@ from __future__ import annotations
 import json
 from importlib.resources import files
 
-from freefall.audio.turn_tools import LineJoin
-from freefall.audio.vad import EnergyVAD
+from xdive.audio.turn_tools import LineJoin
+from xdive.audio.vad import EnergyVAD
 
 WINDOW_S = json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["line_join"]["join_window_ms"] / 1000
 

@@ -91,7 +91,7 @@ def v020() -> dict:
 def test_a_complete_package_passes():
     assert check_msi.problems(good()) == []
     paths = check_msi.install_paths(good())
-    assert paths["fPy"] == "brain\\python\\python.exe" and paths["fLaunch"] == "freefall.cmd"
+    assert paths["fPy"] == "brain\\python\\python.exe" and paths["fLaunch"] == "xdive.cmd"
 
 
 def test_the_v020_package_fails_on_every_missing_piece():

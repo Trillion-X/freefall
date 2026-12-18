@@ -238,7 +238,7 @@ def turn_judge(row: dict):
     t0 = time.perf_counter()
     runner = row["runner"]
     if runner == "smart-turn":  # Freefall's own end-of-turn code (audio/turn.py), as the brain runs it
-        from freefall.audio.turn import Turn
+        from xdive.audio.turn import Turn
 
         model = Turn({**row, "revision": Path(cached(row["model"], row["file"])).parent.name})
         if row.get("threads") is not None:
@@ -309,7 +309,7 @@ def turn_judge(row: dict):
             return None  # a frame is speech or not; it cannot tell a finished line from a pause
 
     else:  # energy-vad: no model
-        from freefall.audio.vad import EnergyVAD
+        from xdive.audio.vad import EnergyVAD
 
         def judge(case):
             vad = EnergyVAD(rate=RATE, hangover_ms=row["hangover_ms"])

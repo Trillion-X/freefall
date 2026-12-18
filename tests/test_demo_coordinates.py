@@ -4,10 +4,10 @@ import asyncio
 
 import pytest
 
-from freefall.screen import fit_size
-from freefall.commands import Command, parse_all
-from freefall.providers.fake import DEMO_SCRIPT, FakeProvider, create
-from freefall.types import Frame
+from xdive.screen import fit_size
+from xdive.commands import Command, parse_all
+from xdive.providers.fake import DEMO_SCRIPT, FakeProvider, create
+from xdive.types import Frame
 
 
 def reply(provider, *images):

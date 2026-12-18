@@ -9,8 +9,8 @@ import sys
 
 import pytest
 
-from freefall.cli import main
-from freefall.telemetry import RunRecordError, iter_run
+from xdive.cli import main
+from xdive.telemetry import RunRecordError, iter_run
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no character devices or FIFOs")

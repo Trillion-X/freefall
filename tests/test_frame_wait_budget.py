@@ -1,8 +1,8 @@
 import asyncio
 from types import SimpleNamespace
 
-from freefall.screen import ring as ring_module
-from freefall.types import Frame
+from xdive.screen import ring as ring_module
+from xdive.types import Frame
 
 
 def test_frame_wait_uses_the_remaining_deadline_instead_of_a_full_poll(monkeypatch):

@@ -7,7 +7,7 @@ import math
 
 import pytest
 
-from freefall.audio.vad import EnergyVAD
+from xdive.audio.vad import EnergyVAD
 
 RATE = 24000
 CHUNK = int(RATE * 0.04)
@@ -69,14 +69,14 @@ def test_no_turn_model_is_the_hangover_alone():
 
 
 def test_a_row_without_a_turn_entry_names_no_model():
-    turn = pytest.importorskip("freefall.audio.turn")  # numpy: the local-stt extra
+    turn = pytest.importorskip("xdive.audio.turn")  # numpy: the local-stt extra
     assert turn.from_row({"answerer": {}}) is None
     assert turn.from_row(None) is None
 
 
 def test_a_model_not_in_the_cache_says_where_it_looked(tmp_path, monkeypatch):
     pytest.importorskip("onnxruntime")
-    turn = pytest.importorskip("freefall.audio.turn")
+    turn = pytest.importorskip("xdive.audio.turn")
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
     entry = {
         "model": "org/model",
@@ -93,7 +93,7 @@ def test_a_model_not_in_the_cache_says_where_it_looked(tmp_path, monkeypatch):
 
 def test_log_mel_has_whispers_shape_and_range():
     np = pytest.importorskip("numpy")
-    turn = pytest.importorskip("freefall.audio.turn")
+    turn = pytest.importorskip("xdive.audio.turn")
     x = np.sin(2 * np.pi * 440 * np.arange(8 * 16000) / 16000).astype(np.float32)
     feats = turn.log_mel(x, 16000, turn._mel_filters(16000))
     assert feats.shape == (80, 800)
@@ -116,14 +116,14 @@ class _FakeSilero:
 
 
 def test_silero_silent_windows_never_trigger():
-    from freefall.audio.vad import SileroGate
+    from xdive.audio.vad import SileroGate
 
     gate = SileroGate(_FakeSilero([0.0] * 100), rate=16000)
     assert gate.update(b"\x00\x00" * 32000) is False  # 2 s of silence at 16 kHz
 
 
 def test_silero_speech_then_silence_ends_after_100_ms():
-    from freefall.audio.vad import SileroGate
+    from xdive.audio.vad import SileroGate
 
     gate = SileroGate(_FakeSilero([0.9] * 4 + [0.0] * 10), rate=16000)
     gate.update(b"\x00\x00" * 512 * 4)
@@ -133,7 +133,7 @@ def test_silero_speech_then_silence_ends_after_100_ms():
 
 
 def test_energy_and_silero_must_both_hear_speech():
-    from freefall.audio.vad import SileroGate
+    from xdive.audio.vad import SileroGate
 
     class Deaf:
         def update(self, pcm):
@@ -145,7 +145,7 @@ def test_energy_and_silero_must_both_hear_speech():
 
 
 def test_no_silero_row_means_energy_only():
-    from freefall.audio.vad import silero_from_row
+    from xdive.audio.vad import silero_from_row
 
     assert silero_from_row({}) is None
     vad = EnergyVAD(rate=24000)

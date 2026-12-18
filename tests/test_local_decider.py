@@ -4,8 +4,8 @@ import asyncio
 
 import pytest
 
-from freefall.decide.base import Question
-from freefall.decide.local import LocalDecider, risk_level
+from xdive.decide.base import Question
+from xdive.decide.local import LocalDecider, risk_level
 
 
 def decide(*questions, text=""):

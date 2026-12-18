@@ -68,7 +68,9 @@ if [ -z "${FREEFALL_SIGN_ID:-}" ] && [ "${FREEFALL_LOCAL_SIGN:-0}" = 1 ]; then
   trap 'printf "%s\n" "$OLD_KCS" | set_keychains' EXIT
   FREEFALL_LOCAL_IDENTITY="$(cd "$ROOT/app" && scripts/local-identity.sh)"
   export FREEFALL_LOCAL_IDENTITY
-  printf '%s\n%s\n' "$OLD_KCS" "$HOME/Library/Keychains/freefall-signing.keychain-db" | set_keychains
+  LOCAL_KC="$HOME/Library/Keychains/xdive-signing.keychain-db"
+  [ -f "$LOCAL_KC" ] || [ ! -f "$HOME/Library/Keychains/freefall-signing.keychain-db" ] || LOCAL_KC="$HOME/Library/Keychains/freefall-signing.keychain-db"
+  printf '%s\n%s\n' "$OLD_KCS" "$LOCAL_KC" | set_keychains
 fi
 
 MODE="$("$HOST_PY" "$HELPER" plan --field mode)"

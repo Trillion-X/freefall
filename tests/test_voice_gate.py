@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from freefall.audio import voice_gate
+from xdive.audio import voice_gate
 
 TOOL = voice_gate.TOOL
 who_is_in = voice_gate._load(TOOL / "read-data" / "who_is_in.py", "voice_gate_test_who_is_in")
@@ -86,18 +86,18 @@ class ShortLines(unittest.TestCase):
     """A line too short to judge goes on only when it is a stop or pause phrase from the hearing rows."""
 
     def test_a_short_stop_phrase_goes_on(self):
-        from freefall.audio.utterance import is_stop
+        from xdive.audio.utterance import is_stop
 
         self.assertTrue(is_stop("stop"))
         self.assertTrue(voice_gate.lets_through(*judged_short("stop", is_stop)))
 
     def test_a_short_pause_phrase_goes_on(self):
-        from freefall.server.mic import Mic
+        from xdive.server.mic import Mic
 
         self.assertTrue(voice_gate.lets_through(*judged_short("pause", lambda t: Mic().heard_pause(t))))
 
     def test_a_short_line_that_is_not_a_phrase_is_dropped(self):
-        from freefall.audio.utterance import is_stop
+        from xdive.audio.utterance import is_stop
 
         self.assertFalse(voice_gate.lets_through(*judged_short("mm", is_stop)))
 

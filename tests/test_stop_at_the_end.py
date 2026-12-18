@@ -1,12 +1,12 @@
 """A short line that ends in a stop phrase is a stop: "Okay, that's stop now" (his words, plan V32 CC:3578).
 
-Stop phrases stay in src/freefall/hearing.json. A stop word in the middle of a longer line, a question, or a negated
+Stop phrases stay in src/xdive/hearing.json. A stop word in the middle of a longer line, a question, or a negated
 or descriptive use is not a stop.
 """
 
 import pytest
 
-from freefall.audio.utterance import is_stop
+from xdive.audio.utterance import is_stop
 
 
 @pytest.mark.parametrize(

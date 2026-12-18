@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from freefall.audio import local_speech, stt
-from freefall.config import Config
-from freefall.server.session import Session
+from xdive.audio import local_speech, stt
+from xdive.config import Config
+from xdive.server.session import Session
 
 SPEECH = b"\x00\x10\x00\xf0" * 80
 

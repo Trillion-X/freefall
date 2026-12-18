@@ -14,18 +14,18 @@ import pytest
 from test_server import HEADER, client, send, until
 from test_voice_local import CONNECT_FAILS, FakeWhisper, offline  # noqa: F401  (fixture)
 
-from freefall.audio import stt as stt_mod
-from freefall.audio.local_speech import NO_RUNTIME, LocalSpeechError
-from freefall.config import Config
-from freefall.server import session as session_mod
-from freefall.server.session import OVERLAY_CHARS, Session
+from xdive.audio import stt as stt_mod
+from xdive.audio.local_speech import NO_RUNTIME, LocalSpeechError
+from xdive.config import Config
+from xdive.server import session as session_mod
+from xdive.server.session import OVERLAY_CHARS, Session
 
 VOICED = b"\x00\x10\x00\xf0" * 8000  # speech-like PCM16, not silence
-LIMIT = 40  # app/Sources/FreefallCore/CompanionNotice.swift: limit
+LIMIT = 40  # app/Sources/XdiveCore/CompanionNotice.swift: limit
 
 
 def test_overlay_limit_matches_the_app():
-    swift = open("app/Sources/FreefallCore/CompanionNotice.swift").read()
+    swift = open("app/Sources/XdiveCore/CompanionNotice.swift").read()
     assert f"public static let limit = {LIMIT}" in swift
     assert OVERLAY_CHARS == LIMIT
 

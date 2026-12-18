@@ -1,12 +1,12 @@
-"""~/.freefall holds the brain's control socket, so it must stay private (0700)."""
+"""~/.xdive holds the brain's control socket, so it must stay private (0700)."""
 
 import ntpath
 import sys
 
 import pytest
 
-from freefall.server import socket_path
-from freefall.tasks import TaskStore
+from xdive.server import socket_path
+from xdive.tasks import TaskStore
 
 
 def mode(path):

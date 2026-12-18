@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from freefall.audio import hearing_row
-from freefall.audio.hearing_row import HearingError, HearingTranscription, _to_16k, entries, problem
+from xdive.audio import hearing_row
+from xdive.audio.hearing_row import HearingError, HearingTranscription, _to_16k, entries, problem
 
 
 CACHE = Path.home() / ".cache/huggingface/hub/models--mlx-community--parakeet-tdt-0.6b-v3"

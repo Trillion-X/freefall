@@ -2,7 +2,7 @@
 
 import asyncio
 
-from freefall.server import answer
+from xdive.server import answer
 
 
 def test_the_router_choice_is_logged_beside_the_answer(monkeypatch):

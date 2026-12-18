@@ -11,12 +11,12 @@ import json
 
 import pytest
 
-from freefall.brain.prompt import DRAW_IN_APP, DRAW_SECTION, system_prompt
-from freefall.cli import _config_from_args, build_parser
-from freefall.config import DEFAULT_MAX_TURNS, DRIVE_MAX_TURNS, Config, ConfigError, load_config
-from freefall.providers.fake import FakeProvider
-from freefall.server.session import Session
-from freefall.types import Frame
+from xdive.brain.prompt import DRAW_IN_APP, DRAW_SECTION, system_prompt
+from xdive.cli import _config_from_args, build_parser
+from xdive.config import DEFAULT_MAX_TURNS, DRIVE_MAX_TURNS, Config, ConfigError, load_config
+from xdive.providers.fake import FakeProvider
+from xdive.server.session import Session
+from xdive.types import Frame
 from test_brain import _clicks, _live, _screen_moves_after_each_action
 
 # ---------------------------------------------------------------- the prompt

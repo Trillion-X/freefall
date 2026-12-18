@@ -29,8 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from freefall.config import Config  # noqa: E402
-from freefall.live import make_backend  # noqa: E402
+from xdive.config import Config  # noqa: E402
+from xdive.live import make_backend  # noqa: E402
 
 MODELS = ("gemini-live:gemini-live-1", "gemini-live:gemini-4-live")
 
