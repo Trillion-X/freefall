@@ -25,7 +25,7 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from .dispatch import DryRunOnly, MissingKey
-from . import wake
+from . import flow_dispatch, placed_items, wake
 from .hearing import Hearing, clean_name, listener_id
 from .seats import from_config as seats_from_config
 from .seats import greet as seats_greet
@@ -121,6 +121,8 @@ class Hub:
             self.hearing.on_new_seat = lambda seat, listener: seats_greet(voice_base, seat["name"], seat["voice"])
         self.actors: list[dict] = []  # the actor rows last given to set_actors
         self.fan_rows: list[dict] = []  # the same rows with their routes, for the fan-out (V23, V32)
+        self.placed_items: list[dict] = []  # canonical screen-layer placed items (put-item.mjs)
+        self._active_wakes: set[str] = set()  # listener client ids currently running a wake turn
         self.hearing.on_change = self.agents_changed
         self.hearing.on_unanswered = self.wake_chat
         self.hearing.can_wake = lambda listener: wake.command(listener.where) is not None
@@ -167,6 +169,38 @@ class Hub:
         with suppress(ConnectionClosed):
             await s.emit("actors.updated", actors=actors)
 
+    def set_placed_items(self, items: list[dict]) -> None:
+        """Broadcast canonical screen-layer placed items (put-item.mjs) to every connected app session."""
+        self.placed_items = list(items)
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        for s in list(self.sessions):
+            task = loop.create_task(self._tell_placed(s, self.placed_items))
+            self._telling.add(task)
+            task.add_done_callback(self._telling.discard)
+
+    @staticmethod
+    async def _tell_placed(s, items: list[dict]) -> None:
+        with suppress(ConnectionClosed):
+            await s.emit("placed.updated", items=items)
+
+    def open_session_rows(self) -> list[dict]:
+        """Current live listeners shaped for canonical harness/dispatch-or-spawn.mjs."""
+        rows = []
+        for l in self.hearing.listeners.values():
+            if not (l.present > 0 or l.waiting or wake.command(l.where) is not None):
+                continue
+            busy = l.client in self._active_wakes or wake.is_busy(l.client)
+            rows.append({
+                "session_id": l.client,
+                "actor": l.name or l.kind or l.client,
+                "state": "busy" if busy else "ready",
+                "space": "screen",
+            })
+        return rows
+
     def agents_changed(self, agents: list[dict]) -> None:
         """Tell every app session which agents are there (agents.updated)."""
         try:
@@ -179,30 +213,109 @@ class Hub:
             task.add_done_callback(self._telling.discard)
 
     def wake_chat(self, listener, heard: dict) -> bool:
-        """The person spoke to an agent that is not inside freefall_listen: hand its chat the words as a new
-        turn (wake.py). True when this agent's chat can be woken; False keeps the line queued for its next listen."""
+        """The person spoke to an agent that is not inside freefall_listen: consult canonical
+        harness/dispatch-or-spawn.mjs to wake an idle chat or auto-spawn a parallel thread when busy."""
         argv = wake.command(listener.where)
         if argv is None:
             return False
         name = listener.name or listener.kind or "you"
         try:
-            task = asyncio.get_running_loop().create_task(self._wake_chat(listener, argv, heard, name))
+            task = asyncio.get_running_loop().create_task(self._wake_or_spawn(listener, argv, heard, name))
         except RuntimeError:
             return False
         self._telling.add(task)
         task.add_done_callback(self._telling.discard)
         return True
 
+    async def _wake_or_spawn(self, listener, argv, heard: dict, name: str) -> None:
+        # Ask canonical registry dispatch-or-spawn when this listener is already busy in a turn.
+        listener_busy = listener.client in self._active_wakes or wake.is_busy(listener.client)
+        if listener_busy:
+            try:
+                plan = await asyncio.to_thread(
+                    flow_dispatch.decide_dispatch,
+                    {"by": "person", "modality": "voice", "text": heard.get("text", "")},
+                    self.open_session_rows(),
+                )
+            except Exception:
+                plan = None
+            actions = (plan or {}).get("actions") or []
+            if actions and actions[0].get("decision") == "spawn":
+                spawn_argv = wake.spawn_command(title=heard.get("text", "Voice task")[:60])
+                if spawn_argv is not None:
+                    actor = actions[0].get("actor") or "worker"
+                    words = await asyncio.to_thread(wake.message, heard, actor)
+                    tid, err = await wake.spawn(spawn_argv, words)
+                    if err is None:
+                        log(f"push to talk: auto-spawned parallel thread {tid or actor} while {redact(name)} was busy")
+                        return
+                    log(f"push to talk: parallel spawn failed ({err}); queuing on {redact(name)}")
+        await self._wake_chat(listener, argv, heard, name)
+
     async def _wake_chat(self, listener, argv, heard: dict, name: str) -> None:
-        t0 = self.hearing.clock()
-        words = await asyncio.to_thread(wake.message, heard, name)
-        failed = await wake.run(argv, words, listener.client)
-        if failed is not None:
-            log(f"push to talk: could not wake {redact(name)}'s chat ({failed}): kept for its next listen")
-            listener.heard.append(heard)
-            listener.wake.set()
-            return
-        log(f"push to talk: woke {redact(name)}'s chat")
+        self._active_wakes.add(listener.client)
+        try:
+            words = await asyncio.to_thread(wake.message, heard, name)
+            failed = await wake.run(argv, words, listener.client)
+            if failed is not None:
+                log(f"push to talk: could not wake {redact(name)}'s chat ({failed}): kept for its next listen")
+                listener.heard.append(heard)
+                listener.wake.set()
+                return
+            log(f"push to talk: woke {redact(name)}'s chat")
+        finally:
+            self._active_wakes.discard(listener.client)
+
+    async def handle_trigger(self, req: dict, default_by: str) -> dict:
+        """Modality-agnostic trigger op backed by canonical harness/dispatch-or-spawn.mjs."""
+        dry_run = bool(req.get("dry_run"))
+        project = req.get("project")
+        trigger = {
+            "by": req.get("by") or "person",
+            "made_by": req.get("made_by") or default_by,
+            "modality": req.get("modality") or "voice",
+            "text": req.get("text") or "",
+            "space": req.get("space"),
+            "work_key": req.get("work_key"),
+            "target_actors": req.get("target_actors"),
+            "force_spawn": bool(req.get("force_spawn")),
+            "intents": req.get("intents"),
+            "payload": req.get("payload"),
+        }
+        options = {"modalities": req["modalities"]} if isinstance(req.get("modalities"), dict) else None
+        plan = await asyncio.to_thread(flow_dispatch.decide_dispatch, trigger, self.open_session_rows(), options)
+        if not plan.get("ok"):
+            raise ValueError(plan.get("refused") or "trigger refused")
+        woken: list[dict] = []
+        spawned: list[dict] = []
+        if not dry_run:
+            now_iso = self.hearing.now().isoformat(timespec="seconds")
+            for act in plan.get("actions", []):
+                intent = act.get("intent") or {}
+                text = str(intent.get("text") or trigger.get("text") or "").strip()
+                if not text and intent.get("payload") is not None:
+                    text = json.dumps(intent["payload"])
+                if not text:
+                    text = f"Triggered via {act.get('modality')}"
+                heard = {"text": text, "heard_at": now_iso, "addressed": None, "to": act.get("actor") or "worker"}
+                if act.get("decision") == "wake" and act.get("session_id") in self.hearing.listeners:
+                    target = self.hearing.listeners[act["session_id"]]
+                    argv = wake.command(target.where)
+                    if argv is not None:
+                        task = asyncio.get_running_loop().create_task(self._wake_chat(target, argv, heard, act.get("actor") or "you"))
+                        self._telling.add(task)
+                        task.add_done_callback(self._telling.discard)
+                        woken.append({"session_id": target.client, "actor": act.get("actor")})
+                elif act.get("decision") == "spawn":
+                    spawn_argv = wake.spawn_command(project=project, title=text[:60])
+                    if spawn_argv is None:
+                        raise ValueError("no spawn command configured in wake.json")
+                    words = await asyncio.to_thread(wake.message, heard, act.get("actor") or "worker")
+                    tid, err = await wake.spawn(spawn_argv, words)
+                    if err is not None:
+                        raise ValueError(f"spawn failed: {err}")
+                    spawned.append({"thread_id": tid, "actor": act.get("actor"), "reason": act.get("reason")})
+        return {"ok": True, "modality": plan.get("modality"), "actions": plan.get("actions", []), "woken": woken, "spawned": spawned}
 
     @staticmethod
     async def _tell_agents(s, agents: list[dict]) -> None:
@@ -264,6 +377,7 @@ class Hub:
             self.sessions.add(s)
             await s.emit("agents.updated", agents=self.hearing.agents())
             await s.emit("actors.updated", actors=self.actors)
+            await s.emit("placed.updated", items=self.placed_items)
             async for msg in ws:
                 try:
                     await s.receive(msg)
@@ -381,6 +495,25 @@ class Hub:
                     if not isinstance(client, str):
                         raise ValueError("whoami needs a client")
                     result = {"value": self.hearing.whoami(client)}
+                elif req.get("op") == "put":
+                    put_req = {k: v for k, v in req.items() if k != "op"}
+                    if not put_req.get("made_by"):
+                        agent = self.hearing.agent_of(client) if client else None
+                        put_req["made_by"] = (agent.name or agent.kind) if agent else (client or "person")
+                    placed, next_items = await asyncio.to_thread(placed_items.put_item, self.placed_items, put_req)
+                    self.set_placed_items(next_items)
+                    result = {"value": {"placed": placed, "count": len(next_items)}}
+                elif req.get("op") == "clear_placed":
+                    filt = {k: v for k, v in req.items() if k != "op"}
+                    removed, next_items = await asyncio.to_thread(placed_items.clear_items, self.placed_items, filt)
+                    self.set_placed_items(next_items)
+                    result = {"value": {"removed": removed, "count": len(next_items)}}
+                elif req.get("op") == "list_placed":
+                    filt = {k: v for k, v in req.items() if k != "op"}
+                    items = await asyncio.to_thread(placed_items.list_items, self.placed_items, filt)
+                    result = {"value": {"items": items}}
+                elif req.get("op") == "trigger":
+                    result = {"value": await self.handle_trigger(req, client or "person")}
                 elif not self.sessions:
                     result = {"offline": True}
                 elif len(self.sessions) > 1:

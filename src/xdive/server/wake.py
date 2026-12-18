@@ -64,6 +64,61 @@ def command(where: dict[str, str]) -> list[str] | None:
     return None
 
 
+def spawn_command(project: str | None = None, title: str = "Parallel task") -> list[str] | None:
+    """Command to start a fresh parallel agent thread (DATA in wake.json `spawn`)."""
+    spec = RULES.get("spawn")
+    if not isinstance(spec, dict) or not spec.get("run"):
+        return None
+    path = os.pathsep.join([os.environ.get("PATH", ""), *(os.path.expanduser(p) for p in RULES["search_path"])])
+    program = shutil.which(spec["run"][0], path=path)
+    if program is None:
+        return None
+    proj = os.environ.get("FREEFALL_SPAWN_PROJECT") or project or spec.get("project_default") or str(PROJECT_ROOT)
+    safe_title = re.sub(r"\s+", " ", (title or "Parallel task").strip())[:80] or "Parallel task"
+    vals = {"project": proj, "title": safe_title}
+    return [program, *(re.sub(r"\{(\w+)\}", lambda m: vals.get(m.group(1), ""), a) for a in spec["run"][1:])]
+
+
+def is_busy(chat: str) -> bool:
+    """True while `chat` currently holds its in-flight turn lock."""
+    lock = _chats.get(chat)
+    return bool(lock is not None and lock.locked())
+
+
+async def spawn(argv: list[str], words: str) -> tuple[str | None, str | None]:
+    """Launch a fresh parallel agent thread via `spawn_command`; returns (thread_id, error)."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *argv,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except OSError as exc:
+        return None, type(exc).__name__
+    try:
+        async with asyncio.timeout(min(RUN_LIMIT_S, 60.0)):
+            out, err = await proc.communicate(words.encode())
+    except TimeoutError:
+        proc.kill()
+        await proc.wait()
+        return None, "spawn timed out"
+    if proc.returncode:
+        return None, f"exit {proc.returncode}: {err.decode(errors='replace').strip()[:200]}"
+    raw = out.decode(errors="replace").strip()
+    thread_id = None
+    if raw:
+        try:
+            parsed = json.loads(raw[raw.find("{"):] if "{" in raw else raw)
+            if isinstance(parsed, dict):
+                thread_id = parsed.get("threadId") or parsed.get("id") or parsed.get("thread_id")
+            elif isinstance(parsed, str):
+                thread_id = parsed
+        except ValueError:
+            thread_id = raw.splitlines()[-1].strip()
+    return (str(thread_id) if thread_id else None), None
+
+
 def seeds_block(text: str) -> str:
     """The newest shared seeds about the person's words, from the seeds reader (V27); a failure is said, never silent."""
     seeds = RULES["seeds"]

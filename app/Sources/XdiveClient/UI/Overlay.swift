@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import XdiveCore
 
 /// Transparent panel covering one screen at screen-saver level. Click-through
 /// everywhere except over a pill (stop, cancel, now): `OverlayController`
@@ -73,6 +74,9 @@ struct OverlayRootView: View {
         ZStack(alignment: .topLeading) {
             Color.clear
             if !model.ink.isEmpty { InkLayer(inks: model.ink, origin: origin, time: pose.time) }
+            if !model.visiblePlacedItems.isEmpty {
+                PlacedItemsLayer(items: model.visiblePlacedItems, origin: origin, size: size)
+            }
             if !pose.trail.isEmpty && !Theme.Motion.reduce {
                 Canvas { ctx, _ in
                     for d in pose.trail {
@@ -196,6 +200,78 @@ struct InkLayer: View {
         let box = CGRect(x: x, y: y, width: w, height: h)
         c.fill(Path(roundedRect: box, cornerRadius: h / 2), with: .color(color))
         c.draw(t, in: box.insetBy(dx: 10, dy: 5))
+    }
+}
+
+/// Renders canonical screen-layer placed items (tools/drive-the-screen put-item.mjs) independently of the
+/// orange buddy cursor: persistent on-screen text, notes, badges, and cards stay readable on screen until cleared.
+struct PlacedItemsLayer: View {
+    let items: [PlacedItem]
+    let origin: CGPoint
+    let size: CGSize
+
+    private var dockedItems: [PlacedItem] { items.filter { $0.at == nil } }
+    private var pinnedItems: [PlacedItem] { items.filter { $0.at != nil } }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // Docked persistent stack (top-right safe area on primary screen)
+            if !dockedItems.isEmpty && origin == .zero {
+                VStack(alignment: .trailing, spacing: 8) {
+                    ForEach(dockedItems) { item in
+                        PlacedItemCard(item: item)
+                    }
+                }
+                .frame(maxWidth: 360, alignment: .trailing)
+                .position(x: max(200, size.width - 200), y: min(max(90, CGFloat(dockedItems.count) * 44 + 44), size.height - 60))
+            }
+            // Pinned items at explicit global coordinates
+            ForEach(pinnedItems) { item in
+                if let pt = item.at {
+                    let lx = CGFloat(pt.x) - origin.x
+                    let ly = CGFloat(pt.y) - origin.y
+                    if lx >= -40 && lx <= size.width + 40 && ly >= -40 && ly <= size.height + 40 {
+                        PlacedItemCard(item: item)
+                            .position(
+                                x: min(max(170, lx), max(170, size.width - 170)),
+                                y: min(max(44, ly), max(44, size.height - 44))
+                            )
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+struct PlacedItemCard: View {
+    let item: PlacedItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(item.made_by)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.canopy)
+                Text("· \(item.kind)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Theme.Palette.ink.opacity(0.6))
+                Spacer(minLength: 4)
+            }
+            if let title = item.displayTitle {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.Palette.ink)
+            }
+            Text(item.displayText)
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(Theme.Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: 340, alignment: .leading)
+        .floatingSurface(RoundedRectangle(cornerRadius: 12, style: .continuous), material: .regularMaterial)
     }
 }
 

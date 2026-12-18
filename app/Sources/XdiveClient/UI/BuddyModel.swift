@@ -3,6 +3,7 @@ import Combine
 import XdiveCore
 import QuartzCore
 import SwiftUI
+import XdiveCore
 
 /// State of the companion and everything around it (label pill, bubble,
 /// confirmation pill, ink). Positions are Quartz global points. Advanced at
@@ -99,7 +100,20 @@ public final class BuddyModel: ObservableObject {
     @Published public var confirm: Confirm?
     @Published public var micLevel: Double = 0
     @Published public var ink: [Ink] = []
+    /// Canonical screen-layer placed items (put-item.mjs) rendered independently of the orange cursor.
+    @Published public var placedItems: [PlacedItem] = []
+    /// Optional per-actor visibility filter (empty = show every actor's placed items).
+    @Published public var actorFilter: Set<String> = []
     @Published public var visible = true
+
+    public var visiblePlacedItems: [PlacedItem] {
+        guard !actorFilter.isEmpty else { return placedItems }
+        return placedItems.filter { actorFilter.contains($0.made_by.lowercased()) }
+    }
+
+    public func setPlacedItems(_ items: [PlacedItem]) {
+        placedItems = items
+    }
     @Published public private(set) var burstStart: Double?
     @Published public private(set) var ripple: (point: CGPoint, time: Double)? {
         didSet {}
