@@ -22,40 +22,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-# vendor -> env var names tried in order
-DEFAULT_KEY_ENVS: dict[str, list[str]] = {
-    "openai": ["OPENAI_API_KEY"],
-    "anthropic": ["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"],
-    "gemini": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
-    "openrouter": ["OPENROUTER_API_KEY"],
-    "deepseek": ["DEEPSEEK_API_KEY"],
-    "vercel": ["AI_GATEWAY_API_KEY"],
-    "openai-compatible": ["OPENAI_COMPATIBLE_API_KEY"],
-    "deepgram": ["DEEPGRAM_API_KEY"],
-    "typesafe": ["TYPESAFE_API_KEY"],
-    "dashscope": ["DASHSCOPE_API_KEY"],
-    # Bearer key of a dexter-server started with DEXTER_SERVER_KEY (optional).
-    "dexter": ["FREEFALL_DEXTER_KEY"],
-}
+from .vendors import base_url_table, key_env_table
 
-DEFAULT_BASE_URLS: dict[str, str] = {
-    "openai": "https://api.openai.com/v1",
-    "anthropic": "https://api.anthropic.com/v1",
-    "gemini": "https://generativelanguage.googleapis.com/v1beta",
-    "openrouter": "https://openrouter.ai/api/v1",
-    "deepseek": "https://api.deepseek.com",
-    "vercel": "https://ai-gateway.vercel.sh/v1",
-    "ollama": "http://localhost:11434/v1",
-    "lmstudio": "http://localhost:1234/v1",
-    "vllm": "http://localhost:8000/v1",
-    "openai-compatible": "http://localhost:8000/v1",
-    # Local Whisper server for speech-to-text (README: Voice that stays on your Mac). Loopback only:
-    # audio/stt.py refuses any other host.
-    "whisper-local": "http://127.0.0.1:8178/v1",
-    # Local voice server that speaks `say` lines on this Mac (tools/voice-local-server). Loopback only:
-    # audio/speak.py refuses any other host.
-    "voice-local": "http://127.0.0.1:8179/v1",
-}
+# vendor -> env var names tried in order, and default endpoints: src/freefall/vendors.json (V9 sweep)
+DEFAULT_KEY_ENVS: dict[str, list[str]] = key_env_table()
+DEFAULT_BASE_URLS: dict[str, str] = base_url_table()
+
 
 FREEFALL_ENVS = {
     "FREEFALL_POINTER": "pointer",

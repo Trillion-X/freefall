@@ -32,6 +32,16 @@ def keyless(vendor: str) -> bool:
     return row(vendor).get("keyless") is True
 
 
+def key_env_table() -> dict[str, list[str]]:
+    """vendor -> env var names tried in order for its key (the old DEFAULT_KEY_ENVS)."""
+    return {name: list(r["key_env"]) for name, r in TABLE.items() if "key_env" in r}
+
+
+def base_url_table() -> dict[str, str]:
+    """vendor -> default endpoint (the old DEFAULT_BASE_URLS)."""
+    return {name: r["base_url"] for name, r in TABLE.items() if "base_url" in r}
+
+
 def planner_modules() -> dict[str, str]:
     """alias -> module name in freefall.providers, for every row that has one (the old VENDORS dict)."""
     return {name: r["module"] for name, r in TABLE.items() if "module" in r}
