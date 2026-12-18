@@ -9,6 +9,7 @@ from typing import Callable
 
 from ..clock import SessionClock
 from ..commands import ELEMENT_VERBS, Command
+from ..room.steps import StepLog
 from ..safety.killswitch import KillSwitch
 from ..types import Frame
 from .agent_cursor import DEFAULT_AGENT, AgentCursor
@@ -40,6 +41,7 @@ class ExecResult:
     injected: bool = False
     error: str | None = None
     opened_app: str | None = None
+    point: tuple[float, float] | None = None  # where the act's first pointer event went (screen points)
 
 
 class Executor:
@@ -50,6 +52,7 @@ class Executor:
         killswitch: KillSwitch | None = None,
         live: bool = False,
         cursor: AgentCursor | None = None,
+        steps: StepLog | None = None,
     ):
         self.backend = backend
         self.clock = clock
@@ -57,6 +60,8 @@ class Executor:
         self.live = live
         # The visible pointer of the AI acting here: it moves to each act's point before the act.
         self.cursor = cursor
+        # The live edit room's step history: every act's row is kept here, refused acts too.
+        self.steps = steps
         self.agent = DEFAULT_AGENT
         self.user_event_count: Callable[[], int] | None = None
         self.held = HeldState()
@@ -66,6 +71,13 @@ class Executor:
         self.pressed_at: tuple[float, float] | None = None
 
     async def execute(self, cmd: Command, frame: Frame | None) -> ExecResult:
+        res = await self._execute(cmd, frame)
+        if self.steps is not None:
+            outcome = "refused" if res.error else "done"
+            self.steps.keep(self.agent, cmd.summary(), res.point, outcome, res.error or "")
+        return res
+
+    async def _execute(self, cmd: Command, frame: Frame | None) -> ExecResult:
         res = ExecResult(cmd)
         if cmd.verb in ELEMENT_VERBS:
             # Only a client that sent the element table can act on its ids.
@@ -97,6 +109,7 @@ class Executor:
             res.error = str(exc)
             return res
         target = next(((e.x, e.y) for e in res.events if e.x is not None and e.y is not None), None)
+        res.point = target
         cursor_error = await self.show_cursor(cmd, target)
         if cursor_error:
             res.error = cursor_error
