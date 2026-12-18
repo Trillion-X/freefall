@@ -8,9 +8,17 @@ and Linux: help wanted) on the public repo. Fix the cause, then delete the line.
 
 from __future__ import annotations
 
+import os
 import sys
+import tempfile
 
 import pytest
+
+# The voice gate reads the enrolled voice prints and the installed voice model from this computer. A test run must not
+# depend on them: with no prints file here the gate is off (its log says so), and each test that wants the gate sets it.
+_NO_PRINTS = os.path.join(tempfile.mkdtemp(prefix="freefall-tests-"), "no-prints", "voice-print.json")
+os.environ["FREEFALL_PEOPLE_PRINTS"] = _NO_PRINTS
+os.environ["FREEFALL_MODELS_DIR"] = os.path.join(os.path.dirname(_NO_PRINTS), "models")
 
 ISSUE = "issue #63"
 

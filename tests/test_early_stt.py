@@ -335,3 +335,26 @@ def test_a_dropped_recording_never_uses_its_early_transcript(monkeypatch):
             assert not s.tasks.list()
 
     asyncio.run(run())
+
+
+def test_the_early_transcript_is_reported_once_for_the_run_that_stands():
+    """Voice plan V5.5: on_text gets the early transcript once, when its run completes while the voice has not gone
+    on; a run the voice went on past (superseded) is never reported, and its take() is None."""
+
+    async def run():
+        seen = []
+        early = EarlyTranscriber(CountingSTT(), RATE, on_text=seen.append)
+        feed_all(early, voiced(600), quiet(400))
+        await asyncio.sleep(0.01)  # the run completes in the pause, before the release, as in use
+        assert seen == ["search for jev"]
+        assert await early.take() == "search for jev"
+        assert seen == ["search for jev"]
+
+        superseded = []
+        late = EarlyTranscriber(CountingSTT(delay=0.01), RATE, on_text=superseded.append)
+        feed_all(late, voiced(600), quiet(400), voiced(300))  # the voice goes on after the pause began
+        await asyncio.sleep(0.05)
+        assert superseded == []
+        assert await late.take() is None
+
+    asyncio.run(run())

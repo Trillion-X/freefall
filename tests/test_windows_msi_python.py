@@ -146,4 +146,7 @@ def test_markers_are_evaluated_strictly(dmg):
     both = "onnx-asr==0.10.0; python_version >= '3.12' and python_version < '3.14'"
     assert dmg._for_platform(both, "win32", "3.13") and not dmg._for_platform(both, "win32", "3.14")
     with pytest.raises(SystemExit, match="unsupported marker"):
-        dmg._for_platform("x==1; platform_machine == 'arm64'", "darwin", "3.13")
+        dmg._for_platform("x==1; platform_release == '25'", "darwin", "3.13")
+    # platform_machine is read from the target's machine: the Mac DMG is arm64, the MSI is AMD64.
+    arm = "parakeet-mlx==0.8.2; sys_platform == 'darwin' and platform_machine == 'arm64'"
+    assert dmg._for_platform(arm, "darwin", "3.13", "arm64") and not dmg._for_platform(arm, "darwin", "3.13", "AMD64")

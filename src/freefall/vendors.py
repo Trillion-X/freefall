@@ -6,7 +6,8 @@ from __future__ import annotations
 import json
 from importlib.resources import files
 
-TABLE: dict[str, dict] = json.loads(files("freefall").joinpath("vendors.json").read_text(encoding="utf-8"))["vendors"]
+_DOC: dict = json.loads(files("freefall").joinpath("vendors.json").read_text(encoding="utf-8"))
+TABLE: dict[str, dict] = _DOC["vendors"]
 
 
 def row(vendor: str) -> dict:
@@ -71,6 +72,11 @@ def live_modules() -> dict[str, str]:
 def catalog_vendors() -> tuple[str, ...]:
     """Vendors with a public model list (the old CATALOG_VENDORS)."""
     return tuple(name for name, r in TABLE.items() if r.get("catalog") is True)
+
+
+def agent_cli_rows() -> list[dict]:
+    """The agent CLIs' sign-in checks (the old CLIS list in accounts.py), as data."""
+    return [dict(r) for r in _DOC["agent_clis"]]
 
 
 def planner_modules() -> dict[str, str]:

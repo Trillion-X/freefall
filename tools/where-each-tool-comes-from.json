@@ -44,6 +44,63 @@
       ],
       "module_requests": "relative"
     },
+    "know-who-is-in-this": {
+      "at": "tools/know-who-is-in-this",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/know-who-is-in-this",
+        "commit": "52cb1a1d3c688decaebe7ee638e1d38ce300758b",
+        "paths": [
+          "README.md",
+          "do-work/arcface.py",
+          "do-work/capture-an-enrolment-sample.py",
+          "do-work/enrol-a-print.py",
+          "do-work/measure.py",
+          "kits/enrol-a-voice-or-face.json",
+          "moved-from.json",
+          "part.json",
+          "read-data/kaldi_fbank.py",
+          "read-data/print_files.py",
+          "read-data/voice-model.json",
+          "read-data/who_is_in.py",
+          "test/test_capture_enrolment_sample.py",
+          "test/test_print_files.py",
+          "test/test_voice_onnx.py",
+          "test/test_who_is_in.py",
+          "what-this-tool-does-and-how-to-run-it.json"
+        ]
+      },
+      "synced": true,
+      "copied_at_commit": "52cb1a1d3c688decaebe7ee638e1d38ce300758b",
+      "copied_at_files_blake3": "07e086797dada715c3ac70ad01185a96386ab9bb9e744fd1d9f7ba5ca9dbab4a",
+      "closure_blake3": "4656e933554a6d2a9b86d2d687ec6166a68597def5f1384f05d8107f48ac1107",
+      "needs_tools": [],
+      "files": {
+        "README.md": "f4786bd001d58e9a2be20390f390949db230796ef74891260bd0574e3a305375",
+        "do-work/arcface.py": "b0e2026b60aeaf25348adbd31a5d6175438187e8a6bbb0486c788f1d4a99df15",
+        "do-work/capture-an-enrolment-sample.py": "a995313bd623530a0e48fd917fd50a4e9f48b2b27c2bad730d7e029d33dc5981",
+        "do-work/enrol-a-print.py": "a666a3a2c05326b721a318ff540e234c29e1709c90ce09fab322f20c6e7d59f0",
+        "do-work/measure.py": "a434dd06bb70ddc5a526fc63ad223b465632dd62bd3546d0a6411d461fe6b66d",
+        "kits/enrol-a-voice-or-face.json": "6a853768daafecd7e8589c99533e22e53fe6025f8b5567f86169e206952aac8f",
+        "moved-from.json": "ac28194ec31d23e2afa844b948343a99169fdf1b4df387c6ec65ed695be6c483",
+        "part.json": "662691283ac3d879b332ac724c449a4a23ce5371febc7777542c2b1312d850f8",
+        "read-data/kaldi_fbank.py": "005220355cdcf571b7250b97d340c0952e119d4880f347f59ae503590adea37f",
+        "read-data/print_files.py": "e21d9b0e946b5de8be2012ea0521cf383ed49b90f5dc96e77ff574df7a470028",
+        "read-data/voice-model.json": "e81ac9cdc8d410ba056a29a40e5a1ffeb1a314004518b071b6521bfb6a7546c1",
+        "read-data/who_is_in.py": "7f0c483e1317a3c4821a80062c06358a1112b8e3124535c19b9ff87a59dcdc4d",
+        "test/test_capture_enrolment_sample.py": "a9b5af04014f8bf9f60814dbe89c9251a9cc64690f013d3f34506fed9f31942c",
+        "test/test_print_files.py": "ded3234ffc71dcd1cb655cd16ac80868db6eae7f9c7bb513d7b98c2ab0e9a7cf",
+        "test/test_voice_onnx.py": "91e5637a3b58a8986ae7d976ebdbf10039ba9e2bf10be9ad6d2a48991ca1d45b",
+        "test/test_who_is_in.py": "38a7d58dc2a8bc0d16f2ef9e17911bd7e13dd74b11036c5ebc50aa8492836c70",
+        "what-this-tool-does-and-how-to-run-it.json": "7127358f12461659b4493ec1be3a60f4ac9a9c27e2a390e0a04700d9626beab7"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/know-who-is-in-this"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
     "read-silently-mouthed-words-from-headphone-motion": {
       "at": "tools/read-silently-mouthed-words-from-headphone-motion",
       "from": {
@@ -84,5 +141,6 @@
       "module_requests": "relative"
     }
   },
-  "module_requests": "relative"
+  "module_requests": "relative",
+  "registry": "https://github.com/kngf222/tool-registry.git"
 }

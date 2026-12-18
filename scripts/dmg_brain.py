@@ -151,21 +151,23 @@ _OPS = {
 }
 
 
-def _for_platform(dep: str, platform: str, py_minor: str) -> bool:
-    """Whether a dependency applies on sys.platform `platform` with Python
-    `py_minor`. Understood: `sys_platform == / != '...'` and
-    `python_version <op> 'X.Y'` clauses joined by `and`; any other marker stops
-    the build rather than guess."""
+def _for_platform(dep: str, platform: str, py_minor: str, machine: str = "arm64") -> bool:
+    """Whether a dependency applies on sys.platform `platform`, platform.machine()
+    `machine` and Python `py_minor`. Understood: `sys_platform` and
+    `platform_machine` `== / != '...'` and `python_version <op> 'X.Y'` clauses
+    joined by `and`; any other marker stops the build rather than guess."""
     if ";" not in dep:
         return True
     ok = True
     for clause in re.split(r"\s+and\s+", dep.split(";", 1)[1].strip()):
-        m = re.fullmatch(r"(sys_platform|python_version)\s*(==|!=|>=|<=|>|<)\s*['\"]([A-Za-z0-9.]+)['\"]", clause)
-        if not m or (m.group(1) == "sys_platform" and m.group(2) not in ("==", "!=")):
+        m = re.fullmatch(r"(sys_platform|platform_machine|python_version)\s*(==|!=|>=|<=|>|<)\s*['\"]([A-Za-z0-9.]+)['\"]", clause)
+        if not m or (m.group(1) in ("sys_platform", "platform_machine") and m.group(2) not in ("==", "!=")):
             raise SystemExit(f"error: unsupported marker in dependency {dep!r}")
         key, op, value = m.groups()
         if key == "sys_platform":
             ok &= _OPS[op](platform, value)
+        elif key == "platform_machine":
+            ok &= _OPS[op](machine, value)
         else:
             ok &= _OPS[op](tuple(map(int, py_minor.split("."))), tuple(map(int, value.split("."))))
     return ok
@@ -177,6 +179,7 @@ def pinned(
     platform: str = "darwin",
     extras: tuple[str, ...] = BRAIN_EXTRAS,
     py_minor: str = PY_MINOR,
+    machine: str = "arm64",
 ) -> dict[str, str]:
     """Exact pins of the brain's runtime dependencies and `extras` (name ->
     version) that apply on sys.platform `platform` with Python `py_minor` (the
@@ -192,7 +195,7 @@ def pinned(
         deps = data["project"]["dependencies"] + [d for name in extras for d in optional[name]]
     out = {}
     for d in deps:
-        if not _for_platform(d, platform, py_minor):
+        if not _for_platform(d, platform, py_minor, machine):
             continue
         spec = d.split(";")[0].strip()
         m = re.fullmatch(r"([A-Za-z0-9_.\-]+)==([A-Za-z0-9_.+\-]+)", spec)
@@ -248,12 +251,17 @@ TARGETS = {
 }
 
 
+# platform.machine() of each target: the markers `platform_machine == '...'` read it.
+TARGET_MACHINE = {"macos": "arm64", "windows": "AMD64"}
+
+
 def target_pins(target: str, root: Path = ROOT) -> dict[str, str]:
     """Runtime and build-backend pins for one TARGETS entry."""
     _, _, platform, extras, minor = TARGETS[target]
     pyproject = root / "pyproject.toml"
-    return pinned(pyproject, platform=platform, extras=extras, py_minor=minor) | pinned(
-        pyproject, build=True, platform=platform, extras=extras, py_minor=minor
+    machine = TARGET_MACHINE[target]
+    return pinned(pyproject, platform=platform, extras=extras, py_minor=minor, machine=machine) | pinned(
+        pyproject, build=True, platform=platform, extras=extras, py_minor=minor, machine=machine
     )
 
 
@@ -263,6 +271,11 @@ def check_target_lock(target: str, root: Path = ROOT) -> dict[str, str]:
     pins = target_pins(target, root)
     check_lock(parse_lock(lock_file.read_text(encoding="utf-8")), pins, lock_file.name)
     return pins
+
+
+def macos_minimum(root: Path = ROOT) -> str:
+    """The app's minimum macOS (LSMinimumSystemVersion in app/Resources/Freefall-Info.plist)."""
+    return plistlib.loads((root / "app/Resources/Freefall-Info.plist").read_bytes())["LSMinimumSystemVersion"]
 
 
 def write_lock(root: Path = ROOT, target: str = "macos") -> None:
@@ -277,6 +290,9 @@ def write_lock(root: Path = ROOT, target: str = "macos") -> None:
     req = work / f"in-{target}.txt"
     req.write_text("".join(f"{n}=={v}\n" for n, v in sorted(pins.items())), encoding="utf-8")
     env = dict(os.environ, UV_CONFIG_FILE=os.devnull, UV_NO_CONFIG="1")
+    if target == "macos":
+        # uv's default macOS target is 12.0, and onnxruntime 1.23.2 has no 12.0 wheel: the DMG lock is for the app's minimum.
+        env["MACOSX_DEPLOYMENT_TARGET"] = macos_minimum(root)
     subprocess.run(
         [
             "uv",
@@ -377,6 +393,26 @@ def git_head(root: Path) -> str:
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return ""
+
+
+def stage_tools(brain: Path, root: Path = ROOT) -> list[str]:
+    """Copy the copied tools the brain imports (src/freefall/brain_tools.json: each tool, and the files of it that the
+    brain reads) from the repo's tools/<name>/ into brain/tools/<name>/, where freefall.tools_root looks in the app."""
+    rows = json.loads((root / "src" / "freefall" / "brain_tools.json").read_text(encoding="utf-8"))["tools"]
+    copied = []
+    for name, row in rows.items():
+        source = root / "tools" / name
+        for pattern in row["files"]:
+            matches = sorted(p for p in source.glob(pattern) if p.is_file())
+            if not matches:
+                raise SystemExit(f"error: brain tool {name} has no file matching {pattern} in {source}")
+            for found in matches:
+                target = brain / "tools" / name / found.relative_to(source)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(found, target)
+                copied.append(str(target.relative_to(brain)))
+    log(f"brain tools: {len(copied)} files from {len(rows)} copied tools")
+    return copied
 
 
 def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
@@ -487,6 +523,7 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
         if script.is_file() and not script.is_symlink() and script.name not in ("python3", f"python{PY_MINOR}"):
             script.unlink()  # console scripts carry this build machine's absolute path
 
+    stage_tools(brain, root)
     manifest = {
         "runtime": dict(RUNTIME, url=RUNTIME_URL),
         "python": PY_REL,

@@ -85,6 +85,7 @@ class EarlyTranscriber:
     stt: STT
     rate: int
     pause_ms: int = 250
+    on_text: Callable[[str], None] | None = None  # the early transcript, when it is ready (voice plan V5.5)
     margin_db: float = 12.0  # above the noise floor counts as voice
     min_db: float = -45.0  # absolute floor for voice
     after_margin_db: float = 6.0  # quiet is at most this far above the floor ...
@@ -152,6 +153,17 @@ class EarlyTranscriber:
         self._valid = True
         self.stats.started += 1
         self._task = loop.create_task(self.stt.transcribe(pcm, self.rate))
+        task = self._task
+
+        def ready(done: asyncio.Task) -> None:
+            # Only the run that still stands for this recording is reported: a run the voice went on past is cancelled
+            # or no longer valid, and its text is never the words of the line.
+            if done.cancelled() or done.exception() is not None or self._task is not task or not self._valid:
+                return
+            if self.on_text is not None:
+                self.on_text(done.result())
+
+        task.add_done_callback(ready)
 
     async def take(self) -> str | None:
         """The early transcript when it covers everything that was said, else None.

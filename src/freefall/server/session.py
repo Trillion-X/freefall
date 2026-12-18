@@ -20,7 +20,6 @@ from ..app_notes import AppNotes
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.speak import Speaker
-from ..audio.line_timing import ClockOffset, LineClock
 from . import answer
 from .conversation import PLANNER_NAME, Conversation, audio_identity
 from .mic import RESUME_PHRASES, Mic
@@ -29,6 +28,8 @@ from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
 from ..audio.output_device import output_transport
 from ..audio.speech_check import speech_share
+from ..audio import voice_gate
+from ..audio.voice_gate import VoiceGate
 from importlib.resources import files as _files
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
@@ -36,7 +37,7 @@ from ..commands import PIXELS
 from ..config import split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
 from ..capture.ring import FrameRing
-from ..clock import SessionClock
+from ..clock import ClockOffset, LineClock, SessionClock
 from ..commands import MAX_TYPE_CHARS, Command, parse_line, quote
 from ..decide import Question, get_decider
 from ..providers import get_provider
@@ -318,6 +319,7 @@ class Session:
         self.fresh_after = None
         self.capture = None
         self.transcription = None
+        self.voice_gate = VoiceGate(log)
         # Transcribes push to talk in the pause before the keys are released
         # (audio/early.py); one per recording, handed to listen() at the end.
         # It only transcribes: nothing is planned or run before the release.
@@ -661,10 +663,15 @@ class Session:
             try:
                 if not early_enabled(self.cfg):
                     return
-                self.early = EarlyTranscriber(make_stt(self.cfg.stt, self.cfg), 24000)
+                self.early = EarlyTranscriber(make_stt(self.cfg.stt, self.cfg), 24000, on_text=self.early_text_seen)
             except Exception:
                 return  # a bad setting or STT: transcribe at release as before
         self.early.feed(payload, self.audio)
+
+    def early_text_seen(self, text: str) -> None:
+        """The early transcript of the line being said (audio/early.py), once it is ready. Only counted: nothing is
+        started from it until the measured gate of voice plan V5.5 passes. The words are never logged."""
+        log(f"early words: {len(text.split())} words at the quiet point")
 
     async def hear_utterance(self, pcm, early=None, clock=None):
         """One utterance ended (talk keys or silence): transcribe it, unless the last one is still being transcribed."""
@@ -713,6 +720,8 @@ class Session:
     async def listen(self, pcm, early=None, clock=None):
         clock = clock if clock is not None else LineClock()
         clock.mark("turn_done")  # a talk-key line has no VAD end: its turn ends when it is heard
+        # The line's voice is measured beside its transcription (None when the voice gate is off).
+        measured = self.voice_gate.start(pcm) if pcm else None
         try:
             failure = None
             text = None
@@ -733,7 +742,19 @@ class Session:
                 # Logged (never the audio): an utterance that ended unheard is told apart from one that never ended.
                 log(f"push to talk: no speech heard in {len(pcm) / 48000:.1f} s of audio")
                 await self.emit("error", code="audio", message="No speech heard")
+                if measured is not None:
+                    measured.cancel()
                 return
+            if measured is not None:
+                # Only the enrolled person's own voice goes on (audio/voice_gate.py, the copied know-who-is-in-this tool).
+                # Any other voice, an unsure one and a line too short to judge are logged and dropped here, before any AI,
+                # pause or talk-over stop: they reach nothing.
+                kind = await self.voice_gate.judge(measured)
+                if not voice_gate.lets_through(kind, is_stop(text) or self.mic.heard_pause(text)):
+                    log({"other": "push to talk: heard another voice, dropped",
+                         "unsure": "push to talk: unsure voice, dropped",
+                         "short": "push to talk: too short to judge the voice and not a stop or pause phrase, dropped"}[kind])
+                    return
             if self.speaker is not None and self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
                 return
@@ -756,6 +777,24 @@ class Session:
                 self.conversation.keep("person", None, text, audio=audio_identity(pcm))
                 await self.stop()
                 return
+            # A fixed command ("scroll down", "next tab") that names no agent runs with no model, before any agent is
+            # woken (voice plan V5.2). addressee() returns (listener, name said in the text) or (listener, None) for
+            # the most recent listener, so only a name in the text counts as naming one. The talk mode's named-only
+            # rule still applies: unnamed speech there is said to someone else and acts on nothing.
+            named = self.hearing.addressee(text, self.addressed_only) if self.hearing is not None else None
+            if (named is None or named[1] is None) and not self.addressed_only and not self.guard_tripped():
+                front = self.state.get("frontmost_app")
+                intent = instant.match(
+                    text,
+                    last_scroll=self.last_scroll,
+                    now=self.clock.now(),
+                    platform=self.platform,
+                    app=self.target_app or (front if isinstance(front, str) else None),
+                )
+                if intent is not None:
+                    log("push to talk: a fixed command, run with no model")
+                    await self.start(text, user=True)  # the one entry for a user's task: start() runs the command
+                    return
             heard = self.hearing.deliver(text, self.addressed_only) if self.hearing is not None else None
             clock.mark("handoff_done")
             self.conversation.keep("person", heard["to"] if heard else None, text, audio=audio_identity(pcm))

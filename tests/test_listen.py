@@ -752,3 +752,32 @@ def test_the_mcp_server_stays_present_and_comes_back_after_a_brain_restart(monke
                     end.close()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("said, instant", [("scroll down", True), ("Clive, scroll down", False)])
+def test_a_fixed_command_runs_with_no_model_and_wakes_no_agent_unless_it_names_one(monkeypatch, said, instant):
+    """Voice plan V5.2: an unnamed "scroll down" with a listening agent runs as a fixed command with no model and wakes
+    no agent. "Clive, scroll down" names the agent, so the agent hears it and no command runs."""
+
+    async def transcribe(pcm, rate):
+        return said
+
+    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+
+    async def run():
+        h = hub()
+        h.cfg.answer_routes = ""  # no answer row: the words are judged for a command before any answer
+        delivered, commands = [], []
+        h.hearing.deliver = lambda text, named_only=False, wake=True: delivered.append(text) or {"to": "Clive"}
+        with socket_dir() as tmp:
+            async with app_session(h, tmp, "app") as (ws, s):
+                s.speaker = fake_speaker([])
+                s.start_instant = lambda text, intent, *a, **k: commands.append(text)
+                await control(h, op="tasks", client="mcp_1")
+                assert await control(h, op="listen", client="mcp_1", name="Clive", timeout_s=0.01) == {"value": None}
+                await s.listen(b"\x00\x20" * 4800)
+                assert commands == (["scroll down"] if instant else [])
+                assert delivered == ([] if instant else [said])
+
+    asyncio.run(run())
