@@ -48,6 +48,12 @@
         "do-work/speak_client.py",
         "read-data/*"
       ]
+    },
+    "actor-rows-from-ai-sessions": {
+      "files": [
+        "produce_actor_rows.py",
+        "sources.json"
+      ]
     }
   }
 }
