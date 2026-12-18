@@ -52,6 +52,10 @@ const placeAt = () => JSON.parse(readFileSync(placeFile, 'utf8')).place.at;
 const startedAt = placeFile ? placeAt() : null;
 const speechFolder = argument('--speech') || (startedAt && path.join(startedAt, 'tools', 'generate-speech', 'read-data'));
 const rowsCommand = argument('--rows');
+// --files-range-source: tools/read-files-as-byte-ranges/do-work/files_range_source.py. A voice row whose reference is a
+// Files identity (1f:...) has its reference read from Files by byte range, identity-checked, into one temporary file for
+// the one line being said, and that file is removed when the line is made. Nothing else is kept.
+const filesRangeSource = argument('--files-range-source');
 const port = Number(argument('--port', '8179'));
 if (!speechFolder || !rowsCommand) {
   console.error('usage: node serve.mjs (--speech <folder holding speak.mjs> | --place <tool place record>) --rows "<command printing voice rows as JSON>" [--port 8179]');
@@ -182,11 +186,24 @@ export function sentences(text) {
 }
 
 let made = 0;
+// The reference of a voice row whose reference is a Files identity: its verified bytes in one temporary file.
+function referenceFromFiles(identity) {
+  if (!filesRangeSource) throw Object.assign(new Error(`the voice reference ${identity} is a Files identity and this server was not given --files-range-source`), { status: 500 });
+  const file = path.join(os.tmpdir(), `voice-ref-${process.pid}-${++made}.wav`);
+  return new Promise((resolve, reject) => execFile('/opt/homebrew/anaconda3/bin/python3', ['-I', filesRangeSource, '--identity', identity, '--out', file], { timeout: 600_000 }, (error, stdout, stderr) => {
+    let answer = null;
+    try { answer = JSON.parse(String(stdout).trim().split('\n').pop()); } catch { /* reported below */ }
+    if (error || !answer?.result?.ok) { rmSync(file, { force: true }); return reject(new Error(`the voice reference ${identity} could not be read from Files: ${answer?.error || String(stderr).trim().split('\n').pop() || error?.message}`)); }
+    resolve(file);
+  }));
+}
 async function makeSound(text, asked) {
   const { row, list } = await pickVoice(asked);
   keepWarm = WARM.has(engineFor(row, settings)?.id);
   const out = path.join(SOUNDS, `line-${process.pid}-${++made}.wav`);
-  const person = { chosen: row.id, voices: list, speed: null };
+  const reference = row.reference && String(row.reference).startsWith('1f:') ? await referenceFromFiles(row.reference) : null;
+  const voices = reference ? list.map(item => (item.id === row.id ? { ...item, reference } : item)) : list;
+  const person = { chosen: row.id, voices, speed: null };
   let answer;
   try {
     answer = await sayHere({ text, voice: row.id, out }, { settings, ask: request => speaker().ask(request), person, allowFallback: false });
@@ -194,6 +211,8 @@ async function makeSound(text, asked) {
     warm?.close(); warm = null; // a program that failed a line is not reused
     rmSync(out, { force: true });
     throw error;
+  } finally {
+    if (reference) rmSync(reference, { force: true });
   }
   // The line is made at its natural pace, then stretched with the pitch kept to its seat's speed (speedAt).
   const seat = seatOf(row.id)?.name ?? null;
