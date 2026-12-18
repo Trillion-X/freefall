@@ -1,0 +1,9 @@
+{
+  "about": "Two files copied byte for byte from the Trillion Workshop (read only). Checked with cmp against the Workshop file at copy time.",
+  "source": "Trillion Workshop tools/stream-an-answer-in-keyed-parts (read only)",
+  "source_commit_of_moved_files": "b92aa549f23873750ec918e86e7ed3896c9c4c0c",
+  "files": [
+    {"from": "src/keyed-parts.mjs", "to": "src/keyed-parts.mjs", "identity_at_move": "1f:f2fc426e4b78f36d55a32f94cb592c2497a646e4b709abba6e302ede4f1d3cda"},
+    {"from": "src/keyed-parts.json", "to": "src/keyed-parts.json", "identity_at_move": "1f:92a0d109bfc48fb58ea55f75bf963a29a31774bff3fa07e236b516b347a5ce84"}
+  ]
+}

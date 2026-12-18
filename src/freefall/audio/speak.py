@@ -23,6 +23,7 @@ from pathlib import Path
 import httpx
 
 from ..clock import ClockOffset, LineClock, keep_row
+from .reply_playback import ReplyPlayback
 from .stt import LocalURLError, loopback_url
 
 # A line's words stay recognisable this long after it ends: the transcript of an utterance that ended on its tail
@@ -52,11 +53,22 @@ class Speaker:
     wait behind others or for the server): every utterance is transcribed, and one made of the words being said is
     this Mac's own voice (own_voice), never the person's. The person talking over a line keeps their own words."""
 
-    def __init__(self, base_url: str, voice: str = "", timing_dir: str | None = None, offset: ClockOffset | None = None):
+    def __init__(
+        self,
+        base_url: str,
+        voice: str = "",
+        timing_dir: str | None = None,
+        offset: ClockOffset | None = None,
+        playback: ReplyPlayback | None = None,
+    ):
         self.base_url = base_url
         self.voice = voice
         self.timing_dir = timing_dir  # data_dir: each spoken reply's clock row is kept under data_dir/timing (V11.1)
         self.offset = offset
+        self.playback = playback  # keyed parts and attention rows (V22): a keyed part plays here only while this Mac holds attention
+        self._replies: set[str] = set()  # replies with keyed parts this Mac has been given
+        self._chains: set[str] = set()  # replies whose keyed parts are playing here now
+        self._chain_tasks: set[asyncio.Task] = set()
         self._lock = asyncio.Lock()  # FIFO: lines are sent in the order they were said
         self._tasks: set[asyncio.Task] = set()
         self._warned = False
@@ -127,11 +139,35 @@ class Speaker:
         except LocalURLError as exc:
             print(f"[freefall] say lines stay unspoken: {exc}", file=sys.stderr, flush=True)
             return None
-        return cls(url, getattr(cfg, "voice", "") or "", timing_dir=getattr(cfg, "data_dir", None), offset=offset)
+        data_dir = getattr(cfg, "data_dir", None)
+        return cls(
+            url,
+            getattr(cfg, "voice", "") or "",
+            timing_dir=data_dir,
+            offset=offset,
+            playback=ReplyPlayback.in_data_dir(data_dir),
+        )
 
-    def say(self, text: str, voice: str | None = None, clock: LineClock | None = None) -> None:
+    def touch(self, device: str) -> None:
+        """A device was touched, so it holds attention (V22). Replies waiting on this Mac start where they stopped."""
+        if self.playback is None:
+            return
+        self.playback.touch(device)
+        if device == "mac":
+            for reply in self._replies:
+                self._start_chain(reply)
+
+    def say(
+        self, text: str, voice: str | None = None, clock: LineClock | None = None, reply: str | None = None
+    ) -> None:
         """Speak `text` after every line said before it; returns at once. Held: the line is kept for release().
-        `clock` is the spoken line's LineClock (V11.1)."""
+        `clock` is the spoken line's LineClock (V11.1). `reply` keys the line as the next part of that reply (V22): the
+        part is kept in the playback row and plays on whichever device holds attention, from the next unplayed key."""
+        if reply is not None and self.playback is not None:
+            self.playback.add_part(reply, text, voice or self.voice)
+            self._replies.add(reply)
+            self._start_chain(reply)
+            return
         if self.held:
             self._kept.append((text, voice or self.voice, clock))
             return
@@ -152,6 +188,8 @@ class Speaker:
         """Pause: silence the line playing now and keep every line not yet finished, in order, for release().
         Nothing is cancelled for good: the kept lines are said again (lead decision D6)."""
         self.held = True
+        for task in list(self._chain_tasks):
+            task.cancel()  # a keyed part not acknowledged is said again on release()
         unfinished, self._queue = self._queue, []
         self._kept = [(entry["text"], entry["voice"], entry["clock"]) for entry in unfinished] + self._kept
         for entry in unfinished:
@@ -168,10 +206,49 @@ class Speaker:
         kept, self._kept = self._kept, []
         for text, voice, clock in kept:
             self.say(text, voice, clock)
+        for reply in self._replies:
+            self._start_chain(reply)
 
-    async def _say(self, text: str, voice: str, clock: LineClock | None = None) -> None:
+    def _start_chain(self, reply: str) -> None:
+        """Plays the keyed parts of `reply` in order, from the next unplayed key, while this Mac holds attention."""
+        if reply in self._chains or self.held or self.playback is None or self.playback.holder() != "mac":
+            return
+        self._chains.add(reply)
+        task = asyncio.get_running_loop().create_task(self._chain(reply))
+        self._tasks.add(task)
+        self._chain_tasks.add(task)
+
+        def done(task: asyncio.Task) -> None:
+            self._tasks.discard(task)
+            self._chain_tasks.discard(task)
+            self._chains.discard(reply)
+
+        task.add_done_callback(done)
+
+    async def _chain(self, reply: str) -> None:
+        while not self.held and self.playback.holder() == "mac":
+            part = self.playback.next_part(reply)
+            if part is None or not await self._say_keyed(reply, part):
+                return
+
+    async def _say_keyed(self, reply: str, part: dict) -> bool:
+        line = {"words": set(words(part["text"])), "ended": None}
+        self._lines.append(line)
+        try:
+            return bool(await self._say(part["text"], part["voice"] or self.voice, None, keyed=(reply, part["key"])))
+        finally:
+            line["ended"] = time.monotonic()
+
+    def _my_turn(self, reply: str, key: int) -> bool:
+        """True only while this Mac holds attention and `key` is the next part the reply has to play."""
+        part = self.playback.next_part(reply)
+        return not self.held and self.playback.holder() == "mac" and part is not None and part["key"] == key
+
+    async def _say(self, text: str, voice: str, clock: LineClock | None = None, keyed: tuple[str, int] | None = None) -> bool:
         body = {"input": text, **({"voice": voice} if voice else {})}
         async with self._lock:
+            if keyed is not None and not self._my_turn(*keyed):
+                return False
             try:
                 async with httpx.AsyncClient(timeout=300) as client:
                     if clock is not None:
@@ -187,10 +264,15 @@ class Speaker:
                                 keep_row(self.timing_dir, clock, self.offset)
                 if status != 200:
                     print(f"[freefall] say not spoken: {detail or status}", file=sys.stderr, flush=True)
+                    return False
+                if keyed is not None:
+                    self.playback.ack(keyed[0], keyed[1], "mac")
+                return True
             except httpx.TransportError:
                 if not self._warned:
                     self._warned = True
                     print(f"[freefall] say not spoken: no voice server at {self.base_url}", file=sys.stderr, flush=True)
+                return False
 
     async def voices(self, timeout_s: float = 1.0) -> list[dict] | None:
         """The voice server's voices now ([{id, label, default}], label from its `name`), or None when it does not answer: a client that

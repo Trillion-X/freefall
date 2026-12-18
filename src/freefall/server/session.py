@@ -826,6 +826,8 @@ class Session:
     async def listen(self, pcm, early=None, clock=None, transcript: str | None = None, finished: bool = True):
         clock = clock if clock is not None else LineClock()
         clock.mark("turn_done")  # a talk-key line has no VAD end: its turn ends when it is heard
+        if self.speaker is not None:
+            self.speaker.touch("mac")  # the person spoke to this Mac, so this Mac holds attention (V22)
         # The line's voice is measured beside its transcription (None when the voice gate is off, or for a held line
         # released as text: its pieces were judged when they were heard).
         measured = self.voice_gate.start(pcm) if pcm and transcript is None else None
@@ -999,10 +1001,12 @@ class Session:
         if (row := answer.read_row(self.cfg.answer_routes)) is None or self.guard_tripped():
             return
 
+        reply = uuid.uuid4().hex  # one reply: its sentences are its keyed parts (V22)
+
         def speak(sentence):
             self.conversation.keep("ai", PLANNER_NAME, sentence)
             if self.speaker is not None:
-                self.speaker.say(sentence, self.agent_voice(PLANNER_NAME), clock=clock)
+                self.speaker.say(sentence, self.agent_voice(PLANNER_NAME), clock=clock, reply=reply)
 
         def timing(**stages):
             # V37: one first-response row per answered line; the line clock's marks ride along when it has them.
