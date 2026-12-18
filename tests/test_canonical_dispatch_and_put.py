@@ -182,3 +182,118 @@ def test_spawn_command_is_harness_agnostic_across_t3_claude_codex_agy(monkeypatc
 
     # Unknown harness fails closed (None)
     assert wake.spawn_command(harness="nonexistent") is None
+
+
+def test_board_persistence_save_and_restore(tmp_path):
+    asyncio.run(_test_board_persistence(tmp_path))
+
+
+async def _test_board_persistence(tmp_path):
+    board_file = tmp_path / "screen-board.json"
+    hub1 = Hub(cfg=None, board_path=board_file)
+    res = await _send_control(hub1, {
+        "op": "put",
+        "space": "screen",
+        "item_kind": "text",
+        "item_id": "saved-note-1",
+        "text": "Survives restart cleanly",
+        "persistence": "persistent",
+        "made_by": "ai:neon",
+    })
+    assert "error" not in res, res
+    assert board_file.exists()
+
+    # Fresh Hub restores the persisted board automatically via canonical restoreBoardRecord
+    hub2 = Hub(cfg=None, board_path=board_file)
+    assert len(hub2.placed_items) == 1
+    assert hub2.placed_items[0]["item_id"] == "saved-note-1"
+    assert hub2.placed_items[0]["payload"]["text"] == "Survives restart cleanly"
+
+
+def test_actor_surface_filter_controls_overlay_broadcast():
+    asyncio.run(_test_actor_surface_filter())
+
+
+async def _test_actor_surface_filter():
+    hub = Hub(cfg=None)
+    session = FakeSession()
+    hub.sessions.add(session)
+    await _send_control(hub, {
+        "op": "put", "space": "screen", "item_kind": "text", "item_id": "n1",
+        "text": "From Neon", "persistence": "persistent", "made_by": "ai:neon",
+    })
+    await _send_control(hub, {
+        "op": "put", "space": "screen", "item_kind": "text", "item_id": "w1",
+        "text": "From Worker 1", "persistence": "persistent", "made_by": "ai:worker-1",
+    })
+    res = await _send_control(hub, {"op": "set_actor_filter", "actor_ids": ["ai:worker-1"]})
+    assert "error" not in res, res
+    assert res["value"]["visible_count"] == 1
+    await asyncio.sleep(0)
+    last_placed = [p["items"] for ev, p in session.events if ev == "placed.updated"][-1]
+    assert [it["item_id"] for it in last_placed] == ["w1"]
+
+    # Clearing filter restores both
+    cleared = await _send_control(hub, {"op": "set_actor_filter", "actor_ids": None})
+    assert cleared["value"]["visible_count"] == 2
+
+
+def test_guided_tours_and_proactive_approval_end_to_end():
+    asyncio.run(_test_guided_tours_and_proactive())
+
+
+async def _test_guided_tours_and_proactive():
+    from xdive.server import tours as tours_mod
+
+    assert tours_mod.matches_voice_phrase("hey show me how to use xdive") == "xdive-quickstart"
+    hub = Hub(cfg=None)
+    session = FakeSession()
+    hub.sessions.add(session)
+
+    # 1. List tours from pure DATA tours.json
+    listed = await _send_control(hub, {"op": "tour", "action": "list"})
+    assert "error" not in listed, listed
+    assert listed["value"]["tours"][0]["id"] == "xdive-quickstart"
+    assert listed["value"]["tours"][0]["steps"] == 6
+
+    # 2. Start tour with live self-demonstration -> pins guide card + demo card
+    started = await _send_control(hub, {"op": "tour", "action": "start", "tour_id": "xdive-quickstart", "demonstrate": True})
+    assert "error" not in started, started
+    assert started["value"]["step"]["id"] == "talk-and-hear"
+    assert started["value"]["placed"]["item_id"] == "tour:active"
+
+    # 3. Live heard event -> canonical tools/guided-tours may-advance auto-advances to step 2
+    advanced = await hub.record_tour_signal("xdive:heard")
+    assert advanced is not None
+    assert advanced["step"]["id"] == "put-persistent-card"
+
+    # 4. Real op:put -> fires xdive:put -> auto-advances to step 3 (parallel-flow)
+    put_res = await _send_control(hub, {
+        "op": "put", "space": "screen", "item_kind": "text", "item_id": "user-try-1",
+        "text": "I tried putting a card!", "persistence": "persistent", "made_by": "person",
+    })
+    assert "error" not in put_res, put_res
+    st3 = await _send_control(hub, {"op": "tour", "action": "status"})
+    assert st3["value"]["step"]["id"] == "parallel-flow"
+
+    # 5. Jump to proactive-approval step with live demo suggestion card + approve/dismiss gate
+    jumped = await _send_control(hub, {"op": "tour", "action": "jump", "step_id": "proactive-approval", "demonstrate": True})
+    assert "error" not in jumped, jumped
+    assert "tour-demo-suggestion" in hub.pending_suggestions
+
+    decided = await _send_control(hub, {
+        "op": "proactive_decide",
+        "suggestion_id": "tour-demo-suggestion",
+        "decision": "dismiss",
+        "actor": "person",
+    })
+    assert "error" not in decided, decided
+    assert decided["value"]["decision"] == "dismiss"
+    assert decided["value"]["dispatched"] is None
+    st6 = await _send_control(hub, {"op": "tour", "action": "status"})
+    assert st6["value"]["step"]["id"] == "skybridge-ready"
+
+    # 6. Stop clears all tour cards cleanly
+    stopped = await _send_control(hub, {"op": "tour", "action": "stop"})
+    assert stopped["value"]["active"] is False
+    assert not any(it["item_id"].startswith("tour:") for it in hub.placed_items)

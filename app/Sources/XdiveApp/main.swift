@@ -185,6 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func commandView(on screen: NSScreen) -> PopoverView {
         PopoverView(state: state, openSettings: { [weak self] in self?.show("settings") },
                     openHistory: { [weak self] in self?.show("history") },
+                    openGuide: { [weak self] in self?.openInteractiveGuide() },
                     maximumHeight: CommandBox.maxHeight(visibleFrame: screen.visibleFrame))
     }
 
@@ -409,6 +410,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         m.addItem(talkModeMenu())
         if !state.voices.isEmpty { m.addItem(agentVoicesMenu()) }
         m.addItem(.separator())
+        let guide = NSMenuItem(title: "Interactive Guide…", action: #selector(openInteractiveGuide), keyEquivalent: "")
+        guide.target = self
+        m.addItem(guide)
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         m.addItem(settings)
@@ -417,6 +421,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc func openSettingsWindow() { show("settings") }
+
+    /// Returnable, self-demonstrating interactive guide powered by canonical tools/guided-tours.
+    @objc func openInteractiveGuide() {
+        popover.performClose(nil)
+        commandPanel?.orderOut(nil)
+        let sockPath = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".xdive/control-8765.sock").path
+        DispatchQueue.global(qos: .userInitiated).async {
+            let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+            guard fd >= 0 else { return }
+            defer { Darwin.close(fd) }
+            var addr = sockaddr_un()
+            addr.sun_family = sa_family_t(AF_UNIX)
+            let maxLen = MemoryLayout.size(ofValue: addr.sun_path)
+            _ = sockPath.withCString { cstr in
+                withUnsafeMutablePointer(to: &addr.sun_path) { ptr in
+                    ptr.withMemoryRebound(to: CChar.self, capacity: maxLen) { dst in
+                        strncpy(dst, cstr, maxLen - 1)
+                    }
+                }
+            }
+            let addrLen = socklen_t(MemoryLayout<sockaddr_un>.size)
+            let ok = withUnsafePointer(to: &addr) { ptr in
+                ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sptr in
+                    Darwin.connect(fd, sptr, addrLen)
+                }
+            }
+            guard ok == 0 else { return }
+            let payload = "{\"op\":\"tour\",\"action\":\"start\",\"tour_id\":\"xdive-quickstart\",\"demonstrate\":true}\n"
+            _ = payload.withCString { cstr in
+                Darwin.send(fd, cstr, strlen(cstr), 0)
+            }
+        }
+    }
 
     /// "Watch live": the live-watch page of the newest running job, in the default browser (this Mac only).
     @objc func openWatchLive() {

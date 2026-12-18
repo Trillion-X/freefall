@@ -25,7 +25,7 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from .dispatch import DryRunOnly, MissingKey
-from . import flow_dispatch, placed_items, wake
+from . import flow_dispatch, placed_items, proactive, tours, wake
 from .hearing import Hearing, clean_name, listener_id
 from .seats import from_config as seats_from_config
 from .seats import greet as seats_greet
@@ -97,7 +97,7 @@ def _task_id_start() -> int:
 
 
 class Hub:
-    def __init__(self, cfg, owner_token=None):
+    def __init__(self, cfg, owner_token=None, *, board_path: Path | None = None):
         self.cfg = cfg
         self.sessions = set()
         # A session that proves this token in session.create is the app that
@@ -121,7 +121,16 @@ class Hub:
             self.hearing.on_new_seat = lambda seat, listener: seats_greet(voice_base, seat["name"], seat["voice"])
         self.actors: list[dict] = []  # the actor rows last given to set_actors
         self.fan_rows: list[dict] = []  # the same rows with their routes, for the fan-out (V23, V32)
+        self.board_path: Path | None = board_path if board_path is not None else (placed_items.default_board_path() if cfg is not None else None)
         self.placed_items: list[dict] = []  # canonical screen-layer placed items (put-item.mjs)
+        if self.board_path is not None:
+            try:
+                self.placed_items = placed_items.load_board_file(self.board_path)
+            except Exception as exc:
+                log(f"screen board restore skipped: {exc}")
+        self.actor_filter: dict | None = None  # canonical filterActorSurfaces filter (dispatch-or-spawn.mjs)
+        self.pending_suggestions: dict[str, dict] = {}  # canonical PAI 1.5 proactive suggestions awaiting human approval
+        self.tour_state: dict | None = None  # active canonical guided-tours state ({tour, cursor, step})
         self._active_wakes: set[str] = set()  # listener client ids currently running a wake turn
         self.hearing.on_change = self.agents_changed
         self.hearing.on_unanswered = self.wake_chat
@@ -169,15 +178,33 @@ class Hub:
         with suppress(ConnectionClosed):
             await s.emit("actors.updated", actors=actors)
 
+    def visible_placed_items(self) -> list[dict]:
+        """Apply canonical filterActorSurfaces (dispatch-or-spawn.mjs) when an actor filter is active."""
+        if not self.actor_filter:
+            return list(self.placed_items)
+        surfaces = [{**it, "actor_id": it.get("made_by")} for it in self.placed_items]
+        try:
+            kept = flow_dispatch.filter_actor_surfaces(surfaces, self.actor_filter)
+        except Exception:
+            return list(self.placed_items)
+        kept_ids = {s.get("item_id") for s in kept}
+        return [it for it in self.placed_items if it.get("item_id") in kept_ids]
+
     def set_placed_items(self, items: list[dict]) -> None:
-        """Broadcast canonical screen-layer placed items (put-item.mjs) to every connected app session."""
+        """Persist (V78-4) and broadcast canonical screen-layer placed items (put-item.mjs) to every connected app session."""
         self.placed_items = list(items)
+        if self.board_path is not None:
+            try:
+                placed_items.save_board_file(self.board_path, self.placed_items)
+            except Exception as exc:
+                log(f"screen board save failed: {exc}")
+        visible = self.visible_placed_items()
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return
         for s in list(self.sessions):
-            task = loop.create_task(self._tell_placed(s, self.placed_items))
+            task = loop.create_task(self._tell_placed(s, visible))
             self._telling.add(task)
             task.add_done_callback(self._telling.discard)
 
@@ -228,6 +255,20 @@ class Hub:
         return True
 
     async def _wake_or_spawn(self, listener, argv, heard: dict, name: str) -> None:
+        spoken = str(heard.get("text") or "").strip()
+        # Voice launch or control of canonical guided-tours (returnable onboarding anytime)
+        lowered = " ".join(spoken.lower().split())
+        if matched_tour := tours.matches_voice_phrase(spoken):
+            await self.handle_tour({"action": "start", "tour_id": matched_tour, "demonstrate": True})
+            return
+        if self.tour_state is not None:
+            if lowered in ("next step", "next", "skip step", "continue guide"):
+                await self.handle_tour({"action": "advance", "demonstrate": True})
+                return
+            if lowered in ("stop guide", "exit guide", "close guide", "stop tour"):
+                await self.handle_tour({"action": "stop"})
+                return
+            await self.record_tour_signal("xdive:heard")
         # Ask canonical registry dispatch-or-spawn when this listener is already busy in a turn.
         listener_busy = listener.client in self._active_wakes or wake.is_busy(listener.client)
         if listener_busy:
@@ -317,6 +358,229 @@ class Hub:
                     spawned.append({"thread_id": tid, "actor": act.get("actor"), "reason": act.get("reason")})
         return {"ok": True, "modality": plan.get("modality"), "actions": plan.get("actions", []), "woken": woken, "spawned": spawned}
 
+    async def handle_proactive_suggest(self, req: dict) -> dict:
+        """PAI 1.5 proactive next-step observation -> canonical suggestion card (approval-gated, never auto-executes)."""
+        obs = req.get("observation") if isinstance(req.get("observation"), dict) else {
+            "app": req.get("app") or "unknown",
+            "window_title": req.get("window_title") or "",
+            "visible_text": req.get("visible_text") or req.get("text") or "",
+            "recent_actions": req.get("recent_actions") or [],
+        }
+        options = req.get("options") if isinstance(req.get("options"), dict) else {}
+        out = await asyncio.to_thread(proactive.propose_next_step, obs, options)
+        suggestion = out.get("suggestion")
+        placed = None
+        if isinstance(suggestion, dict) and suggestion.get("suggestion_id"):
+            sid = str(suggestion["suggestion_id"])
+            self.pending_suggestions[sid] = suggestion
+            card_req = {
+                "space": "screen",
+                "item_kind": "card",
+                "item_id": f"proactive:{sid}",
+                "title": suggestion.get("title") or "Suggested Next Step",
+                "text": f"{suggestion.get('summary') or suggestion.get('action_text') or ''}\n(Approval required — never runs on its own)",
+                "persistence": "persistent",
+                "made_by": "proactive-next-step",
+                "metadata": {"suggestion_id": sid, "status": suggestion.get("status", "pending_approval")},
+            }
+            placed, next_items = await asyncio.to_thread(placed_items.put_item, self.placed_items, card_req)
+            self.set_placed_items(next_items)
+        return {"ok": True, "suggestion": suggestion, "placed": placed, "redacted": out.get("redacted")}
+
+    async def handle_proactive_decide(self, req: dict) -> dict:
+        """Architectural human-approval gate for PAI 1.5 suggestions (approve -> optional dispatch, dismiss -> clear)."""
+        sid = str(req.get("suggestion_id") or "").strip()
+        decision = str(req.get("decision") or "").strip().lower()
+        if not sid or sid not in self.pending_suggestions:
+            raise ValueError(f"unknown pending suggestion: {sid or '(missing)'}")
+        if decision not in ("approve", "dismiss"):
+            raise ValueError("decision must be 'approve' or 'dismiss'")
+        suggestion = self.pending_suggestions.pop(sid)
+        actor = str(req.get("actor") or "person")
+        canonical_verdict = "approved" if decision == "approve" else "dismissed"
+        verdict = await asyncio.to_thread(proactive.decide_suggestion, suggestion, canonical_verdict, actor)
+        _, next_items = await asyncio.to_thread(placed_items.clear_items, self.placed_items, {"item_id": f"proactive:{sid}"})
+        self.set_placed_items(next_items)
+        dispatched = None
+        if verdict.get("execute") and bool(req.get("execute", False)):
+            trig = verdict.get("trigger") or {}
+            action_text = str(trig.get("text") or suggestion.get("proposed_text") or suggestion.get("action_text") or "").strip()
+            if action_text:
+                dispatched = await self.handle_trigger(
+                    {"modality": trig.get("modality") or "proactive_approved", "text": action_text, "dry_run": bool(req.get("dry_run"))},
+                    actor,
+                )
+        await self.record_tour_signal("xdive:proactive_decided")
+        return {"ok": True, "decision": decision, "verdict": verdict, "dispatched": dispatched}
+
+    async def _render_tour_card(self, tour: dict, step: dict | None, cursor: dict, demo_note: str | None = None) -> dict | None:
+        if step is None or cursor.get("status") == "complete":
+            _, next_items = await asyncio.to_thread(placed_items.clear_items, self.placed_items, {"item_id": "tour:active"})
+            self.set_placed_items(next_items)
+            return None
+        lines = [str(step.get("body") or "")]
+        if step.get("hint"):
+            lines.append(str(step["hint"]))
+        if demo_note:
+            lines.append(f"Live demo: {demo_note}")
+        card_req = {
+            "space": "screen",
+            "item_kind": "card",
+            "item_id": "tour:active",
+            "title": str(step.get("title") or tour.get("title") or "xdive Guide"),
+            "text": "\n".join(line for line in lines if line),
+            "persistence": "persistent",
+            "made_by": "xdive-guide",
+            "metadata": {"tour_id": tour.get("id"), "step_id": step.get("id")},
+        }
+        placed, next_items = await asyncio.to_thread(placed_items.put_item, self.placed_items, card_req)
+        self.set_placed_items(next_items)
+        return placed
+
+    async def _run_tour_demo(self, step: dict) -> dict | None:
+        demo = step.get("demonstrate")
+        if not isinstance(demo, dict):
+            return None
+        kind = demo.get("kind")
+        if kind == "put_demo_note":
+            item_id = str(demo.get("item_id") or "tour:demo")
+            placed, next_items = await asyncio.to_thread(
+                placed_items.put_item,
+                self.placed_items,
+                {
+                    "space": "screen",
+                    "item_kind": "text",
+                    "item_id": item_id,
+                    "text": str(demo.get("text") or "xdive demo note"),
+                    "persistence": "persistent",
+                    "made_by": "xdive-guide",
+                },
+            )
+            self.set_placed_items(next_items)
+            return {"kind": kind, "placed": placed}
+        if kind == "dry_run_parallel_trigger":
+            plan = await self.handle_trigger(
+                {"modality": "voice", "intents": demo.get("intents") or ["Task A", "Task B"], "dry_run": True},
+                "xdive-guide",
+            )
+            return {"kind": kind, "actions": plan.get("actions", [])}
+        if kind == "proactive_demo_card":
+            sid = "tour-demo-suggestion"
+            suggestion = {
+                "suggestion_id": sid,
+                "title": "Demo Proactive Suggestion",
+                "summary": str(demo.get("suggestion_text") or "Approve or dismiss this demo card."),
+                "action_text": "Demo approved action",
+                "status": "pending_approval",
+                "confidence": 0.99,
+            }
+            self.pending_suggestions[sid] = suggestion
+            placed, next_items = await asyncio.to_thread(
+                placed_items.put_item,
+                self.placed_items,
+                {
+                    "space": "screen",
+                    "item_kind": "card",
+                    "item_id": f"proactive:{sid}",
+                    "title": suggestion["title"],
+                    "text": suggestion["summary"],
+                    "persistence": "persistent",
+                    "made_by": "proactive-next-step",
+                },
+            )
+            self.set_placed_items(next_items)
+            return {"kind": kind, "suggestion_id": sid, "placed": placed}
+        return None
+
+    async def handle_tour(self, req: dict) -> dict:
+        """Returnable, self-demonstrating interactive tours powered by existing canonical tools/guided-tours."""
+        action = str(req.get("action") or "status").strip().lower()
+        if action == "list":
+            items = [
+                {"id": t.get("id"), "title": t.get("title"), "summary": t.get("summary"), "steps": len(t.get("steps") or [])}
+                for t in tours.load_tours()
+            ]
+            return {"ok": True, "tours": items, "active": self.tour_state is not None}
+        if action == "status":
+            if self.tour_state is None:
+                return {"ok": True, "active": False}
+            return {
+                "ok": True,
+                "active": True,
+                "tour_id": self.tour_state["tour"].get("id"),
+                "cursor": self.tour_state["cursor"],
+                "step": self.tour_state["step"],
+            }
+        if action == "stop":
+            self.tour_state = None
+            for cid in ("tour:active", "tour:demo", "tour:demo-card", "proactive:tour-demo-suggestion"):
+                _, next_items = await asyncio.to_thread(placed_items.clear_items, self.placed_items, {"item_id": cid})
+                self.set_placed_items(next_items)
+            self.pending_suggestions.pop("tour-demo-suggestion", None)
+            return {"ok": True, "active": False}
+        if action == "demonstrate":
+            if self.tour_state is None:
+                raise ValueError("no active tour to demonstrate; start a tour first")
+            demo = await self._run_tour_demo(self.tour_state["step"])
+            return {"ok": True, "step": self.tour_state["step"], "demo": demo}
+        if action in ("start", "restart"):
+            tour = tours.get_tour(req.get("tour_id"))
+            stepped = await asyncio.to_thread(tours.step_tour, tour, action)
+        elif action in ("advance", "back", "jump"):
+            if self.tour_state is None:
+                raise ValueError(f"cannot {action}: no active tour")
+            tour = self.tour_state["tour"]
+            stepped = await asyncio.to_thread(
+                tours.step_tour,
+                tour,
+                action,
+                self.tour_state["cursor"],
+                answer=req.get("answer"),
+                step_id=req.get("step_id"),
+            )
+        else:
+            raise ValueError(f"unknown tour action: {action}")
+        finished = bool(stepped.get("finished"))
+        if finished:
+            self.tour_state = None
+            await self._render_tour_card(tour, None, stepped["cursor"])
+            return {"ok": True, "tour_id": tour.get("id"), "cursor": stepped["cursor"], "step": stepped.get("step"), "finished": True}
+        self.tour_state = {"tour": tour, "cursor": stepped["cursor"], "step": stepped["step"]}
+        demo_out = await self._run_tour_demo(stepped["step"]) if bool(req.get("demonstrate")) else None
+        demo_note = None
+        if isinstance(demo_out, dict):
+            if demo_out.get("kind") == "dry_run_parallel_trigger":
+                actors = [a.get("actor") for a in demo_out.get("actions", [])]
+                demo_note = f"Planned parallel actors: {', '.join(str(a) for a in actors)}"
+            elif demo_out.get("kind") == "proactive_demo_card":
+                demo_note = "Suggestion card pinned (waiting for your approval)"
+        placed = await self._render_tour_card(tour, stepped["step"], stepped["cursor"], demo_note=demo_note)
+        return {
+            "ok": True,
+            "tour_id": tour.get("id"),
+            "cursor": stepped["cursor"],
+            "step": stepped["step"],
+            "finished": False,
+            "placed": placed,
+            "demo": demo_out,
+        }
+
+    async def record_tour_signal(self, ref: str) -> dict | None:
+        """Feed a live xdive event into canonical tools/guided-tours may-advance; auto-advance if satisfied."""
+        if self.tour_state is None:
+            return None
+        step = self.tour_state.get("step") or {}
+        cond = step.get("advance_condition")
+        if not isinstance(cond, dict):
+            return None
+        try:
+            ok = await asyncio.to_thread(tours.may_advance, cond, {"surface_completion_refs": [ref]})
+        except Exception:
+            return None
+        if ok:
+            return await self.handle_tour({"action": "advance"})
+        return None
+
     @staticmethod
     async def _tell_agents(s, agents: list[dict]) -> None:
         with suppress(ConnectionClosed):  # the app left; its next session gets the list on create
@@ -377,7 +641,7 @@ class Hub:
             self.sessions.add(s)
             await s.emit("agents.updated", agents=self.hearing.agents())
             await s.emit("actors.updated", actors=self.actors)
-            await s.emit("placed.updated", items=self.placed_items)
+            await s.emit("placed.updated", items=self.visible_placed_items())
             async for msg in ws:
                 try:
                     await s.receive(msg)
@@ -502,6 +766,8 @@ class Hub:
                         put_req["made_by"] = (agent.name or agent.kind) if agent else (client or "person")
                     placed, next_items = await asyncio.to_thread(placed_items.put_item, self.placed_items, put_req)
                     self.set_placed_items(next_items)
+                    if not str(placed.get("item_id") or "").startswith("tour:"):
+                        await self.record_tour_signal("xdive:put")
                     result = {"value": {"placed": placed, "count": len(next_items)}}
                 elif req.get("op") == "clear_placed":
                     filt = {k: v for k, v in req.items() if k != "op"}
@@ -512,8 +778,30 @@ class Hub:
                     filt = {k: v for k, v in req.items() if k != "op"}
                     items = await asyncio.to_thread(placed_items.list_items, self.placed_items, filt)
                     result = {"value": {"items": items}}
+                elif req.get("op") == "set_actor_filter":
+                    actor_ids = req.get("actor_ids")
+                    if actor_ids is None:
+                        self.actor_filter = None
+                    else:
+                        self.actor_filter = {
+                            "actor_ids": list(actor_ids),
+                            "include_unassigned": bool(req.get("include_unassigned", False)),
+                        }
+                    self.set_placed_items(self.placed_items)
+                    await self.record_tour_signal("xdive:filter")
+                    result = {"value": {"filter": self.actor_filter, "visible_count": len(self.visible_placed_items())}}
+                elif req.get("op") == "get_actor_filter":
+                    result = {"value": {"filter": self.actor_filter, "visible_count": len(self.visible_placed_items())}}
+                elif req.get("op") == "proactive_suggest":
+                    result = {"value": await self.handle_proactive_suggest(req)}
+                elif req.get("op") == "proactive_decide":
+                    result = {"value": await self.handle_proactive_decide(req)}
+                elif req.get("op") == "tour":
+                    result = {"value": await self.handle_tour(req)}
                 elif req.get("op") == "trigger":
-                    result = {"value": await self.handle_trigger(req, client or "person")}
+                    out = await self.handle_trigger(req, client or "person")
+                    await self.record_tour_signal("xdive:trigger")
+                    result = {"value": out}
                 elif not self.sessions:
                     result = {"offline": True}
                 elif len(self.sessions) > 1:

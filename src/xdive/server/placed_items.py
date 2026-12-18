@@ -47,6 +47,8 @@ try {
   if (op === 'put') out = { ok: true, ...m.putItemInStore(items, arg) };
   else if (op === 'clear') out = { ok: true, ...m.clearPlacedItems(items, arg) };
   else if (op === 'list') out = { ok: true, items: m.listPlacedItems(items, arg) };
+  else if (op === 'export_board') out = { ok: true, board: m.exportBoardRecord(items, arg) };
+  else if (op === 'restore_board') out = { ok: true, items: m.restoreBoardRecord(arg) };
   else out = { ok: false, error: 'unknown op: ' + op };
   process.stdout.write(JSON.stringify(out));
 } catch (err) {
@@ -77,3 +79,33 @@ def clear_items(items: list[dict], filt: dict) -> tuple[int, list[dict]]:
 def list_items(items: list[dict], filt: dict) -> list[dict]:
     out = _run("list", items, filt)
     return out["items"]
+
+
+def export_board(items: list[dict], meta: dict | None = None) -> dict:
+    out = _run("export_board", items, meta or {})
+    return out["board"]
+
+
+def restore_board(record: dict) -> list[dict]:
+    out = _run("restore_board", [], record)
+    return out["items"]
+
+
+def default_board_path() -> Path:
+    return Path.home() / ".xdive" / "screen-board.json"
+
+
+def save_board_file(path: Path, items: list[dict], meta: dict | None = None) -> dict:
+    board = export_board(items, meta or {"board_id": "xdive-screen-board", "made_by": "xdive"})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(board, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+    return board
+
+
+def load_board_file(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    record = json.loads(path.read_text(encoding="utf-8"))
+    return restore_board(record)
