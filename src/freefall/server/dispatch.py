@@ -11,6 +11,7 @@ from .. import draw, vendors
 from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
 from ..brain.loop import STOPPED_BEFORE_SEND, Brain
+from .conversation import PLANNER_NAME
 from ..clock import ActionTiming
 from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, parse_line
 from ..elements import _clean_text
@@ -254,6 +255,7 @@ class WireSink(Executor):
             # The brain refuses these first; this holds even if a caller skips it.
             return ExecResult(cmd, error="guide_mode: Guide never acts")
         if cmd.verb == "say":
+            s.conversation.keep("ai", s.said_by or PLANNER_NAME, cmd.args["text"])
             await s.emit("say", text=cmd.args["text"])
             if s.speaker:
                 s.speaker.say(cmd.args["text"], s.voice)

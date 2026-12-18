@@ -148,8 +148,8 @@ def test_a_line_queued_overnight_is_never_handed_out_as_new_speech():
         wall = [datetime.fromisoformat("2026-12-16T22:00:09-06:00")]
         h = Hearing(now=lambda: wall[0], fresh_s=180)
         assert await h.next("c", "Claude", 0.05) is None  # the chat listened once, then stopped waiting
-        assert h.deliver("Yes, Gibran, I hear you. What's 10 plus 10?", wake=False)["to"] == "Claude"
-        h.deliver("What thingy?", wake=False)
+        assert h.deliver("Yes, Gibran, I hear you. What's 10 plus 10?")["to"] == "Claude"
+        h.deliver("What thingy?")
         assert len(h.listeners["c#claude"].heard) == 2  # queued while it was not waiting
         wall[0] += timedelta(hours=14, minutes=15)
         assert await h.next("c", "Claude", 0.05) is None  # the night's lines are not new speech
@@ -510,13 +510,10 @@ def test_a_chat_id_that_is_not_a_plain_id_is_never_used():
     }
 
 
-@pytest.mark.parametrize("choice, woken", [("answer now", False), ("real work", True), (None, True)])
-def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_agent(
-    monkeypatch, tmp_path, choice, woken
-):
-    """Jibran, Dec 16 2026 10:01 PM CST: "2 seconds is TOO FUCKGIN SLWO". The words are acknowledged with no
-    model, the answer-a-persons-message row's answerer is spoken sentence by sentence, and only real work (or a
-    router that did not answer) wakes the agent. The models come from the row, never from Freefall."""
+def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_is_kept_as_a_row(monkeypatch, tmp_path):
+    """Jibran, Dec 16 2026 11:30 PM CST: one local model in place of his AIs downgrades Freefall. The route row's
+    answerer speaks at once as Freefall itself, the line still wakes the agent it is for, and his line and every line
+    said are kept once as conversation rows (the seeds keeper's freefall harness reads them)."""
     from freefall.server import answer
 
     routes = tmp_path / "model-routes.json"
@@ -524,33 +521,26 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
         json.dumps(
             {
                 "answer-a-persons-message": {
-                    "router": {
-                        "model": "router-x",
-                        "url": "http://127.0.0.1:1/r",
-                        "question": "q",
-                        "options": ["answer now", "real work"],
-                        "answers_now_when": "answer now",
-                    },
                     "answerer": {"model": "answerer-y", "url": "http://127.0.0.1:1/a", "system": "You are {name}."},
+                    "router": {"url": "http://127.0.0.1:1/r", "question": "Is it an answer?", "options": ["answer now", "real work"], "answers_now_when": "answer now"},
                 }
             }
         )
     )
 
-    async def route(row, text):
-        assert row["router"]["model"] == "router-x"
-        return choice
-
     async def sentences(row, text, name):
-        assert row["answerer"]["model"] == "answerer-y" and name == "Clive"
+        assert row["answerer"]["model"] == "answerer-y" and name == "Freefall"
         yield "Yes, I hear you."
         yield "It is ten past three."
 
     async def transcribe(pcm, rate):
         return "Clive, can you hear me"
 
-    monkeypatch.setattr(answer, "route", route)
+    async def route(row, text):
+        return "answer now"
+
     monkeypatch.setattr(answer, "sentences", sentences)
+    monkeypatch.setattr(answer, "route", route)
     monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
     monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
 
@@ -561,6 +551,7 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
         h.hearing.on_unanswered = lambda listener, heard: woke.append(heard["text"]) or True
         with socket_dir() as tmp:
             async with app_session(h, tmp, "app") as (ws, s):
+                s.conversation.folder = tmp_path / "conversation"
                 said = []
                 s.speaker = fake_speaker(said)
                 started = []
@@ -572,10 +563,24 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
                 await control(h, op="tasks", client="mcp_1")
                 assert await control(h, op="listen", client="mcp_1", name="Clive", timeout_s=0.01) == {"value": None}
                 await s.listen(b"\x00\x20" * 4800)
-                await until(ws, "computer.label.updated", detail="Heard, Clive is answering")
-                assert said == (["Yes, I hear you.", "It is ten past three."] if choice == "answer now" else [])
-                assert woke == (["Clive, can you hear me"] if woken else [])
+                assert woke == ["Clive, can you hear me"]  # the agent it is for has it, whatever the fast words say
+                await until(ws, "computer.label.updated", detail="Sent to Clive")
+                await asyncio.gather(*s.fast_words)
+                assert said == ["Yes, I hear you.", "It is ten past three."]
                 assert not started
+                await control(h, op="act", client="mcp_1", lines=['say "Here is the real answer."'])
+                rows = [
+                    json.loads(x)
+                    for f in (tmp_path / "conversation").glob("*.jsonl")
+                    for x in f.read_text().splitlines()
+                ]
+                assert [(r["speaker"], r["name"], r["text"]) for r in rows] == [
+                    ("person", "Clive", "Clive, can you hear me"),
+                    ("ai", "Freefall", "Yes, I hear you."),
+                    ("ai", "Freefall", "It is ten past three."),
+                    ("ai", "Clive", "Here is the real answer."),
+                ]
+                assert len({r["session"] for r in rows}) == 1 and all(r["at"][-6] in "+-" for r in rows)
 
     asyncio.run(run())
 
