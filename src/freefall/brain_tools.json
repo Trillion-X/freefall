@@ -48,6 +48,11 @@
         "do-work/speak_client.py",
         "read-data/*"
       ]
+    },
+    "decide-when-a-person-finished-talking": {
+      "files": [
+        "do-work/*.py"
+      ]
     }
   }
 }
