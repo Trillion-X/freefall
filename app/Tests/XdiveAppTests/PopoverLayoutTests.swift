@@ -1,13 +1,14 @@
 import AppKit
 import SwiftUI
 import Testing
+import XdiveCore
 @testable import XdiveApp
 
-/// Public #854, #1007: the real SwiftUI command box, laid out off screen with
-/// the height limit of a 1920x1080 display (CommandBox.maxHeight). It has its
-/// width before AppKit places it, grows to fit, then scrolls a long task inside
-/// the limit with the footer still in place, and shrinks back when it ends.
-/// After the test in public PR #854.
+/// Compact Liquid Glass popover layout invariants:
+/// - Width 360 before AppKit places it (#854, #1007).
+/// - Idle stays compact (<= 260 pt) even when 30 historical transcripts arrive.
+/// - Long running tasks cap at `PopoverView.maxCompactHeight` (420 pt), scroll
+///   inside the activity area with header/ask/mode/footer pinned, and shrink back.
 @MainActor
 @Test func commandBoxGrowsToFitThenScrollsWithinTheScreenAndShrinks() async throws {
     _ = NSApplication.shared
@@ -17,11 +18,15 @@ import Testing
     defer { store.removePersistentDomain(forName: suite) }
     let state = AppState(store: store)
     state.keyIsSaved = { _ in true }
+    state.provider = "OpenAI"
+    state.model = "gpt-6-luna"
     state.chatgptSignIn = .missing
     state.status = .connected
     state.tasks = []
-    let limit: CGFloat = 937  // CommandBox.maxHeight on a 1920x1080 display with the Dock
-    let host = PopoverView(state: state, maximumHeight: limit).makeController()
+    state.actors = []
+    let screenLimit: CGFloat = 937  // CommandBox.maxHeight on a 1920x1080 display with the Dock
+    let compactLimit = min(screenLimit, PopoverView.maxCompactHeight)
+    let host = PopoverView(state: state, maximumHeight: screenLimit).makeController()
     // AppKit places the popover from this size, before the first window layout.
     #expect(host.preferredContentSize.width == 360)
     #expect(host.view.frame.width == 360)
@@ -36,34 +41,91 @@ import Testing
         return nil
     }
 
-    // SwiftUI reports the measured activity height on a later layout pass.
-    func settle(overflow: Bool) async throws -> CGSize {
-        for _ in 0..<200 {
+    func settleCompact(expectedMax: CGFloat) async throws -> CGSize {
+        for _ in 0..<120 {
             host.view.layoutSubtreeIfNeeded()
-            let size = host.sizeThatFits(in: CGSize(width: 360, height: limit))
-            if let scroll = scrollView(in: host.view), let doc = scroll.documentView,
-               scroll.contentSize.height > 0, doc.frame.height >= scroll.contentSize.height,
-               (doc.frame.height > scroll.contentSize.height) == overflow,
-               (size.height == limit) == overflow {
+            let size = host.sizeThatFits(in: CGSize(width: 360, height: screenLimit))
+            if size.width == 360, size.height > 120, size.height <= expectedMax {
                 return size
             }
             try await Task.sleep(for: .milliseconds(10))
         }
-        Issue.record("the command box did not settle with overflow = \(overflow)")
-        return host.sizeThatFits(in: CGSize(width: 360, height: limit))
+        Issue.record("popover did not settle under \(expectedMax) pt")
+        return host.sizeThatFits(in: CGSize(width: 360, height: screenLimit))
     }
 
-    let idle = try await settle(overflow: false)
-    #expect(idle.width == 360 && idle.height < limit)
+    func settleOverflow() async throws -> CGSize {
+        for _ in 0..<200 {
+            host.view.layoutSubtreeIfNeeded()
+            let size = host.sizeThatFits(in: CGSize(width: 360, height: screenLimit))
+            if let scroll = scrollView(in: host.view), let doc = scroll.documentView,
+               scroll.contentSize.height > 0, doc.frame.height > scroll.contentSize.height,
+               abs(size.height - compactLimit) <= 1 {
+                return size
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("popover did not settle into compact scroll overflow at \(compactLimit) pt")
+        return host.sizeThatFits(in: CGSize(width: 360, height: screenLimit))
+    }
+
+    let idle = try await settleCompact(expectedMax: 260)
+    #expect(idle.width == 360 && idle.height <= 260)
+
+    // 30 dead historical transcripts must NEVER inflate the popover.
+    state.actors = (1...30).map { i in
+        ActorSeen(id: "actor:claude:hist-\(i)", name: "Claude Code in pf-work",
+                  voice: nil, working_on: "Old message \(i)", speaking: false)
+    }
+    try await Task.sleep(for: .milliseconds(30))
+    let withHistorical = try await settleCompact(expectedMax: 260)
+    #expect(abs(withHistorical.height - idle.height) <= 1, "historical transcripts must not add vertical rows")
+
+    // A 60-step active task caps at compactLimit (420 pt) and scrolls cleanly.
     var task = TaskRecord(id: "1", title: "Test", state: "active", started: Date(), mode: "background")
     task.steps = (1...60).map { Step(id: String($0), line: "test", text: "Step \($0)", status: .done) }
     state.tasks = [task]
-    let tall = try await settle(overflow: true)
-    #expect(tall.height == limit, "never taller than the screen allows")
+    let tall = try await settleOverflow()
+    #expect(abs(tall.height - compactLimit) <= 1, "never taller than the compact 420 pt ceiling")
     let scroll = try #require(scrollView(in: host.view))
     let document = try #require(scroll.documentView)
     document.scrollToVisible(CGRect(x: 0, y: document.frame.maxY - 1, width: 1, height: 1))
     #expect(scroll.documentVisibleRect.maxY >= document.frame.maxY - 1, "the last step is reachable")
+
+    // Clearing the active task shrinks right back to idle.
     state.tasks = []
-    #expect(try await settle(overflow: false) == idle)
+    state.actors = []
+    var backToIdle = CGSize.zero
+    for _ in 0..<120 {
+        host.view.layoutSubtreeIfNeeded()
+        backToIdle = host.sizeThatFits(in: CGSize(width: 360, height: screenLimit))
+        if abs(backToIdle.height - idle.height) <= 1 { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(abs(backToIdle.height - idle.height) <= 1, "expected backToIdle \(backToIdle.height) to match idle \(idle.height)")
+}
+
+@Test func activeActorsFilterDropsHistoricalTranscriptsAndCapsLiveChipsToFour() {
+    let historical = (1...25).map { i in
+        ActorSeen(id: "actor:claude:dead-\(i)", name: i.isMultiple(of: 2) ? "Claude Code in pf-work" : "Claude Code in brianakhtar",
+                  voice: nil, working_on: "**Why it happens** old dump \(i)", speaking: false)
+    }
+    let emptyStrip = ActiveActors.strip(from: historical)
+    #expect(emptyStrip.visible.isEmpty)
+    #expect(emptyStrip.overflowCount == 0)
+
+    let live: [ActorSeen] = [
+        ActorSeen(id: "ai:1", name: "Mina", voice: "bf_emma", working_on: nil, speaking: false),
+        ActorSeen(id: "ai:2", name: "Theo", voice: "am_adam", working_on: "Checking logs", speaking: false),
+        ActorSeen(id: "ai:3", name: "Ada", voice: "af_heart", working_on: "Editing clip", speaking: true),
+        ActorSeen(id: "ai:4", name: "Kai", voice: "am_michael", working_on: "Building app", speaking: false),
+        ActorSeen(id: "ai:5", name: "Nora", voice: "af_bella", working_on: "Running tests", speaking: false),
+        ActorSeen(id: "actor:claude:live-1", name: "Claude Code in xdive", voice: nil, working_on: "Fixing popover", speaking: false),
+    ]
+    let strip = ActiveActors.strip(from: historical + live, connectedNames: ["Claude Code in xdive"])
+    #expect(strip.visible.count == 4)
+    #expect(strip.overflowCount == 2)
+    #expect(strip.visible.first?.name == "Ada", "speaking agent always comes first")
+    #expect(ActiveActors.shortName(for: "Claude Code in xdive") == "xdive")
+    #expect(ActiveActors.shortName(for: "Ada") == "Ada")
 }

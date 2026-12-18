@@ -22,26 +22,56 @@ enum Shots {
     static func run(name: String, argv: [String]) {
         isolateSettings()
         let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
-        if let i = argv.firstIndex(of: "--theme"), i + 1 < argv.count {
-            app.appearance = NSAppearance(named: argv[i + 1] == "dark" ? .darkAqua : .aqua)
+        let outPath = argv.firstIndex(of: "--out").flatMap { $0 + 1 < argv.count ? argv[$0 + 1] : nil }
+        app.setActivationPolicy(outPath != nil ? .prohibited : .accessory)
+        let isDark = argv.firstIndex(of: "--theme").flatMap { $0 + 1 < argv.count ? argv[$0 + 1] == "dark" : nil } ?? false
+        let scheme: ColorScheme = isDark ? .dark : .light
+        let appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        if argv.contains("--theme") {
+            app.appearance = appearance
         }
         let state = sample()
+
+        if let outPath, name == "popover" || name == "popover-demo" || name == "popover-idle" {
+            configurePopoverShot(name: name, state: state)
+            let cgImage: CGImage? = MainActor.assumeIsolated {
+                let canvas = popoverPreviewCanvas(state: state, isDark: isDark)
+                    .environment(\.colorScheme, scheme)
+                    .environment(\.popoverShotStatic, true)
+                let renderer = ImageRenderer(content: canvas)
+                renderer.scale = 2
+                var rendered: CGImage?
+                (appearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                    rendered = renderer.cgImage
+                }
+                return rendered
+            }
+            guard let cgImage,
+                  let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else {
+                fputs("failed to render shot \(name)\n", stderr)
+                exit(1)
+            }
+            let url = URL(fileURLWithPath: outPath)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try png.write(to: url)
+                print(url.path)
+                exit(0)
+            } catch {
+                fputs("failed to write \(outPath): \(error)\n", stderr)
+                exit(1)
+            }
+        }
+
         let w: NSWindow
         switch name {
-        case "popover", "popover-demo":
-            if name == "popover-demo" {  // the Demo model with a Codex CLI signed in
-                state.provider = "Demo"
-                state.model = "demo"
-                state.status = .off
-                state.tasks = []
-                state.chatgptSignIn = .chatgpt
-                state.keyIsSaved = { _ in false }
-            }
+        case "popover", "popover-demo", "popover-idle":
+            configurePopoverShot(name: name, state: state)
             let host = NSHostingView(rootView: PopoverView(state: state)
-                .background(P.surface)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover))
-                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.popover).stroke(P.hairline, lineWidth: 0.5)))
+                .background(VisualEffect(material: .popover))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous).stroke(P.glassBorder, lineWidth: 0.5))
+                .environment(\.colorScheme, scheme))
             let size = host.fittingSize
             w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
             w.isOpaque = false
@@ -76,10 +106,92 @@ enum Shots {
         app.run()
     }
 
+    private static func configurePopoverShot(name: String, state: AppState) {
+        if name == "popover-demo" {
+            state.provider = "Demo"
+            state.model = "demo"
+            state.status = .off
+            state.tasks = []
+            state.chatgptSignIn = .chatgpt
+            state.keyIsSaved = { _ in false }
+        } else if name == "popover-idle" {
+            state.label = .idle
+            state.tasks = state.tasks.filter { $0.state != "active" }
+        }
+    }
+
+    private static func srgb(_ hex: UInt32, opacity: Double = 1) -> Color {
+        Color(.sRGB,
+              red: Double((hex >> 16) & 0xFF) / 255,
+              green: Double((hex >> 8) & 0xFF) / 255,
+              blue: Double(hex & 0xFF) / 255,
+              opacity: opacity)
+    }
+
+    /// Liquid Glass preview stage for `--out` PNG renders: soft translucent glass
+    /// surface over a subtle light/dark desktop backdrop so contrast and concentric
+    /// radii are verified under realistic translucency.
+    private static func popoverPreviewCanvas(state: AppState, isDark: Bool) -> some View {
+        let backdrop = LinearGradient(
+            colors: isDark
+                ? [srgb(0x0E121B), srgb(0x171F30), srgb(0x1A1826)]
+                : [srgb(0xDCE5F4), srgb(0xEAECEF), srgb(0xF0E2DA)],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
+        let glassFill = LinearGradient(
+            colors: isDark
+                ? [srgb(0x262933, opacity: 0.78), srgb(0x1B1D25, opacity: 0.84)]
+                : [srgb(0xFFFFFF, opacity: 0.74), srgb(0xF4F6FA, opacity: 0.80)],
+            startPoint: .top, endPoint: .bottom
+        )
+        let rim = isDark
+            ? Color.white.opacity(0.18)
+            : Color.white.opacity(0.85)
+        let outerStroke = isDark
+            ? Color.black.opacity(0.45)
+            : Color.black.opacity(0.10)
+
+        return ZStack {
+            backdrop
+            // Soft blurred wallpaper color blobs to test glass contrast over colour shifts.
+            Circle()
+                .fill(isDark ? srgb(0x3A66B8, opacity: 0.22) : srgb(0x6A9BFF, opacity: 0.20))
+                .frame(width: 240, height: 240)
+                .blur(radius: 48)
+                .offset(x: 90, y: -90)
+            Circle()
+                .fill(isDark ? srgb(0xFF6233, opacity: 0.14) : srgb(0xFF8F61, opacity: 0.16))
+                .frame(width: 220, height: 220)
+                .blur(radius: 48)
+                .offset(x: -100, y: 110)
+
+            PopoverView(state: state)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
+                        .fill(glassFill)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
+                        .strokeBorder(rim, lineWidth: 1)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
+                        .stroke(outerStroke, lineWidth: 0.5)
+                )
+                .shadow(color: .black.opacity(isDark ? 0.45 : 0.16), radius: 20, y: 10)
+                .shadow(color: .black.opacity(isDark ? 0.25 : 0.06), radius: 2, y: 1)
+                .padding(28)
+        }
+        .fixedSize()
+    }
+
     /// Sample tasks shaped like the design mock. Never saved to disk.
     static func sample() -> AppState {
         let s = AppState.shared
         s.keyIsSaved = { _ in true }  // the sample has a working model: no Keychain read, no offer
+        s.provider = "OpenAI"
+        s.model = "gpt-6-luna"
         s.chatgptSignIn = .missing  // and the Codex CLI is never run for a shot
         s.status = .connected
         s.label = .waiting
@@ -115,7 +227,10 @@ enum Shots {
             ActorSeen(id: "ai:a", name: "Ada", voice: "af_heart", working_on: "Cutting the forehand edit", speaking: true),
             ActorSeen(id: "ai:b", name: "Theo", voice: "am_adam", working_on: "Moving the Elestio database", speaking: false),
             ActorSeen(id: "ai:c", name: "Mina", voice: "bf_emma", working_on: nil, speaking: false),
-        ]
+        ] + (1...24).map { i in
+            ActorSeen(id: "actor:claude:hist-\(i)", name: i.isMultiple(of: 2) ? "Claude Code in pf-work" : "Claude Code in brianakhtar",
+                      voice: nil, working_on: "Historical transcript snippet #\(i)", speaking: false)
+        }
         return s
     }
 }
