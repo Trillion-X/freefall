@@ -853,6 +853,7 @@ async def _run_async(args, cfg: Config) -> int:
     from .decide import get_decider
     from .providers import get_provider
     from .providers._http import aclose_all
+    from .room.steps import StepLog
     from .safety import KillSwitch, SafetyGate, terminal_confirm
     from .tasks import TaskStore
     from .telemetry import Telemetry
@@ -891,7 +892,14 @@ async def _run_async(args, cfg: Config) -> int:
         return 2
     killswitch = KillSwitch()
     exec_backend = make_input_backend(live)
-    executor = Executor(exec_backend, clock, killswitch, live=live, cursor=AgentCursor() if live else None)
+    executor = Executor(
+        exec_backend,
+        clock,
+        killswitch,
+        live=live,
+        cursor=AgentCursor() if live else None,
+        steps=StepLog(cfg.data_dir) if live else None,
+    )
     call_soon = asyncio.get_running_loop().call_soon_threadsafe
 
     def capture_lost() -> None:
