@@ -357,6 +357,49 @@ public enum LivingSignalMath {
         )
     }
 
+    /// Symmetrical center-outward harmonic wave amplitudes radiating cleanly from center to left & right edges.
+    /// Peaks at center, tapers gracefully toward outer edges, and settles to a whisper-thin breathing line at rest.
+    public static func centerWaveAmplitudes(
+        bands: [Double],
+        level: Double,
+        time: Double,
+        barCount: Int = 21,
+        strength: Double = 0.8,
+        reduceMotion: Bool = false
+    ) -> [Double] {
+        let count = max(3, barCount | 1)
+        let center = Double(count - 1) * 0.5
+        let triad = extractSignalTriad(bands: bands, fallbackLevel: level)
+        let ampScale = clamp01(strength)
+        let lv = clamp01(level)
+        let activeEnergy = clamp01(lv * ampScale)
+        var out = Array(repeating: 0.0, count: count)
+
+        for i in 0...Int(center) {
+            let dist = abs(Double(i) - center) / max(1.0, center)
+            let taper = pow(cos(dist * Double.pi * 0.48), 1.35)
+            let bandEnergy: Double
+            if dist < 0.35 {
+                bandEnergy = triad.low * 0.7 + triad.mid * 0.3
+            } else if dist < 0.72 {
+                bandEnergy = triad.mid * 0.65 + triad.low * 0.2 + triad.high * 0.15
+            } else {
+                bandEnergy = triad.high * 0.65 + triad.mid * 0.35
+            }
+            let harmonic: Double = reduceMotion
+                ? 0.55 + 0.18 * cos(dist * Double.pi * 2.0)
+                : 0.52 + 0.34 * sin(time * (2.6 + 1.4 * triad.high) - dist * 5.2)
+                    + 0.14 * cos(time * 1.7 + dist * 3.1)
+            let restLine = 0.05 + 0.03 * taper * (reduceMotion ? 1.0 : 0.5 + 0.5 * sin(time * 1.1))
+            let wave = restLine + (0.08 + 0.87 * clamp01(bandEnergy * 0.65 + activeEnergy * 0.35))
+                * taper * clamp01(harmonic) * (activeEnergy > 0.02 ? 1.0 : 0.12)
+            let clamped = clamp01(wave)
+            out[i] = clamped
+            out[count - 1 - i] = clamped
+        }
+        return out
+    }
+
     /// Deterministic LCG fine film grain coordinates (zero global randomness).
     public static func deterministicGrainPoints(seed: UInt32, count: Int, size: CGSize) -> [GrainDot] {
         var state: UInt32 = seed ^ 0x9E37_79B9
@@ -771,5 +814,109 @@ public struct CornerBracketLockView: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Universal actor-agnostic symmetrical center-outward audio wave (works identically for a compact
+/// menu-bar popover wave or alongside any speaking actor's avatar: human, AI, raccoon).
+public struct CenterWaveView<Avatar: View>: View {
+    public let signal: [Double]
+    public let level: Double
+    public let accent: Color
+    public let active: Bool
+    public let compact: Bool
+    public let time: Double
+    public let reduceMotionOverride: Bool?
+    private let hasAvatar: Bool
+    private let actorAvatar: Avatar
+
+    public init(
+        signal: [Double],
+        accent: Color = Theme.Palette.canopy,
+        active: Bool = true,
+        compact: Bool = false,
+        time: Double = 0,
+        reduceMotion: Bool? = nil,
+        @ViewBuilder actorAvatar: () -> Avatar
+    ) {
+        self.signal = signal
+        let avg = signal.isEmpty ? 0.0 : signal.reduce(0, +) / Double(signal.count)
+        self.level = LivingSignalMath.clamp01(avg)
+        self.accent = accent
+        self.active = active
+        self.compact = compact
+        self.time = time
+        self.reduceMotionOverride = reduceMotion
+        self.hasAvatar = true
+        self.actorAvatar = actorAvatar()
+    }
+
+    private var reduceMotion: Bool { reduceMotionOverride ?? Theme.Motion.reduce }
+    public var barCount: Int { compact ? 13 : 21 }
+
+    public var body: some View {
+        let effectiveLevel = active ? max(level, signal.max() ?? 0) : 0
+        let effectiveBands = active ? signal : []
+        let amplitudes = LivingSignalMath.centerWaveAmplitudes(
+            bands: effectiveBands,
+            level: effectiveLevel,
+            time: reduceMotion ? 0 : time,
+            barCount: barCount,
+            strength: active ? 0.85 : 0.0,
+            reduceMotion: reduceMotion
+        )
+        HStack(spacing: compact ? 6 : 10) {
+            if hasAvatar {
+                actorAvatar
+            }
+            Canvas { ctx, size in
+                let count = amplitudes.count
+                let step = size.width / CGFloat(max(1, count))
+                let barWidth = max(2, min(compact ? 3 : 4.5, step * 0.52))
+                let midY = size.height * 0.5
+                let maxH = max(2, size.height * (compact ? 0.86 : 0.82))
+                let gradient = Gradient(stops: [
+                    .init(color: accent.opacity(0.35), location: 0.0),
+                    .init(color: accent.opacity(0.95), location: 0.5),
+                    .init(color: accent.opacity(0.35), location: 1.0),
+                ])
+                let shading = GraphicsContext.Shading.linearGradient(
+                    gradient,
+                    startPoint: CGPoint(x: 0, y: midY),
+                    endPoint: CGPoint(x: size.width, y: midY)
+                )
+                for (index, amp) in amplitudes.enumerated() {
+                    let h = max(2, CGFloat(amp) * maxH)
+                    let x = CGFloat(index) * step + (step - barWidth) * 0.5
+                    let rect = CGRect(x: x, y: midY - h * 0.5, width: barWidth, height: h)
+                    ctx.fill(Path(roundedRect: rect, cornerRadius: barWidth * 0.5), with: shading)
+                }
+            }
+            .frame(height: compact ? 18 : 34)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+extension CenterWaveView where Avatar == EmptyView {
+    public init(
+        signal: [Double],
+        accent: Color = Theme.Palette.canopy,
+        active: Bool = true,
+        compact: Bool = false,
+        time: Double = 0,
+        reduceMotion: Bool? = nil
+    ) {
+        self.signal = signal
+        let avg = signal.isEmpty ? 0.0 : signal.reduce(0, +) / Double(signal.count)
+        self.level = LivingSignalMath.clamp01(avg)
+        self.accent = accent
+        self.active = active
+        self.compact = compact
+        self.time = time
+        self.reduceMotionOverride = reduceMotion
+        self.hasAvatar = false
+        self.actorAvatar = EmptyView()
     }
 }

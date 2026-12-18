@@ -179,4 +179,42 @@ import Testing
         #expect(aura.active == true && aura.hideForCapture == false)
         #expect(brackets.progress == 0.8)
     }
+
+    @Test func centerWaveRadiatesSymmetricallyAndSupportsCompactAndActorAvatar() {
+        let active = LivingSignalMath.centerWaveAmplitudes(
+            bands: [0.85, 0.65, 0.4],
+            level: 0.8,
+            time: 1.3,
+            barCount: 21,
+            strength: 0.85,
+            reduceMotion: false
+        )
+        #expect(active.count == 21)
+        for i in 0..<active.count {
+            #expect(active[i] == active[active.count - 1 - i])
+            #expect(active[i] >= 0 && active[i] <= 1)
+        }
+        #expect(active[10] > active[0])
+
+        let resting = LivingSignalMath.centerWaveAmplitudes(
+            bands: [0, 0, 0],
+            level: 0,
+            time: 1.3,
+            barCount: 21,
+            strength: 0.85,
+            reduceMotion: false
+        )
+        #expect((resting.max() ?? 1) < 0.12)
+
+        let reducedA = LivingSignalMath.centerWaveAmplitudes(bands: [0.8, 0.5, 0.3], level: 0.7, time: 0.5, barCount: 13, strength: 0.8, reduceMotion: true)
+        let reducedB = LivingSignalMath.centerWaveAmplitudes(bands: [0.8, 0.5, 0.3], level: 0.7, time: 9.5, barCount: 13, strength: 0.8, reduceMotion: true)
+        #expect(reducedA == reducedB)
+
+        let compactWave = CenterWaveView(signal: [0.7, 0.5, 0.3], accent: Theme.Palette.canopy, active: true, compact: true)
+        let actorWave = CenterWaveView(signal: [0.6, 0.4, 0.2], accent: Theme.Palette.sky, active: true, compact: false) {
+            Circle().fill(Theme.Palette.sky).frame(width: 24, height: 24)
+        }
+        #expect(compactWave.barCount == 13)
+        #expect(actorWave.barCount == 21)
+    }
 }
