@@ -13,9 +13,10 @@ import shutil
 import subprocess
 from pathlib import Path
 
-TOOLS = Path(__file__).resolve().parents[3] / "tools"
-PLAYBACK_RUNNER = TOOLS / "stream-an-answer-in-keyed-parts" / "do-work" / "keyed-playback.mjs"
-ATTENTION_RUNNER = TOOLS / "say-which-device-has-attention" / "do-work" / "reply-follow.mjs"
+from .. import tools_root
+
+PLAYBACK_RUNNER = tools_root.root() / "stream-an-answer-in-keyed-parts" / "do-work" / "keyed-playback.mjs"
+ATTENTION_RUNNER = tools_root.root() / "say-which-device-has-attention" / "do-work" / "reply-follow.mjs"
 
 
 class ReplyRowsFailed(RuntimeError):

@@ -49,6 +49,18 @@
         "do-work/speak_client.py",
         "read-data/*"
       ]
+    },
+    "stream-an-answer-in-keyed-parts": {
+      "files": [
+        "do-work/keyed-playback.mjs",
+        "src/*"
+      ]
+    },
+    "say-which-device-has-attention": {
+      "files": [
+        "do-work/reply-follow.mjs",
+        "src/*"
+      ]
     }
   }
 }
