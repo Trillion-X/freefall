@@ -1,0 +1,27 @@
+{
+  "about": "Each vendor's facts, read once at start by src/freefall/vendors.py. `module`: the planner module in src/freefall/providers that serves this alias. `label`: the name a message shows (MissingKey, MissingSTTKey). `warm`: start the planner before the first request (Codex's app-server, session.py warm_provider). `model_optional`: the spec may name no model. `keyless`: speech for this vendor needs no key (a local OpenAI-compatible server). A new vendor or planner is a new row; code never names one; names live in data rows.",
+  "vendors": {
+    "openai": {"label": "OpenAI", "module": "openai_responses"},
+    "openai-responses": {"module": "openai_responses"},
+    "openai-realtime": {"module": "openai_realtime"},
+    "realtime": {"module": "openai_realtime"},
+    "anthropic": {"label": "Anthropic", "module": "anthropic"},
+    "claude": {"module": "anthropic"},
+    "gemini": {"label": "Gemini", "module": "gemini"},
+    "google": {"module": "gemini"},
+    "gemini-live": {"module": "gemini_live"},
+    "gemini-computer-use": {"module": "gemini_computer_use"},
+    "openrouter": {"label": "OpenRouter", "module": "openrouter"},
+    "deepseek": {"label": "DeepSeek", "module": "deepseek"},
+    "vercel": {"label": "Vercel AI Gateway", "module": "vercel"},
+    "typesafe": {"label": "Typesafe"},
+    "groq": {"label": "Groq"},
+    "openai-compatible": {"module": "openai_compatible", "keyless": true},
+    "ollama": {"module": "openai_compatible"},
+    "lmstudio": {"module": "openai_compatible"},
+    "vllm": {"module": "openai_compatible"},
+    "chatgpt": {"module": "chatgpt", "warm": true, "model_optional": true},
+    "codex": {"module": "chatgpt", "warm": true, "model_optional": true},
+    "fake": {"module": "fake", "model_optional": true}
+  }
+}
