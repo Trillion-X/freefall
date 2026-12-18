@@ -12,8 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from freefall.audio import silent_words
-from freefall.audio.silent_words import SilentWordsFailed, read_silent_words
+from xdive.audio import silent_words
+from xdive.audio.silent_words import SilentWordsFailed, read_silent_words
 
 
 def answering(answer: dict | None, stderr: str = ""):

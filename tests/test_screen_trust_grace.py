@@ -11,9 +11,9 @@ from io import BytesIO
 
 from PIL import Image
 
-from freefall.commands import parse_line
-from freefall.server.dispatch import stale
-from freefall.types import Frame
+from xdive.commands import parse_line
+from xdive.server.dispatch import stale
+from xdive.types import Frame
 
 
 def jpeg(color: str) -> bytes:

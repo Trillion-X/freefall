@@ -8,9 +8,9 @@ import pytest
 from mss.screenshot import ScreenShot
 from PIL import Image
 
-from freefall.screen import MSSBackend
-from freefall.screen import downscale
-from freefall.types import DisplayGeometry
+from xdive.screen import MSSBackend
+from xdive.screen import downscale
+from xdive.types import DisplayGeometry
 
 
 @pytest.mark.parametrize("max_edge", [3, 2])

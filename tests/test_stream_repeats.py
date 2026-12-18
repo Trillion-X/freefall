@@ -6,10 +6,10 @@ import asyncio
 
 import pytest
 
-from freefall.brain.stream_guard import StreamGuard
-from freefall.live.base import LiveEvent
-from freefall.providers.base import Delta
-from freefall.providers.fake import FakeProvider, unreliable
+from xdive.brain.stream_guard import StreamGuard
+from xdive.live.base import LiveEvent
+from xdive.providers.base import Delta
+from xdive.providers.fake import FakeProvider, unreliable
 from test_brain import _clicks, _live
 
 PLAN = 'click 100 200\ntype "cats"\nclick 300 400\npress return\ndone "searched"\n'
@@ -139,7 +139,7 @@ def test_lines_after_a_lost_chunk_never_run():
 
 
 def test_a_live_tool_call_delivered_again_runs_once():
-    from freefall.live.agent import LiveAgent
+    from xdive.live.agent import LiveAgent
 
     ran, replies = [], []
 

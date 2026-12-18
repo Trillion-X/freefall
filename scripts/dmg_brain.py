@@ -275,8 +275,8 @@ def check_target_lock(target: str, root: Path = ROOT) -> dict[str, str]:
 
 
 def macos_minimum(root: Path = ROOT) -> str:
-    """The app's minimum macOS (LSMinimumSystemVersion in app/Resources/Freefall-Info.plist)."""
-    return plistlib.loads((root / "app/Resources/Freefall-Info.plist").read_bytes())["LSMinimumSystemVersion"]
+    """The app's minimum macOS (LSMinimumSystemVersion in app/Resources/xdive-Info.plist)."""
+    return plistlib.loads((root / "app/Resources/xdive-Info.plist").read_bytes())["LSMinimumSystemVersion"]
 
 
 def write_lock(root: Path = ROOT, target: str = "macos") -> None:
@@ -321,7 +321,7 @@ def write_lock(root: Path = ROOT, target: str = "macos") -> None:
     log(f"wrote {lock_file.relative_to(root)} ({len(pins)} packages with hashes)")
 
 
-def check_report(report: dict, pins: dict[str, str], project: str = "freefall") -> list[dict]:
+def check_report(report: dict, pins: dict[str, str], project: str = "xdive") -> list[dict]:
     """Every distribution pip installed must be an exact pin (or the brain
     itself). Returns name, version and archive hash for the manifest."""
     rows, bad = [], []
@@ -397,9 +397,9 @@ def git_head(root: Path) -> str:
 
 
 def stage_tools(brain: Path, root: Path = ROOT) -> list[str]:
-    """Copy the copied tools the brain imports (src/freefall/brain_tools.json: each tool, and the files of it that the
-    brain reads) from the repo's tools/<name>/ into brain/tools/<name>/, where freefall.tools_root looks in the app."""
-    rows = json.loads((root / "src" / "freefall" / "brain_tools.json").read_text(encoding="utf-8"))["tools"]
+    """Copy the copied tools the brain imports (src/xdive/brain_tools.json: each tool, and the files of it that the
+    brain reads) from the repo's tools/<name>/ into brain/tools/<name>/, where xdive.tools_root looks in the app."""
+    rows = json.loads((root / "src" / "xdive" / "brain_tools.json").read_text(encoding="utf-8"))["tools"]
     copied = []
     for name, row in rows.items():
         # `from: registry` rows are the tool registry's copy (private data lives there, never in this public repo):
@@ -562,7 +562,7 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
     manifest = {
         "runtime": dict(RUNTIME, url=RUNTIME_URL),
         "python": PY_REL,
-        "freefall": {"version": _project_version(root), "commit": git_head(root)},
+        "xdive": {"version": _project_version(root), "commit": git_head(root)},
         "dependencies": rows,
     }
     (brain / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -604,7 +604,7 @@ def leak_needles(root: Path = ROOT, home: str | None = None) -> list[bytes]:
 
 
 # The brain's own import package inside the bundled runtime's site-packages.
-PACKAGE = "freefall"
+PACKAGE = "xdive"
 
 
 def _files(top: Path) -> list[Path]:
@@ -624,7 +624,7 @@ def own_files(app: Path) -> list[Path]:
     binaries = [p for p in outside if contents / "MacOS" in p.parents]
     sites = sorted(runtime.glob("lib/python*/site-packages"))
     package = [p for s in sites for p in _files(s / PACKAGE)]
-    dist = [p for s in sites for d in sorted(s.glob("freefall-*.dist-info")) for p in _files(d)]
+    dist = [p for s in sites for d in sorted(s.glob("xdive-*.dist-info")) for p in _files(d)]
     missing = [
         name
         for name, group in (
@@ -655,8 +655,8 @@ def leaks(app: Path, needles: list[bytes], own_needles: list[bytes] | None = Non
 
 SMOKE_IMPORTS = (
     "sys",
-    "freefall.cli",
-    "freefall.server",
+    "xdive.cli",
+    "xdive.server",
     "websockets",
     "PIL",
     "mss",
@@ -748,7 +748,7 @@ def sign(app: Path, identity: str | None, work: Path, local: bool = False) -> No
             stderr=subprocess.DEVNULL,
         )
     subprocess.run(codesign_args(identity, ents, local) + [str(p) for p in exes], check=True, stderr=subprocess.DEVNULL)
-    app_ents = ROOT / "app/Resources/Freefall.entitlements"
+    app_ents = ROOT / "app/Resources/xdive.entitlements"
     subprocess.run(codesign_args(identity, app_ents, local) + [str(app)], check=True, stderr=subprocess.DEVNULL)
     subprocess.run(["codesign", "--verify", "--strict", "--deep", str(app)], check=True)
     kind = "local identity" if local else "Developer ID" if identity else "ad-hoc"

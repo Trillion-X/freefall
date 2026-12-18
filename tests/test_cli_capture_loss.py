@@ -7,14 +7,14 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from freefall import cli, providers
-from freefall.act import backend
-from freefall.act.quartz import DryRunBackend
-from freefall.screen import backends, displays
-from freefall.config import Config
-from freefall.providers.fake import FakeProvider
-from freefall.telemetry import read_run
-from freefall.types import DisplayGeometry
+from xdive import cli, providers
+from xdive.act import backend
+from xdive.act.quartz import DryRunBackend
+from xdive.screen import backends, displays
+from xdive.config import Config
+from xdive.providers.fake import FakeProvider
+from xdive.telemetry import read_run
+from xdive.types import DisplayGeometry
 
 
 @pytest.mark.parametrize("when", ["startup", "between turns", "during turn"])

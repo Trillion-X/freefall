@@ -100,7 +100,7 @@ def _no_real_speech_models(tmp_path_factory: pytest.TempPathFactory, monkeypatch
 def _acting_lock_per_test(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
     """A live brain takes the acting lock (safety/acting.py): each test gets
     its own, never the one in the real home folder."""
-    from freefall.safety import acting
+    from xdive.safety import acting
 
     path = tmp_path_factory.mktemp("acting") / acting.FILE_NAME
     monkeypatch.setattr(acting, "lock_path", lambda: path)
@@ -111,7 +111,7 @@ def _conversation_rows_stay_in_the_test(tmp_path_factory: pytest.TempPathFactory
     """Every line a test hears or says would be kept as a conversation row in the real home folder, where the
     person's seeds keeper reads them as his own words (Dec 16 2026 11:50 PM CST: 82 test lines became his seeds):
     each test keeps its rows in its own folder."""
-    from freefall.server import conversation
+    from xdive.server import conversation
 
     folder = tmp_path_factory.mktemp("conversation")
     monkeypatch.setattr(conversation.Conversation, "__init__", lambda self, data_dir: setattr(self, "folder", folder))
@@ -121,7 +121,7 @@ def _conversation_rows_stay_in_the_test(tmp_path_factory: pytest.TempPathFactory
 def _say_lines_never_reach_this_computers_speakers(monkeypatch: pytest.MonkeyPatch):
     """A voice server running on the test's computer would speak every test's
     `say` lines: tests post to a recorder instead (tests/test_speak.py)."""
-    from freefall.audio import speak
+    from xdive.audio import speak
 
     said: list[tuple[str, str]] = []
 
@@ -144,7 +144,7 @@ def _say_lines_never_reach_this_computers_speakers(monkeypatch: pytest.MonkeyPat
 def _no_installed_freefall_app(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
     """`freefall doctor` looks for xdive.app and its readiness.json: each test
     sees an empty home and no /Applications copy, never this computer's."""
-    from freefall import app_status
+    from xdive import app_status
 
     home = tmp_path_factory.mktemp("app-home")
     monkeypatch.setattr(app_status, "APP_PLACES", (home / "Applications/xdive.app",))
@@ -156,8 +156,8 @@ def _no_installed_freefall_app(tmp_path_factory: pytest.TempPathFactory, monkeyp
 def _tests_do_not_depend_on_the_host(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch):
     import brain_host
 
-    from freefall.safety import gate
-    from freefall.safety.gate import SafetyGate
+    from xdive.safety import gate
+    from xdive.safety.gate import SafetyGate
 
     gate_test = request.node.nodeid.replace("\\", "/").startswith(GATE_TESTS)
     if gate_test:

@@ -11,13 +11,13 @@ from unittest.mock import AsyncMock
 import pytest
 from PIL import Image
 
-from freefall.config import Config
-from freefall.live import DEFAULT_LIVE, FALLBACKS, TOOLS, fallbacks, make_backend
-from freefall.live import interactions as ia
-from freefall.live.fake import FakeLiveBackend
-from freefall.providers.base import ProviderError
-from freefall.server.session import Session
-from freefall.types import Frame
+from xdive.config import Config
+from xdive.live import DEFAULT_LIVE, FALLBACKS, TOOLS, fallbacks, make_backend
+from xdive.live import interactions as ia
+from xdive.live.fake import FakeLiveBackend
+from xdive.providers.base import ProviderError
+from xdive.server.session import Session
+from xdive.types import Frame
 
 KEY = "synthetic-gemini-key-123"
 
@@ -422,9 +422,9 @@ def _duplex_agent(model="gemini-live-duplex-1"):
     from contextlib import contextmanager
     from types import SimpleNamespace
 
-    from freefall.screen import FrameRing
-    from freefall.clock import SessionClock
-    from freefall.live.agent import LiveAgent
+    from xdive.screen import FrameRing
+    from xdive.clock import SessionClock
+    from xdive.live.agent import LiveAgent
 
     sock = FakeSocket()
     b, _ = backend(sock, model=model)

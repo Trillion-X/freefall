@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from freefall import cli
-from freefall.config import ConfigError, load_config
+from xdive import cli
+from xdive.config import ConfigError, load_config
 
 
 @pytest.mark.parametrize("name", ["data_dir", "runs_dir"])

@@ -3,7 +3,7 @@
 import asyncio
 import sys
 
-from freefall.server import wake
+from xdive.server import wake
 
 
 def test_two_lines_for_one_chat_run_one_after_the_other(tmp_path):

@@ -35,7 +35,7 @@ RELEASE = [
 
 
 def test_the_expected_release_passes(tmp_path, capsys):
-    dist = make(tmp_path / "dist", RELEASE + ["freefall.rb"])
+    dist = make(tmp_path / "dist", RELEASE + ["xdive.rb"])
     assert release_files.problems(dist) == []
     assert release_files.main(["x", str(dist)]) == 0
     assert "release files: ok" in capsys.readouterr().out
@@ -75,7 +75,7 @@ def test_sha256sums_must_match_the_files_exactly(tmp_path):
     assert "SHA256SUMS has the wrong SHA-256 for Freefall-macOS.dmg" in release_files.problems(
         make(tmp_path / "b", RELEASE, wrong)
     )
-    ghost = dict(good, **{"freefall.rb": "0" * 64})
+    ghost = dict(good, **{"xdive.rb": "0" * 64})
     assert "SHA256SUMS lists freefall.rb, which is not in the release" in release_files.problems(
         make(tmp_path / "c", RELEASE, ghost)
     )

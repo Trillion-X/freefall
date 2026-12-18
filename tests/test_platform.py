@@ -10,14 +10,14 @@ import pytest
 from brain_host import as_brain_host
 from ws_test_server import socket_dir, ws_connection
 
-from freefall import instant, platforms
-from freefall.brain.prompt import SYSTEM_PROMPT, GUIDE_PROMPT, system_prompt
-from freefall.commands import parse_line
-from freefall.config import Config
-from freefall.safety.gate import SafetyGate
-from freefall.server import Hub
-from freefall.server.dispatch import WireGate
-from freefall.server.session import PLATFORMS, Session
+from xdive import instant, platforms
+from xdive.brain.prompt import SYSTEM_PROMPT, GUIDE_PROMPT, system_prompt
+from xdive.commands import parse_line
+from xdive.config import Config
+from xdive.safety.gate import SafetyGate
+from xdive.server import Hub
+from xdive.server.dispatch import WireGate
+from xdive.server.session import PLATFORMS, Session
 from test_server import frame, send, until
 
 

@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-from freefall.clock import ClockOffset, LineClock, keep_row
+from xdive.clock import ClockOffset, LineClock, keep_row
 
 
 def test_marks_are_set_once_and_derive_ms():
@@ -76,8 +76,8 @@ def test_clock_sync_is_answered_with_the_brain_clock_and_kept_as_a_sample():
 
     import pytest
 
-    from freefall.config import Config
-    from freefall.server.session import Session
+    from xdive.config import Config
+    from xdive.server.session import Session
 
     s = Session(Config(stt="openai-compatible:test"))
     s.emit = AsyncMock()

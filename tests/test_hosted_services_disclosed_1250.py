@@ -21,11 +21,11 @@ from pathlib import Path
 
 import pytest
 
-from freefall import cli
-from freefall import config as config_mod
-from freefall import server as server_mod
-from freefall.config import Config
-from freefall.server.dispatch import MissingKey
+from xdive import cli
+from xdive import config as config_mod
+from xdive import server as server_mod
+from xdive.config import Config
+from xdive.server.dispatch import MissingKey
 
 HOSTED_DECIDER = Config().decider
 HOSTED_STT = Config().stt
@@ -143,7 +143,7 @@ def test_the_linux_appimage_starts_its_brain_with_only_named_hosted():
 def test_session_created_reports_speech_to_text():
     from jsonschema import Draft202012Validator
 
-    from freefall.server.session import Session
+    from xdive.server.session import Session
 
     spec = json.loads((Path(__file__).resolve().parents[1] / "protocol" / "freefall-protocol.v1.json").read_text())
 

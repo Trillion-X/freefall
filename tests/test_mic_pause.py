@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from freefall.audio.speak import Speaker
+from xdive.audio.speak import Speaker
 
 # tests/conftest.py replaces Speaker.stop with a recorder; the stop that drops held lines is this real one.
 REAL_STOP = Speaker.stop
-from freefall.config import Config
-from freefall.server.mic import Mic, phrase, PAUSE_PHRASES
-from freefall.server.session import HEADER, Session
+from xdive.config import Config
+from xdive.server.mic import Mic, phrase, PAUSE_PHRASES
+from xdive.server.session import HEADER, Session
 
 
 def test_pause_phrases_are_data_and_judged_on_the_whole_utterance():
@@ -118,8 +118,8 @@ def test_the_voice_pause_phrase_pauses_before_the_talk_over_stop_can_cancel(monk
         )
         s.hearing = None
         fake_stt = SimpleNamespace(transcribe=AsyncMock(return_value="Pause."))
-        monkeypatch.setattr("freefall.server.session.make_stt", lambda *a, **k: fake_stt)
-        monkeypatch.setattr("freefall.server.session.heard_speech", lambda pcm, rate: True)
+        monkeypatch.setattr("xdive.server.session.make_stt", lambda *a, **k: fake_stt)
+        monkeypatch.setattr("xdive.server.session.heard_speech", lambda pcm, rate: True)
         await s.listen(b"\x10\x00" * 24000)
         assert not s.mic.open and s.mic.how == "voice"
         assert held == ["hold"]

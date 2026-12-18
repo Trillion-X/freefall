@@ -10,7 +10,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import freefall
+import xdive
 
 SRC = Path(freefall.__file__).resolve().parent
 # Files (relative to the package) allowed to keep a wait_for on purpose, with

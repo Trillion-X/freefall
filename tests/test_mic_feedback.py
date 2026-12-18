@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from freefall import audio, cli
-from freefall.config import Config
-from freefall.decide import Answer
+from xdive import audio, cli
+from xdive.config import Config
+from xdive.decide import Answer
 
 SPEECH = "private speech"
 

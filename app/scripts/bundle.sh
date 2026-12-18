@@ -64,7 +64,8 @@ case "$SIGNING" in
   adhoc|stable) ;;
   *) echo "error: FREEFALL_SIGNING must be adhoc or stable, not $SIGNING" >&2; exit 2 ;;
 esac
-LOCAL_KC="$HOME/Library/Keychains/freefall-signing.keychain-db"
+LOCAL_KC="$HOME/Library/Keychains/xdive-signing.keychain-db"
+[ -f "$LOCAL_KC" ] || [ ! -f "$HOME/Library/Keychains/freefall-signing.keychain-db" ] || LOCAL_KC="$HOME/Library/Keychains/freefall-signing.keychain-db"
 SIGNED_WITH=""
 if [ -n "$SIGN_ID" ]; then
   SIGNED_WITH="the identity in FREEFALL_SIGN_ID"
@@ -98,10 +99,10 @@ sign() {
   if [ -n "$SIGN_KC" ]; then codesign --keychain "$SIGN_KC" "$@"; else codesign "$@"; fi
 }
 
-echo "==> swift build -c $CONFIG (FreefallApp, FixtureApp, freefall-client)"
-swift build -c "$CONFIG" --product FreefallApp
+echo "==> swift build -c $CONFIG (XdiveApp, FixtureApp, xdive-client)"
+swift build -c "$CONFIG" --product XdiveApp
 swift build -c "$CONFIG" --product FixtureApp
-swift build -c "$CONFIG" --product freefall-client
+swift build -c "$CONFIG" --product xdive-client
 BIN="$(swift build -c "$CONFIG" --show-bin-path)"
 
 make_app() {
@@ -121,7 +122,7 @@ make_app() {
   if [ "$name" = xdive ]; then
     # The benchmark's model picks (best overall, best value, best local per
     # provider), read by the app for its defaults and the Models page.
-    cp ../src/freefall/model_picks.json "$app/Contents/Resources/model_picks.json"
+    cp ../src/xdive/model_picks.json "$app/Contents/Resources/model_picks.json"
   fi
   printf 'APPL????' > "$app/Contents/PkgInfo"
   if [ -n "$SIGN_ID" ]; then
@@ -134,18 +135,18 @@ make_app() {
 }
 
 mkdir -p "$OUT"
-make_app "xdive" FreefallApp Resources/Freefall-Info.plist Resources/Freefall.entitlements Resources/AppIcon.icns "Resources/talk-modes.json Resources/agent-accounts.json"
+make_app "xdive" XdiveApp Resources/xdive-Info.plist Resources/xdive.entitlements Resources/AppIcon.icns "Resources/talk-modes.json Resources/agent-accounts.json"
 make_app "FixtureApp" FixtureApp Resources/FixtureApp-Info.plist Resources/FixtureApp.entitlements
 # Headless client next to the apps, same signature.
-cp "$BIN/freefall-client" "$OUT/freefall-client"
+cp "$BIN/xdive-client" "$OUT/xdive-client"
 if [ -n "$SIGN_ID" ]; then
-  sign --force --options runtime "$TIMESTAMP" --sign "$SIGN_ID" "$OUT/freefall-client"
+  sign --force --options runtime "$TIMESTAMP" --sign "$SIGN_ID" "$OUT/xdive-client"
 else
-  codesign --force --options runtime --sign - "$OUT/freefall-client"
+  codesign --force --options runtime --sign - "$OUT/xdive-client"
 fi
 
 plutil -lint "$OUT/xdive.app/Contents/Info.plist" "$OUT/FixtureApp.app/Contents/Info.plist" >/dev/null
-echo "==> done: $OUT/xdive.app $OUT/FixtureApp.app $OUT/freefall-client"
+echo "==> done: $OUT/xdive.app $OUT/FixtureApp.app $OUT/xdive-client"
 if [ -z "$SIGN_ID" ]; then
   echo "    signing: ad hoc. Each rebuild drops macOS permissions (Screen Recording, Accessibility, Microphone)."
   echo "    make app signs with a stable identity so they stay; FREEFALL_SIGN_ID signs with a Developer ID (docs/app.md)."

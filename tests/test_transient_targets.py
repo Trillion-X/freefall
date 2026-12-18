@@ -4,12 +4,12 @@ control with the same name behind it."""
 
 import asyncio
 
-from freefall.brain.prompt import system_prompt
-from freefall.commands import parse_line
-from freefall.decide.fake import FakeDecider
-from freefall.elements import parse_table
-from freefall.live.resolve import match_ax
-from freefall.safety.gate import SafetyGate
+from xdive.brain.prompt import system_prompt
+from xdive.commands import parse_line
+from xdive.decide.fake import FakeDecider
+from xdive.elements import parse_table
+from xdive.live.resolve import match_ax
+from xdive.safety.gate import SafetyGate
 
 from brain_host import as_brain_host
 

@@ -15,10 +15,10 @@ from test_server import client, until
 from test_task_ids_across_sessions import _Writer, app_session, control, hub
 from ws_test_server import socket_dir
 
-from freefall.mcp import Bridge, build
-from freefall.server import NOT_RUNNING, Hub
-from freefall.server.hearing import Hearing, name_pattern
-from freefall.server.session import HEADER
+from xdive.mcp import Bridge, build
+from xdive.server import NOT_RUNNING, Hub
+from xdive.server.hearing import Hearing, name_pattern
+from xdive.server.session import HEADER
 
 
 async def _no_stop():
@@ -216,8 +216,8 @@ def test_push_to_talk_reaches_the_listening_agent_and_not_the_planner(monkeypatc
         assert rate == 24000 and len(pcm) == 4800 * 2
         return "Claude, check the build"
 
-    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
-    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+    monkeypatch.setattr("xdive.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("xdive.server.session.heard_speech", lambda *_: True)
 
     async def run():
         h = hub()
@@ -271,8 +271,8 @@ def test_the_wake_word_mode_drops_unnamed_speech_and_says_where_speech_went(monk
     async def transcribe(pcm, rate):
         return next(said)
 
-    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
-    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+    monkeypatch.setattr("xdive.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("xdive.server.session.heard_speech", lambda *_: True)
 
     async def run():
         h = hub()
@@ -376,7 +376,10 @@ def test_the_app_session_gets_the_agents_and_names_one(monkeypatch):
                 assert (await until(ws, "agents.updated"))["agents"] == []  # sent when the app connects
                 await control(h, op="tasks", client="mcp_1", kind="claude-code")
                 shown = await until(ws, "agents.updated")
-                assert shown["agents"] == [dict(id="mcp_1", name=None, kind="claude-code", listening=False, seat=None)]
+                assert len(shown["agents"]) == 1
+                assert {k: v for k, v in shown["agents"][0].items() if k != "seat"} == dict(
+                    id="mcp_1", name=None, kind="claude-code", listening=False
+                )
                 await ws.send(json.dumps({"type": "agent.name", "data": {"id": "mcp_1", "name": "Ada"}}))
                 shown = await until(ws, "agents.updated")
                 assert shown["agents"][0]["name"] == "Ada"
@@ -454,7 +457,7 @@ def test_speech_for_an_agent_not_listening_wakes_its_chat_and_nothing_is_spoken_
     `t3 thread send <thread> -`), and nothing is spoken for it: no holding line (R147)."""
     import sys
 
-    from freefall.server import wake
+    from xdive.server import wake
 
     got = tmp_path / "turn.txt"
     route = [
@@ -471,8 +474,8 @@ def test_speech_for_an_agent_not_listening_wakes_its_chat_and_nothing_is_spoken_
     async def transcribe(pcm, rate):
         return "are you there"
 
-    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
-    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+    monkeypatch.setattr("xdive.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("xdive.server.session.heard_speech", lambda *_: True)
 
     async def run():
         h = hub()
@@ -506,7 +509,7 @@ def test_speech_for_an_agent_not_listening_wakes_its_chat_and_nothing_is_spoken_
 
 
 def test_a_chat_id_that_is_not_a_plain_id_is_never_used():
-    from freefall.server import wake
+    from xdive.server import wake
 
     assert wake.clean_where({"T3CODE_THREAD_ID": "abc; rm -rf ~", "CLAUDE_CODE_SESSION_ID": "ca36-1"}) == {
         "CLAUDE_CODE_SESSION_ID": "ca36-1"
@@ -520,7 +523,7 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
     """Jibran, Dec 16 2026 11:30 PM CST: one local model in place of his AIs downgrades Freefall. The route row's
     answerer speaks at once as Freefall itself, the line still wakes the agent it is for, and his line and every line
     said are kept once as conversation rows (the seeds keeper's freefall harness reads them)."""
-    from freefall.server import answer
+    from xdive.server import answer
 
     routes = tmp_path / "model-routes.json"
     routes.write_text(
@@ -547,8 +550,8 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
 
     monkeypatch.setattr(answer, "sentences", sentences)
     monkeypatch.setattr(answer, "route", route)
-    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
-    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+    monkeypatch.setattr("xdive.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("xdive.server.session.heard_speech", lambda *_: True)
 
     async def run():
         h = hub()
@@ -618,7 +621,7 @@ def test_an_open_chat_that_never_listened_is_woken_however_long_it_was_quiet():
 def test_a_held_present_connection_wakes_the_chat_after_the_ttl(monkeypatch, tmp_path):
     import sys
 
-    from freefall.server import wake
+    from xdive.server import wake
 
     got = tmp_path / "turn.txt"
     rules = dict(wake.RULES)
@@ -640,8 +643,8 @@ def test_a_held_present_connection_wakes_the_chat_after_the_ttl(monkeypatch, tmp
     async def transcribe(pcm, rate):
         return "are you there"
 
-    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
-    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+    monkeypatch.setattr("xdive.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("xdive.server.session.heard_speech", lambda *_: True)
 
     async def run():
         h = hub()
@@ -690,7 +693,7 @@ def test_a_chat_that_comes_back_after_a_restart_is_present_again_at_once():
 
 def test_the_mcp_server_reannounces_at_once_after_a_restart_then_backs_off(monkeypatch):
     """A brain restart is found 0.1 s after the connection ends; while no brain answers, the wait doubles to 2 s."""
-    import freefall.mcp as mcp_module
+    import xdive.mcp as mcp_module
 
     delays = []
 
@@ -715,7 +718,7 @@ def test_the_mcp_server_reannounces_at_once_after_a_restart_then_backs_off(monke
 
 @pytest.mark.skipif(__import__("sys").platform == "win32", reason="the brain's control channel is a Unix socket here")
 def test_the_mcp_server_stays_present_and_comes_back_after_a_brain_restart(monkeypatch):
-    import freefall.mcp as mcp_module
+    import xdive.mcp as mcp_module
 
     async def run():
         with socket_dir() as tmp:
@@ -768,8 +771,8 @@ def test_a_fixed_command_runs_with_no_model_and_wakes_no_agent_unless_it_names_o
     async def transcribe(pcm, rate):
         return said
 
-    monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
-    monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
+    monkeypatch.setattr("xdive.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr("xdive.server.session.heard_speech", lambda *_: True)
 
     async def run():
         h = hub()

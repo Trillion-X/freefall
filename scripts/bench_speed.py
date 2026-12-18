@@ -79,9 +79,9 @@ MODEL_FRAMES = {"planner": 0, "decider": 0}
 
 def count_model_frames():
     """Count images at the model calls of this process; returns the undo."""
-    from freefall.decide.fake import FakeDecider
-    from freefall.providers.chatgpt import ChatGPTProvider
-    from freefall.providers.fake import FakeProvider
+    from xdive.decide.fake import FakeDecider
+    from xdive.providers.chatgpt import ChatGPTProvider
+    from xdive.providers.fake import FakeProvider
 
     saved = [(FakeProvider, "stream", FakeProvider.stream), (ChatGPTProvider, "stream", ChatGPTProvider.stream)]
     saved.append((FakeDecider, "decide", FakeDecider.decide))
@@ -259,8 +259,8 @@ class BenchSTT:
 
 
 def load_pcm(name: str) -> bytes:
-    from freefall.audio import read_wav
-    from freefall.audio.sources import resample
+    from xdive.audio import read_wav
+    from xdive.audio.sources import resample
 
     pcm, rate = read_wav(FIX / f"{name}.wav")
     return resample(pcm, rate, RATE)
@@ -268,7 +268,7 @@ def load_pcm(name: str) -> bytes:
 
 def last_voiced_s(pcm: bytes, rate: int = RATE, threshold_db: float = -40.0) -> float:
     """End of the last voiced 20 ms frame (bench_live's definition of speech end)."""
-    from freefall.audio.vad import rms_dbfs
+    from xdive.audio.vad import rms_dbfs
 
     step = rate // 50 * 2
     end = 0.0
@@ -295,7 +295,7 @@ def make_endpointer(spec: str):
     """A callable fed each sent chunk; True once the utterance has ended."""
     if spec.startswith("release:"):
         return None
-    from freefall.audio.vad import EnergyVAD
+    from xdive.audio.vad import EnergyVAD
 
     vad = EnergyVAD(rate=RATE)
     return lambda chunk: any(e.kind == "end" for e in vad.feed(chunk))
@@ -314,8 +314,8 @@ def fan(n_samples: int, rng: random.Random, level: float = 600.0) -> bytes:
 def replay_cases() -> dict[str, tuple[bytes, bytes]]:
     """name -> (what the mic hears, the speech alone): every bench request,
     plus "Scroll down" followed by a fan and by a cough."""
-    from freefall.audio import read_wav
-    from freefall.audio.sources import resample
+    from xdive.audio import read_wav
+    from xdive.audio.sources import resample
 
     cases = {p.stem: (load_pcm(p.stem),) * 2 for p in sorted(FIX.glob("*.wav"))}
     scroll = load_pcm("scroll")
@@ -331,7 +331,7 @@ def replay(args) -> dict:
     40 ms chunks (no realtime, no brain) with seeded room noise and a 3 s tail.
     Records when it ended relative to the last voiced sample of the speech, and
     whether it ended before that (a cut-off: the rest of the request is lost)."""
-    from freefall.audio.vad import EnergyVAD
+    from xdive.audio.vad import EnergyVAD
 
     rng = random.Random(args.seed)
     step = int(RATE * CHUNK_S) * 2
@@ -601,9 +601,9 @@ async def one_run(port: int, sc: Scenario, pcm: bytes, speech_end_s: float, args
 
 
 async def _run_all(args) -> dict:
-    from freefall.config import load_config
-    from freefall.server import Hub
-    from freefall.server import session as session_mod
+    from xdive.config import load_config
+    from xdive.server import Hub
+    from xdive.server import session as session_mod
     from websockets.asyncio.server import serve
 
     for k in [k for k in os.environ if k.endswith("_API_KEY")]:
@@ -613,7 +613,7 @@ async def _run_all(args) -> dict:
     shutil.rmtree(runs_dir, ignore_errors=True)
     scratch.mkdir(parents=True, exist_ok=True)
     try:
-        from freefall.server import dispatch
+        from xdive.server import dispatch
 
         dispatch.SCRIPTED_VENDORS.clear()  # this process drives only the simulated fixture
     except (ImportError, AttributeError):
@@ -664,7 +664,7 @@ async def _run_all(args) -> dict:
                 r["planner_frames"], r["decider_frames"] = MODEL_FRAMES["planner"], MODEL_FRAMES["decider"]
                 r["model_frames"] = r["planner_frames"] + r["decider_frames"]
                 if codex_settings is not None:
-                    from freefall.providers import chatgpt
+                    from xdive.providers import chatgpt
 
                     await chatgpt.close_all()  # every run starts like a fresh app launch
                 events = []
@@ -776,7 +776,7 @@ def main() -> int:
     args = ap.parse_args()
     if not args.endpoint == "vad" and not args.endpoint.startswith("release:"):
         ap.error("--endpoint is vad or release:MS")
-    import freefall
+    import xdive
 
     print(f"brain from {Path(freefall.__file__).parent}")
     Path(args.scratch).mkdir(parents=True, exist_ok=True)

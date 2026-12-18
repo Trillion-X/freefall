@@ -14,13 +14,13 @@ import re
 
 import pytest
 
-from freefall.commands import parse_line
-from freefall.decide import base as q
-from freefall.decide.fake import FakeDecider
-from freefall.decide import local
-from freefall.decide.local import LocalDecider, risky
-from freefall.elements import parse_table
-from freefall.safety.gate import SafetyGate
+from xdive.commands import parse_line
+from xdive.decide import base as q
+from xdive.decide.fake import FakeDecider
+from xdive.decide import local
+from xdive.decide.local import LocalDecider, risky
+from xdive.elements import parse_table
+from xdive.safety.gate import SafetyGate
 
 from test_elements import payload
 from brain_host import as_brain_host

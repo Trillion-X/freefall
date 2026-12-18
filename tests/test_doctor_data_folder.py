@@ -13,10 +13,10 @@ import stat
 
 import pytest
 
-from freefall import datadir
-from freefall.app_notes import AppNotes
-from freefall.clock import SessionClock
-from freefall.telemetry import Telemetry
+from xdive import datadir
+from xdive.app_notes import AppNotes
+from xdive.clock import SessionClock
+from xdive.telemetry import Telemetry
 
 
 def joined(lines: list[str]) -> str:

@@ -6,8 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from freefall.screen import FrameRing
-from freefall.types import Frame
+from xdive.screen import FrameRing
+from xdive.types import Frame
 
 
 def test_default_wait_wakes_on_push_without_a_poll_timer(monkeypatch):

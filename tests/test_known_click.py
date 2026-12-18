@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from freefall.server.known_click import known_element
+from xdive.server.known_click import known_element
 
 
 def table(*elements):
@@ -52,7 +52,7 @@ def test_a_shown_label_is_clicked_by_number_with_no_planner(monkeypatch):
     def no_planner(*args, **kwargs):
         raise AssertionError("a planner was called for a label the screen shows once")
 
-    monkeypatch.setattr("freefall.server.session.get_provider", no_planner)
+    monkeypatch.setattr("xdive.server.session.get_provider", no_planner)
 
     async def run():
         async with client(mode="background") as (ws, s):

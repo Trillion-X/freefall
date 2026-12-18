@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from freefall import cli
+from xdive import cli
 
 
 @pytest.mark.parametrize("args", [[], ["--text", ""], ["--text", " \t\n"], ["--live", "--text", "  "]])
@@ -44,7 +44,7 @@ def test_text_and_voice_requests_reach_session_setup_unchanged(monkeypatch, args
 
 
 def test_silent_words_become_the_task_text(monkeypatch, capsys):
-    from freefall.audio import silent_words
+    from xdive.audio import silent_words
 
     start = AsyncMock(return_value=0)
     monkeypatch.setattr(cli, "_run_async", start)
@@ -63,7 +63,7 @@ def test_silent_words_become_the_task_text(monkeypatch, capsys):
 
 
 def test_silent_words_not_sure_enough_stop_before_session_setup(monkeypatch, capsys):
-    from freefall.audio import silent_words
+    from xdive.audio import silent_words
 
     start = AsyncMock(return_value=0)
     monkeypatch.setattr(cli, "_run_async", start)

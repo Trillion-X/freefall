@@ -8,9 +8,9 @@ the model id to the pixels the client receives.
 
 import pytest
 
-from freefall.commands import NORM1000, PIXELS, Command, coordinate_space, parse_all
-from freefall.config import Config
-from freefall.providers import get_provider
+from xdive.commands import NORM1000, PIXELS, Command, coordinate_space, parse_all
+from xdive.config import Config
+from xdive.providers import get_provider
 
 W, H = 1920, 1080
 

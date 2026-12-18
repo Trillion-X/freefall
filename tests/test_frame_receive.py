@@ -7,10 +7,10 @@ from unittest.mock import patch
 import pytest
 from PIL import Image
 
-from freefall.screen import encode_jpeg
-from freefall.config import Config
-from freefall.privacy import FrameGuard
-from freefall.server.session import HEADER, Session
+from xdive.screen import encode_jpeg
+from xdive.config import Config
+from xdive.privacy import FrameGuard
+from xdive.server.session import HEADER, Session
 
 
 @pytest.fixture
