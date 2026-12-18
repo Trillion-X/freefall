@@ -371,26 +371,30 @@ struct PopoverView: View {
             return max(0.0, min(1.0, base * spread * ripple))
         }
         let accent: Color = active ? P.canopy : P.ink2.opacity(micHovered ? 0.65 : 0.35)
-        let pulse = active && !(reduceMotion || shotStatic) ? 1.0 + 0.08 * base * (0.5 + 0.5 * sin(t * 11.0)) : 1.0
 
         if let speaker, !speaker.name.isEmpty {
-            CenterWaveView(
-                signal: bands,
-                accent: accent,
-                active: true,
-                compact: false,
-                time: t,
-                reduceMotion: reduceMotion || shotStatic
-            ) {
-                Text(String(speaker.name.prefix(1)).uppercased())
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(P.ink)
-                    .frame(width: 24, height: 24)
-                    .background(Circle().fill(P.glassWell))
-                    .overlay(Circle().stroke(P.canopy.opacity(0.65), lineWidth: 1))
-                    .scaleEffect(pulse)
-                    .accessibilityLabel("\(speaker.name) speaking")
+            HStack(spacing: 12) {
+                LivingOrbView(
+                    level: base,
+                    bands: bands,
+                    time: t,
+                    strandCount: 16,
+                    strength: 0.88,
+                    reduceMotion: reduceMotion || shotStatic
+                )
+                .frame(width: 28, height: 28)
+                .accessibilityLabel("\(speaker.name) speaking")
+
+                CenterWaveView(
+                    signal: bands,
+                    accent: accent,
+                    active: true,
+                    compact: false,
+                    time: t,
+                    reduceMotion: reduceMotion || shotStatic
+                )
             }
+            .padding(.horizontal, 4)
         } else {
             CenterWaveView(
                 signal: bands,
@@ -400,6 +404,7 @@ struct PopoverView: View {
                 time: t,
                 reduceMotion: reduceMotion || shotStatic
             )
+            .padding(.horizontal, 4)
         }
     }
 
@@ -569,15 +574,38 @@ struct PopoverView: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(state.answerIsProblem ? P.cutaway.opacity(0.4) : P.glassBorder, lineWidth: 0.5))
     }
 
+    private var activeTaskActorName: String {
+        if let actor = liveAgents.visible.first(where: { $0.speaking || !($0.working_on?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }) {
+            return actor.name
+        }
+        if let seat = state.agentNames.first, !seat.isEmpty { return seat }
+        return "xdive"
+    }
+
     func now(_ t: TaskRecord) -> some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+        let waitingCount = t.steps.filter { $0.status == .waiting }.count
+        let phaseLabel = waitingCount > 0 ? "Needs your press" : (state.menuBarActivity.displayLabel == .paused ? "Paused" : "Working")
+        let phaseColor: Color = waitingCount > 0 ? P.canopy : (state.menuBarActivity.displayLabel == .paused ? P.ink3 : P.landed)
+        return TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) {
-                    Text(t.title)
-                        .font(T.headline)
+                // Unmistakable WHO + STATE row so you know in 0.2s who is acting and whether they need you.
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(phaseColor)
+                        .frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
+                    Text(activeTaskActorName)
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(P.ink)
                         .lineLimit(1)
-                    Spacer(minLength: 8)
+                    Text("·")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(P.ink3)
+                    Text(phaseLabel)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(waitingCount > 0 ? P.ink : P.ink2)
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
                     Text(elapsed(t.duration))
                         .font(T.mono.monospacedDigit())
                         .foregroundStyle(P.ink2)
@@ -599,7 +627,13 @@ struct PopoverView: View {
                     .accessibilityLabel("Stop task")
                     .help("Stop (Esc twice)")
                 }
-                .padding(.bottom, t.steps.isEmpty ? 0 : 8)
+                .padding(.bottom, 5)
+
+                Text(t.title)
+                    .font(T.headline)
+                    .foregroundStyle(P.ink)
+                    .lineLimit(1)
+                    .padding(.bottom, t.steps.isEmpty ? 0 : 8)
 
                 if !t.steps.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
