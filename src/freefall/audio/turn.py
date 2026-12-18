@@ -17,12 +17,18 @@ Needs onnxruntime (the local-stt extra).
 
 from __future__ import annotations
 
+import json
 import os
+from importlib.resources import files
 from pathlib import Path
 
 import numpy as np
 
 from . import sources
+
+# The model is first asked after this much quiet (src/freefall/hearing.json `line_join.floor_quiet_ms`): a
+# mid-sentence pause of a few hundred ms is not an end, so the route row's earlier points are never asked.
+ASK_FLOOR_MS = int(json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["line_join"]["floor_quiet_ms"])
 
 N_FFT = 400
 HOP = 160
@@ -93,7 +99,7 @@ class Turn:
             self.rate = int(entry["rate"])
             self.samples = int(entry["seconds"] * self.rate)
             self.above = float(entry["finished_above"])
-            self.ask_after_ms = tuple(sorted(int(q) for q in entry["ask_after_quiet_ms"]))
+            self.ask_after_ms = tuple(sorted(q for q in (int(p) for p in entry["ask_after_quiet_ms"]) if q >= ASK_FLOOR_MS))
             path = _cached(entry["model"], entry["file"], entry["revision"])
         except (KeyError, TypeError, ValueError) as exc:
             raise TurnModelMissing(f"the turn entry of the answer row is incomplete ({exc})") from exc
