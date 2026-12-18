@@ -827,11 +827,21 @@ class Session:
             except Exception:
                 raise exc from None
 
+    def listener_for(self, row: dict):
+        """The listening AI this actor row is, matched by its name; None when it is not listening here."""
+        if self.hearing is None or not isinstance(row.get("name"), str):
+            return None
+        wanted = row["name"].casefold()
+        return next((x for x in self.hearing.alive() if x.name and x.name.casefold() == wanted), None)
+
     async def fan_line(self, text: str, spoken: bool) -> bool:
-        """A line for several AIs (two or more named, or every AI), or a typed hand-out (`hand out: a | b`), goes
-        through the fan-out: each matching AI is reached at once and writes its own row, and Freefall says each answer
-        in its actor's voice. False for a line that names one AI or none, which the one-listener path takes as before
-        (V23, V32)."""
+        """A line goes through the fan-out (V23, V32): a typed hand-out (`hand out: a | b`); a line that names two or
+        more AIs; a line for every AI; or an unaddressed line whose words fit the work of one or more AIs (fan_out.fit,
+        actors.json `fit`). Each target gets the line at once: a listening AI in its own queue (Hearing.hand_to), the
+        others by their route, each writing its own row with ms; Freefall says each answer in its actor's voice. A line
+        that names exactly one AI, or fits nobody, returns False and the one-listener path takes it as before."""
+        from ..actors import load_settings
+
         rows = fan_out.live_routes(self.fan_rows())
         tasks = fan_out.hand_out_tasks(text)
         if tasks is not None:
@@ -841,12 +851,43 @@ class Session:
                 await self.emit("error", code="hand_out_refused", message=str(exc))
                 return True
         else:
-            every = fan_out.every(text)
-            if not every and len(fan_out.matched(text, rows)) < 2:
+            named = fan_out.matched(text, rows)
+            if fan_out.every(text):
+                targets = rows
+            elif len(named) >= 2:
+                targets = named
+            elif named:
                 return False
+            elif not spoken or self.addressed_only:
+                return False  # a typed line keeps the planner; talk mode answers only a named AI
+            else:
+                targets = fan_out.fit(text, rows, load_settings())
+                if not targets:
+                    return False
             if spoken:
                 self.conversation.keep("person", None, text)
-            written = await fan_out.fan_out(text, rows, self.fan_sink, all_ais=every)
+            written, reached = [], []
+            for row in targets:
+                listener = self.listener_for(row)
+                if listener is None:
+                    reached.append(row)
+                    continue
+                self.hearing.hand_to(listener, text)
+                written.append(
+                    self.fan_sink(
+                        {
+                            "kind": "answer",
+                            "actor": row["name"],
+                            "chat": row.get("chat"),
+                            "computer": row.get("computer"),
+                            "status": "delivered",
+                            "words": "Handed to the AI listening under this name.",
+                            "ms": 0,
+                        }
+                    )
+                )
+            if reached:
+                written += await fan_out.fan_out(text, rows, self.fan_sink, targets=reached)
         for row in written:
             if row.get("kind") in ("answer", "task") and row.get("status") == "answered" and row.get("words"):
                 if self.speaker is not None:

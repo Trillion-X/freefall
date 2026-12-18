@@ -32,6 +32,7 @@ WAIT_S = 30.0
 EVERY = re.compile(r"\b(every|all)\b(\s+of)?(\s+the)?\s+(ai|ais|agent|agents|assistant|assistants)\b|\beveryone\b", re.I)
 # A typed hand-out: `hand out: one task | another task | a third`, one task for each live actor, in order.
 HAND_OUT = re.compile(r"^\s*hand\s+out\s*:\s*(.*)$", re.I | re.S)
+WORD = re.compile(r"[^\W_]+")
 
 Sink = Callable[[dict], dict]
 
@@ -168,12 +169,29 @@ async def _track(row: dict, text: str, wait_s: float, kind: str, sink: Sink) -> 
                 del _in_flight[chat]
 
 
-async def fan_out(line: str, rows: list[dict], sink: Sink, wait_s: float = WAIT_S, all_ais: bool = False) -> list[dict]:
-    """Every actor the line names (every actor when `all_ais`) is reached at once; each writes its own answer row.
-    Returns the rows written (a run that was stopped writes its row and is left out of the list)."""
-    targets = rows if all_ais else matched(line, rows)
+def fit(line: str, rows: list[dict], settings: dict) -> list[dict]:
+    """The actor rows whose work the line fits: a content word of the line (not a stop word, at least `min_chars`
+    long; actors.json `fit`) appears in the row's working_on or name. Every such row is a target: any of them may take
+    the new job. A line that fits nobody returns [] and the one-listener path takes it."""
+    rule = settings["fit"]
+    stop = set(rule["stop_words"])
+    words = {w for w in WORD.findall(line.lower()) if w not in stop and len(w) >= rule["min_chars"]}
+    if not words:
+        return []
+    return [
+        row
+        for row in rows
+        if words & set(WORD.findall(f"{row.get('working_on') or ''} {row.get('name') or ''}".lower()))
+    ]
+
+
+async def fan_out(line: str, rows: list[dict], sink: Sink, wait_s: float = WAIT_S, targets: list[dict] | None = None) -> list[dict]:
+    """Each target (default: the actors the line names) is reached at once; each writes its own answer row. Returns the
+    rows written (a run that was stopped writes its row and is left out of the list)."""
+    if targets is None:
+        targets = matched(line, rows)
     if not targets:
-        return [sink({"kind": "none", "words": "No actor was named, so nothing was sent."})]
+        return []
     results = await asyncio.gather(
         *(_track(row, line, wait_s, "answer", sink) for row in targets), return_exceptions=True
     )

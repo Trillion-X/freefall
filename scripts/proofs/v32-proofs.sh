@@ -38,7 +38,7 @@ WAIT=${V32_WAIT_S:-180}
 stamp() { date '+%H:%M:%S %Z'; }
 
 usage() {
-    echo "usage: sh scripts/proofs/v32-proofs.sh p1|p2|p3|p4|dry|g1|g2|g3|g4|u1"
+    echo "usage: sh scripts/proofs/v32-proofs.sh p1|p2|p3|p4|p5|dry|g1|g2|g3|g4|u1"
     echo "  p1-p4 and dry run on this Mac with fixture actors; g1-g4 and u1 need the installed build and the person."
     exit 2
 }
@@ -64,10 +64,10 @@ fresh_work() {
         ACTORS="$WORK/actors.json"
         cat > "$ACTORS" <<EOF
 [
- {"name": "Ada", "chat": "chat-a", "computer": "this Mac", "route": ["sh", "$ROUTE", "Ada"]},
- {"name": "Bo", "chat": "chat-b", "computer": "this Mac", "route": ["sh", "$ROUTE", "Bo"]},
- {"name": "Cy", "chat": "chat-c", "computer": "this Mac", "route": ["sh", "$ROUTE", "Cy"]},
- {"name": "Dee", "chat": "chat-d", "computer": "this Mac", "route": ["freefall-v32-no-such-route"]}
+ {"name": "Ada", "chat": "chat-a", "computer": "this Mac", "working_on": "editing the Premiere Pro timeline for the launch video", "route": ["sh", "$ROUTE", "Ada"]},
+ {"name": "Bo", "chat": "chat-b", "computer": "this Mac", "working_on": "writing release notes", "route": ["sh", "$ROUTE", "Bo"]},
+ {"name": "Cy", "chat": "chat-c", "computer": "this Mac", "working_on": "building title animations in motion graphics", "route": ["sh", "$ROUTE", "Cy"]},
+ {"name": "Dee", "chat": "chat-d", "computer": "this Mac", "working_on": "reviewing the billing code", "route": ["freefall-v32-no-such-route"]}
 ]
 EOF
     fi
@@ -233,6 +233,21 @@ p4() {
     fi
 }
 
+p5() {
+    echo "P5 one unaddressed spoken line reaches the AIs whose work it fits, through the real brain ($(stamp))"
+    if ! brain_up; then verdict 1 p5 "the brain did not start"; return 1; fi
+    brain_say 8 "spoken:hey I want you to add a title card to the Premiere timeline" > "$WORK/say.out" 2>&1
+    brain_down
+    readback
+    got=$(actors_of answer | sort | tr '\n' ' ')
+    echo "P5 facts: answer rows for: $got (Ada works on the Premiere timeline, Cy on title animations, Bo and Dee do not fit)"
+    if [ "$got" = "Ada Cy " ]; then
+        verdict 0 p5 "the line reached Ada and Cy, the two AIs whose work it fits, and no other"
+    else
+        verdict 1 p5 "the rows read above do not show the line reaching exactly the fitting AIs"
+    fi
+}
+
 # The brain's own stop test on a phrase: prints True or False.
 stop_check() {
     $PY -c 'import sys; from freefall.audio.utterance import is_stop; print(is_stop(sys.argv[1]))' "$1"
@@ -377,6 +392,7 @@ case "${1:-}" in
     p2) p2 ;;
     p3) p3 ;;
     p4) p4 ;;
+    p5) p5 ;;
     dry) dry ;;
     g1) g1 ;;
     g2) g2 ;;

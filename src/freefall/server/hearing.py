@@ -307,6 +307,22 @@ class Hearing:
         listener.wake.set()
         return heard
 
+    def hand_to(self, listener: Listener, text: str) -> dict:
+        """Give `text` to this listener (the fan-out's target), by the same steps deliver takes for one listener: its
+        queue and wake, or its chat when it is not listening (on_unanswered). Returns the utterance."""
+        heard = dict(
+            text=text,
+            heard_at=self.now().isoformat(timespec="seconds"),
+            addressed=listener.name,
+            to=listener.name or listener.kind or listener.client,
+        )
+        self.talking_to = (listener.client, self.clock())
+        if not listener.waiting and self.on_unanswered is not None and self.on_unanswered(listener, heard):
+            return heard
+        listener.heard.append(heard)
+        listener.wake.set()
+        return heard
+
     async def next(
         self, client: str, name: str | None, timeout_s: float, gone=None, kind=None, background: bool = False
     ) -> dict | None:
