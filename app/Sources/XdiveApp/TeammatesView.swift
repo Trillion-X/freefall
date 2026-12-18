@@ -83,6 +83,7 @@ enum ActiveActors {
 struct TeammatesView: View {
     let actors: [ActorSeen]
     var connectedNames: Set<String> = []
+    var speechLevel: Double = 0
     @State private var focusedActorID: String?
 
     private var strip: ActiveActors.Strip {
@@ -98,10 +99,11 @@ struct TeammatesView: View {
         let current = strip
         if !current.visible.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     ForEach(current.visible) { actor in
                         ActorChip(
                             actor: actor,
+                            speechLevel: speechLevel,
                             selected: focusedActorID == actor.id,
                             onTap: {
                                 withAnimation(Theme.Motion.snappy) {
@@ -151,23 +153,17 @@ struct TeammatesView: View {
     }
 }
 
-/// One live agent chip: status dot + short name on restrained concentric glass chip.
+/// One live agent chip: living hand-drawn character avatar + short name on restrained concentric glass chip.
 private struct ActorChip: View {
     let actor: ActorSeen
+    var speechLevel: Double = 0
     var selected = false
     var onTap: () -> Void = {}
-    @State private var pulse = false
     @State private var hovered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isWorking: Bool {
         guard let work = actor.working_on else { return false }
         return !work.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var dotColor: Color {
-        if actor.speaking { return P.canopy }
-        return isWorking ? P.ink : P.ink3
     }
 
     private var displayName: String { ActiveActors.shortName(for: actor.name) }
@@ -182,36 +178,28 @@ private struct ActorChip: View {
     var body: some View {
         let isRaised = selected || actor.speaking
         return Button(action: onTap) {
-            HStack(spacing: 6) {
-                ZStack {
-                    if actor.speaking && !reduceMotion {
-                        Circle()
-                            .fill(P.canopy.opacity(pulse ? 0.0 : 0.34))
-                            .frame(width: 5.5, height: 5.5)
-                            .scaleEffect(pulse ? 2.0 : 1.0)
-                            .animation(.easeOut(duration: 1.2).repeatForever(autoreverses: false), value: pulse)
-                    }
-                    Circle()
-                        .fill(dotColor)
-                        .frame(width: 5.5, height: 5.5)
-                }
-                .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                LivingActorAvatar(
+                    actorId: displayName,
+                    size: 20,
+                    speaking: actor.speaking,
+                    speechLevel: speechLevel
+                )
 
                 Text(displayName)
                     .font(.system(size: 11.5, weight: isRaised ? .semibold : .medium))
                     .foregroundStyle(isRaised ? P.ink : P.ink2)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.leading, 8)
-            .padding(.trailing, 9)
+            .padding(.leading, 3.5)
+            .padding(.trailing, 7)
             .frame(height: 26)
             .glassControlFace(elevated: isRaised, hovered: hovered, cornerRadius: Theme.Radius.button)
         }
         .buttonStyle(TactilePressStyle())
         .onHover { hovered = $0 }
         .help(tooltip)
-        .onAppear { if actor.speaking { pulse = true } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(actor.name)
         .accessibilityValue(actor.speaking ? "speaking" : (isWorking ? "working" : "ready"))

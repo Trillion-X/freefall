@@ -392,9 +392,13 @@ struct PopoverView: View {
         VStack(alignment: .leading, spacing: 8) {
             mode
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 if !liveAgents.visible.isEmpty {
-                    TeammatesView(actors: state.actors, connectedNames: connectedActorNames)
+                    TeammatesView(
+                        actors: state.actors,
+                        connectedNames: connectedActorNames,
+                        speechLevel: state.overlay.model.micLevel
+                    )
                 } else {
                     Spacer(minLength: 0)
                 }
@@ -552,8 +556,12 @@ struct PopoverView: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(state.answerIsProblem ? P.cutaway.opacity(0.4) : P.glassBorder, lineWidth: 0.5))
     }
 
+    private var activeTaskActor: ActorSeen? {
+        liveAgents.visible.first(where: { $0.speaking || !($0.working_on?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) })
+    }
+
     private var activeTaskActorName: String {
-        if let actor = liveAgents.visible.first(where: { $0.speaking || !($0.working_on?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }) {
+        if let actor = activeTaskActor {
             return actor.name
         }
         if let seat = state.agentNames.first, !seat.isEmpty { return seat }
@@ -563,15 +571,16 @@ struct PopoverView: View {
     func now(_ t: TaskRecord) -> some View {
         let waitingCount = t.steps.filter { $0.status == .waiting }.count
         let phaseLabel = waitingCount > 0 ? "Needs your press" : (state.menuBarActivity.displayLabel == .paused ? "Paused" : "Working")
-        let phaseColor: Color = waitingCount > 0 ? P.canopy : (state.menuBarActivity.displayLabel == .paused ? P.ink3 : P.landed)
         return TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
             VStack(alignment: .leading, spacing: 0) {
                 // Unmistakable WHO + STATE row so you know in 0.2s who is acting and whether they need you.
                 HStack(spacing: 6) {
-                    Circle()
-                        .fill(phaseColor)
-                        .frame(width: 6, height: 6)
-                        .accessibilityHidden(true)
+                    LivingActorAvatar(
+                        actorId: ActiveActors.shortName(for: activeTaskActorName),
+                        size: 20,
+                        speaking: activeTaskActor?.speaking ?? false,
+                        speechLevel: state.overlay.model.micLevel
+                    )
                     Text(activeTaskActorName)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(P.ink)
@@ -674,21 +683,23 @@ struct PopoverView: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
         let working = workingAgentCount
         let summaryLabel: String = working > 0 ? "\(working) working" : "Controls"
-        let dotPalette: [Color] = [P.ink, P.ink2, P.ink3]
-        let dotCount = working > 0 ? min(working, 3) : 0
+        let footerActors = Array(liveAgents.visible.prefix(3))
 
         return HStack(spacing: 4) {
             Button {
                 withAnimation(.easeOut(duration: 0.18)) { controlsOpen.toggle() }
             } label: {
                 HStack(spacing: 6) {
-                    if dotCount > 0 {
-                        HStack(spacing: -3) {
-                            ForEach(0..<dotCount, id: \.self) { idx in
-                                Circle()
-                                    .fill(dotPalette[idx % dotPalette.count])
-                                    .frame(width: 7, height: 7)
-                                    .overlay(Circle().stroke(P.surface, lineWidth: 1))
+                    if !footerActors.isEmpty {
+                        HStack(spacing: -5) {
+                            ForEach(footerActors) { actor in
+                                LivingActorAvatar(
+                                    actorId: ActiveActors.shortName(for: actor.name),
+                                    size: 16,
+                                    speaking: actor.speaking,
+                                    speechLevel: state.overlay.model.micLevel
+                                )
+                                .overlay(Circle().stroke(P.surface, lineWidth: 1))
                             }
                         }
                         .accessibilityHidden(true)
@@ -748,7 +759,7 @@ private struct DrawerCapabilityButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Image(systemName: icon)
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(active ? P.canopy : P.ink2)
@@ -756,8 +767,9 @@ private struct DrawerCapabilityButton: View {
                     .font(.system(size: 11.5, weight: active ? .semibold : .medium))
                     .foregroundStyle(active ? P.ink : P.ink2)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 7.5)
             .frame(height: 26)
             .glassControlFace(elevated: active, hovered: hovered, cornerRadius: Theme.Radius.button)
         }

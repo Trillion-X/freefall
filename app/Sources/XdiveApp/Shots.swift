@@ -39,6 +39,7 @@ enum Shots {
                 let canvas = popoverPreviewCanvas(state: state, isDark: isDark, expanded: expanded)
                     .environment(\.colorScheme, scheme)
                     .environment(\.popoverShotStatic, true)
+                    .environment(\.livingAvatarStatic, true)
                 let renderer = ImageRenderer(content: canvas)
                 renderer.scale = 2
                 var rendered: CGImage?
