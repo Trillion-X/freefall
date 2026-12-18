@@ -81,13 +81,13 @@ def crop_png(frame, a):
 READS_ITS_FRAME = frozenset({"inspect"})
 
 
-def stale(cmd, frame, latest, now):
+def stale(cmd, frame, latest):
     if cmd.verb in ELEMENT_REF_VERBS:
         return False  # the client re-reads the element itself before acting
     if cmd.verb in READS_ITS_FRAME:
         return False  # posts no input; its zoom comes from the turn's own frame (public #938)
     point = target(cmd, frame)
-    if not point or latest is frame or now - frame.t <= 1.5:
+    if not point or latest is frame:
         return False
     if (frame.width, frame.height, frame.meta.get("display")) != (
         latest.width,
@@ -279,7 +279,7 @@ class WireSink(Executor):
                 s.last_scroll = (s.clock.now(), cmd.args["dx"], cmd.args["dy"])
             return res
         s.validate_mode(s.mode)
-        if stale(cmd, frame, s.ring.newest(), s.clock.now()):
+        if stale(cmd, frame, s.ring.newest()):
             return ExecResult(cmd, error="stale_target")
         if cmd.verb == "inspect":
             await s.emit("ink.draw", shape="rect", params=cmd.args, color="#4285ff", ttl_ms=1200)

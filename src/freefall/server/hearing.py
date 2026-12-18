@@ -109,6 +109,8 @@ class Hearing:
         self.talking_to: tuple[str, float] | None = None
         # True when this agent's chat can be handed a new turn (Hub: a wake.json route it has, found on this Mac).
         self.can_wake: Callable[[Listener], bool] = lambda listener: False
+        # True while the mic is paused (mic.py): nothing is heard, so every waiting listen returns now and holds.
+        self.mic_closed = False
 
     def held(self, listener: Listener) -> bool:
         """Its chat is open: the MCP server of its connection holds a `present` connection to the brain."""
@@ -118,6 +120,14 @@ class Hearing:
     def present(self, listener: Listener) -> bool:
         """It counts as there: it called the brain within the TTL, waits in listen, or its chat is open."""
         return self.clock() - listener.active <= self.ttl_s or listener.waiting > 0 or self.held(listener)
+
+    def mic_paused(self, paused: bool) -> None:
+        """While the mic is closed nothing is heard: every waiting listen returns now. Every AI keeps its chat open
+        (present, held and TTL are unchanged), so it holds."""
+        self.mic_closed = paused
+        if paused:
+            for listener in self.listeners.values():
+                listener.wake.set()
 
     def agent_of(self, client: str) -> Listener | None:
         """The agent behind connection `client`: the one listening under a name there (most recent), else the

@@ -21,6 +21,11 @@ from freefall.server.hearing import Hearing, name_pattern
 from freefall.server.session import HEADER
 
 
+async def _no_stop():
+    """The fake speaker's stop(): nothing is playing, so there is nothing to stop."""
+    return None
+
+
 async def held_open(hub, **req):
     """A control request whose caller keeps its end open while it waits,
     as the MCP bridge does (control() hangs up right after sending)."""
@@ -456,7 +461,10 @@ def test_speech_for_an_agent_not_listening_wakes_its_chat_and_a_holding_line_fol
             async with app_session(h, tmp, "app") as (ws, s):
                 said = []
                 s.speaker = SimpleNamespace(
-                    say=lambda text, voice=None: said.append(text), own_voice=lambda text: False
+                    say=lambda text, voice=None: said.append(text),
+                    own_voice=lambda text: False,
+                    busy=False,
+                    stop=_no_stop,
                 )
                 await control(
                     h,
@@ -533,7 +541,11 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
                 s.conversation.folder = tmp_path / "conversation"
                 said = []
                 s.speaker = SimpleNamespace(
-                    say=lambda text, voice=None: said.append(text), speaking=False, own_voice=lambda text: False
+                    say=lambda text, voice=None: said.append(text),
+                    speaking=False,
+                    own_voice=lambda text: False,
+                    busy=False,
+                    stop=_no_stop,
                 )
                 started = []
 
@@ -622,7 +634,12 @@ def test_a_held_present_connection_wakes_the_chat_after_the_ttl(monkeypatch, tmp
         h = hub()
         with socket_dir() as tmp:
             async with app_session(h, tmp, "app") as (ws, s):
-                s.speaker = SimpleNamespace(say=lambda text, voice=None: None, own_voice=lambda text: False)
+                s.speaker = SimpleNamespace(
+                    say=lambda text, voice=None: None,
+                    own_voice=lambda text: False,
+                    busy=False,
+                    stop=_no_stop,
+                )
                 reader = asyncio.StreamReader()
                 req = dict(
                     op="present",

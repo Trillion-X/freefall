@@ -334,6 +334,10 @@ class Hub:
                 return
             if req.get("op") == "listen":
                 result = {"value": (heard := await self.listen(reader, client, req))}
+            elif req.get("op") == "mic":  # the one row a gesture writes: {"op": "mic", "state": "paused"|"open"}
+                for s in list(self.sessions):
+                    await s.set_mic(req.get("state"), how=str(req.get("how") or client or "control")[:40])
+                result = {"value": "ok"}
             elif req.get("op") == "whoami":
                 if not isinstance(client, str):
                     raise ValueError("whoami needs a client")

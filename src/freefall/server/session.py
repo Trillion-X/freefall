@@ -22,6 +22,7 @@ from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.speak import Speaker
 from . import answer
 from .conversation import PLANNER_NAME, Conversation
+from .mic import Mic
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
@@ -264,6 +265,7 @@ class Session:
         # `voice` is the voice row the client now acting asked for (MCP:
         # FREEFALL_VOICE); None = config `voice`, else the server's default.
         self.speaker = Speaker.from_config(cfg)
+        self.mic = Mic()  # open, or paused (mic.py; R146)
         self.voice = None
         self.said_by = None  # the name of the AI whose lines are being said now (conversation rows)
         # voices.set lives on the Hub's Hearing, shared with every MCP call.
@@ -539,6 +541,9 @@ class Session:
         kind, ts, seq = HEADER.unpack_from(msg)
         if not math.isfinite(ts) or ts < 0:
             raise ValueError("invalid timestamp")
+        if kind == 2 and not self.mic.open:
+            self.mic.frames_dropped += 1  # paused: no frame reaches the brain (mic.py, R146)
+            return
         payload = msg[HEADER.size :]
         if kind == 2 and self.live is not None:
             if len(payload) % 2:
@@ -685,6 +690,23 @@ class Session:
         await self.hear_utterance(pcm)
         await self.emit("input.audio.ended")
 
+    async def set_mic(self, state, how: str = "app") -> None:
+        """The mic closes (paused) or opens. Paused: the voices stop and every AI holds; the lines not yet said are
+        kept and said again on resume (lead decision D6: pause holds, it does not cancel; "stop" cancels)."""
+        if not isinstance(state, str):
+            raise ValueError("mic state is open or paused")
+        t0 = time.perf_counter()
+        self.mic.set(state, how)
+        if self.hearing is not None:
+            self.hearing.mic_paused(not self.mic.open)
+        if self.speaker is not None:
+            if self.mic.open:
+                self.speaker.release()
+            else:
+                await self.speaker.hold()
+        log(f"mic: {state} by {how} in {(time.perf_counter() - t0) * 1000:.1f} ms")
+        await self.emit("mic.state", state=state, how=how)
+
     async def listen(self, pcm, early=None):
         try:
             failure = None
@@ -708,6 +730,10 @@ class Session:
                 return
             if self.speaker is not None and self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
+                return
+            if self.mic.heard_pause(text):
+                # The pause phrase is judged before the talk-over stop below, so a pause holds the lines, never cancels them.
+                await self.set_mic("paused", how="voice")
                 return
             if self.speaker is not None and self.speaker.busy:
                 # The person talked over a line (Jibran, Dec 17 2026 2:30 PM CST: "you kept talking when I started
@@ -852,6 +878,8 @@ class Session:
                 # Readers wake on a push; this frame may only match now that
                 # its capture time is known (_settle, ring.shows_after).
                 self.ring.notify()
+            case "mic.set":
+                await self.set_mic(d.get("state"), how=str(d.get("how") or "app")[:40])
             case "input.audio.end":
                 if self.audio_overflow:
                     self.audio_overflow = False
