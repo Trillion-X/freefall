@@ -21,7 +21,7 @@ from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.speak import Speaker
 from . import answer
-from .mic import Mic
+from .mic import RESUME_PHRASES, Mic
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
@@ -703,7 +703,7 @@ class Session:
             else:
                 await self.speaker.hold()
         log(f"mic: {state} by {how} in {(time.perf_counter() - t0) * 1000:.1f} ms")
-        await self.emit("mic.state", state=state, how=how)
+        await self.emit("mic.state", state=state, how=how, resume_phrases=RESUME_PHRASES)
 
     async def listen(self, pcm, early=None):
         try:

@@ -203,12 +203,26 @@ public final class ClientSession {
     public private(set) var micPaused = false
     /// Called with the mic state whenever it changes (true: paused).
     public var onMicState: ((Bool) -> Void)?
+    /// The resume phrases the brain sent (mic.state); the app listens on this device for them while paused.
+    var micResumePhrases: [String] = []
+    let spotter = ResumeSpotter()
 
     /// Pause (true) or resume (false) the mic. Applied here at once, so no frame leaves while the brain answers.
     public func setMicPaused(_ paused: Bool) {
+        applyMicPaused(paused)
+        send(EventType.micSet, MicState(state: paused ? "paused" : "open", how: "app"), whilePaused: true)
+    }
+
+    /// Paused: the local resume spotter listens (no frame leaves). Resumed: it stops.
+    func applyMicPaused(_ paused: Bool) {
         micPaused = paused
         onMicState?(paused)
-        send(EventType.micSet, MicState(state: paused ? "paused" : "open", how: "app"), whilePaused: true)
+        if paused {
+            spotter.onMatch = { [weak self] in self?.setMicPaused(false) }
+            spotter.start(phrases: micResumePhrases)
+        } else {
+            spotter.stop()
+        }
     }
 
     /// Speaks `say` lines; nil = silent. Replaceable (tests use a fake).
@@ -534,6 +548,7 @@ public final class ClientSession {
     }
 
     public func sendAudio(_ chunk: Data, seq: UInt32) {
+        if micPaused { spotter.feed(chunk); return }  // paused: on this device only, never to the brain
         guard mayTalk else { return }
         connection.send(media: MediaFrame(kind: .pcm16, ts: clock.now(), seq: seq, payload: chunk))
     }
@@ -852,8 +867,8 @@ public final class ClientSession {
         switch env.type {
         case EventType.micState:
             if let m = try? env.payload(MicState.self) {
-                micPaused = m.state == "paused"
-                onMicState?(micPaused)
+                micResumePhrases = m.resume_phrases ?? micResumePhrases
+                applyMicPaused(m.state == "paused")
             }
         case EventType.sessionCreated:
             guard !brainVerified else { return }  // one per session
