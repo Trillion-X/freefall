@@ -628,7 +628,7 @@ class Session:
                         self._ends_pending += 1
                         asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm, clock, finished))
                 # A line that starts while the person is already talking is scored the same way as one they start
-                # talking over (Jibran, Dec 17 2026 4:08 PM CST: "You're still talking while I'm talking right now").
+                # talking over (the person, Dec 17 2026 4:08 PM CST: "You're still talking while I'm talking right now").
                 if self.sounding and self.onset is None and self.speaker is not None and self.speaker.busy:
                     transport = output_transport()
                     if transport is not None and transport not in STOP_ON_ONSET["loudspeaker_transports"]:
@@ -880,7 +880,7 @@ class Session:
                 await self.set_mic("paused", how="voice")
                 return
             if self.speaker is not None and self.speaker.busy:
-                # The person talked over a line (Jibran, Dec 17 2026 2:30 PM CST: "you kept talking when I started
+                # The person talked over a line (the person, Dec 17 2026 2:30 PM CST: "you kept talking when I started
                 # talking"): their words are not this Mac's own voice, so every line playing or waiting stops now.
                 # Judged on the words, not on loudness: the microphone also hears this Mac's speaker, so a loudness
                 # onset would stop every line on its own sound.

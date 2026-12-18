@@ -16,7 +16,7 @@ consent step:
 
 1. Providers with a key whose best overall pick passed every safety check,
    cheapest per task first (today OpenAI gpt-6-luna, then OpenRouter with
-   Claude Haiku 5.5).
+   its cheap small model).
 2. The ChatGPT plan, when the Codex CLI is signed in with ChatGPT.
 3. Any other provider with a key, in the app's Settings order, unless its
    default model failed a safety check in the benchmark (Gemini 3.1 Flash
