@@ -951,7 +951,7 @@ class Session:
                 # The pause phrase is judged before the talk-over stop below, so a pause holds the lines, never cancels them.
                 await self.set_mic("paused", how="voice")
                 return
-            if self.speaker is not None:
+            if self.speaker is not None and getattr(self.speaker, "base_url", None):
                 # "<seat> speak faster", "everyone slower", "<seat> speak at 2.75x" (V51): the speed row changes and the
                 # reply is said back in that seat's voice. A command never stops the line playing.
                 try:

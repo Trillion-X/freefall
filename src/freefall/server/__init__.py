@@ -113,7 +113,7 @@ class Hub:
         self._nonces = set()  # owner nonces already used: a proof is good once
         # The MCP clients listening for what the user says (hearing.py),
         # shared by every session: a reconnecting app keeps its listeners.
-        voice_base = self.cfg.base_urls.get("voice-local", "")
+        voice_base = self.cfg.base_urls.get("voice-local", "") if self.cfg is not None else ""
         self.hearing = Hearing(seats=seats_from_config(voice_base))
         if self.hearing.seats is not None:
             self.hearing.on_new_seat = lambda seat, listener: seats_greet(voice_base, seat["name"], seat["voice"])
@@ -123,6 +123,7 @@ class Hub:
         self.hearing.on_unanswered = self.wake_chat
         self.hearing.can_wake = lambda listener: wake.command(listener.where) is not None
         self._telling: set[asyncio.Task] = set()
+        self._control_tasks: set[asyncio.Task] = set()  # control requests in flight
 
     async def refresh_actors_forever(self) -> None:
         """Every refresh_seconds, read the actor rows (freefall/actors.py, the one data function) and give them to
@@ -210,7 +211,6 @@ class Hub:
         while True:
             await asyncio.sleep(every_s)
             self.hearing.sweep()
-        self._control_tasks: set[asyncio.Task] = set()  # control requests in flight
 
     @property
     def owner_only(self) -> bool:
@@ -350,57 +350,58 @@ class Hub:
         self._control_tasks.add(task)
         client = heard = None
         try:
-            async with asyncio.timeout(5):
-                line = await reader.readline()
-            req = json.loads(line)
-            if token is not None:  # Windows loopback port: anyone local can connect
-                presented = req.pop("token", None) if isinstance(req, dict) else None
-                if not isinstance(presented, str) or not hmac.compare_digest(presented, token):
-                    raise ValueError("unauthorized")
-            # Each MCP client names itself: its calls make it the most
-            # recently active listener (hearing.py).
-            client = req.pop("client", None)
-            kind = req.pop("kind", None)
-            where = wake.clean_where(req.pop("where", None))  # which chat it is, to wake it (wake.py)
-            if client is not None:
-                self.hearing.touch(client, kind, where=where)
-            if req.get("op") == "present":
-                await self.stay_present(reader, writer, client, req)
-                return
-            if req.get("op") == "listen":
-                result = {"value": (heard := await self.listen(reader, client, req))}
-            elif req.get("op") == "mic":  # the one row a gesture writes: {"op": "mic", "state": "paused"|"open"}
-                for s in list(self.sessions):
-                    await s.set_mic(req.get("state"), how=str(req.get("how") or client or "control")[:40])
-                result = {"value": "ok"}
-            elif req.get("op") == "whoami":
-                if not isinstance(client, str):
-                    raise ValueError("whoami needs a client")
-                result = {"value": self.hearing.whoami(client)}
-            elif not self.sessions:
-                result = {"offline": True}
-            elif len(self.sessions) > 1:
-                raise ValueError("connect only one app for MCP control")
-            else:
-                # The voice the app set for this agent's name wins over the one
-                # its MCP server was started with (FREEFALL_VOICE).
-                if req.get("op") in ("act", "run_task"):
-                    if voice := self.hearing.voice_for(client):
-                        req["voice"] = voice
-                    # Whose lines these are, for the conversation rows (conversation.py).
-                    agent = self.hearing.agent_of(client) if client else None
-                    req["by"] = (agent.name or agent.kind) if agent else None
-                result = {"value": await next(iter(self.sessions)).call(**req)}
-        except ValueError as exc:
-            result = {"error": str(exc)}
-        except Exception:
-            result = {"error": "control request failed"}
-        try:
-            writer.write(json.dumps(result).encode() + b"\n")
-            await writer.drain()
-        except (ConnectionError, OSError):
-            if heard is not None:
-                self.hearing.give_back(heard.pop("id"), heard)  # never lost to a caller that hung up
+            try:
+                async with asyncio.timeout(5):
+                    line = await reader.readline()
+                req = json.loads(line)
+                if token is not None:  # Windows loopback port: anyone local can connect
+                    presented = req.pop("token", None) if isinstance(req, dict) else None
+                    if not isinstance(presented, str) or not hmac.compare_digest(presented, token):
+                        raise ValueError("unauthorized")
+                # Each MCP client names itself: its calls make it the most
+                # recently active listener (hearing.py).
+                client = req.pop("client", None)
+                kind = req.pop("kind", None)
+                where = wake.clean_where(req.pop("where", None))  # which chat it is, to wake it (wake.py)
+                if client is not None:
+                    self.hearing.touch(client, kind, where=where)
+                if req.get("op") == "present":
+                    await self.stay_present(reader, writer, client, req)
+                    return
+                if req.get("op") == "listen":
+                    result = {"value": (heard := await self.listen(reader, client, req))}
+                elif req.get("op") == "mic":  # the one row a gesture writes: {"op": "mic", "state": "paused"|"open"}
+                    for s in list(self.sessions):
+                        await s.set_mic(req.get("state"), how=str(req.get("how") or client or "control")[:40])
+                    result = {"value": "ok"}
+                elif req.get("op") == "whoami":
+                    if not isinstance(client, str):
+                        raise ValueError("whoami needs a client")
+                    result = {"value": self.hearing.whoami(client)}
+                elif not self.sessions:
+                    result = {"offline": True}
+                elif len(self.sessions) > 1:
+                    raise ValueError("connect only one app for MCP control")
+                else:
+                    # The voice the app set for this agent's name wins over the one
+                    # its MCP server was started with (FREEFALL_VOICE).
+                    if req.get("op") in ("act", "run_task"):
+                        if voice := self.hearing.voice_for(client):
+                            req["voice"] = voice
+                        # Whose lines these are, for the conversation rows (conversation.py).
+                        agent = self.hearing.agent_of(client) if client else None
+                        req["by"] = (agent.name or agent.kind) if agent else None
+                    result = {"value": await next(iter(self.sessions)).call(**req)}
+            except ValueError as exc:
+                result = {"error": str(exc)}
+            except Exception:
+                result = {"error": "control request failed"}
+            try:
+                writer.write(json.dumps(result).encode() + b"\n")
+                await writer.drain()
+            except (ConnectionError, OSError):
+                if heard is not None:
+                    self.hearing.give_back(heard.pop("id"), heard)  # never lost to a caller that hung up
         finally:
             # Also on cancellation, which propagates: nothing is answered then.
             self._control_tasks.discard(task)
