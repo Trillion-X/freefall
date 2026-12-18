@@ -274,9 +274,9 @@ LIVE_TOOL_STOP_WAIT_S = 2.0
 
 # Longest push to talk transcribed (24 kHz PCM16 in the buffer); also DeepSeek's cap.
 # A line stops at the person's first sound on headphones (src/xdive/hearing.json `stop_on_onset`).
-STOP_ON_ONSET = json.loads(_files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["stop_on_onset"]
+STOP_ON_ONSET = json.loads(_files("xdive").joinpath("hearing.json").read_text(encoding="utf-8"))["stop_on_onset"]
 # A line the turn model did not call finished waits this long for the person's next words (hearing.json `line_join`).
-LINE_JOIN = json.loads(_files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["line_join"]
+LINE_JOIN = json.loads(_files("xdive").joinpath("hearing.json").read_text(encoding="utf-8"))["line_join"]
 MAX_TALK_S = 120
 
 
