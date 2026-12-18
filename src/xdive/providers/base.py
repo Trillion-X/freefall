@@ -170,9 +170,18 @@ class StreamTiming:
     done_at: float | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
+    cached_input_tokens: int | None = None
+    cache_creation_tokens: int | None = None
     # The reply stopped at the output token limit (max_tokens): its last
     # line may be cut in the middle, so the loop does not run it.
     truncated: bool = False
+
+    @property
+    def cache_hit_ratio(self) -> float | None:
+        """Observed prefix KV-cache hit rate (cached / total input tokens), or None if unreported."""
+        if self.cached_input_tokens is None or not self.input_tokens:
+            return None
+        return max(0.0, min(1.0, self.cached_input_tokens / self.input_tokens))
 
     def mark_headers(self) -> None:
         if self.headers_at is None:

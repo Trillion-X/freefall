@@ -424,6 +424,7 @@ class Brain:
         # Accessibility element tables from the client (elements.ElementStore);
         # None = no tables here, coordinates only.
         self.elements = elements
+        self._elements_prompt_seen = False
         self.table = None  # the table shown to the model this turn
         # Where the pointer and keyboard focus will be once the lines assessed
         # so far have run (safety gate targets, `_plan`), and where the
@@ -1767,10 +1768,12 @@ class Brain:
         self.feedback = []
         images = list(frames) + self.extra_images
         self.extra_images = []
+        if table:
+            self._elements_prompt_seen = True
         prompt = system_prompt(
             self.space,
             pointer=self.pointer is not None and not self.cfg.guide,
-            elements=bool(table),
+            elements=bool(table) or self._elements_prompt_seen,
             guide=self.cfg.guide,
             platform=self.cfg.platform,
             language=self.cfg.language,
@@ -1970,6 +1973,8 @@ class Brain:
             prose=parser.prose[-5:],
             ttft_ms=ttft,
             input_tokens=getattr(pt, "input_tokens", None),
+            cached_input_tokens=getattr(pt, "cached_input_tokens", None),
+            cache_creation_tokens=getattr(pt, "cache_creation_tokens", None),
             output_tokens=getattr(pt, "output_tokens", None),
             repeated_chunks=guard.repeats,
             reordered_chunks=guard.reordered,

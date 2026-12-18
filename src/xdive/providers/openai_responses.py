@@ -1,6 +1,7 @@
 """Stream text commands from the OpenAI Responses SSE endpoint."""
 
 import base64
+import hashlib
 import json
 import os
 from dataclasses import asdict
@@ -27,6 +28,15 @@ def inputs(messages, images):
     return items
 
 
+def prompt_cache_key_for(model: str, messages) -> str | None:
+    """Stable sticky-routing cache key derived from the static system prefix + model."""
+    sys_prefix = "\n\n".join(m.content for m in messages if m.role == "system")
+    if not sys_prefix:
+        return None
+    digest = hashlib.sha256(f"{model}\0{sys_prefix}".encode("utf-8")).hexdigest()[:16]
+    return f"xdive-{digest}"
+
+
 class OpenAIResponses:
     supports_images = True
     supports_audio_in = False
@@ -46,6 +56,9 @@ class OpenAIResponses:
             "store": False,
             "max_output_tokens": max_tokens,
         }
+        cache_key = prompt_cache_key_for(self.model, messages)
+        if cache_key:
+            body["prompt_cache_key"] = cache_key
         if tools:
             body["tools"] = [{"type": "function", **asdict(t)} for t in tools]
         key = self.api_key or os.environ.get("OPENAI_API_KEY")
@@ -91,6 +104,9 @@ class OpenAIResponses:
                         usage = event["response"].get("usage") or {}
                         self.timing.input_tokens = usage.get("input_tokens")
                         self.timing.output_tokens = usage.get("output_tokens")
+                        details = usage.get("input_tokens_details") or {}
+                        if isinstance(details, dict) and details.get("cached_tokens") is not None:
+                            self.timing.cached_input_tokens = details.get("cached_tokens")
                         return
                     elif kind in (
                         "error",
