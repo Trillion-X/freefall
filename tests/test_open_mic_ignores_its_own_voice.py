@@ -12,7 +12,7 @@ from freefall.server.session import HEADER, Session
 
 SPEECH = b"\x00\x20" * 2400  # 100 ms of loud PCM16 at 24 kHz
 QUIET = b"\x00\x00" * 2400
-LINE = "Hi Jibran, this is Claude speaking through Freefall."
+LINE = "Hello, this line is spoken through Freefall."
 
 
 def hands_free(monkeypatch, transcripts):
@@ -80,7 +80,7 @@ def test_the_person_is_heard_while_a_line_is_still_being_said(monkeypatch):
 def test_this_macs_own_line_is_dropped_and_the_next_utterance_is_heard(monkeypatch):
     async def run():
         session, feed, heard, planned = hands_free(
-            monkeypatch, ["this is Claude speaking through Freefall", "what time is it"]
+            monkeypatch, ["this line is spoken through Freefall", "what time is it"]
         )
         await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
         done = asyncio.Event()
@@ -90,7 +90,7 @@ def test_this_macs_own_line_is_dropped_and_the_next_utterance_is_heard(monkeypat
         for _ in range(5):
             await asyncio.sleep(0)
         await feed([SPEECH] * 10 + [QUIET] * 5)  # then the person
-        assert heard == ["this is Claude speaking through Freefall", "what time is it"]
+        assert heard == ["this line is spoken through Freefall", "what time is it"]
         assert planned == ["what time is it"]
 
     asyncio.run(run())
@@ -133,7 +133,7 @@ def test_the_person_talking_over_a_line_stops_its_voice_and_this_macs_own_line_d
 
     async def run():
         session, feed, heard, planned = hands_free(
-            monkeypatch, ["this is Claude speaking through Freefall", "wait hold on a second"]
+            monkeypatch, ["this line is spoken through Freefall", "wait hold on a second"]
         )
         await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
         stops = []

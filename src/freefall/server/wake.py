@@ -2,9 +2,9 @@
 
 When the person speaks to an agent (by name, or as the conversation they are
 in) and that agent is not inside freefall_listen, the brain hands its chat the
-words as a new turn with the chat's own command (src/freefall/wake.json: `t3
-thread send` for a T3 Code thread, `claude --resume` for a Claude Code
-session). The chat answers out loud with freefall_act say. Freefall speaks
+words as a new turn with the chat's own command (the route rows of
+src/freefall/wake.json name each kind of chat's command). The chat answers
+out loud with freefall_act say. Freefall speaks
 only what an event row reports happened (R147): no filler, no holding line.
 
 Each agent's MCP server reports which chat it belongs to: the values of the
