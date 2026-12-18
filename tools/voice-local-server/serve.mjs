@@ -34,6 +34,9 @@
 //      while it plays, so speaking starts after one sentence's making, not the whole line's (Jibran, Dec 16 2026
 //      9:01 PM CST: a 21.2 s line took 30.26 s before any sound).
 //   5. A voice that cannot be made is an error naming why; it is never swapped for another voice.
+//   7. Speed (V51, owner request of Dec 17 2026): any positive speed, no ceiling or floor. The one rule is data
+//      (speedAt below): a seat's own row, its groups' rows, then everyone's row, then its voice row, then 1. A line is
+//      stretched with the pitch kept (ffmpeg atempo), never resampled, so 0.5x and 2.75x sound like the same voice.
 import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
@@ -63,6 +66,53 @@ const MUTE = process.argv.includes('--mute');
 const WARM = new Set(argument('--warm', 'kokoro').split(',').map(id => id.trim()).filter(Boolean));
 const SOUNDS = path.join(os.homedir(), 'Library', 'Caches', 'freefall-voice-local');
 mkdirSync(SOUNDS, { recursive: true, mode: 0o700 });
+
+// Speed rows (V51). The file names and the command words are data in src/freefall/hearing.json (speech_speed);
+// rows_file holds { rows: { "<path>": { speed?, group? } } } written by src/freefall/audio/speech_speed.py.
+const SPEECH = JSON.parse(readFileSync(new URL('../../src/freefall/hearing.json', import.meta.url), 'utf8')).speech_speed;
+const homeFile = file => file.replace(/^~(?=$|\/)/, os.homedir());
+const readJson = (file, fallback) => { try { return JSON.parse(readFileSync(homeFile(file), 'utf8')); } catch { return fallback; } };
+const seatPath = name => `speech.seat.${name}`;
+const seatOf = voiceId => Object.values(readJson(SPEECH.seats_file, {})).find(seat => seat?.voice === voiceId) ?? null;
+const voiceOfSeat = name => Object.values(readJson(SPEECH.seats_file, {})).find(seat => seat?.name === name)?.voice ?? null;
+// A group path and every group it sits in, nearest first: speech.group.a.b gives speech.group.a.b, then speech.group.a.
+const groupPaths = group => {
+  const parts = String(group).split('.');
+  const out = [];
+  for (let n = parts.length; n >= 3; n -= 1) out.push(parts.slice(0, n).join('.'));
+  return out;
+};
+// The one speed rule: the nearest explicit row wins. A seat looks at its own row, then its groups (nearest first); a
+// group looks at itself and the groups above it; then everyone (`speech`), then the voice's own row speed, then 1.
+export function speedAt(p, voiceSpeed = null) {
+  const rows = readJson(SPEECH.rows_file, {}).rows ?? {};
+  const explicit = key => { const s = Number(rows[key]?.speed); return rows[key] && Number.isFinite(s) && s > 0 ? s : null; };
+  const chain = p.startsWith('speech.seat.') ? [p, ...groupPaths(rows[p]?.group ?? '')]
+    : p.startsWith('speech.group.') ? groupPaths(p) : [p];
+  for (const key of [...chain, 'speech']) {
+    const s = explicit(key);
+    if (s !== null) return s;
+  }
+  return voiceSpeed ?? 1;
+}
+// ffmpeg atempo takes any stage from 0.5 to 100; each stage here is 0.5 to 2, the range that keeps speech clean, and
+// stages are chained until the whole factor is reached, so any positive speed is one call.
+export function tempoStages(factor) {
+  const stages = [];
+  let f = factor;
+  while (f > 2) { stages.push(2); f /= 2; }
+  while (f < 0.5) { stages.push(0.5); f /= 0.5; }
+  stages.push(f);
+  return stages;
+}
+function stretch(file, speed) {
+  const out = file.replace(/\.wav$/, `-at-${speed}.wav`);
+  const filter = tempoStages(speed).map(stage => `atempo=${stage}`).join(',');
+  return new Promise((resolve, reject) => execFile('ffmpeg', ['-v', 'error', '-y', '-i', file, '-filter:a', filter, out], { timeout: 120_000 }, (error, _stdout, stderr) => {
+    if (error) return reject(new Error(`the speed change failed: ${String(stderr).trim().split('\n').pop() || error.message}`));
+    resolve(out);
+  }));
+}
 
 const settings = speakSettings();
 const OFFERED = new Set(['default', 'offered']);
@@ -136,26 +186,37 @@ async function makeSound(text, asked) {
   const { row, list } = await pickVoice(asked);
   keepWarm = WARM.has(engineFor(row, settings)?.id);
   const out = path.join(SOUNDS, `line-${process.pid}-${++made}.wav`);
-  const person = { chosen: row.id, voices: list, speed: row.speed ?? null };
+  const person = { chosen: row.id, voices: list, speed: null };
+  let answer;
   try {
-    const answer = await sayHere({ text, voice: row.id, out }, { settings, ask: request => speaker().ask(request), person, allowFallback: false });
-    return { out, voice: answer.voice, seconds: answer.seconds, took_seconds: answer.took_seconds, speed: answer.speed };
+    answer = await sayHere({ text, voice: row.id, out }, { settings, ask: request => speaker().ask(request), person, allowFallback: false });
   } catch (error) {
     warm?.close(); warm = null; // a program that failed a line is not reused
     rmSync(out, { force: true });
     throw error;
   }
+  // The line is made at its natural pace, then stretched with the pitch kept to its seat's speed (speedAt).
+  const seat = seatOf(row.id)?.name ?? null;
+  const speed = speedAt(seat ? seatPath(seat) : 'speech', Number(row.speed) || null);
+  let played = out;
+  try {
+    if (speed !== 1) { played = await stretch(out, speed); rmSync(out, { force: true }); }
+  } catch (error) {
+    rmSync(out, { force: true });
+    throw error;
+  }
+  return { out: played, voice: answer.voice, seconds: answer.seconds == null ? undefined : answer.seconds / speed, took_seconds: answer.took_seconds, speed };
 }
 
 // Lines play in the order they were asked; `stop` ends the one playing and drops the rest.
 let queue = Promise.resolve();
 let generation = 0;
 let playing = null;
-function play(file, speed, seconds) {
-  if (MUTE) return new Promise(resolve => setTimeout(resolve, (seconds ?? 0) * 1000 / (speed || 1)));
+// The file already carries its seat's speed (makeSound), so it plays at its own length.
+function play(file, seconds) {
+  if (MUTE) return new Promise(resolve => setTimeout(resolve, (seconds ?? 0) * 1000));
   return new Promise(resolve => {
-    const rate = speed && speed !== 1 ? ['-r', String(speed)] : [];
-    playing = spawn('/usr/bin/afplay', [...rate, file], { stdio: 'ignore' });
+    playing = spawn('/usr/bin/afplay', [file], { stdio: 'ignore' });
     playing.on('exit', () => { playing = null; resolve(); });
     playing.on('error', () => { playing = null; resolve(); });
   });
@@ -180,7 +241,7 @@ function sayAloud(text, asked) {
         first ??= (Date.now() - started) / 1000;
         voice ??= sound.voice;
         seconds += sound.seconds ?? 0;
-        await play(sound.out, sound.speed, sound.seconds);
+        await play(sound.out, sound.seconds);
       } finally { rmSync(sound.out, { force: true }); }
     }
     next?.then(sound => rmSync(sound.out, { force: true }), () => {}); // stopped before it played
@@ -227,6 +288,14 @@ http.createServer(async (request, response) => {
   try {
     const route = `${request.method} ${request.url}`;
     if (route === 'GET /health') return reply(response, 200, { status: 'ok' });
+    // GET /v1/audio/speed?path=speech.seat.NAME -> the speed that path gives now (speedAt; the voice's own row for a seat)
+    if (request.method === 'GET' && request.url.startsWith('/v1/audio/speed?')) {
+      const p = new URL(request.url, 'http://127.0.0.1').searchParams.get('path') ?? 'speech';
+      if (p !== 'speech' && !p.startsWith('speech.')) throw Object.assign(new Error(`path ${p} is not a speech path`), { status: 400 });
+      const voice = p.startsWith('speech.seat.') ? voiceOfSeat(p.slice('speech.seat.'.length)) : null;
+      const voiceSpeed = voice ? Number((await currentRows()).find(row => row.id === voice)?.speed) || null : null;
+      return reply(response, 200, { path: p, speed: speedAt(p, voiceSpeed) });
+    }
     if (route === 'GET /v1/audio/voices') {
       const list = await currentRows();
       return reply(response, 200, { voices: list.map(row => ({ id: row.id, name: row.label, engine: engineFor(row, settings).id, paid: false, default: row.agents === 'default', sex: sexOf(row) })) });

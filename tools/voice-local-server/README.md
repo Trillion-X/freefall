@@ -8,6 +8,7 @@ Speaks Freefall's `say` lines aloud on this Mac, in the voice the agent chose, w
 - `POST /v1/audio/speech` with `{"input", "voice"?}` answers `audio/wav` (OpenAI request shape; the `X-Voice` header names the voice used).
 - `POST /v1/audio/say` with `{"input", "voice"?}` plays the line on this Mac after every line asked before it, then answers `{"voice", "seconds", "took_seconds", "stopped"}`.
 - `POST /v1/audio/stop` stops the line playing and drops the lines waiting.
+- `GET /v1/audio/speed?path=speech.seat.NAME` answers `{"path", "speed"}`: the speed that path has now. Each seat's speed is its nearest explicit row in `~/.config/freefall/speech-speed.json` (its own, its groups' nearest first, then `speech` for everyone), else its voice row's speed, else 1 (serve.mjs `speedAt`). Any positive speed: no ceiling or floor. A line is made at its natural pace and stretched with the pitch kept (ffmpeg atempo, chained for any factor), never resampled.
 
 Voices are rows, never a list in code. `--rows` is a command that prints a JSON array of
 `{id, label, engine, speaker?, reference?, reference_text?, lang_code?, speed?, agents}`; only rows whose `agents` is

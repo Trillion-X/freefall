@@ -187,7 +187,7 @@ final class FakeSink: PCMSink {
             cfg.speech = SpeechSettings(enabled: true, engine: .openai)  // the cloud voice picked, but there is no key
             cfg.speechKey = { nil }
             let s = ClientSession(config: cfg)
-            #expect(s.speaker is SystemSpeech, "no key: the on-device voice, mode \(mode)")
+            #expect(s.speaker is VoiceServerSpeech, "no key: this Mac's voice server, mode \(mode)")
             let fake = FakeSpeech()
             s.speaker = fake
             s.handle(sayEnvelope("Search is the field at the top."))
@@ -205,8 +205,8 @@ final class FakeSink: PCMSink {
         #expect(Speech.make(SpeechSettings(), openAIKey: { "k" }) == nil)
         #expect(!SpeechSettings().enabled)
         // Turned on: the on-device voice, or the cloud voice with a key.
-        #expect(Speech.make(SpeechSettings(enabled: true), openAIKey: { "k" }) is SystemSpeech)
-        #expect(Speech.make(SpeechSettings(enabled: true, engine: .openai), openAIKey: { "  " }) is SystemSpeech)
+        #expect(Speech.make(SpeechSettings(enabled: true), openAIKey: { "k" }) is VoiceServerSpeech)
+        #expect(Speech.make(SpeechSettings(enabled: true, engine: .openai), openAIKey: { "  " }) is VoiceServerSpeech)
         #expect(Speech.make(SpeechSettings(enabled: true, engine: .openai, voice: "nova"), openAIKey: { "k" }) is OpenAISpeech)
         // freefall-client and other configs without speech stay silent.
         #expect(ClientSession(config: SessionConfig()).speaker == nil)
