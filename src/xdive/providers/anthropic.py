@@ -27,7 +27,9 @@ def build_payload(model: str, messages: list[Message], images: Sequence[Frame], 
         convo[-1]["content"] = blocks + convo[-1]["content"]
     payload = {"model": model, "max_tokens": max_tokens, "messages": convo, "stream": True}
     if system:
-        payload["system"] = system
+        # Mark the static system prompt as an ephemeral prompt-cache breakpoint so
+        # turns 2..N reuse the cached KV prefix instead of re-prefilling at full price.
+        payload["system"] = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
     return payload
 
 
@@ -78,7 +80,15 @@ class AnthropicProvider:
                     yield text
             elif kind == "message_start":
                 usage = ev.get("message", {}).get("usage", {})
-                self.timing.input_tokens = usage.get("input_tokens")
+                raw_in = usage.get("input_tokens")
+                cache_read = usage.get("cache_read_input_tokens")
+                cache_create = usage.get("cache_creation_input_tokens")
+                if cache_read is not None:
+                    self.timing.cached_input_tokens = cache_read
+                if cache_create is not None:
+                    self.timing.cache_creation_tokens = cache_create
+                if raw_in is not None:
+                    self.timing.input_tokens = raw_in + (cache_read or 0) + (cache_create or 0)
             elif kind == "message_delta":
                 self.timing.output_tokens = ev.get("usage", {}).get("output_tokens")
                 if (ev.get("delta") or {}).get("stop_reason") == "max_tokens":
