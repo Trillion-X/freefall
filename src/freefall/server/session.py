@@ -659,10 +659,15 @@ class Session:
             try:
                 if not early_enabled(self.cfg):
                     return
-                self.early = EarlyTranscriber(make_stt(self.cfg.stt, self.cfg), 24000)
+                self.early = EarlyTranscriber(make_stt(self.cfg.stt, self.cfg), 24000, on_text=self.early_text_seen)
             except Exception:
                 return  # a bad setting or STT: transcribe at release as before
         self.early.feed(payload, self.audio)
+
+    def early_text_seen(self, text: str) -> None:
+        """The early transcript of the line being said (audio/early.py), once it is ready. Only counted: nothing is
+        started from it until the measured gate of voice plan V5.5 passes. The words are never logged."""
+        log(f"early words: {len(text.split())} words at the quiet point")
 
     async def hear_utterance(self, pcm, early=None, clock=None):
         """One utterance ended (talk keys or silence): transcribe it, unless the last one is still being transcribed."""
@@ -753,6 +758,24 @@ class Session:
                 failure = "Heard stop. Could not stop the task."
                 await self.stop()
                 return
+            # A fixed command ("scroll down", "next tab") that names no agent runs with no model, before any agent is
+            # woken (voice plan V5.2). addressee() returns (listener, name said in the text) or (listener, None) for
+            # the most recent listener, so only a name in the text counts as naming one. The talk mode's named-only
+            # rule still applies: unnamed speech there is said to someone else and acts on nothing.
+            named = self.hearing.addressee(text, self.addressed_only) if self.hearing is not None else None
+            if (named is None or named[1] is None) and not self.addressed_only and not self.guard_tripped():
+                front = self.state.get("frontmost_app")
+                intent = instant.match(
+                    text,
+                    last_scroll=self.last_scroll,
+                    now=self.clock.now(),
+                    platform=self.platform,
+                    app=self.target_app or (front if isinstance(front, str) else None),
+                )
+                if intent is not None:
+                    log("push to talk: a fixed command, run with no model")
+                    await self.start(text, user=True)  # the one entry for a user's task: start() runs the command
+                    return
             wake = True
             if (row := answer.read_row(self.cfg.answer_routes)) is not None and not self.guard_tripped():
                 wake = await self.answer_now(row, text, clock)
