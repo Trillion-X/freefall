@@ -342,9 +342,9 @@ final class AppState: ObservableObject {
     @Published var seatsByAgent: [String: SeatSeen] = [:]
     /// Every actor row the brain reports (actors.updated), in the order sent: the Teammates list.
     @Published var actors: [ActorSeen] = []
-    /// Freefall's own planner speaks under this name (the brain's PLANNER_NAME), so it has a voice of its own too.
-    static let ownAgentName = "Freefall"
-    /// Every agent the menu offers a voice for: Freefall itself, the ones there now, and any with a saved voice.
+    /// xdive's own planner speaks under this name (the brain's PLANNER_NAME), so it has a voice of its own too.
+    static let ownAgentName = "xdive"
+    /// Every agent the menu offers a voice for: xdive itself, the ones there now, and any with a saved voice.
     var agentsWithVoices: [String] {
         var out = [Self.ownAgentName]
         for name in agentNames + (companion.agentVoices ?? [:]).keys.sorted() where !out.contains(name) { out.append(name) }

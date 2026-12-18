@@ -1,0 +1,397 @@
+{
+  "_what": "Reusable cursor skin presets for tools/agent-cursor. Loaded at runtime from read-data/cursor-collection.json. Every actor (human, AI, raccoon) can pick any preset by name, override any field inline via 'skin', or supply a custom normalized [0..1, 0..1] path, SF Symbol, or glyph.",
+  "version": 1,
+  "defaultPreset": "xdive-indigo",
+  "presets": {
+    "xdive-indigo": {
+      "label": "xdive Indigo",
+      "category": "solid",
+      "shape": "pointer",
+      "fill": "#6366F1",
+      "glowColor": "#818CF8",
+      "glowIntensity": 1.0,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "coral": {
+      "label": "Coral Pulse",
+      "category": "solid",
+      "shape": "pointer",
+      "fill": "#E06B47",
+      "glowColor": "#F08362",
+      "glowIntensity": 1.0,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "emerald": {
+      "label": "Emerald Mint",
+      "category": "solid",
+      "shape": "pointer",
+      "fill": "#10B981",
+      "glowColor": "#34D399",
+      "glowIntensity": 1.0,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "amber": {
+      "label": "Solar Amber",
+      "category": "solid",
+      "shape": "pointer",
+      "fill": "#F59E0B",
+      "glowColor": "#FBBF24",
+      "glowIntensity": 1.0,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "rose": {
+      "label": "Electric Rose",
+      "category": "solid",
+      "shape": "pointer",
+      "fill": "#F43F5E",
+      "glowColor": "#FB7185",
+      "glowIntensity": 1.0,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "cyan": {
+      "label": "Arctic Cyan",
+      "category": "solid",
+      "shape": "pointer",
+      "fill": "#06B6D4",
+      "glowColor": "#22D3EE",
+      "glowIntensity": 1.0,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "obsidian": {
+      "label": "Obsidian Stealth",
+      "category": "solid",
+      "shape": "pointer",
+      "fill": "#18181B",
+      "strokeColor": "#E4E4E7",
+      "glowColor": "#71717A",
+      "glowIntensity": 0.65,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "sunset": {
+      "label": "Sunset Drive",
+      "category": "gradient-linear",
+      "shape": "pointer",
+      "fill": {
+        "type": "linear",
+        "colors": ["#FF5F6D", "#FFC371"],
+        "angle": 135,
+        "animated": false
+      },
+      "glowColor": "#FF7E67",
+      "glowIntensity": 1.15,
+      "trailStyle": "ribbon",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "aurora": {
+      "label": "Aurora Borealis",
+      "category": "gradient-linear",
+      "shape": "pointer",
+      "fill": {
+        "type": "linear",
+        "colors": ["#00F5A0", "#00D9F5", "#7B61FF"],
+        "angle": 120,
+        "animated": true
+      },
+      "glowColor": "#00E5C8",
+      "glowIntensity": 1.2,
+      "trailStyle": "ribbon",
+      "showLabel": true,
+      "scale": 1.05
+    },
+    "ocean": {
+      "label": "Deep Ocean",
+      "category": "gradient-linear",
+      "shape": "pointer",
+      "fill": {
+        "type": "linear",
+        "colors": ["#0EA5E9", "#2563EB", "#4F46E5"],
+        "angle": 150,
+        "animated": false
+      },
+      "glowColor": "#38BDF8",
+      "glowIntensity": 1.05,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "cyber-magenta": {
+      "label": "Cyber Magenta",
+      "category": "gradient-linear",
+      "shape": "chevron",
+      "fill": {
+        "type": "linear",
+        "colors": ["#EC4899", "#A855F7", "#6366F1"],
+        "angle": 135,
+        "animated": true
+      },
+      "glowColor": "#E879F9",
+      "glowIntensity": 1.25,
+      "trailStyle": "ribbon",
+      "showLabel": true,
+      "scale": 1.05
+    },
+    "chromatic-prism": {
+      "label": "Chromatic Prism",
+      "category": "gradient-angular",
+      "shape": "pointer",
+      "fill": {
+        "type": "angular",
+        "colors": ["#FF3B6B", "#FF9F1C", "#2EC4B6", "#3A86FF", "#8338EC", "#FF3B6B"],
+        "angle": 0,
+        "animated": true
+      },
+      "glowColor": "#8338EC",
+      "glowIntensity": 1.3,
+      "trailStyle": "ribbon",
+      "showLabel": true,
+      "scale": 1.05
+    },
+    "rainbow-halo": {
+      "label": "Rainbow Halo",
+      "category": "gradient-angular",
+      "shape": "ring",
+      "fill": {
+        "type": "angular",
+        "colors": ["#EF4444", "#F59E0B", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899", "#EF4444"],
+        "angle": 45,
+        "animated": true
+      },
+      "glowColor": "#8B5CF6",
+      "glowIntensity": 1.2,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.05
+    },
+    "liquid-glass": {
+      "label": "Liquid Glass Prism",
+      "category": "glass",
+      "shape": "pointer",
+      "fill": {
+        "type": "glass",
+        "colors": ["#E0F2FE", "#C4B5FD", "#FBCFE8", "#BAE6FD"],
+        "angle": 30,
+        "animated": true
+      },
+      "strokeColor": "#FFFFFF",
+      "glowColor": "#A5B4FC",
+      "glowIntensity": 1.15,
+      "trailStyle": "ribbon",
+      "showLabel": true,
+      "scale": 1.05
+    },
+    "chevron-swift": {
+      "label": "Swift Chevron",
+      "category": "sculpted",
+      "shape": "chevron",
+      "fill": {
+        "type": "linear",
+        "colors": ["#38BDF8", "#6366F1"],
+        "angle": 135,
+        "animated": false
+      },
+      "glowColor": "#38BDF8",
+      "glowIntensity": 1.0,
+      "trailStyle": "ribbon",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "precision-ring": {
+      "label": "Precision Ring",
+      "category": "sculpted",
+      "shape": "ring",
+      "fill": "#22D3EE",
+      "glowColor": "#06B6D4",
+      "glowIntensity": 1.1,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "luminous-orb": {
+      "label": "Luminous Orb",
+      "category": "sculpted",
+      "shape": "orb",
+      "fill": {
+        "type": "radial",
+        "colors": ["#FFFFFF", "#A78BFA", "#4F46E5"],
+        "animated": true
+      },
+      "glowColor": "#8B5CF6",
+      "glowIntensity": 1.35,
+      "trailStyle": "ribbon",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "starlight-spark": {
+      "label": "Starlight Spark",
+      "category": "sculpted",
+      "shape": "spark",
+      "fill": {
+        "type": "linear",
+        "colors": ["#FEF08A", "#F59E0B", "#EC4899"],
+        "angle": 45,
+        "animated": true
+      },
+      "glowColor": "#FBBF24",
+      "glowIntensity": 1.3,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.1
+    },
+    "sf-wand": {
+      "label": "Magic Wand",
+      "category": "symbol",
+      "shape": "symbol",
+      "symbolName": "wand.and.stars",
+      "fill": {
+        "type": "linear",
+        "colors": ["#C084FC", "#6366F1"],
+        "angle": 135,
+        "animated": false
+      },
+      "glowColor": "#A855F7",
+      "glowIntensity": 1.2,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.1
+    },
+    "sf-bolt": {
+      "label": "Lightning Bolt",
+      "category": "symbol",
+      "shape": "symbol",
+      "symbolName": "bolt.fill",
+      "fill": {
+        "type": "linear",
+        "colors": ["#FDE047", "#F97316"],
+        "angle": 90,
+        "animated": false
+      },
+      "glowColor": "#F59E0B",
+      "glowIntensity": 1.25,
+      "trailStyle": "ribbon",
+      "showLabel": true,
+      "scale": 1.1
+    },
+    "sf-paw": {
+      "label": "Raccoon Paw",
+      "category": "symbol",
+      "shape": "symbol",
+      "symbolName": "pawprint.fill",
+      "fill": "#8B5CF6",
+      "glowColor": "#A78BFA",
+      "glowIntensity": 1.0,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.05
+    },
+    "raccoon": {
+      "label": "Raccoon Actor",
+      "category": "glyph",
+      "shape": "glyph",
+      "glyph": "🦝",
+      "fill": "#7C3AED",
+      "glowColor": "#A78BFA",
+      "glowIntensity": 1.0,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.15
+    },
+    "rocket": {
+      "label": "Rocket Ship",
+      "category": "glyph",
+      "shape": "glyph",
+      "glyph": "🚀",
+      "fill": "#F97316",
+      "glowColor": "#FB923C",
+      "glowIntensity": 1.2,
+      "trailStyle": "ribbon",
+      "showLabel": true,
+      "scale": 1.15
+    },
+    "origami-dart": {
+      "label": "Origami Dart",
+      "category": "path",
+      "shape": "path",
+      "tip": [0.08, 0.08],
+      "path": [
+        {"cmd": "M", "x": 0.08, "y": 0.08},
+        {"cmd": "L", "x": 0.94, "y": 0.34},
+        {"cmd": "L", "x": 0.56, "y": 0.54},
+        {"cmd": "L", "x": 0.38, "y": 0.94},
+        {"cmd": "Z"}
+      ],
+      "fill": {
+        "type": "linear",
+        "colors": ["#34D399", "#0EA5E9"],
+        "angle": 135,
+        "animated": false
+      },
+      "glowColor": "#10B981",
+      "glowIntensity": 1.1,
+      "trailStyle": "ribbon",
+      "showLabel": true,
+      "scale": 1.05
+    },
+    "diamond-kite": {
+      "label": "Diamond Kite",
+      "category": "path",
+      "shape": "path",
+      "tip": [0.12, 0.12],
+      "points": [
+        [0.12, 0.12],
+        [0.78, 0.22],
+        [0.86, 0.86],
+        [0.22, 0.78]
+      ],
+      "fill": {
+        "type": "angular",
+        "colors": ["#F43F5E", "#F59E0B", "#10B981", "#3B82F6", "#F43F5E"],
+        "angle": 0,
+        "animated": true
+      },
+      "glowColor": "#F43F5E",
+      "glowIntensity": 1.15,
+      "trailStyle": "dots",
+      "showLabel": true,
+      "scale": 1.0
+    },
+    "bezier-comet": {
+      "label": "Bezier Comet",
+      "category": "path",
+      "shape": "path",
+      "tip": [0.10, 0.10],
+      "path": [
+        {"cmd": "M", "x": 0.10, "y": 0.10},
+        {"cmd": "C", "c1x": 0.55, "c1y": 0.08, "c2x": 0.92, "c2y": 0.32, "x": 0.88, "y": 0.54},
+        {"cmd": "Q", "cx": 0.56, "cy": 0.56, "x": 0.54, "y": 0.88},
+        {"cmd": "C", "c1x": 0.32, "c1y": 0.92, "c2x": 0.08, "c2y": 0.55, "x": 0.10, "y": 0.10},
+        {"cmd": "Z"}
+      ],
+      "fill": {
+        "type": "glass",
+        "colors": ["#38BDF8", "#818CF8", "#F472B6", "#38BDF8"],
+        "angle": 45,
+        "animated": true
+      },
+      "glowColor": "#60A5FA",
+      "glowIntensity": 1.3,
+      "trailStyle": "ribbon",
+      "showLabel": true,
+      "scale": 1.1
+    }
+  }
+}
