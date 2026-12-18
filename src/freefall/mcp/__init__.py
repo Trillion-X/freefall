@@ -278,14 +278,19 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False, present=False
         return await bridge.call("stop")
 
     @m.tool()
-    async def freefall_listen(timeout_s: float = 60, name: str | None = None) -> dict:
+    async def freefall_listen(timeout_s: float = 60, name: str | None = None, background: bool = False) -> dict:
         """Wait up to timeout_s seconds (at most 600) for the next thing the user says to Freefall
         with push to talk, and return {heard, text, heard_at, addressed, to}; {heard: false} when
         nothing was said for you. `name` is the name you go by (a name the user gave you in the app,
         read from the freefall://agent resource, wins): saying it reaches you. What the user
         says without naming anyone goes to the agent that called Freefall most recently. While an
         agent listens, speech goes to agents, not to Freefall's own planner; "stop" still stops.
-        Call it again after each answer to keep listening."""
+        With background=true it returns at once: you stay listening, your chat is never held, and
+        speech for you arrives as your chat's next turn (or waits for your next listen). Use it so
+        the person can type in this chat while Freefall listens."""
+        if background:
+            await bridge.call("listen", timeout_s=timeout_s, name=name, background=True)
+            return {"heard": False, "background": True}
         heard = await bridge.call("listen", timeout_s=timeout_s, name=name)
         return {"heard": True, **heard} if heard else {"heard": False}
 

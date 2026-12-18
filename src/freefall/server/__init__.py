@@ -308,7 +308,9 @@ class Hub:
             raise ValueError("invalid timeout_s")
         gone = asyncio.ensure_future(reader.read(1))
         try:
-            heard = await self.hearing.next(client, req.get("name"), float(timeout_s), gone)
+            heard = await self.hearing.next(
+                client, req.get("name"), float(timeout_s), gone, background=req.get("background") is True
+            )
             if heard is not None:
                 heard["id"] = listener_id(client, clean_name(req.get("name")))  # who to give it back to
             return heard

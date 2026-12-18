@@ -268,9 +268,12 @@ class Hearing:
         listener.wake.set()
         return heard
 
-    async def next(self, client: str, name: str | None, timeout_s: float, gone=None, kind=None) -> dict | None:
+    async def next(
+        self, client: str, name: str | None, timeout_s: float, gone=None, kind=None, background: bool = False
+    ) -> dict | None:
         """The next utterance for `client`, or None after `timeout_s` or once
-        `gone` (the caller hung up) completes."""
+        `gone` (the caller hung up) completes. `background`: register as listening and return None at once, so the
+        caller's chat is never held; speech for it then goes to its chat route (wake.py), or waits in its queue."""
         if not 0 < timeout_s <= MAX_LISTEN_S:
             raise ValueError(f"timeout_s must be more than 0 and at most {MAX_LISTEN_S:.0f}")
         name = clean_name(name)
@@ -286,6 +289,9 @@ class Hearing:
                 raise ValueError(f"another agent already answers to {taken[0].name}: listen under another name")
         listener = self.touch(client, kind, name, where)
         listener.listens = True
+        if background:
+            self.changed()
+            return None
         listener.waiting += 1
         self.changed()
         try:
