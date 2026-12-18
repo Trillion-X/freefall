@@ -132,10 +132,15 @@ class Hub:
         while True:
             try:
                 rows = await asyncio.to_thread(read_producer, settings)
-                self.set_actors(to_actor_shape(rows, settings))
+                self.set_actors(to_actor_shape(rows, settings, self.seat_of_session))
             except (RuntimeError, OSError, ValueError) as exc:
                 print(f"actors: the actor rows could not be read: {exc}", file=sys.stderr, flush=True)
             await asyncio.sleep(settings["refresh_seconds"])
+
+    def seat_of_session(self, session_id):
+        """The seat's {name, voice} for an AI session id, or None (no seat yet for it)."""
+        seats = self.hearing.seats
+        return seats.seats.get("session:" + session_id) if seats is not None else None
 
     def set_actors(self, actors: list[dict]) -> None:
         """The actor rows as they are now (id, name, voice, working_on, speaking): kept for the apps that

@@ -211,6 +211,14 @@ struct PillContent: View {
                     .onHover { model.hoverConfirm($0) }
             } else if model.state != .idle && !model.labelText.isEmpty {
                 LabelPill(state: model.state, text: model.labelText, time: time, onStop: { model.onStop?() })
+            } else if !model.seatLabel.isEmpty {
+                // The names of the AIs connected now: each AI's own name, never a state word.
+                Text(model.seatLabel).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink)
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .floatingSurface(Capsule(), material: .ultraThinMaterial)
+                    .fixedSize()
+                    .accessibilityLabel("AIs: \(model.seatLabel)")
             }
         }
         .animation(Theme.Motion.snappy, value: model.state)

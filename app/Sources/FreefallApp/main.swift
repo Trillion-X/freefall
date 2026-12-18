@@ -445,15 +445,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let agents = NSMenu()
         agents.autoenablesItems = false
         for agent in state.agentsWithVoices {
-            let current = state.voice(of: agent)
+            let seat = state.seatsByAgent[agent]
+            let current = seat?.voice ?? state.voice(of: agent)
+            let shown = seat?.name ?? agent
             let label = state.voices.first { $0.id == current }?.label
-            let agentItem = NSMenuItem(title: label.map { "\(agent): \($0)" } ?? agent, action: nil, keyEquivalent: "")
+            let agentItem = NSMenuItem(title: label.map { "\(shown): \($0)" } ?? shown, action: nil, keyEquivalent: "")
             let choices = NSMenu()
             choices.autoenablesItems = false
+            if let seat {
+                let rename = NSMenuItem(title: "Name…", action: #selector(renameSeat(_:)), keyEquivalent: "")
+                rename.target = self
+                rename.representedObject = seat
+                choices.addItem(rename)
+                choices.addItem(.separator())
+            }
             for voice in state.voices {
-                let choice = NSMenuItem(title: voice.label, action: #selector(pickAgentVoice(_:)), keyEquivalent: "")
+                let choice = NSMenuItem(title: voice.label, action: seat == nil ? #selector(pickAgentVoice(_:)) : #selector(pickSeatVoice(_:)), keyEquivalent: "")
                 choice.target = self
-                choice.representedObject = [agent, voice.id]
+                choice.representedObject = seat.map { [$0.key, voice.id] } ?? [agent, voice.id]
                 choice.state = voice.id == current ? .on : .off
                 choices.addItem(choice)
             }
@@ -467,6 +476,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     @objc func pickAgentVoice(_ sender: NSMenuItem) {
         guard let pick = sender.representedObject as? [String], pick.count == 2 else { return }
         state.setVoice(pick[1], of: pick[0])
+    }
+
+    /// A seat's voice: saved on the brain's seat (seats.set), so the next line and every later session keep it.
+    @objc func pickSeatVoice(_ sender: NSMenuItem) {
+        guard let pick = sender.representedObject as? [String], pick.count == 2 else { return }
+        state.session?.setSeat(pick[0], voice: pick[1])
+    }
+
+    /// Rename a seat: the name is what the AI says and what the cursor shows (1 to 40 characters).
+    @objc func renameSeat(_ sender: NSMenuItem) {
+        guard let seat = sender.representedObject as? SeatSeen else { return }
+        let alert = NSAlert()
+        alert.messageText = "Name for \(seat.name)"
+        alert.informativeText = "The name this AI goes by: it is said at its first line and shown by the cursor (1 to 40 characters)."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.stringValue = seat.name
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn {
+            state.session?.setSeat(seat.key, name: field.stringValue)
+        }
     }
 
     @objc func pickTalkMode(_ sender: NSMenuItem) {

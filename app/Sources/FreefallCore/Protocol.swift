@@ -25,6 +25,7 @@ public enum EventType {
     public static let routinesSet = "routines.set"
     /// {agent name -> voice row id}: the voice each agent's say lines are spoken in ("Freefall" = the planner).
     public static let voicesSet = "voices.set"
+    public static let seatsSet = "seats.set"
     /// Type an answer into the focused field (safety gate and mode apply).
     public static let answerInsert = "answer.insert"
     /// The user cleared, dismissed or paused drawings, or one moved (docs/draw.md).
@@ -562,11 +563,26 @@ public struct AgentSeen: Codable, Equatable, Identifiable, Sendable {
     public var kind: String?
     /// It is waiting for what the user says right now.
     public var listening: Bool
-    public init(id: String, name: String?, kind: String?, listening: Bool) {
+    /// The seat it sits in (its person-style name and voice), or nil before the seat is made.
+    public var seat: SeatSeen?
+    public init(id: String, name: String?, kind: String?, listening: Bool, seat: SeatSeen? = nil) {
         self.id = id
         self.name = name
         self.kind = kind
         self.listening = listening
+        self.seat = seat
+    }
+}
+
+/// A seat: the name an AI goes by in its chat and the voice it speaks in. `key` names it for seats.set.
+public struct SeatSeen: Codable, Equatable, Sendable {
+    public var key: String
+    public var name: String
+    public var voice: String
+    public init(key: String, name: String, voice: String) {
+        self.key = key
+        self.name = name
+        self.voice = voice
     }
 }
 
