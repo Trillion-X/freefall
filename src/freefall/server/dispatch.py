@@ -5,6 +5,7 @@ import math
 import os
 import uuid
 from contextlib import suppress
+from dataclasses import replace
 from io import BytesIO
 
 from PIL import Image
@@ -15,7 +16,10 @@ from ..act.mapping import Mapping
 from ..brain.loop import STOPPED_BEFORE_SEND, Brain
 from .conversation import PLANNER_NAME
 from ..clock import ActionTiming
-from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, parse_line
+from ..commands import (
+    COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, PERSON_CURSOR_TARGET, Command, describe_command, parse_line,
+)
+from ..cursors import rows as cursor_rows
 from ..elements import _clean_text
 from ..room.steps import StepLog
 from ..platforms import resolve_platform
@@ -274,7 +278,31 @@ class WireSink(Executor):
             self.steps.keep(self.agent, cmd.summary(), point, "refused" if res.error else "done", res.error or "", cmd.reason)
         return res
 
+    def _resolve_person_cursor(self, cmd, frame):
+        """An act aimed at "my cursor": the person's newest live cursor row as the screenshot point of this frame.
+        Returns the command with its coordinates, or the error text when no cursor is live or it is off this screen."""
+        conn = cursor_rows.open_store()
+        try:
+            row = cursor_rows.newest_person_row(conn)
+        finally:
+            conn.close()
+        if row is None:
+            return "no_person_cursor: no live cursor of the person's is drawn; nothing was done"
+        if frame is None:
+            return "no_person_cursor: there is no screenshot to place the cursor on; nothing was done"
+        shot = Mapping.for_frame(frame).to_shot(row["x"], row["y"])
+        if shot is None:
+            return "no_person_cursor: the person's cursor is not on this screen; nothing was done"
+        args = {k: v for k, v in cmd.args.items() if k != "at"}
+        args.update(x=shot[0], y=shot[1])
+        return replace(cmd, args=args)
+
     async def _execute(self, cmd, frame):
+        if cmd.args.get("at") == PERSON_CURSOR_TARGET:
+            resolved = self._resolve_person_cursor(cmd, frame)
+            if isinstance(resolved, str):
+                return ExecResult(cmd, error=resolved)
+            cmd = resolved
         s = self.s
         if self.scripted and not s.scripted_ok(s.mode):
             return ExecResult(cmd, error="dry_run_only")

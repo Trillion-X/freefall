@@ -103,6 +103,12 @@ SHOW_VERBS = {"point_at", "el_point"} | draw.ALL_DRAW_VERBS
 ELEMENT_REF_VERBS = ELEMENT_VERBS | {"el_point"} | draw.ELEMENT_DRAW_VERBS
 # Lines with screenshot coordinates (grid conversion, stale checks).
 COORD_VERBS = POINTER | {"point_at", "circle", "arrow", "highlight", "copy"}
+
+# An act aimed at the person's cursor (cursors/rows.py newest_person_row): the line carries this target
+# instead of coordinates, and the brain resolves it to the screenshot point before anything is posted.
+PERSON_CURSOR_TARGET = "person-cursor"
+PERSON_CURSOR_VERBS = {"click", "move", "double"}
+PERSON_CURSOR_WORDS = re.compile(r"my cursor|where i(?:'m| am) pointing", re.IGNORECASE)
 # Everything Guide mode lets through. Anything else (including `open`) is
 # refused in code (brain and client), so a verb added later is refused until
 # it is listed here.
@@ -398,6 +404,13 @@ def parse_line(
         if sub_verb not in INK_VERBS:
             return None if verb_word[0].isupper() else bad("ink needs a shape: box, circle, arrow, line, pen, clear...")
         verb, rest = sub_verb, sub.group(2).strip()
+
+    if verb in PERSON_CURSOR_VERBS and PERSON_CURSOR_WORDS.fullmatch(rest.rstrip(" .")):
+        # "click my cursor": the person's newest live cursor row is the point (dispatch resolves it, or refuses).
+        args = {"at": PERSON_CURSOR_TARGET}
+        if verb == "click":
+            args.update(button="left", count=1)
+        return Command(verb, args, raw, index)
 
     if verb == "focus" or (verb in {"press", "click", "type", "point"} and rest.startswith("#")):
         return _element_line(verb, verb_raw, m.group(1), rest, raw, index, elements)
