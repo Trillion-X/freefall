@@ -136,6 +136,23 @@ def read(conn: sqlite3.Connection, actor: str | None = None, live_only: bool = F
     return out
 
 
+def newest_person_row(conn: sqlite3.Connection) -> dict | None:
+    """The person's newest live cursor row: where "my cursor" or "where I'm pointing" is for an AI act.
+    None when no person cursor is live (the act must then refuse, not guess a point)."""
+    row = conn.execute(
+        "SELECT * FROM cursor_rows WHERE actor_kind='person' AND x IS NOT NULL AND updated_at >= ? "
+        "ORDER BY updated_at DESC LIMIT 1",
+        (time.time() - LIVE_S,),
+    ).fetchone()
+    if row is None:
+        return None
+    d = dict(row)
+    d["pinched"] = bool(d["pinched"])
+    d["age_s"] = round(time.time() - d.pop("updated_at"), 3)
+    d["live"] = True
+    return d
+
+
 def person_holds_ai(conn: sqlite3.Connection) -> bool:
     """True while a live person's cursor holds an AI cursor (the person's input wins: an AI act refuses)."""
     row = conn.execute(
