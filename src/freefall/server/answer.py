@@ -5,8 +5,8 @@ keeps (src/model-routes.json); its `answer-a-persons-message` row says which mod
 now, or real work for a big agent) and which model writes the first spoken sentence (`answerer`, an OpenAI-shaped
 chat server on this Mac). Freefall names no model: changing the row changes the model.
 
-The router and the answerer are asked at the same moment; the answer is spoken sentence by sentence as it streams,
-so the first sentence is heard while the rest is still being written. Real work is also handed to the agent the
+The router and the answerer are asked at the same moment; the answer is spoken sentence by sentence once the router
+says it is an answer now, so the first sentence is heard while the rest is still being written. Real work is also handed to the agent the
 person talks to (hearing.py), which answers in its own time. Every stage is timed in ms from the moment the words
 were known, and logged (never the words).
 """
@@ -85,20 +85,29 @@ async def sentences(row: dict, text: str, name: str):
 
 
 async def answer(row: dict, text: str, name: str, speak, log) -> str | None:
-    """Route and answer `text`, speaking each sentence with `speak(sentence)`; returns the router's choice.
+    """Route and answer `text`. The router and the answerer are asked at the same moment; the answerer's first
+    sentence is written while the router decides. Only an answer-now choice is spoken, sentence by sentence (the
+    first sound is the real answer, R147). Real work, a router that did not answer, or an answerer that failed
+    speaks nothing: the agent the person talks to speaks its own real events. Returns the router's choice.
     Logs each stage's ms from the moment the words were known."""
     t0 = time.perf_counter()
     ms = lambda: round((time.perf_counter() - t0) * 1000)  # noqa: E731
+    answers_now = (row.get("router") or {}).get("answers_now_when")
     routed = asyncio.create_task(route(row, text))
-    first = True
+    stream = sentences(row, text, name)
+    choice = None
     try:
-        async for sentence in sentences(row, text, name):
-            if first:
-                log(f"answer: first sentence ready at {ms()} ms")
-                first = False
-            speak(sentence)
+        first = await anext(stream, None)
+        choice = await routed
+        log(f"answer: routed {choice!r} at {ms()} ms")
+        if choice == answers_now and first is not None:
+            log(f"answer: first sentence ready at {ms()} ms")
+            speak(first)
+            async for sentence in stream:
+                speak(sentence)
     except (httpx.HTTPError, KeyError, TypeError) as exc:
         log(f"answer: the answerer did not answer ({type(exc).__name__}) at {ms()} ms")
-    choice = await routed
-    log(f"answer: routed {choice!r} at {ms()} ms")
+    finally:
+        routed.cancel()  # a no-op once the router has answered
+        await stream.aclose()
     return choice
