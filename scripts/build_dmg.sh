@@ -89,7 +89,7 @@ ditto "$ROOT/app/build/xdive.app" "$STAGE/xdive.app"
 APP="$STAGE/xdive.app"
 # Debug symbols carry this machine's build paths (object files, home folder):
 # strip them before signing. check_dmg.sh greps the result for the build root.
-strip -S "$APP/Contents/MacOS/Freefall"
+strip -S "$APP/Contents/MacOS/xdive"
 
 # ---------------------------------------------------------------- brain
 step "Bundled brain (pinned runtime and dependencies)"
