@@ -13,8 +13,8 @@ Same boundary as the ChatGPT plan provider (providers/chatgpt.py):
   dropped (it can hold an email address or a masked key).
 
 Only a ChatGPT sign-in can be used as a model today (`chatgpt:`). Anthropic's
-terms do not let other apps route requests through a Claude Free, Pro, Max or
-Ultra plan, so a signed-in Claude Code leads to an Anthropic API key instead.
+terms do not let other apps route requests through a consumer plan, so a
+signed-in agent CLI leads to an API key instead.
 There is no Antigravity route yet. Kept in step with
 app/Sources/FreefallCore/AgentAccounts.swift.
 """

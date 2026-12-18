@@ -1,7 +1,7 @@
 """Is this short stretch of sound a person speaking: Silero VAD (onnx-community/silero-vad, MIT), run with onnxruntime.
 
 The energy VAD (vad.py) opens on any sound louder than the room: a breath, a chair, a cough. Stopping a line on that cut
-the voice off while the person had said nothing (Jibran, Dec 17 2026 3:13 PM CST: "you just end up stopping, and I
+the voice off while the person had said nothing (the person, Dec 17 2026 3:13 PM CST: "you just end up stopping, and I
 haven't even said anything yet"). So the first `confirm_ms` after an onset are scored by Silero, the model Pipecat,
 LiveKit and local-voice use for this, and only speech stops the line (session.py, hearing.json `stop_on_onset`).
 The model is the one kept in this Mac's Hugging Face cache; nothing is downloaded. None when it cannot be loaded."""

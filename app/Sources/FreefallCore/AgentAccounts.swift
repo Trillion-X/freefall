@@ -32,14 +32,11 @@ public enum AgentCLI: String, CaseIterable, Sendable {
         }
     }
 
+    /// This CLI's card text: a row of agent-accounts.json (the app's data), never a string in code.
+    public var card: AgentCard { AgentCards.rows[rawValue] ?? AgentCard(account_name: rawValue, button_title: "", card_line: "") }
+
     /// What the account is called on the card.
-    public var accountName: String {
-        switch self {
-        case .codex: return "ChatGPT"
-        case .claude: return "Claude"
-        case .antigravity: return "Antigravity"
-        }
-    }
+    public var accountName: String { card.account_name }
 
     /// An explicit path for this CLI (absolute; nothing else is tried).
     public var explicitVariable: String? { self == .codex ? "FREEFALL_CODEX_BIN" : nil }
@@ -48,9 +45,9 @@ public enum AgentCLI: String, CaseIterable, Sendable {
     public var route: AgentRoute {
         switch self {
         case .codex: return .provider(ChatGPTPlan.providerName)
-        // Anthropic's terms do not let other apps route requests through a
-        // Claude Free, Pro, Max or Ultra plan, so a signed-in Claude Code
-        // leads to the Anthropic API key instead (docs/onboarding.md).
+        // The provider's terms do not let other apps route requests through
+        // a consumer plan, so a signed-in Claude Code leads to the API key
+        // route instead (docs/onboarding.md).
         case .claude: return .manual("Anthropic")
         // No Antigravity route yet; Gemini with a key is the nearest one.
         case .antigravity: return .manual("Gemini")
@@ -58,22 +55,10 @@ public enum AgentCLI: String, CaseIterable, Sendable {
     }
 
     /// The card's one line under "Signed in on this Mac".
-    public var cardLine: String {
-        switch self {
-        case .codex: return "Your ChatGPT plan through the Codex CLI. No API key."
-        case .claude: return "Anthropic lets only its own apps use a Claude plan. Add an Anthropic API key instead."
-        case .antigravity: return "Freefall cannot use Antigravity yet. A Gemini API key works today."
-        }
-    }
+    public var cardLine: String { card.card_line }
 
     /// The card's button.
-    public var buttonTitle: String {
-        switch self {
-        case .codex: return "Use ChatGPT"
-        case .claude: return "Add Anthropic key"
-        case .antigravity: return "Add Gemini key"
-        }
-    }
+    public var buttonTitle: String { card.button_title }
 
     /// Status output -> a category. The text itself is never kept.
     public func classify(exitCode: Int32, output: String) -> AgentAccount {

@@ -1,6 +1,6 @@
 """What the user says reaches the agent they are talking to.
 
-Every MCP client (a Claude chat, Codex, any other agent) is one `client` id
+Every MCP client (a chat, a CLI agent, any other agent) is one `client` id
 of the brain's control channel, made once per MCP process. A client that
 calls `listen` becomes a listener, under the name the user gave it in the app
 (`agent.name`), else the name it chose itself. Each final push-to-talk

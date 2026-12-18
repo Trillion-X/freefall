@@ -61,7 +61,7 @@ class Decision(BaseModel):
 class Bridge:
     def __init__(self):
         self.local = None
-        # This MCP client (one Claude chat, Codex, ...) to the brain: what the
+        # This MCP client (one chat or CLI agent) to the brain: what the
         # user says goes to the client they name, else the one active last.
         self.client = "mcp_" + uuid.uuid4().hex
         # What this MCP client calls itself (clientInfo.name: claude-code,
