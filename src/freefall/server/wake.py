@@ -31,7 +31,7 @@ RULES = json.loads(
 )
 # A chat id: letters, digits and : . _ @ / - only, so it can only ever be one argument.
 SAFE_ID = re.compile(r"^[A-Za-z0-9:._@/-]{1,200}$")
-RUN_TIMEOUT_S = 30.0
+RUN_LIMIT_S = float(RULES.get("run_limit_s", 600))
 
 
 def where_of(env=os.environ) -> dict[str, str]:
@@ -67,8 +67,14 @@ def holding_line(name: str) -> str:
     return RULES["hold"].format(name=name)
 
 
-async def run(argv: list[str], words: str) -> str | None:
-    """Hand the chat its turn; None when it took it, else a short reason (never the words)."""
+# One writer per chat (V7.3): a chat takes one turn at a time. Words that come while its turn runs wait in
+# _pending[chat] and go in as its next turn, in the order they were said. A run that does not end in RUN_LIMIT_S
+# is stopped and reported as a failure; it is never counted as "taken" (the old timeout returned None).
+_chats: dict[str, asyncio.Lock] = {}
+_pending: dict[str, list[str]] = {}
+
+
+async def _once(argv: list[str], words: str) -> str | None:
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv,
@@ -79,10 +85,29 @@ async def run(argv: list[str], words: str) -> str | None:
     except OSError as exc:
         return type(exc).__name__
     try:
-        async with asyncio.timeout(RUN_TIMEOUT_S):
+        async with asyncio.timeout(RUN_LIMIT_S):
             _, err = await proc.communicate(words.encode())
     except TimeoutError:
-        return None  # still running its turn (claude --resume --print): it took the words
+        proc.kill()
+        await proc.wait()
+        return f"no end within {RUN_LIMIT_S:g} s: stopped"
     if proc.returncode:
         return f"exit {proc.returncode}: {err.decode(errors='replace').strip()[:200]}"
+    return None
+
+
+async def run(argv: list[str], words: str, chat: str) -> str | None:
+    """Hand the chat its turn; None when it took it (now, or queued as its next turn), else a short reason (never the words)."""
+    lock = _chats.setdefault(chat, asyncio.Lock())
+    if lock.locked():
+        _pending.setdefault(chat, []).append(words)  # its running turn takes these next, in order
+        return None
+    async with lock:
+        todo: str | None = words
+        while todo is not None:
+            failed = await _once(argv, todo)
+            if failed is not None:
+                return failed  # the caller keeps the words for the chat's next listen; _pending is kept too
+            queued = _pending.pop(chat, [])
+            todo = "\n\n".join(queued) if queued else None
     return None

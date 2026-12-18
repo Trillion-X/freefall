@@ -21,6 +21,7 @@ from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.speak import Speaker
 from . import answer
+from .conversation import PLANNER_NAME, Conversation
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
@@ -60,8 +61,6 @@ TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that g
 HISTORY_TTL_S = 30 * 60  # an earlier task is context for half an hour
 MAX_MEMORY_CHARS = 2000
 MAX_AGENT_VOICES = 64
-# The name the planner's own `say` lines go by in voices.set.
-PLANNER_NAME = "Freefall"
 
 
 def said_only(lines):
@@ -266,6 +265,7 @@ class Session:
         # FREEFALL_VOICE); None = config `voice`, else the server's default.
         self.speaker = Speaker.from_config(cfg)
         self.voice = None
+        self.said_by = None  # the name of the AI whose lines are being said now (conversation rows)
         # voices.set lives on the Hub's Hearing, shared with every MCP call.
         self.agent_voices = hearing.voices if hearing is not None else {}
         self.consent = False
@@ -388,6 +388,8 @@ class Session:
         self.displays = {}  # display id -> session.create display info (origin, size in points)
         self.last_scroll = None  # (brain clock, dx, dy) of the last scroll that ran: "again"
         self.request_pointer = None  # {x, y} global points sent with the current request
+        self.conversation = Conversation(cfg.data_dir)  # every line heard and said, one row each
+        self.fast_words = set()  # fast-first-words answers being spoken now (held so none is collected mid-line)
         self.telemetry = None  # also set by the bench for planner runs
         if getattr(cfg, "log_sessions", False):
             from ..telemetry import Telemetry
@@ -719,20 +721,16 @@ class Session:
                 # "stop", "arrête", "توقف" ...: stop like Esc twice, even while
                 # a task runs (a new task would only be refused as busy).
                 failure = "Heard stop. Could not stop the task."
+                self.conversation.keep("person", None, text)
                 await self.stop()
                 return
-            wake = True
-            if (row := answer.read_row(self.cfg.answer_routes)) is not None and not self.guard_tripped():
-                wake = await self.answer_now(row, text)
-            if (
-                self.hearing is not None
-                and (heard := self.hearing.deliver(text, self.addressed_only, wake)) is not None
-            ):
+            heard = self.hearing.deliver(text, self.addressed_only) if self.hearing is not None else None
+            self.conversation.keep("person", heard["to"] if heard else None, text)
+            self.fast_first_words(text)  # beside the AI the line is for, never in its place
+            if heard is not None:
                 log(f"push to talk: heard for {redact(heard['to'])}")
                 await self.emit("computer.label.updated", label=self.status, detail=f"Sent to {heard['to']}")
                 return
-            if not wake:
-                return  # answered out loud already: nothing for the planner to do
             if self.addressed_only:
                 log("push to talk: heard, no agent named")
                 return  # the talk mode answers only when an agent is named: this was said to someone else
@@ -794,21 +792,20 @@ class Session:
             log(f"end of turn: {exc}; a line ends after end_on_silence_ms of quiet")
             return None
 
-    async def answer_now(self, row, text) -> bool:
-        """Acknowledge the words at once (no model), then have the route row's models answer them out loud
-        (server/answer.py). True when they are real work the agent must be woken for."""
-        t0 = time.perf_counter()
-        target = self.hearing.addressee(text, self.addressed_only) if self.hearing is not None else None
-        name = (target[0].name if target else None) or PLANNER_NAME
-        await self.emit("computer.label.updated", label=self.status, detail=f"Heard, {name} is answering")
-        log(f"answer: acknowledged in {(time.perf_counter() - t0) * 1000:.1f} ms")
+    def fast_first_words(self, text) -> None:
+        """When the answer route row is set, its model answers `text` out loud at once as Freefall itself
+        (server/answer.py), while the line goes on to the AI it is for at the same moment; the turn never waits."""
+        if (row := answer.read_row(self.cfg.answer_routes)) is None or self.guard_tripped():
+            return
 
         def speak(sentence):
+            self.conversation.keep("ai", PLANNER_NAME, sentence)
             if self.speaker is not None:
-                self.speaker.say(sentence, self.agent_voice(name))
+                self.speaker.say(sentence, self.agent_voice(PLANNER_NAME))
 
-        choice = await answer.answer(row, text, name, speak, log)
-        return choice != row.get("router", {}).get("answers_now_when")
+        task = asyncio.get_running_loop().create_task(answer.answer(row, text, PLANNER_NAME, speak, log))
+        self.fast_words.add(task)
+        task.add_done_callback(self.fast_words.discard)
 
     async def audio_error(self, short: str, detail: str) -> None:
         """A push-to-talk failure: `short` is the whole line the app's overlay
@@ -1172,6 +1169,7 @@ class Session:
             raise ValueError("empty task")
         if user:
             self.voice = self.agent_voice(PLANNER_NAME)  # the planner's own lines
+            self.said_by = PLANNER_NAME
         self.validate_mode(mode or self.mode)
         routine = None
         if user and key is None and provider is None:
@@ -1755,7 +1753,9 @@ class Session:
             # capture and no Screen Recording, in any mode.
             self.idle()
             self.voice = args.get("voice")
+            self.said_by = args.get("by")
             for cmd in said:
+                self.conversation.keep("ai", self.said_by, cmd.args["text"])
                 await self.emit("say", text=cmd.args["text"])
                 if self.speaker:
                     self.speaker.say(cmd.args["text"], self.voice)
@@ -1816,6 +1816,7 @@ class Session:
             case "run_task":
                 args.pop("user", None)
                 self.voice = args.pop("voice", None)
+                self.said_by = args.pop("by", None)
                 # The caller names where frames go only within what the user
                 # configured (public #957): anything else is refused, never
                 # swapped for another backend.
@@ -1830,6 +1831,7 @@ class Session:
             case "act":
                 self.idle()
                 self.voice = args.get("voice")
+                self.said_by = args.get("by")
                 self.validate_mode(self.mode)
 
                 async def act():
