@@ -13,7 +13,7 @@ import threading
 import time
 from typing import Callable
 
-from ..safety.killswitch import KillSwitch
+from ..safety import KillSwitch
 from .quartz import OUR_TAG
 
 ESC_KEYCODE = 0x1B if sys.platform == "win32" else 53

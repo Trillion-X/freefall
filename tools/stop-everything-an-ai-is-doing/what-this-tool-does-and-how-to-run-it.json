@@ -1,0 +1,6 @@
+{
+  "tool": "tool:stop-everything-an-ai-is-doing",
+  "job": "Stop everything an AI is doing when the person presses Esc twice within one second; a caller polls stopped and reads reason.",
+  "run": "Import KillSwitch from do-work/kill_switch.py; call on_escape(t) for each Esc key-down and trigger(reason) for any other stop; read stopped and reason.",
+  "data": "read-data/kill-switch.json"
+}
