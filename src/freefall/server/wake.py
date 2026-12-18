@@ -4,9 +4,8 @@ When the person speaks to an agent (by name, or as the conversation they are
 in) and that agent is not inside freefall_listen, the brain hands its chat the
 words as a new turn with the chat's own command (src/freefall/wake.json: `t3
 thread send` for a T3 Code thread, `claude --resume` for a Claude Code
-session). The chat answers out loud with freefall_act say. If no call comes
-from that agent within `hold_after_s`, Freefall says a short holding line
-naming who is taking it.
+session). The chat answers out loud with freefall_act say. Freefall speaks
+only what an event row reports happened (R147): no filler, no holding line.
 
 Each agent's MCP server reports which chat it belongs to: the values of the
 environment variables the routes need (`where_of`), checked to be plain ids.
@@ -61,10 +60,6 @@ def command(where: dict[str, str]) -> list[str] | None:
 
 def message(heard: dict, name: str) -> str:
     return RULES["message"].format(text=heard["text"], heard_at=heard["heard_at"], name=name)
-
-
-def holding_line(name: str) -> str:
-    return RULES["hold"].format(name=name)
 
 
 async def run(argv: list[str], words: str) -> str | None:
