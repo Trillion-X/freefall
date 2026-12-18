@@ -36,11 +36,12 @@ def fake_speaker(said=None):
     `said` collects each line spoken, in order."""
     spoken = said if said is not None else []
     return SimpleNamespace(
-        say=lambda text, voice=None, clock=None: spoken.append(text),
+        say=lambda text, voice=None, clock=None, reply=None: spoken.append(text),
         own_voice=_no_own_voice,
         busy=False,
         speaking=False,
         stop=_no_stop,
+        touch=lambda device="mac": None,
     )
 
 
@@ -323,8 +324,8 @@ def test_the_app_hears_each_change_to_the_agents_present():
     with pytest.raises(ValueError, match="unknown agent"):
         h.give_name("nobody", "x")
     assert told == [
-        [dict(id="a", name=None, kind="claude-code", listening=False)],
-        [dict(id="a", name="Ada", kind="claude-code", listening=False)],
+        [dict(id="a", name=None, kind="claude-code", listening=False, seat=None)],
+        [dict(id="a", name="Ada", kind="claude-code", listening=False, seat=None)],
     ]
     clock.t += 61
     h.sweep()  # gone quiet
@@ -342,7 +343,7 @@ def test_a_name_the_user_gave_wins_and_reaches_the_agent():
         h.give_name("a#codex-chat", "Ada")  # the user names it in the app (agents.updated id)
         waiting = asyncio.create_task(h.next("a", "codex-chat", 2))
         await asyncio.sleep(0.01)
-        assert told[-1][-1] == dict(id="a#codex-chat", name="Ada", kind="codex", listening=True)
+        assert told[-1][-1] == dict(id="a#codex-chat", name="Ada", kind="codex", listening=True, seat=None)
         assert h.whoami("a") == dict(id="a#codex-chat", name="Ada", given="Ada", kind="codex")
         assert h.deliver("Ada, open the notes")["addressed"] == "Ada"
         assert (await waiting)["to"] == "Ada"
@@ -375,7 +376,7 @@ def test_the_app_session_gets_the_agents_and_names_one(monkeypatch):
                 assert (await until(ws, "agents.updated"))["agents"] == []  # sent when the app connects
                 await control(h, op="tasks", client="mcp_1", kind="claude-code")
                 shown = await until(ws, "agents.updated")
-                assert shown["agents"] == [dict(id="mcp_1", name=None, kind="claude-code", listening=False)]
+                assert shown["agents"] == [dict(id="mcp_1", name=None, kind="claude-code", listening=False, seat=None)]
                 await ws.send(json.dumps({"type": "agent.name", "data": {"id": "mcp_1", "name": "Ada"}}))
                 shown = await until(ws, "agents.updated")
                 assert shown["agents"][0]["name"] == "Ada"

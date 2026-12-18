@@ -269,7 +269,7 @@ class WireSink(Executor):
         self.releasing = lambda: False
 
     async def execute(self, cmd, frame):
-        res = await self._execute(cmd, frame)
+        res = await self._wire_execute(cmd, frame)
         if not self.s.local:
             # The app path: the act went to the app client, so its step row is kept here.
             point = None
@@ -297,7 +297,7 @@ class WireSink(Executor):
         args.update(x=shot[0], y=shot[1])
         return replace(cmd, args=args)
 
-    async def _execute(self, cmd, frame):
+    async def _wire_execute(self, cmd, frame):
         if cmd.args.get("at") == PERSON_CURSOR_TARGET:
             resolved = self._resolve_person_cursor(cmd, frame)
             if isinstance(resolved, str):
