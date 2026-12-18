@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Callable
 
 from .providers import chatgpt
+from .vendors import agent_cli_rows
 
 TIMEOUT = 5.0  # seconds per status command
 LIMIT = 64 * 1024  # bytes of output read, at most
@@ -45,15 +46,20 @@ SIGNED_IN, API_KEY_ONLY, SIGNED_OUT, UNKNOWN, TIMED_OUT, MISSING = (
 )
 
 
-def _classify_codex(code: int, text: str) -> str:
-    t = text.lower()
-    if code != 0 or "not logged in" in t:
-        return SIGNED_OUT
-    if "chatgpt" in t:
-        return SIGNED_IN
-    if "api key" in t:
-        return API_KEY_ONLY
-    return UNKNOWN
+def _login_text(signed_out: str, signed_in: str, api_key: str) -> Callable[[int, str], str]:
+    """A CLI whose sign-in status is its printed text; the words come from its row (vendors.json agent_clis)."""
+
+    def classify(code: int, text: str) -> str:
+        t = text.lower()
+        if code != 0 or signed_out in t:
+            return SIGNED_OUT
+        if signed_in in t:
+            return SIGNED_IN
+        if api_key in t:
+            return API_KEY_ONLY
+        return UNKNOWN
+
+    return classify
 
 
 def _classify_claude(code: int, text: str) -> str:
@@ -82,26 +88,29 @@ class AgentCLI:
     account: str  # what the account is called
     route: str  # what using it means in Freefall
     classify: Callable[[int, str], str]
+    finder: str | None = None  # how its binary is found (agent_clis row); None = on the PATH
 
 
-CLIS = (
-    AgentCLI("codex", "codex", ("login", "status"), "ChatGPT", "provider chatgpt: (no API key)", _classify_codex),
+NAMED_CLASSIFIERS: dict[str, Callable[[int, str], str]] = {"claude_auth": _classify_claude, "exit": _classify_exit}
+
+
+def _classifier(spec: dict | str) -> Callable[[int, str], str]:
+    if isinstance(spec, dict):
+        return _login_text(spec["signed_out"], spec["signed_in"], spec["api_key"])
+    return NAMED_CLASSIFIERS[spec]
+
+
+CLIS = tuple(
     AgentCLI(
-        "claude",
-        "claude",
-        ("auth", "status"),
-        "Claude",
-        "an Anthropic API key (other apps may not use a Claude plan)",
-        _classify_claude,
-    ),
-    AgentCLI(
-        "antigravity",
-        "agy",
-        ("login", "--status"),
-        "Antigravity",
-        "a Gemini API key (no Antigravity route yet)",
-        _classify_exit,
-    ),
+        id=r["id"],
+        binary=r["binary"],
+        args=tuple(r["status_args"]),
+        account=r["account"],
+        route=r["route"],
+        classify=_classifier(r["classify"]),
+        finder=r.get("finder"),
+    )
+    for r in agent_cli_rows()
 )
 
 _CONFIG_VARS = ("CLAUDE_CONFIG_DIR",)  # where a CLI keeps its own settings; never a key
@@ -112,7 +121,7 @@ def find(cli: AgentCLI, env: dict[str, str] | None = None, home: Path | None = N
     if chatgpt.ownership_issue():
         return None
     env = os.environ if env is None else env
-    if cli.id == "codex":
+    if cli.finder == "codex_home":
         return chatgpt.find_codex(None, env=env, home=home)
     seen: set[str] = set()
     for folder in [*chatgpt._candidate_dirs(home or Path.home()), *chatgpt._path_dirs(env)]:
