@@ -1,0 +1,7 @@
+{"public": ["do-work/keyed-playback.mjs", "src/playback-row.mjs", "src/keyed-parts.mjs"],
+  "exports": {
+    "keyed-parts": "src/keyed-parts.mjs",
+    "keyed-parts.json": "src/keyed-parts.json",
+    "playback-row": "src/playback-row.mjs"
+  }
+}

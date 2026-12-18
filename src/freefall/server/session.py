@@ -786,6 +786,8 @@ class Session:
     async def listen(self, pcm, early=None, clock=None, transcript: str | None = None):
         clock = clock if clock is not None else LineClock()
         clock.mark("turn_done")  # a talk-key line has no VAD end: its turn ends when it is heard
+        if self.speaker is not None:
+            self.speaker.touch("mac")  # the person spoke to this Mac, so this Mac holds attention (V22)
         # The line's voice is measured beside its transcription (None when the voice gate is off).
         measured = self.voice_gate.start(pcm) if pcm else None
         try:
@@ -944,10 +946,12 @@ class Session:
         if (row := answer.read_row(self.cfg.answer_routes)) is None or self.guard_tripped():
             return
 
+        reply = uuid.uuid4().hex  # one reply: its sentences are its keyed parts (V22)
+
         def speak(sentence):
             self.conversation.keep("ai", PLANNER_NAME, sentence)
             if self.speaker is not None:
-                self.speaker.say(sentence, self.agent_voice(PLANNER_NAME), clock=clock)
+                self.speaker.say(sentence, self.agent_voice(PLANNER_NAME), clock=clock, reply=reply)
 
         task = asyncio.get_running_loop().create_task(answer.answer(row, text, PLANNER_NAME, speak, log))
         self.fast_words.add(task)
