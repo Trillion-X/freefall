@@ -198,7 +198,7 @@ struct PopoverView: View {
         .frame(maxHeight: effectiveMaxHeight)
         .fixedSize(horizontal: false, vertical: true)
         .background(P.surface.opacity(Theme.Accessibility.reduceTransparency ? 1 : 0))
-        .animation(Theme.Motion.snappy, value: controlsOpen)
+        .animation(.easeOut(duration: 0.18), value: controlsOpen)
     }
 
     /// Subtle optical glass prism refraction along the top-right edge (ARCFRONT / notch-pill DNA).
@@ -640,17 +640,15 @@ struct PopoverView: View {
     var footer: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
         let working = workingAgentCount
-        let summaryLabel: String = working > 0
-            ? "\(working) working"
-            : (needsYouCount == 0 ? "Nothing needs you" : "Ready to listen")
+        let summaryLabel: String = working > 0 ? "\(working) working" : "Controls"
         let dotPalette: [Color] = [P.ink, P.ink2, P.ink3]
-        let dotCount = min(max(working, liveAgentCount > 0 ? 1 : 0), 3)
+        let dotCount = working > 0 ? min(working, 3) : 0
 
         return HStack(spacing: 4) {
             Button {
-                withAnimation(Theme.Motion.snappy) { controlsOpen.toggle() }
+                withAnimation(.easeOut(duration: 0.18)) { controlsOpen.toggle() }
             } label: {
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     if dotCount > 0 {
                         HStack(spacing: -3) {
                             ForEach(0..<dotCount, id: \.self) { idx in
@@ -662,9 +660,9 @@ struct PopoverView: View {
                         }
                         .accessibilityHidden(true)
                     } else {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(P.ink2)
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(controlsOpen ? P.ink : P.ink2)
                             .accessibilityHidden(true)
                     }
                     Text(summaryLabel)

@@ -195,13 +195,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var popoverWatch: [NSObjectProtocol] = []
 
     func popoverDidShow(_ notification: Notification) {
-        guard let w = popover.contentViewController?.view.window else { return }
-        let check: @Sendable (Notification) -> Void = { [weak self] _ in
-            MainActor.assumeIsolated { self?.keepPopoverOnScreen() }
-        }
-        popoverWatch = [NSWindow.didResizeNotification, NSWindow.didMoveNotification].map {
-            NotificationCenter.default.addObserver(forName: $0, object: w, queue: .main, using: check)
-        }
+        // Check initial placement once when opened; never teleport an already-open
+        // popover into a second floating window below the notch when the user expands
+        // its inline controls drawer.
         keepPopoverOnScreen()
     }
 
@@ -211,13 +207,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     /// The popover's content (the box under its arrow) must lie inside the
-    /// visible frame of its screen; otherwise it gives way to the floating
-    /// window there, which is always placed inside it.
+    /// visible frame of its screen on initial open; otherwise it gives way to
+    /// the floating window there. Uses 16 pt top tolerance for AppKit's popover
+    /// arrow/shadow so a valid menu-bar popover never false-teleports.
     func keepPopoverOnScreen() {
         guard popover.isShown, let v = popover.contentViewController?.view, let w = v.window,
               let screen = w.screen ?? statusItem?.button?.window?.screen else { return }
         let content = w.convertToScreen(v.convert(v.bounds, to: nil))
-        if CommandBox.fits(content, in: screen.visibleFrame) { return }
+        if CommandBox.fits(content, in: screen.visibleFrame, tolerance: 16) { return }
         popover.performClose(nil)
         showCommandPanel(on: screen)
     }
