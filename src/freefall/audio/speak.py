@@ -12,9 +12,13 @@ is said once in the log and the lines go on unspoken.
 from __future__ import annotations
 
 import asyncio
-import re
+import json
+import os
+import shutil
 import sys
 import time
+from datetime import datetime, timezone
+from pathlib import Path
 
 import httpx
 
@@ -24,12 +28,23 @@ from .stt import LocalURLError, loopback_url
 # A line's words stay recognisable this long after it ends: the transcript of an utterance that ended on its tail
 # arrives a moment later.
 ECHO_TAIL_S = 5.0
-# An utterance is this Mac's own voice when at least this share of its words are words of a line being said.
-OWN_WORDS_SHARE = 0.7
+# The own-voice check is the Workshop tool tell-our-own-voice-from-what-was-heard, run with node from its registry copy.
+# Its folder, echo settings and notification rows are data (own_voice.json), not code.
+OWN_VOICE = json.loads(Path(__file__).with_name("own_voice.json").read_text(encoding="utf-8"))
+# Runs the tool's do-work check: the JSON input comes on stdin, its answer goes to stdout as JSON.
+_OWN_VOICE_RUNNER = (
+    "const [file] = process.argv.slice(1);"
+    "let raw = '';"
+    "process.stdin.on('data', (chunk) => { raw += chunk; });"
+    "process.stdin.on('end', async () => {"
+    "const { checkHeardEcho } = await import(file);"
+    "process.stdout.write(JSON.stringify(await checkHeardEcho(JSON.parse(raw))));"
+    "});"
+)
 
 
-def words(text: str) -> list[str]:
-    return re.findall(r"\w+", text.lower())
+def _iso(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch, timezone.utc).isoformat()
 
 
 class Speaker:
@@ -45,21 +60,56 @@ class Speaker:
         self._lock = asyncio.Lock()  # FIFO: lines are sent in the order they were said
         self._tasks: set[asyncio.Task] = set()
         self._warned = False
-        self._lines: list[dict] = []  # {"words": set, "ended": monotonic time or None while waiting or playing}
+        self._lines: list[dict] = []  # {"text": str, "ended": monotonic time or None while waiting or playing}
         self._queue: list[dict] = []  # {"text", "voice", "task"} of each line not yet finished, in the order said
         self.held = False  # paused (hold): lines said now are kept, not spoken
         self._kept: list[tuple[str, str, LineClock | None]] = []  # (text, voice, clock) kept while held, said again on release()
 
-    def own_voice(self, text: str) -> bool:
-        """True when `text`, heard by the microphone, is mostly the words of a line this Mac is saying or ended
-        under ECHO_TAIL_S ago."""
+    async def own_voice(self, text: str) -> bool:
+        """True when the tool says `text`, heard by the microphone, echoes a line this Mac is saying or ended under
+        ECHO_TAIL_S ago. A check that cannot run answers False and is logged, so the words stay the person's."""
         now = time.monotonic()
         self._lines = [line for line in self._lines if line["ended"] is None or now - line["ended"] < ECHO_TAIL_S]
-        heard = words(text)
-        if not heard or not self._lines:
+        if not text.strip() or not self._lines:
             return False
-        said = set().union(*(line["words"] for line in self._lines))
-        return sum(w in said for w in heard) >= OWN_WORDS_SHARE * len(heard)
+        wall = time.time()
+        notices = [
+            {
+                "kind": "update",
+                "seq": seq,
+                "at": _iso(wall - (now - (line["ended"] if line["ended"] is not None else now))),
+                "title": "",
+                "body": line["text"],
+                "results": {"voice": {"sent": True}},
+            }
+            for seq, line in enumerate(self._lines, start=1)
+        ]
+        payload = {**OWN_VOICE["input"], "notices": notices, "text": text, "at": _iso(wall)}
+        node = shutil.which("node")
+        tool = Path(OWN_VOICE["tool_dir"]).expanduser() / "do-work" / "check-heard-echo.mjs"
+        if node is None or not tool.is_file():
+            print(f"[freefall] own voice not checked: {OWN_VOICE['owner']} or node is missing", file=sys.stderr, flush=True)
+            return False
+        proc = await asyncio.create_subprocess_exec(
+            node,
+            "-e",
+            _OWN_VOICE_RUNNER,
+            tool.as_uri(),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            out, err = await asyncio.wait_for(proc.communicate(json.dumps(payload).encode()), OWN_VOICE["timeout_s"])
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            print(f"[freefall] own voice not checked: {OWN_VOICE['owner']} took over {OWN_VOICE['timeout_s']} s", file=sys.stderr, flush=True)
+            return False
+        if proc.returncode != 0:
+            print(f"[freefall] own voice not checked: {err.decode(errors='replace')[:200]}", file=sys.stderr, flush=True)
+            return False
+        return json.loads(out).get("echo") is not None
 
     @property
     def busy(self) -> bool:
@@ -85,7 +135,7 @@ class Speaker:
         if self.held:
             self._kept.append((text, voice or self.voice, clock))
             return
-        line = {"words": set(words(text)), "ended": None}
+        line = {"text": text, "ended": None}
         self._lines.append(line)
         task = asyncio.get_running_loop().create_task(self._say(text, voice or self.voice, clock))
         self._tasks.add(task)

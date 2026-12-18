@@ -857,7 +857,7 @@ class Session:
                          "unsure": "push to talk: unsure voice, dropped",
                          "short": "push to talk: too short to judge the voice and not a stop or pause phrase, dropped"}[kind])
                     return
-            if self.speaker is not None and self.speaker.own_voice(text):
+            if self.speaker is not None and await self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
                 return
             if self.mic.heard_pause(text):
