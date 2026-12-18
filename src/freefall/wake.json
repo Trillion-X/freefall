@@ -35,11 +35,11 @@
   "run_limit_s": 600,
   "message": "The person just said this to you out loud through Freefall ({heard_at}): \"{text}\"\n{seeds}\nAnswer them out loud now: call freefall_act with one say line of one or two short sentences, and keep your turn short. Do not call freefall_listen: their next spoken line reaches this chat the same way, and they may also type here at any time.",
   "seeds": {
-    "what_this_is": "The shared seeds about the person's words (V27): the reader's brief block is filled into {seeds} before the AI reads the words. The reader is the tool read-the-newest-seeds-about-a-subject (registry tools/); FREEFALL_SEEDS_READER overrides the path. Replace the path with this project's copy once tool:add-a-tool-to-a-project has copied it.",
+    "what_this_is": "The shared seeds about the person's words (V27): the reader's brief block is filled into {seeds} before the AI reads the words. The reader is this project's copy of tool read-the-newest-seeds-about-a-subject (tools/read-the-newest-seeds-about-a-subject, recorded in tools/where-each-tool-comes-from.json); a relative path is read from the project root; FREEFALL_SEEDS_READER overrides it.",
     "run": [
       "python3",
       "-I",
-      "~/dev/tool-registry/tools/read-the-newest-seeds-about-a-subject/do-work/read-seeds.py"
+      "tools/read-the-newest-seeds-about-a-subject/do-work/read-seeds.py"
     ],
     "limit": 20,
     "timeout_s": 120

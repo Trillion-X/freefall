@@ -29,6 +29,8 @@ RULES = json.loads(
     if os.environ.get("FREEFALL_WAKE_RULES")
     else files("freefall").joinpath("wake.json").read_text(encoding="utf-8")
 )
+# This project's root (src/freefall/server/wake.py is three folders below it): the seeds reader's copy is read from here.
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 # A chat id: letters, digits and : . _ @ / - only, so it can only ever be one argument.
 SAFE_ID = re.compile(r"^[A-Za-z0-9:._@/-]{1,200}$")
 RUN_LIMIT_S = float(RULES.get("run_limit_s", 600))
@@ -63,7 +65,7 @@ def seeds_block(text: str) -> str:
     """The newest shared seeds about the person's words, from the seeds reader (V27); a failure is said, never silent."""
     seeds = RULES["seeds"]
     run = [os.path.expanduser(part) for part in seeds["run"]]
-    run[-1] = os.environ.get("FREEFALL_SEEDS_READER", run[-1])
+    run[-1] = os.environ.get("FREEFALL_SEEDS_READER") or str(PROJECT_ROOT / run[-1])
     try:
         done = subprocess.run([*run, "brief", text, "--limit", str(seeds["limit"])], capture_output=True, text=True,
                               timeout=seeds["timeout_s"], check=True)
