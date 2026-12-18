@@ -247,5 +247,33 @@ class AppearanceFacts(unittest.TestCase):
         self.assertTrue(facts["owner_present"])
 
 
+class JudgeMe(unittest.TestCase):
+    """judge_me: the line's voice against the prints, found by the `me` flag (made-up voices as above)."""
+
+    def prints(self):
+        return [enrolled("ann", me=True), enrolled("bo")]
+
+    def test_the_voice_marked_me_is_me(self):
+        self.assertEqual(w.judge_me(sample("ann"), self.prints()), "me")
+
+    def test_another_enrolled_voice_is_other(self):
+        self.assertEqual(w.judge_me(sample("bo"), self.prints()), "other")
+
+    def test_an_unknown_voice_is_other(self):
+        self.assertEqual(w.judge_me(sample("cy"), self.prints()), "other")
+
+    def test_a_voice_that_could_be_two_people_is_unsure(self):
+        self.assertEqual(w.judge_me(sample("ann", between=("bo", 0.5)), self.prints()), "unsure")
+
+    def test_no_vector_is_short(self):
+        self.assertEqual(w.judge_me(None, self.prints()), "short")
+
+    def test_the_me_flag_decides_not_the_name(self):
+        self.assertEqual(w.judge_me(sample("cy"), [enrolled("cy", me=True), enrolled("bo")]), "me")
+
+    def test_the_rules_are_the_tools_unless_given(self):
+        self.assertNotEqual(w.judge_me(sample("ann"), self.prints(), {"person_at_least": 0.99999}), "me")
+
+
 if __name__ == "__main__":
     unittest.main()
