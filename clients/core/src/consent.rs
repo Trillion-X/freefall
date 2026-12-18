@@ -316,14 +316,14 @@ mod tests {
         let path = d.join(FILE);
         let mut out = Vec::new();
         let (g, asked) = gate(&path, false, &[None, Some("")]);
-        let mut g = g.sharing("Freefall is sharing your full screen".into());
+        let mut g = g.sharing("xdive is sharing your full screen".into());
         assert!(g.check(&names(&["OpenAI"]), &mut |l| out.push(l)).is_err());
         assert!(out.is_empty(), "{out:?}");
         assert!(asked.borrow()[0].contains("No screen is sent before you accept"));
         g.check(&names(&["OpenAI"]), &mut |l| out.push(l)).unwrap();
         assert_eq!(
             out,
-            ["consent: accepted for OpenAI", "Freefall is sharing your full screen"]
+            ["consent: accepted for OpenAI", "xdive is sharing your full screen"]
         );
         let _ = std::fs::remove_dir_all(&d);
     }
