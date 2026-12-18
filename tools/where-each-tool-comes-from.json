@@ -281,6 +281,31 @@
       "executable_files": [],
       "module_requests": "relative"
     },
+    "run-sql-in-my-database": {
+      "at": "tools/run-sql-in-my-database",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/run-sql-in-my-database",
+        "commit": "b6e04d33557a798802e7fff8943282c2a9c8d7c2",
+        "paths": [
+          "do-work/with-the-held-password.py"
+        ]
+      },
+      "synced": true,
+      "copied_at_commit": "b6e04d33557a798802e7fff8943282c2a9c8d7c2",
+      "copied_at_files_blake3": "e26bcb8cfd6c1cb60f0180f78da8962c1459709dc4866c0777bd7282605a0841",
+      "closure_blake3": "9e1f453455feef1a0834797c2a06445705980bb2790c26a54755030c85715548",
+      "needs_tools": [],
+      "files": {
+        "do-work/with-the-held-password.py": "c93ae301e5c60f11f6985d882fec2315456cdb5db36870be050ec45b18d2cf69"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/run-sql-in-my-database"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
     "serve-a-page-on-this-computer-with-a-token": {
       "at": "tools/serve-a-page-on-this-computer-with-a-token",
       "from": {

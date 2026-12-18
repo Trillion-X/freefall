@@ -68,6 +68,12 @@
         "read-data/step-log.json",
         "migrations/001-room-steps.sql"
       ]
+    },
+    "run-sql-in-my-database": {
+      "from": "registry",
+      "files": [
+        "do-work/with-the-held-password.py"
+      ]
     }
   }
 }
