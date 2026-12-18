@@ -1045,6 +1045,7 @@ final class AppState: ObservableObject {
                 return
             }
             self.rememberedTaskIDs.removeAll()
+            self.watchLinks.removeAll()  // task ids restart with each brain session
             if !self.firstLook { self.sendMemory() }  // before any queued request, so its plan gets it
             self.voices = created.speaks == true ? created.voices ?? [] : []
             self.sendAgentVoices()
@@ -1105,6 +1106,7 @@ final class AppState: ObservableObject {
         // mic is open; the stall stop (`checkMicrophoneAudio`) closes it too.
         s.microphoneOpen = { [weak self] in self.map { $0.listening || $0.live } ?? false }
         s.events.task = { [weak self] t in self?.taskUpdated(t) }
+        s.events.watchLink = { [weak self] w in self?.watchLink(w) }
         s.events.commandDone = { [weak self] c, out in
             if c.line.hasPrefix("type ") { self?.insertFinished(ok: out.ok, dryRun: c.mode == InputMode.dryRun.rawValue) }
             self?.commandDone(c, out)
@@ -1603,6 +1605,12 @@ final class AppState: ObservableObject {
 
     /// Task ids of this session already in memory (ids restart per brain session).
     var rememberedTaskIDs = Set<String>()
+    /// Live-watch page of each job the brain has announced and that has not finished (task id -> URL).
+    var watchLinks: [Int: String] = [:]
+    /// The page of the newest job still running, for the menu bar's "Watch live"; nil when none runs.
+    var liveWatchURL: String? { watchLinks.max { $0.key < $1.key }?.value }
+
+    func watchLink(_ w: WatchLink) { watchLinks[w.task_id] = w.url }
 
     func remember(task: String) {
         memory.record(task: task)
@@ -1626,6 +1634,7 @@ final class AppState: ObservableObject {
     // MARK: - Task bookkeeping
 
     func taskUpdated(_ t: TaskUpdated) {
+        if t.state == "done" || t.state == "stopped", let id = Int(t.task_id) { watchLinks.removeValue(forKey: id) }
         TaskBook.update(t, session: brainSession, mode: effectiveMode.rawValue, in: &tasks)
         // Task ids restart with each brain session; this set is cleared on connect.
         if MemoryPolicy.remembers(t, memoryOn: companion.memoryEnabled, firstRun: forcedMode != nil),
