@@ -7,7 +7,7 @@ from contextlib import suppress
 from io import BytesIO
 
 from PIL import Image
-from .. import draw
+from .. import draw, vendors
 from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
 from ..brain.loop import STOPPED_BEFORE_SEND, Brain
@@ -213,18 +213,6 @@ class DryRunOnly(ValueError):
         super().__init__(message)
 
 
-# How the apps name each keyed vendor (Settings > Models).
-VENDOR_NAMES = {
-    "openrouter": "OpenRouter",
-    "openai": "OpenAI",
-    "anthropic": "Anthropic",
-    "gemini": "Gemini",
-    "deepseek": "DeepSeek",
-    "vercel": "Vercel AI Gateway",
-    "typesafe": "Typesafe",
-}
-
-
 class MissingKey(ValueError):
     """The chosen model needs an API key that is not set (code `missing_key`).
 
@@ -233,7 +221,7 @@ class MissingKey(ValueError):
 
     def __init__(self, vendor: str, env: str):
         self.vendor, self.env = vendor, env
-        name = VENDOR_NAMES.get(vendor, vendor)
+        name = vendors.label(vendor)
         super().__init__(f"No key for {name}. Add it in Settings > Models, or set {env}.")
 
 

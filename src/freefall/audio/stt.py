@@ -30,6 +30,7 @@ from typing import Protocol
 
 import httpx
 
+from .. import vendors
 from ..config import Config, split_spec
 from ..providers._http import _safe_error_text, client
 from .local_speech import LocalSpeechError, LocalTranscription, is_local
@@ -79,16 +80,13 @@ def language_name(code: str | None) -> str:
     return LANGUAGES.get(base, base)
 
 
-VENDOR_LABELS = {"openai": "OpenAI", "groq": "Groq", "deepseek": "DeepSeek", "gemini": "Gemini"}
-
-
 class MissingSTTKey(RuntimeError):
     """The configured speech-to-text vendor has no key."""
 
     def __init__(self, name: str):
         super().__init__(f"no API key for STT {name}")
         vendor = split_spec(name)[0]
-        self.vendor_label = VENDOR_LABELS.get(vendor, vendor)
+        self.vendor_label = vendors.label(vendor)
 
 
 def missing_key(stt: object) -> bool:
@@ -115,11 +113,6 @@ def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
     return buf.getvalue()
 
 
-# Local OpenAI-compatible servers (LiteLLM, vLLM, faster-whisper-server, ...)
-# often run without a key, like the openai-compatible planner provider.
-KEYLESS_VENDORS = {"openai-compatible"}
-
-
 class OpenAITranscription:
     def __init__(self, model: str, api_key: str | None, base_url: str, vendor: str = "openai", language: str = ""):
         self.model = model
@@ -139,7 +132,7 @@ class OpenAITranscription:
 
     @property
     def key_missing(self) -> bool:
-        return not self._key and self.vendor not in KEYLESS_VENDORS
+        return not self._key and not vendors.keyless(self.vendor)
 
     async def transcribe(self, pcm: bytes, rate: int) -> str:
         if self.key_missing:
