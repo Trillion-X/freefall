@@ -126,10 +126,14 @@
       ]
     },
     "share-cursors-between-people-and-computers": {
+      "from": "registry",
       "files": [
         "do-work/rows.py",
         "do-work/fingers.py",
         "do-work/sync.py",
+        "do-work/space_layer.py",
+        "do-work/gesture_tracker.py",
+        "read-data/default-gestures.json",
         "read-data/*"
       ]
     },
