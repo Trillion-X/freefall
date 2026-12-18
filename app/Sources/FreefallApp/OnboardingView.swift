@@ -71,9 +71,12 @@ struct OnboardingView: View {
             perms.poll()
             mic.refresh()
             apps = SettingsView.appChoices(state.privateApp)
-            launchAtLogin = state.loginItem.isOn
-            launchNote = state.loginItem.note
-            if !isStatic { remember(flow.step) }
+            // The login-item query is a macOS call that can block; a static render (--render-onboarding) skips it.
+            if !isStatic {
+                launchAtLogin = state.loginItem.isOn
+                launchNote = state.loginItem.note
+                remember(flow.step)
+            }
         }
         .onDisappear {
             perms.stopPolling()

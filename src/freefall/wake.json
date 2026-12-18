@@ -1,5 +1,5 @@
 {
-  "about": "How the brain wakes an agent's chat when the person speaks to it and it is not inside freefall_listen. Each route names the environment variables its chat's MCP server inherits (needs) and the command that hands that chat a new turn, its words on standard input. The first route whose needs an agent has is used. A new kind of chat is a new row. Spoken and typed lines share the chat: the message never asks the agent to wait in freefall_listen, which held the chat and kept the person from typing (Jibran, Dec 17 2026 ~3:24 PM CST: \"if i chat ur stuck on the freefall listen\").",
+  "about": "How the brain wakes an agent's chat when the person speaks to it and it is not inside freefall_listen. Each route names the environment variables its chat's MCP server inherits (needs) and the command that hands that chat a new turn, its words on standard input. The first route whose needs an agent has is used. A new kind of chat is a new row. Spoken and typed lines share the chat: the message never asks the agent to wait in freefall_listen, which held the chat and kept the person from typing (sources[0]).",
   "routes": [
     {
       "id": "t3-thread",
@@ -43,5 +43,13 @@
     ],
     "limit": 20,
     "timeout_s": 120
-  }
+  },
+  "sources": [
+    {
+      "id": "listen-stuck",
+      "who": "the person",
+      "at": "Dec 17 2026 ~3:24 PM CST",
+      "words": "if i chat ur stuck on the freefall listen"
+    }
+  ]
 }
