@@ -1,13 +1,11 @@
 {
-  "_what": "The actor rows the list command prints (src/freefall/actors.py). The listing is read from the trillion command's JSON (`--all --json`), each argv element is a plain word. `words` are the plain words the list shows for a stage and for a fact the listing does not hold. The listing's owner is the trillion command. The intended registry home of the list command is the tool-registry tools folder, under the tool id list-the-ais-in-a-shared-space-for-its-members-and-hand (not present there yet; the Workshop is cold storage, L236).",
-  "listing": {
-    "argv": ["trillion", "list-your-ais-and-what-each-is-doing", "--all", "--json"],
-    "timeout_seconds": 120
+  "_what": "The actor rows the list command, the brain's actors.updated event and the Mac panel read (src/freefall/actors.py). The rows come from the V7.7 producer in this repository (tools/actor-rows-from-ai-sessions, its sources.json names every folder and field path). `producer.path` is relative to the repository root; `words` are the plain words shown for a fact the producer does not hold. The intended registry home of the producer is the tool-registry tools folder under the id keep-and-wake-ai-sessions-on-this-computer (not copied there yet).",
+  "producer": {
+    "path": "tools/actor-rows-from-ai-sessions/produce_actor_rows.py",
+    "timeout_seconds": 110
   },
+  "refresh_seconds": 30,
   "words": {
-    "stage_in_progress": "in progress",
-    "stage_ready": "ready",
-    "stage_away": "away",
     "not_recorded": "not recorded"
   }
 }

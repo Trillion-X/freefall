@@ -1,16 +1,18 @@
-"""The actor rows: every AI chat the person has, one plain row each.
+"""The actor rows: every recently active AI session on this computer, one plain row each.
 
-One data function, `actor_rows()`, feeds every screen. It reads the trillion command's listing
-(`actors.json` names the argv and the plain words) and flattens groups -> AIs -> chats into rows:
-name, chat, session, computer, model, provider, stage, working_on and when it was last seen.
+One data function, `actor_rows()`, feeds every screen (the `freefall actors` command, the brain's
+`actors.updated` events through `to_actor_shape()`, and the Mac panel). Its rows come from the V7.7 producer
+(tools/actor-rows-from-ai-sessions/produce_actor_rows.py; every name and field path is data in its sources.json).
+A row holds: name, chat (the row id), session, computer, model, provider, working_on, last active.
 
-A fact the listing does not hold is printed as its plain word ("not recorded"), never guessed.
+A fact the producer does not hold is printed as its plain word ("not recorded"), never guessed.
 """
 
 from __future__ import annotations
 
 import json
 import subprocess
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -24,27 +26,22 @@ def load_settings(path: Path = SETTINGS) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def read_listing(settings: dict | None = None, runner: Runner = subprocess.run) -> dict:
-    """The listing as the trillion command prints it (JSON). Raises on a non-zero exit."""
+def read_producer(settings: dict | None = None, runner: Runner = subprocess.run) -> list[dict]:
+    """The producer's rows, as its program writes them (JSON). Raises on a non-zero exit."""
     s = settings or load_settings()
-    done = runner(
-        s["listing"]["argv"],
-        capture_output=True,
-        text=True,
-        timeout=s["listing"]["timeout_seconds"],
-        check=False,
-    )
-    if done.returncode != 0:
-        raise RuntimeError(f"listing exited {done.returncode}: {done.stderr.strip()[:500]}")
-    return json.loads(done.stdout)
-
-
-def stage_of(chat: dict, words: dict) -> str:
-    if chat.get("busy"):
-        return words["stage_in_progress"]
-    if chat.get("ready"):
-        return words["stage_ready"]
-    return words["stage_away"]
+    program = (SETTINGS.parents[2] / s["producer"]["path"]).resolve()
+    with tempfile.TemporaryDirectory() as scratch:
+        rows_file = Path(scratch) / "rows.json"
+        done = runner(
+            ["python3", "-I", str(program), "--out", str(rows_file)],
+            capture_output=True,
+            text=True,
+            timeout=s["producer"]["timeout_seconds"],
+            check=False,
+        )
+        if done.returncode != 0:
+            raise RuntimeError(f"producer exited {done.returncode}: {done.stderr.strip()[:500]}")
+        return json.loads(rows_file.read_text(encoding="utf-8"))
 
 
 def _local_time(stamp: str | None) -> str | None:
@@ -53,26 +50,29 @@ def _local_time(stamp: str | None) -> str | None:
     return datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone().strftime("%b %d, %I:%M %p %Z")
 
 
-def actor_rows(listing: dict, settings: dict | None = None) -> list[dict]:
-    """Every chat of every AI in the listing as one row. Facts the listing does not hold are the
-    plain word from `words.not_recorded`."""
-    words = (settings or load_settings())["words"]
-    missing = words["not_recorded"]
-    rows: list[dict] = []
-    for group in listing.get("groups", []):
-        for ai in group.get("ais", []):
-            for chat in ai.get("chats", []):
-                rows.append(
-                    {
-                        "name": ai.get("name") or missing,
-                        "chat": chat.get("id"),
-                        "session": chat.get("agent_id") or missing,
-                        "computer": chat.get("computer") or missing,
-                        "model": chat.get("model") or missing,
-                        "provider": chat.get("provider") or missing,
-                        "stage": stage_of(chat, words),
-                        "working_on": chat.get("working_on"),
-                        "last_seen": _local_time(chat.get("seen_at")),
-                    }
-                )
-    return rows
+def actor_rows(producer_rows: list[dict], settings: dict | None = None) -> list[dict]:
+    """Each producer row as one actor row. A missing fact is the plain word from `words.not_recorded`."""
+    missing = (settings or load_settings())["words"]["not_recorded"]
+    return [
+        {
+            "name": row.get("name") or missing,
+            "chat": row.get("id") or missing,
+            "session": row.get("session_id") or missing,
+            "computer": row.get("computer") or missing,
+            "model": row.get("model") or missing,
+            "provider": row.get("provider") or missing,
+            "voice": row.get("voice"),
+            "working_on": row.get("working_on"),
+            "last_active": _local_time(row.get("last_active_at")),
+        }
+        for row in producer_rows
+    ]
+
+
+def to_actor_shape(producer_rows: list[dict], settings: dict | None = None) -> list[dict]:
+    """The rows as the protocol's Actor (protocol/freefall-protocol.v1.json: id, name, voice, working_on, speaking).
+    The producer does not say when a voice is playing, so speaking is false until a voice reports it."""
+    return [
+        {"id": row["chat"], "name": row["name"], "voice": row["voice"], "working_on": row["working_on"], "speaking": False}
+        for row in actor_rows(producer_rows, settings)
+    ]

@@ -1563,7 +1563,7 @@ def build_parser() -> argparse.ArgumentParser:
     nr.add_argument("app")
     nsub.add_parser("clear", help="forget all notes for all apps")
     notes.set_defaults(func=cmd_notes)
-    actors = sub.add_parser("actors", help="every AI chat you have: name, chat, session, computer, model, provider, stage")
+    actors = sub.add_parser("actors", help="every recently active AI session on this computer: name, chat, session, computer, model, provider")
     actors.add_argument("--json", action="store_true", help="one JSON array of the rows (the Mac panel and the web read it)")
     actors.set_defaults(func=cmd_actors)
     return p
@@ -1587,17 +1587,17 @@ def _running_apps() -> list[tuple[str, str]]:
 
 
 def cmd_actors(args) -> int:
-    from .actors import actor_rows, read_listing
+    from .actors import actor_rows, read_producer
 
     try:
-        rows = actor_rows(read_listing())
+        rows = actor_rows(read_producer())
     except (RuntimeError, OSError, ValueError) as exc:
         print(f"error: the AI listing could not be read: {exc}", file=sys.stderr)
         return 1
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return 0
-    fields = ("name", "chat", "session", "computer", "model", "provider", "stage", "last_seen")
+    fields = ("name", "chat", "session", "computer", "model", "provider", "working_on", "last_active")
     print("\t".join(fields))
     for row in rows:
         print("\t".join(str(row[f] if row[f] is not None else "") for f in fields))
