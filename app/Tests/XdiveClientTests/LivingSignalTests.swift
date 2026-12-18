@@ -217,4 +217,81 @@ import Testing
         #expect(compactWave.barCount == 13)
         #expect(actorWave.barCount == 21)
     }
+
+    @Test func silkRibbonPointsBreathesAtRestSurgesWhenActiveAndLocksInReduceMotion() {
+        let idleT0 = LivingSignalMath.silkRibbonPoints(
+            ribbonIndex: 6,
+            ribbonCount: 14,
+            sampleCount: 64,
+            bands: [0, 0, 0],
+            level: 0,
+            time: 0.0,
+            active: false,
+            reduceMotion: false
+        )
+        let idleT1 = LivingSignalMath.silkRibbonPoints(
+            ribbonIndex: 6,
+            ribbonCount: 14,
+            sampleCount: 64,
+            bands: [0, 0, 0],
+            level: 0,
+            time: 1.35,
+            active: false,
+            reduceMotion: false
+        )
+        let activeT1 = LivingSignalMath.silkRibbonPoints(
+            ribbonIndex: 6,
+            ribbonCount: 14,
+            sampleCount: 64,
+            bands: [0.85, 0.70, 0.55],
+            level: 0.82,
+            time: 1.35,
+            active: true,
+            reduceMotion: false
+        )
+
+        #expect(idleT0.points.count == 64)
+        #expect(abs((idleT0.points.first?.offsetY ?? 1)) < 1e-6)
+        #expect(abs((idleT0.points.last?.offsetY ?? 1)) < 1e-6)
+
+        // Smoothness across consecutive samples.
+        let maxStepDelta = zip(activeT1.points, activeT1.points.dropFirst())
+            .map { abs($1.offsetY - $0.offsetY) }
+            .max() ?? 1.0
+        #expect(maxStepDelta < 0.2)
+
+        // Idle breathing motion > 0 (gentle living silk glide even at rest).
+        let idlePeak = idleT1.points.map { abs($0.offsetY) }.max() ?? 0
+        let activePeak = activeT1.points.map { abs($0.offsetY) }.max() ?? 0
+        let idleDrift = zip(idleT0.points, idleT1.points).reduce(0.0) { $0 + abs($1.0.offsetY - $1.1.offsetY) }
+        #expect(idlePeak > 0.05)
+        #expect(idleDrift > 0.5)
+        #expect(activePeak > idlePeak * 1.6)
+
+        // Reduce Motion is strictly deterministic across timestamps.
+        let reducedA = LivingSignalMath.silkRibbonPoints(
+            ribbonIndex: 4,
+            ribbonCount: 14,
+            sampleCount: 48,
+            bands: [0.7, 0.5, 0.3],
+            level: 0.65,
+            time: 0.4,
+            active: true,
+            reduceMotion: true
+        )
+        let reducedB = LivingSignalMath.silkRibbonPoints(
+            ribbonIndex: 4,
+            ribbonCount: 14,
+            sampleCount: 48,
+            bands: [0.7, 0.5, 0.3],
+            level: 0.65,
+            time: 9.2,
+            active: true,
+            reduceMotion: true
+        )
+        #expect(reducedA == reducedB)
+
+        let silkWave = CenterWaveView(signal: [0.6, 0.4, 0.2], active: true, time: 1.2, ribbonCount: 14)
+        #expect(silkWave.ribbonCount == 14)
+    }
 }

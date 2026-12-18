@@ -53,6 +53,20 @@ public enum LivingSignalPalette {
             Theme.Palette.prismViolet,
         ]
     }
+
+    /// Elevates translucent adaptive `Theme.Palette` prism hues to full chroma while preserving
+    /// exact Light/Dark appearance adaptation so silk-thread opacity controls translucency cleanly.
+    static func fullChroma(_ color: Color) -> Color {
+        Color(nsColor: NSColor(name: nil) { app in
+            var resolved: NSColor = NSColor(color)
+            app.performAsCurrentDrawingAppearance {
+                if let rgb = NSColor(color).usingColorSpace(.sRGB) {
+                    resolved = rgb.withAlphaComponent(1.0)
+                }
+            }
+            return resolved
+        })
+    }
 }
 
 /// Pure, zero-dependency deterministic math core for Living Signal surfaces.
@@ -111,6 +125,18 @@ public enum LivingSignalMath {
         public let size: Double
         public let alpha: Double
         public let bright: Bool
+    }
+
+    public struct SilkRibbonPoint: Sendable, Equatable {
+        public let normalizedX: Double
+        public let offsetY: Double
+    }
+
+    public struct SilkRibbon: Sendable, Equatable {
+        public let points: [SilkRibbonPoint]
+        public let strokeWidth: Double
+        public let opacity: Double
+        public let phaseShift: Double
     }
 
     @inline(__always)
@@ -400,6 +426,73 @@ public enum LivingSignalMath {
         return out
     }
 
+    /// Computes one flowing multi-harmonic Siri-style liquid-silk ribbon spanning the horizontal width.
+    /// Each ribbon follows phase-offset multi-harmonic sine envelopes multiplied by a center-focused
+    /// Gaussian taper so ~14 translucent ribbons braid and breathe gently even at rest (`active == false`),
+    /// surge outward richly from center when speaking/listening (`active == true`), and hold a calm
+    /// deterministic layered curve under `reduceMotion == true`.
+    public static func silkRibbonPoints(
+        ribbonIndex: Int,
+        ribbonCount: Int = 14,
+        sampleCount: Int = 64,
+        bands: [Double],
+        level: Double,
+        time: Double,
+        active: Bool,
+        reduceMotion: Bool = false
+    ) -> SilkRibbon {
+        let count = max(1, ribbonCount)
+        let steps = max(8, sampleCount)
+        let fraction = count > 1 ? Double(ribbonIndex) / Double(count - 1) : 0.5
+        let signed = fraction * 2.0 - 1.0
+        let triad = extractSignalTriad(bands: bands, fallbackLevel: level)
+        let lv = clamp01(level)
+        let t = reduceMotion ? 0.0 : time
+        let tau = Double.pi * 2.0
+
+        let signalEnergy = clamp01(max(lv, triad.low * 0.45 + triad.mid * 0.35 + triad.high * 0.20))
+        let idleBreath = reduceMotion ? 0.22 : (0.26 + 0.055 * sin(t * 0.95 + signed * 1.35))
+        let energy: Double = active
+            ? (0.58 + 0.40 * signalEnergy) * (reduceMotion ? 0.72 : 1.0)
+            : idleBreath + 0.14 * signalEnergy
+
+        let phaseBase = Double(ribbonIndex) * 0.57 + signed * 0.85
+        let k1 = (1.55 + 0.38 * abs(signed)) * tau
+        let k2 = (2.65 + 0.62 * fraction) * tau
+        let k3 = (4.35 + 0.95 * (1.0 - abs(signed))) * tau
+        let s1 = 1.05 + 0.42 * signed
+        let s2 = -(1.55 + 0.48 * (fraction - 0.5))
+        let s3 = 2.15 + 0.65 * signed + 0.55 * triad.high * (active ? 1.0 : 0.25)
+
+        let lowWeight = 0.54 + 0.22 * triad.low * (active ? 1.0 : 0.35)
+        let midWeight = 0.31 + 0.18 * triad.mid * (active ? 1.0 : 0.35)
+        let highWeight = 0.15 + 0.16 * triad.high * (active ? 1.0 : 0.30)
+        let normFactor = max(1e-6, lowWeight + midWeight + highWeight)
+
+        var points: [SilkRibbonPoint] = []
+        points.reserveCapacity(steps)
+        for step in 0..<steps {
+            let u = Double(step) / Double(steps - 1)
+            let centered = u * 2.0 - 1.0
+            let edgeTaper = sin(u * Double.pi)
+            let gaussian = exp(-2.5 * centered * centered)
+            let centerEnvelope = edgeTaper * (0.24 + 0.76 * gaussian)
+
+            let h1 = sin(k1 * u + phaseBase + s1 * t)
+            let h2 = sin(k2 * u + phaseBase * 1.43 + 1.15 + s2 * t)
+            let h3 = sin(k3 * u + phaseBase * 1.91 + 2.40 + s3 * t)
+            let harmonicMix = (h1 * lowWeight + h2 * midWeight + h3 * highWeight) / normFactor
+            let braidOffset = 0.22 * signed * sin(u * Double.pi + signed * 0.65 + t * 0.58)
+            let offsetY = max(-1.0, min(1.0, (harmonicMix * 0.86 + braidOffset) * centerEnvelope * energy))
+            points.append(SilkRibbonPoint(normalizedX: u, offsetY: offsetY))
+        }
+
+        let centerFocus = 1.0 - abs(signed)
+        let strokeWidth = 0.90 + 1.20 * (0.28 + 0.72 * centerFocus)
+        let opacity = 0.20 + 0.56 * (0.22 + 0.78 * centerFocus)
+        return SilkRibbon(points: points, strokeWidth: strokeWidth, opacity: opacity, phaseShift: phaseBase)
+    }
+
     /// Deterministic LCG fine film grain coordinates (zero global randomness).
     public static func deterministicGrainPoints(seed: UInt32, count: Int, size: CGSize) -> [GrainDot] {
         var state: UInt32 = seed ^ 0x9E37_79B9
@@ -571,7 +664,7 @@ public struct LivingOrbView: View {
     }
 
     public var body: some View {
-        let palette = colors.isEmpty ? LivingSignalPalette.screenLookPrism : colors
+        let palette = (colors.isEmpty ? LivingSignalPalette.screenLookPrism : colors).map(LivingSignalPalette.fullChroma)
         let activeBands = bands.isEmpty ? [level, level * 0.8, level * 0.6] : bands
         let effectiveTime = reduceMotion ? time * 0.08 : time
         let effectiveStrength = reduceMotion ? strength * 0.28 : strength
@@ -817,15 +910,19 @@ public struct CornerBracketLockView: View {
     }
 }
 
-/// Universal actor-agnostic symmetrical center-outward audio wave (works identically for a compact
-/// menu-bar popover wave or alongside any speaking actor's avatar: human, AI, raccoon).
+/// Universal actor-agnostic whimsical Siri-style flowing multi-ribbon liquid-silk chromatic wave
+/// (works identically for a full-width menu-bar popover voice bar or alongside any speaking actor's avatar).
+/// Gently glides and breathes even at rest (`active == false`), and surges richly outward from center
+/// when speaking or listening (`active == true`).
 public struct CenterWaveView<Avatar: View>: View {
     public let signal: [Double]
     public let level: Double
     public let accent: Color
+    public let colors: [Color]
     public let active: Bool
     public let compact: Bool
     public let time: Double
+    public let ribbonCount: Int
     public let reduceMotionOverride: Bool?
     private let hasAvatar: Bool
     private let actorAvatar: Avatar
@@ -833,9 +930,11 @@ public struct CenterWaveView<Avatar: View>: View {
     public init(
         signal: [Double],
         accent: Color = Theme.Palette.canopy,
+        colors: [Color] = LivingSignalPalette.screenLookPrism,
         active: Bool = true,
         compact: Bool = false,
         time: Double = 0,
+        ribbonCount: Int = 14,
         reduceMotion: Bool? = nil,
         @ViewBuilder actorAvatar: () -> Avatar
     ) {
@@ -843,9 +942,11 @@ public struct CenterWaveView<Avatar: View>: View {
         let avg = signal.isEmpty ? 0.0 : signal.reduce(0, +) / Double(signal.count)
         self.level = LivingSignalMath.clamp01(avg)
         self.accent = accent
+        self.colors = colors
         self.active = active
         self.compact = compact
         self.time = time
+        self.ribbonCount = max(10, min(18, ribbonCount))
         self.reduceMotionOverride = reduceMotion
         self.hasAvatar = true
         self.actorAvatar = actorAvatar()
@@ -854,45 +955,118 @@ public struct CenterWaveView<Avatar: View>: View {
     private var reduceMotion: Bool { reduceMotionOverride ?? Theme.Motion.reduce }
     public var barCount: Int { compact ? 13 : 21 }
 
+    private static func smoothSilkPath(from points: [LivingSignalMath.SilkRibbonPoint], size: CGSize) -> Path {
+        var path = Path()
+        guard points.count >= 2 else { return path }
+        let midY = size.height * 0.5
+        let halfH = max(2.0, size.height * 0.44)
+        func cgPoint(_ pt: LivingSignalMath.SilkRibbonPoint) -> CGPoint {
+            CGPoint(x: CGFloat(pt.normalizedX) * size.width, y: midY + CGFloat(pt.offsetY) * halfH)
+        }
+        path.move(to: cgPoint(points[0]))
+        if points.count == 2 {
+            path.addLine(to: cgPoint(points[1]))
+            return path
+        }
+        for i in 1..<(points.count - 1) {
+            let cur = cgPoint(points[i])
+            let nxt = cgPoint(points[i + 1])
+            path.addQuadCurve(
+                to: CGPoint(x: (cur.x + nxt.x) * 0.5, y: (cur.y + nxt.y) * 0.5),
+                control: cur
+            )
+        }
+        path.addLine(to: cgPoint(points[points.count - 1]))
+        return path
+    }
+
+    private static func ribbonGradient(palette: [Color], alpha: Double, shift: Int) -> Gradient {
+        let count = palette.count
+        let stops: [Gradient.Stop] = [
+            .init(color: palette[shift % count].opacity(alpha * 0.05), location: 0.0),
+            .init(color: palette[shift % count].opacity(alpha * 0.72), location: 0.16),
+            .init(color: palette[(shift + 1) % count].opacity(alpha), location: 0.38),
+            .init(color: palette[(shift + 2) % count].opacity(alpha), location: 0.62),
+            .init(color: palette[(shift + 3) % count].opacity(alpha * 0.72), location: 0.84),
+            .init(color: palette[(shift + 3) % count].opacity(alpha * 0.05), location: 1.0),
+        ]
+        return Gradient(stops: stops)
+    }
+
     public var body: some View {
-        let effectiveLevel = active ? max(level, signal.max() ?? 0) : 0
-        let effectiveBands = active ? signal : []
-        let amplitudes = LivingSignalMath.centerWaveAmplitudes(
-            bands: effectiveBands,
-            level: effectiveLevel,
-            time: reduceMotion ? 0 : time,
-            barCount: barCount,
-            strength: active ? 0.85 : 0.0,
-            reduceMotion: reduceMotion
-        )
+        let basePalette = (colors.isEmpty ? LivingSignalPalette.screenLookPrism : colors).map(LivingSignalPalette.fullChroma)
+        let effectiveLevel = active ? max(level, signal.max() ?? 0) : max(0.08, level * 0.4)
+        let effectiveBands = active ? signal : [0.22, 0.18, 0.14]
+        let effectiveTime = reduceMotion ? 0.0 : time
+        let samples = reduceMotion ? 48 : (compact ? 44 : 64)
+        let ribbons = compact ? max(10, ribbonCount - 4) : ribbonCount
+
         HStack(spacing: compact ? 6 : 10) {
             if hasAvatar {
                 actorAvatar
             }
-            Canvas { ctx, size in
-                let count = amplitudes.count
-                let step = size.width / CGFloat(max(1, count))
-                let barWidth = max(2, min(compact ? 3 : 4.5, step * 0.52))
-                let midY = size.height * 0.5
-                let maxH = max(2, size.height * (compact ? 0.86 : 0.82))
-                let gradient = Gradient(stops: [
-                    .init(color: accent.opacity(0.35), location: 0.0),
-                    .init(color: accent.opacity(0.95), location: 0.5),
-                    .init(color: accent.opacity(0.35), location: 1.0),
-                ])
-                let shading = GraphicsContext.Shading.linearGradient(
-                    gradient,
-                    startPoint: CGPoint(x: 0, y: midY),
-                    endPoint: CGPoint(x: size.width, y: midY)
-                )
-                for (index, amp) in amplitudes.enumerated() {
-                    let h = max(2, CGFloat(amp) * maxH)
-                    let x = CGFloat(index) * step + (step - barWidth) * 0.5
-                    let rect = CGRect(x: x, y: midY - h * 0.5, width: barWidth, height: h)
-                    ctx.fill(Path(roundedRect: rect, cornerRadius: barWidth * 0.5), with: shading)
+            ZStack {
+                // Layer 1: Soft ambient chromatic silk bloom (outer glow).
+                Canvas { ctx, size in
+                    let bloomIndices = [ribbons / 3, (ribbons * 2) / 3]
+                    for (pass, idx) in bloomIndices.enumerated() {
+                        let ribbon = LivingSignalMath.silkRibbonPoints(
+                            ribbonIndex: idx,
+                            ribbonCount: ribbons,
+                            sampleCount: samples,
+                            bands: effectiveBands,
+                            level: effectiveLevel,
+                            time: effectiveTime,
+                            active: active,
+                            reduceMotion: reduceMotion
+                        )
+                        let path = Self.smoothSilkPath(from: ribbon.points, size: size)
+                        let bloomAlpha = (pass == 0 ? 0.44 : 0.34) * (active ? (0.78 + 0.22 * effectiveLevel) : 0.62)
+                        let grad = Self.ribbonGradient(palette: basePalette, alpha: bloomAlpha, shift: pass)
+                        ctx.stroke(
+                            path,
+                            with: .linearGradient(
+                                grad,
+                                startPoint: CGPoint(x: 0, y: size.height * 0.5),
+                                endPoint: CGPoint(x: size.width, y: size.height * 0.5)
+                            ),
+                            style: StrokeStyle(lineWidth: max(5, size.height * (pass == 0 ? 0.24 : 0.16)), lineCap: .round, lineJoin: .round)
+                        )
+                    }
+                }
+                .blur(radius: compact ? 6 : 10)
+
+                // Layer 2: ~14 translucent braided chromatic liquid-silk ribbons gliding across full width.
+                Canvas { ctx, size in
+                    for index in 0..<ribbons {
+                        let ribbon = LivingSignalMath.silkRibbonPoints(
+                            ribbonIndex: index,
+                            ribbonCount: ribbons,
+                            sampleCount: samples,
+                            bands: effectiveBands,
+                            level: effectiveLevel,
+                            time: effectiveTime,
+                            active: active,
+                            reduceMotion: reduceMotion
+                        )
+                        let path = Self.smoothSilkPath(from: ribbon.points, size: size)
+                        let alpha = LivingSignalMath.clamp01(
+                            ribbon.opacity * (active ? (0.78 + 0.22 * effectiveLevel) : 0.68)
+                        )
+                        let grad = Self.ribbonGradient(palette: basePalette, alpha: alpha, shift: index)
+                        ctx.stroke(
+                            path,
+                            with: .linearGradient(
+                                grad,
+                                startPoint: CGPoint(x: 0, y: size.height * 0.5),
+                                endPoint: CGPoint(x: size.width, y: size.height * 0.5)
+                            ),
+                            style: StrokeStyle(lineWidth: CGFloat(ribbon.strokeWidth), lineCap: .round, lineJoin: .round)
+                        )
+                    }
                 }
             }
-            .frame(height: compact ? 18 : 34)
+            .frame(height: compact ? 24 : 44)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -903,18 +1077,22 @@ extension CenterWaveView where Avatar == EmptyView {
     public init(
         signal: [Double],
         accent: Color = Theme.Palette.canopy,
+        colors: [Color] = LivingSignalPalette.screenLookPrism,
         active: Bool = true,
         compact: Bool = false,
         time: Double = 0,
+        ribbonCount: Int = 14,
         reduceMotion: Bool? = nil
     ) {
         self.signal = signal
         let avg = signal.isEmpty ? 0.0 : signal.reduce(0, +) / Double(signal.count)
         self.level = LivingSignalMath.clamp01(avg)
         self.accent = accent
+        self.colors = colors
         self.active = active
         self.compact = compact
         self.time = time
+        self.ribbonCount = max(10, min(18, ribbonCount))
         self.reduceMotionOverride = reduceMotion
         self.hasAvatar = false
         self.actorAvatar = EmptyView()
