@@ -92,6 +92,8 @@ public final class BuddyModel: ObservableObject {
 
     @Published public var state: BuddyState = .idle
     @Published public var labelText: String = ""
+    /// The seat names of the AIs connected now, shown by the cursor (a seat's own name, never a state word).
+    @Published public var seatLabel: String = ""
     @Published public private(set) var pose = Pose()
     @Published public var bubble: Bubble?
     @Published public var confirm: Confirm?

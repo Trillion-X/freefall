@@ -1171,6 +1171,8 @@ class Session:
                     await self.live_stop()  # Esc twice ends the live session too
             case "voices.set":
                 self.set_voices(d.get("agents"))
+            case "seats.set":
+                self.set_seat(d)
             case "routines.set":
                 if "routines" not in self.capabilities:
                     raise ValueError("routines unavailable")
@@ -2026,6 +2028,26 @@ class Session:
 
         self.job = self.own_job(run())
         return self.job
+
+    def set_seat(self, d):
+        """seats.set: rename a seat or give it another voice (its key from agents.updated). Saved at once."""
+        seats = self.hearing.seats if self.hearing is not None else None
+        if seats is None:
+            raise ValueError("no seats: the names list or the voice list is not loaded")
+        key = d.get("key")
+        if not isinstance(key, str) or key not in seats.seats:
+            raise ValueError("no such seat")
+        name, voice = d.get("name"), d.get("voice")
+        if name is not None and (not isinstance(name, str) or not name.strip() or len(name.strip()) > 40):
+            raise ValueError("a seat name is 1 to 40 characters")
+        if voice is not None and voice not in {v["id"] for v in seats.voices}:
+            raise ValueError("no such voice")
+        if name is not None:
+            seats.seats[key]["name"] = name.strip()
+        if voice is not None:
+            seats.seats[key]["voice"] = voice
+        seats.save()
+        self.hearing.changed()
 
     def set_voices(self, agents):
         """voices.set: {agent name -> voice row id}, replacing the last one."""

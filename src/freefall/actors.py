@@ -50,29 +50,31 @@ def _local_time(stamp: str | None) -> str | None:
     return datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone().strftime("%b %d, %I:%M %p %Z")
 
 
-def actor_rows(producer_rows: list[dict], settings: dict | None = None) -> list[dict]:
-    """Each producer row as one actor row. A missing fact is the plain word from `words.not_recorded`."""
+def actor_rows(producer_rows: list[dict], settings: dict | None = None, seat_of=None) -> list[dict]:
+    """Each producer row as one actor row. A missing fact is the plain word from `words.not_recorded`.
+    `seat_of(session_id)` gives the seat's {name, voice} when the session has one: the row takes both."""
     missing = (settings or load_settings())["words"]["not_recorded"]
-    return [
-        {
-            "name": row.get("name") or missing,
+    rows = []
+    for row in producer_rows:
+        seat = seat_of(row.get("session_id")) if seat_of and row.get("session_id") else None
+        rows.append({
+            "name": (seat or {}).get("name") or row.get("name") or missing,
             "chat": row.get("id") or missing,
             "session": row.get("session_id") or missing,
             "computer": row.get("computer") or missing,
             "model": row.get("model") or missing,
             "provider": row.get("provider") or missing,
-            "voice": row.get("voice"),
+            "voice": (seat or {}).get("voice") or row.get("voice"),
             "working_on": row.get("working_on"),
             "last_active": _local_time(row.get("last_active_at")),
-        }
-        for row in producer_rows
-    ]
+        })
+    return rows
 
 
-def to_actor_shape(producer_rows: list[dict], settings: dict | None = None) -> list[dict]:
+def to_actor_shape(producer_rows: list[dict], settings: dict | None = None, seat_of=None) -> list[dict]:
     """The rows as the protocol's Actor (protocol/freefall-protocol.v1.json: id, name, voice, working_on, speaking).
     The producer does not say when a voice is playing, so speaking is false until a voice reports it."""
     return [
         {"id": row["chat"], "name": row["name"], "voice": row["voice"], "working_on": row["working_on"], "speaking": False}
-        for row in actor_rows(producer_rows, settings)
+        for row in actor_rows(producer_rows, settings, seat_of)
     ]

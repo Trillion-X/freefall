@@ -68,8 +68,15 @@ class Listener:
         return self.given or self.chosen
 
 
+SESSION_IDS = ("CLAUDE_CODE_SESSION_ID", "T3CODE_THREAD_ID")  # wake.json routes: the session each AI runs in
+
+
 def seat_key(listener) -> str:
-    """The seat a listener sits in: its chat ids when it has them, else its client name."""
+    """The seat a listener sits in: its session id (the actor row's `session`) when it has one, else its chat
+    ids, else its client name."""
+    for name in SESSION_IDS:
+        if listener.where and listener.where.get(name):
+            return "session:" + listener.where[name]
     if listener.where:
         return "chat:" + json.dumps(listener.where, sort_keys=True)
     return "client:" + listener.client.split("#")[0]
@@ -165,11 +172,19 @@ class Hearing:
             self.on_new_seat(seat, listener)
         return seat["voice"]
 
+    def _seat_shown(self, listener):
+        """The listener's seat with its key (the app names it when it edits the seat), or None."""
+        if self.seats is None:
+            return None
+        key = seat_key(listener)
+        seat = self.seats.seats.get(key)
+        return {**seat, "key": key} if seat else None
+
     def agents(self) -> list[dict]:
         """Every agent present, in the order each first called the brain."""
         return [
             dict(id=x.client, name=x.name, kind=x.kind, listening=x.waiting > 0,
-                 seat=(self.seats.seats.get(seat_key(x)) if self.seats is not None else None))
+                 seat=self._seat_shown(x))
             for x in self.listeners.values()
             if self.present(x)
         ]

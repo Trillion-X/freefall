@@ -338,6 +338,8 @@ final class AppState: ObservableObject {
     @Published var voices: [VoiceChoice] = []
     /// The agents the brain reports (agents.updated), by the name each goes by.
     @Published var agentNames: [String] = []
+    /// The seat each connected agent sits in, by the name the menu lists it under (seats.set edits it).
+    @Published var seatsByAgent: [String: SeatSeen] = [:]
     /// Every actor row the brain reports (actors.updated), in the order sent: the Teammates list.
     @Published var actors: [ActorSeen] = []
     /// Freefall's own planner speaks under this name (the brain's PLANNER_NAME), so it has a voice of its own too.
@@ -1091,6 +1093,11 @@ final class AppState: ObservableObject {
         s.events.agents = { [weak self, weak s] agents in
             guard let self, let s, self.session === s else { return }
             self.agentNames = agents.map { $0.name ?? $0.kind ?? $0.id }
+            var seats: [String: SeatSeen] = [:]
+            for agent in agents { if let seat = agent.seat { seats[agent.name ?? agent.kind ?? agent.id] = seat } }
+            self.seatsByAgent = seats
+            // The cursor shows the names of the AIs connected now.
+            self.overlay.model.seatLabel = agents.compactMap { $0.seat?.name }.joined(separator: "  ·  ")
         }
         s.events.actors = { [weak self, weak s] actors in
             guard let self, let s, self.session === s else { return }
