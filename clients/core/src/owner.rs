@@ -131,7 +131,7 @@ pub fn place(asked: SocketAddr, probe: &dyn Fn(SocketAddr) -> Listener) -> Resul
         let addr = SocketAddr::new(asked.ip(), port);
         if probe(addr) == Listener::Nothing {
             let moved = format!(
-                "Port {} is used by another program (not a Freefall brain), so Freefall's brain listens on {port} this time.",
+                "Port {} is used by another program (not a xdive brain), so xdive's brain listens on {port} this time.",
                 asked.port()
             );
             return Ok(Place::Start {

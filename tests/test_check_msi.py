@@ -59,7 +59,7 @@ def good() -> dict:
             {
                 "Shortcut": "FreefallStart",
                 "Directory_": "ProgramMenuFolder",
-                "Name": "Freefall",
+                "Name": "xdive",
                 "Target": "[INSTALLFOLDER]freefall.cmd",
             }
         ],
@@ -71,7 +71,7 @@ def good() -> dict:
                 "Action": "SetWIXUI_EXITDIALOGOPTIONALTEXT",
                 "Type": "51",
                 "Source": "WIXUI_EXITDIALOGOPTIONALTEXT",
-                "Target": "Freefall is installed in [INSTALLFOLDER]. Start it from the Start menu: Freefall.",
+                "Target": "xdive is installed in [INSTALLFOLDER]. Start it from the Start menu: xdive.",
             }
         ],
         "Property": [{"Property": "UpgradeCode", "Value": "{8CE23E8A-4ACA-422D-93C7-FC73103F1D20}"}],

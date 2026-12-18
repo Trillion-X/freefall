@@ -1,6 +1,19 @@
 {
   "_what": "The copied tools the brain imports, and the files of each it needs. The build (scripts/dmg_brain.py stage_tools) copies each listed file from the repo's tools/<name>/ into the app at Contents/Resources/brain/tools/<name>/, where freefall.tools_root finds them. Patterns are relative to the tool folder.",
   "tools": {
+    "check-an-action-before-an-ai-takes-it": {
+      "files": [
+        "do-work/one_actor_at_a_time.py",
+        "read-data/acting-lock.json"
+      ]
+    },
+    "judge-a-shell-command-before-it-runs": {
+      "files": [
+        "do-work/shell_text.py",
+        "do-work/terminal_input.py",
+        "read-data/patterns.json"
+      ]
+    },
     "stop-everything-an-ai-is-doing": {
       "files": [
         "do-work/kill_switch.py",
@@ -51,6 +64,57 @@
         "read-data/*"
       ]
     },
+    "stream-an-answer-in-keyed-parts": {
+      "files": [
+        "do-work/keyed-playback.mjs",
+        "src/*"
+      ]
+    },
+    "say-which-device-has-attention": {
+      "files": [
+        "do-work/reply-follow.mjs",
+        "src/*"
+      ]
+    },
+    "actor-rows-from-ai-sessions": {
+      "files": [
+        "produce_actor_rows.py",
+        "sources.json"
+      ]
+    },
+    "share-cursors-between-people-and-computers": {
+      "files": [
+        "do-work/rows.py",
+        "do-work/fingers.py",
+        "do-work/sync.py",
+        "read-data/*"
+      ]
+    },
+    "decide-when-a-person-finished-talking": {
+      "files": [
+        "do-work/*.py"
+      ]
+    },
+    "give-each-ai-a-name-and-voice": {
+      "from": "registry",
+      "files": [
+        "do-work/seats.py"
+      ]
+    },
+    "keep-a-step-log": {
+      "from": "registry",
+      "files": [
+        "do-work/step_log.py",
+        "read-data/step-log.json",
+        "migrations/001-room-steps.sql"
+      ]
+    },
+    "serve-a-page-on-this-computer-with-a-token": {
+      "from": "registry",
+      "files": [
+        "do-work/serve_page.py"
+      ]
+    },
     "read-silently-mouthed-words-from-headphone-motion": {
       "files": [
         "do-work/*.mjs",
@@ -59,5 +123,10 @@
         "read-data/*"
       ]
     }
+  },
+  "decide-when-a-person-finished-talking": {
+    "files": [
+      "do-work/*.py"
+    ]
   }
 }

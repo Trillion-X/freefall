@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .comments import read_comments
-from .steps import StepLog
+from .step_log import StepLog
 
 LIVE_COMMENTS = 5
 

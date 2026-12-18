@@ -5,7 +5,7 @@ import Foundation
 /// answer card instead of the request going nowhere.
 ///
 /// The usual case is an install done by someone else (or by an AI agent in a
-/// terminal): the permissions end up on the terminal, not on Freefall.app,
+/// terminal): the permissions end up on the terminal, not on xdive.app,
 /// and Freefall "does not take input". Each problem says it is Freefall that
 /// needs the switch, where the switch is, and what to do after.
 public enum InputReadiness {
@@ -65,10 +65,10 @@ public enum InputReadiness {
     static let settings = "System Settings > Privacy & Security"
 
     public static func screenRecording() -> Problem {
-        Problem(id: "screen-recording", short: "Allow Screen Recording for Freefall",
-                full: "Freefall cannot see the screen: Screen Recording is off for Freefall. Open \(settings) > "
-                    + "Screen & System Audio Recording, turn on Freefall (not your terminal), then quit and reopen Freefall. "
-                    + "If it is already on, remove Freefall with - and add this copy with +.")
+        Problem(id: "screen-recording", short: "Allow Screen Recording for xdive",
+                full: "xdive cannot see the screen: Screen Recording is off for xdive. Open \(settings) > "
+                    + "Screen & System Audio Recording, turn on xdive (not your terminal), then quit and reopen xdive. "
+                    + "If it is already on, remove xdive with - and add this copy with +.")
     }
 
     /// Settings note for a switch that is on in System Settings but does not
@@ -79,17 +79,17 @@ public enum InputReadiness {
         if !p.screenRecordingWorks { off.append("Screen Recording") }
         if !p.accessibility { off.append(controlName) }
         guard !off.isEmpty else { return nil }
-        return "Already on for Freefall in System Settings? macOS can keep the entry of an older copy after an "
-            + "update or a rebuild. In \(off.joined(separator: " and ")), select Freefall, remove it with -, "
-            + "add this copy with +, then quit and reopen Freefall."
+        return "Already on for xdive in System Settings? macOS can keep the entry of an older copy after an "
+            + "update or a rebuild. In \(off.joined(separator: " and ")), select xdive, remove it with -, "
+            + "add this copy with +, then quit and reopen xdive."
     }
 
     public static func accessibility(controlName: String = ControlPermission.name()) -> Problem {
         Problem(id: "accessibility",
-                short: controlName == "Accessibility" ? "Allow Accessibility for Freefall" : "Allow Freefall in Protection Override",
-                full: "Freefall cannot read or use other apps: \(controlName) is off for Freefall, so no screen is sent "
-                    + "and nothing is clicked or typed. Open \(settings) > \(controlName), turn on Freefall "
-                    + "(not your terminal). If it is already on, turn it off and on again, or remove Freefall with - "
+                short: controlName == "Accessibility" ? "Allow Accessibility for xdive" : "Allow xdive in Protection Override",
+                full: "xdive cannot read or use other apps: \(controlName) is off for xdive, so no screen is sent "
+                    + "and nothing is clicked or typed. Open \(settings) > \(controlName), turn on xdive "
+                    + "(not your terminal). If it is already on, turn it off and on again, or remove xdive with - "
                     + "and add this copy with +.")
     }
 
@@ -98,12 +98,12 @@ public enum InputReadiness {
         case .allowed, .notAsked:
             return nil  // not asked yet: starting the mic asks macOS
         case .denied:
-            return Problem(id: "microphone", short: "Allow the microphone for Freefall",
-                           full: "Freefall cannot hear you: the microphone is off for Freefall. Open \(settings) > "
-                               + "Microphone and turn on Freefall, or type your request instead.")
+            return Problem(id: "microphone", short: "Allow the microphone for xdive",
+                           full: "xdive cannot hear you: the microphone is off for xdive. Open \(settings) > "
+                               + "Microphone and turn on xdive, or type your request instead.")
         case .restricted:
             return Problem(id: "microphone", short: "The microphone is blocked here",
-                           full: "Freefall cannot hear you: the microphone is restricted on this Mac (by a profile "
+                           full: "xdive cannot hear you: the microphone is restricted on this Mac (by a profile "
                                + "or Screen Time). Type your request instead.")
         }
     }
@@ -130,7 +130,7 @@ public enum InputReadiness {
 
     /// What the app found, written to Application Support so `freefall-client doctor`
     /// (run in a terminal, whose own permissions are a different app's) can
-    /// say what Freefall.app itself is missing. No keys, no text, no paths
+    /// say what xdive.app itself is missing. No keys, no text, no paths
     /// other than the app's own.
     public struct Status: Codable, Equatable, Sendable {
         public var version = 1

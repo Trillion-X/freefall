@@ -1,7 +1,7 @@
 {
-  "_what": "The actor rows the list command, the brain's actors.updated event and the Mac panel read (src/freefall/actors.py). The rows come from the V7.7 producer in this repository (tools/actor-rows-from-ai-sessions, its sources.json names every folder and field path). `producer.path` is relative to the repository root; `words` are the plain words shown for a fact the producer does not hold. The intended registry home of the producer is the tool-registry tools folder under the id keep-and-wake-ai-sessions-on-this-computer (not copied there yet).",
+  "_what": "The actor rows the list command, the brain's actors.updated event and the Mac panel read (src/freefall/actors.py). The rows come from the V7.7 producer in this repository (tools/actor-rows-from-ai-sessions, its sources.json names every folder and field path). `producer.path` is relative to the tools root (tools_root.root(): tools/ in a checkout, the app's brain/tools in the app); `words` are the plain words shown for a fact the producer does not hold. The intended registry home of the producer is the tool-registry tools folder under the id keep-and-wake-ai-sessions-on-this-computer (not copied there yet).",
   "producer": {
-    "path": "tools/actor-rows-from-ai-sessions/produce_actor_rows.py",
+    "path": "actor-rows-from-ai-sessions/produce_actor_rows.py",
     "timeout_seconds": 110
   },
   "refresh_seconds": 30,

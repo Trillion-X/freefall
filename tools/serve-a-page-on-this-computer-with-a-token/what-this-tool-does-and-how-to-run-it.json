@@ -1,0 +1,6 @@
+{
+  "what": "Serves one page on 127.0.0.1 with a token on every POST, refusing a foreign Host or Origin, with a no-store and CSP response.",
+  "how_to_run": "from serve_page import serve; serve(page_fn, {'/route': route_fn}, port)",
+  "inputs": {"page": "callable(token) -> html", "posts": "dict path -> callable(form) -> (status, body, location)", "port": "default 8768"},
+  "owner_reason": "No registry tool served a token-guarded local page (ui and screens serve parts and saved screens, keep-and-wake's door serves MCP); checked by grep over tools for HTTPServer and 127.0.0.1."
+}

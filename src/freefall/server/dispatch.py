@@ -21,7 +21,7 @@ from ..commands import (
 )
 from ..cursors import rows as cursor_rows
 from ..elements import _clean_text
-from ..room.steps import StepLog
+from ..room.step_log import StepLog
 from ..platforms import resolve_platform
 from ..act.keys import normalize_key
 from ..safety.gate import MODIFIER_KEYS, SafetyGate, _unside

@@ -8,7 +8,7 @@ cask "freefall" do
 
   url "https://github.com/walidboulanouar/freefall/releases/download/v#{version}/Freefall-macOS.dmg",
       verified: "github.com/walidboulanouar/freefall/"
-  name "Freefall"
+  name "xdive"
   desc "Open-source voice and screen agent that clicks and types in your apps"
   homepage "https://freefall.run/"
 
@@ -31,7 +31,7 @@ cask "freefall" do
   ]
 
   caveats <<~EOS
-    Freefall is not notarized yet. The first time you open it, macOS blocks it:
+    xdive is not notarized yet. The first time you open it, macOS blocks it:
     open System Settings > Privacy & Security and click Open Anyway.
   EOS
 end
