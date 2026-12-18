@@ -11,6 +11,13 @@
       "files": [
         "read-data/made_from.py"
       ]
+    },
+    "audio-transcription": {
+      "files": [
+        "do-work/hear-on-the-neural-engine/Package.swift",
+        "do-work/hear-on-the-neural-engine/Package.resolved",
+        "do-work/hear-on-the-neural-engine/Sources/*/*.swift"
+      ]
     }
   }
 }

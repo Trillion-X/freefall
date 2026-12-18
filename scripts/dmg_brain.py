@@ -415,6 +415,26 @@ def stage_tools(brain: Path, root: Path = ROOT) -> list[str]:
     return copied
 
 
+NEURAL_ENGINE = "audio-transcription/do-work/hear-on-the-neural-engine"
+
+
+def build_neural_engine(brain: Path) -> Path:
+    """Build the hearing server (the brain's neural-engine row entry) from its staged Swift source, with this Mac's
+    Swift toolchain, into the app at brain/tools/<NEURAL_ENGINE>/hear-on-the-neural-engine. The build folder is removed."""
+    pkg = brain / "tools" / NEURAL_ENGINE
+    scratch = pkg / ".build"
+    subprocess.run(
+        ["swift", "build", "-c", "release", "--package-path", str(pkg), "--scratch-path", str(scratch)],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    binary = pkg / "hear-on-the-neural-engine"
+    shutil.copy2(scratch / "release" / "hear-on-the-neural-engine", binary)
+    shutil.rmtree(scratch, ignore_errors=True)
+    log(f"brain tools: built {binary.relative_to(brain)}")
+    return binary
+
+
 def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
     tarball = fetch(cache)
     brain = app / BRAIN_DIR
@@ -524,6 +544,7 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
             script.unlink()  # console scripts carry this build machine's absolute path
 
     stage_tools(brain, root)
+    build_neural_engine(brain)
     manifest = {
         "runtime": dict(RUNTIME, url=RUNTIME_URL),
         "python": PY_REL,
