@@ -35,9 +35,11 @@
       ]
     },
     "tell-our-own-voice-from-what-was-heard": {
+      "from": "registry",
       "files": [
         "do-work/check-heard-echo.mjs",
-        "read-data/heard-echo.mjs"
+        "read-data/heard-echo.mjs",
+        "read-data/echo-suppression.json"
       ]
     },
     "audio-transcription": {
@@ -130,8 +132,10 @@
       ]
     },
     "decide-when-a-person-finished-talking": {
+      "from": "registry",
       "files": [
-        "do-work/*.py"
+        "do-work/*.py",
+        "read-data/turn-detectors.json"
       ]
     },
     "give-each-ai-a-name-and-voice": {
@@ -162,10 +166,5 @@
         "read-data/*"
       ]
     }
-  },
-  "decide-when-a-person-finished-talking": {
-    "files": [
-      "do-work/*.py"
-    ]
   }
 }

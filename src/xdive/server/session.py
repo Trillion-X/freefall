@@ -21,7 +21,7 @@ from ..act.agent_cursor import AgentCursor
 from ..app_notes import AppNotes
 from ..audio import local_speech
 from ..audio.local_speech import LocalSpeechError, is_local
-from ..audio.early import EarlyTranscriber, early_enabled
+from ..audio.early import EarlyTranscriber, create_earlybird_stream, early_enabled, earlybird_enabled
 from ..audio.speak import Speaker
 from . import answer, fan_out, first_response
 from .conversation import PLANNER_NAME, Conversation, audio_identity
@@ -729,7 +729,15 @@ class Session:
             try:
                 if not early_enabled(self.cfg):
                     return
-                self.early = EarlyTranscriber(make_stt(self.cfg.stt, self.cfg), 24000, on_text=self.early_text_seen)
+                stream_stt = create_earlybird_stream(allow_fallback=True) if earlybird_enabled(self.cfg) else None
+                turn_det = self.silence_vad.turn if self.silence_vad is not None else None
+                self.early = EarlyTranscriber(
+                    make_stt(self.cfg.stt, self.cfg),
+                    24000,
+                    on_text=self.early_text_seen,
+                    turn_detector=turn_det,
+                    stream_stt=stream_stt,
+                )
             except Exception:
                 return  # a bad setting or STT: transcribe at release as before
         self.early.feed(payload, self.audio)
@@ -1095,9 +1103,13 @@ class Session:
         return silero_from_row(answer.read_row(self.cfg.answer_routes))
 
     def turn_model(self):
-        """The end-of-turn model the answer route row names (audio/turn.py), or None: then quiet alone ends a line."""
+        """The end-of-turn model (Smart Turn v3.2 via Turn.from_config(allow_fallback=True)), or None."""
         row = answer.read_row(self.cfg.answer_routes)
-        if not isinstance((row or {}).get("turn"), dict):
+        has_row_turn = isinstance((row or {}).get("turn"), dict)
+        auto_turn = bool(getattr(self.cfg, "smart_turn", False)) or (
+            os.environ.get("XDIVE_SMART_TURN", "").strip().lower() in ("1", "true", "on", "auto")
+        )
+        if not has_row_turn and not auto_turn:
             return None
         try:
             from ..audio import turn as end_of_turn  # numpy and onnxruntime: the local-stt extra
@@ -1107,7 +1119,9 @@ class Session:
             )
             return None
         try:
-            return end_of_turn.from_row(row)
+            if has_row_turn:
+                return end_of_turn.from_row(row, allow_fallback=True)
+            return end_of_turn.Turn.from_config(allow_fallback=True)
         except end_of_turn.TurnModelMissing as exc:
             log(f"end of turn: {exc}; a line ends after end_on_silence_ms of quiet")
             return None

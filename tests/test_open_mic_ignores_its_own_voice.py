@@ -48,6 +48,15 @@ def hands_free(monkeypatch, transcripts):
             await session.receive(HEADER.pack(2, seq / 10, seq) + chunk)
         for _ in range(20):
             await asyncio.sleep(0)
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and (
+            session._ends_pending > 0
+            or session._utterance_queue
+            or (session.transcription is not None and not session.transcription.done())
+        ):
+            if session.transcription is not None and not session.transcription.done():
+                await session.transcription
+            await asyncio.sleep(0.01)
 
     return session, feed, heard, planned
 
@@ -114,15 +123,15 @@ def test_a_line_is_forgotten_once_its_tail_has_passed(monkeypatch):
         speaker = Speaker("http://127.0.0.1:8179/v1")
         done = asyncio.Event()
         saying(speaker, LINE, done)
-        assert speaker.own_voice("claude speaking through freefall")
+        assert await speaker.own_voice("this line is spoken through freefall")
         done.set()
         for _ in range(5):
             await asyncio.sleep(0)
-        assert speaker.own_voice("claude speaking through freefall")  # the room still carries it
+        assert await speaker.own_voice("this line is spoken through freefall")  # the room still carries it
         later = time.monotonic() + ECHO_TAIL_S + 1
         monkeypatch.setattr("xdive.audio.speak.time.monotonic", lambda: later)
-        assert not speaker.own_voice("claude speaking through freefall")  # the person may say the same words later
-        assert not speaker.own_voice("")
+        assert not await speaker.own_voice("this line is spoken through freefall")  # the person may say the same words later
+        assert not await speaker.own_voice("")
 
     asyncio.run(run())
 
@@ -164,8 +173,8 @@ def test_on_headphones_the_persons_first_sound_stops_a_line_and_on_a_loudspeaker
             await session.create({"modes": ["dry-run"], "end_on_silence_ms": 300})
             stops = []
 
-            async def stop():
-                stops.append(1)
+            async def stop(s=stops):
+                s.append(1)
 
             session.speaker.stop = stop
             monkeypatch.setattr("xdive.server.session.speech_share", lambda pcm, rate, t: 1.0)
