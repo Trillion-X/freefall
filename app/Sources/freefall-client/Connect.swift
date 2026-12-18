@@ -39,10 +39,10 @@ enum Connect {
         }
         cfg.speakLive = args.flags.contains("speak")
         cfg.sendsMicrophone = false  // this client never opens the microphone (public #1182)
-        // --tts system|openai|off: speak `say` lines (off by default here).
+        // --tts voice-server|openai|off: speak `say` lines through this Mac's voice server (off by default here).
         switch args.options["tts"] {
         case nil, "off": break
-        case "system": cfg.speech = SpeechSettings(enabled: true, engine: .system)
+        case "voice-server": cfg.speech = SpeechSettings(enabled: true, engine: .voiceServer)
         case "openai":
             cfg.speech = SpeechSettings(enabled: true, engine: .openai)
             cfg.speechKey = { ProcessInfo.processInfo.environment["OPENAI_API_KEY"] }

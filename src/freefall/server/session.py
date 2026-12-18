@@ -26,6 +26,7 @@ from . import answer, first_response
 from .conversation import PLANNER_NAME, Conversation, audio_identity
 from .mic import RESUME_PHRASES, Mic
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
+from ..audio import speech_speed
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
 from ..audio.line_join import LineJoin
@@ -879,6 +880,18 @@ class Session:
                 # The pause phrase is judged before the talk-over stop below, so a pause holds the lines, never cancels them.
                 await self.set_mic("paused", how="voice")
                 return
+            if self.speaker is not None:
+                # "<seat> speak faster", "everyone slower", "<seat> speak at 2.75x" (V51): the speed row changes and the
+                # reply is said back in that seat's voice. A command never stops the line playing.
+                try:
+                    said = await asyncio.to_thread(speech_speed.heard, text, self.speaker.base_url)
+                except (OSError, ValueError) as exc:
+                    said = None
+                    log(f"push to talk: speed command not applied: {exc}")
+                if said is not None:
+                    log(f"push to talk: speed command {said.command.kind} {said.command.path} -> {said.text}")
+                    self.speaker.say(said.text, said.voice)
+                    return
             if self.speaker is not None and self.speaker.busy:
                 # The person talked over a line (Jibran, Dec 17 2026 2:30 PM CST: "you kept talking when I started
                 # talking"): their words are not this Mac's own voice, so every line playing or waiting stops now.

@@ -1,12 +1,13 @@
 import AVFoundation
 import Foundation
+import FreefallCore
 
 /// Spoken replies: every `say` line is spoken as it arrives.
 ///
-/// The default engine is the on-device voice (AVSpeechSynthesizer): no key,
-/// no network. The optional cloud voice uses the OpenAI key the app already
-/// keeps for the brain, streams PCM and starts playing on the first chunk.
-/// It is off by default and falls back to the on-device voice without a key.
+/// The default engine is this Mac's voice server (tools/voice-local-server on 127.0.0.1:8179): it makes each line with the
+/// speech model on this Mac and plays it here, in order, at the seat's speed. A Mac built-in voice never speaks: when the
+/// server does not answer, the line is shown and not spoken. The optional cloud voice uses the OpenAI key the app already
+/// keeps for the brain and streams PCM; it is off by default and, without a key, the voice server speaks.
 /// `stop()` silences either engine at once (talk shortcut, Esc).
 public protocol SpeechEngine: AnyObject {
     var name: String { get }
@@ -19,20 +20,19 @@ public protocol SpeechEngine: AnyObject {
 /// What the user picked in Settings > Voice.
 public struct SpeechSettings: Equatable, Sendable {
     public enum Engine: String, CaseIterable, Sendable {
-        case system  // on-device, default
+        case voiceServer  // this Mac's voice server, default
         case openai  // cloud, optional
     }
 
     /// Spoken replies are opt-in: off unless the user turned them on.
     public var enabled = false
-    public var engine: Engine = .system
-    /// On-device: an AVSpeechSynthesisVoice identifier (nil = the system
-    /// voice for the user's language). Cloud: an OpenAI voice name.
+    public var engine: Engine = .voiceServer
+    /// Voice server: a voice row id (nil = the default row). Cloud: an OpenAI voice name.
     public var voice: String?
-    /// 0...1, 0.5 is normal speed.
+    /// 0...1, 0.5 is normal speed (the cloud voice's speed; the voice server speaks at each seat's speed).
     public var rate: Double = 0.5
 
-    public init(enabled: Bool = false, engine: Engine = .system, voice: String? = nil, rate: Double = 0.5) {
+    public init(enabled: Bool = false, engine: Engine = .voiceServer, voice: String? = nil, rate: Double = 0.5) {
         self.enabled = enabled
         self.engine = engine
         self.voice = voice
@@ -43,56 +43,71 @@ public struct SpeechSettings: Equatable, Sendable {
 }
 
 public enum Speech {
-    /// The engine for these settings, or nil when voice is off. The cloud
-    /// voice needs an OpenAI key; without one the on-device voice speaks.
+    /// The engine for these settings, or nil when voice is off. The cloud voice needs an OpenAI key; without one the
+    /// voice server speaks.
     public static func make(_ s: SpeechSettings, openAIKey: () -> String?) -> SpeechEngine? {
         guard s.enabled else { return nil }
-        let local = SystemSpeech(voice: s.engine == .system ? s.voice : nil, rate: s.rate)
+        let local = VoiceServerSpeech(voice: s.engine == .voiceServer ? s.voice : nil)
         if s.engine == .openai, let key = openAIKey()?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty {
             let voice = s.voice.flatMap { SpeechSettings.cloudVoices.contains($0) ? $0 : nil } ?? "alloy"
-            return OpenAISpeech(key: key, voice: voice, rate: s.rate, fallback: local)
+            return OpenAISpeech(key: key, voice: voice, rate: s.rate)
         }
         return local
     }
 }
 
-// MARK: - On-device
 
-public final class SystemSpeech: SpeechEngine {
-    public let name = "system"
-    let synth = AVSpeechSynthesizer()
-    let voice: AVSpeechSynthesisVoice?
-    let rate: Float
+// MARK: - This Mac's voice server
 
-    public init(voice: String? = nil, rate: Double = 0.5) {
-        self.voice = voice.flatMap { AVSpeechSynthesisVoice(identifier: $0) }
-        // AVSpeechUtterance's own scale: 0...1, default 0.5.
-        let lo = Double(AVSpeechUtteranceMinimumSpeechRate), hi = Double(AVSpeechUtteranceMaximumSpeechRate)
-        self.rate = Float(lo + (hi - lo) * min(1, max(0, rate)))
-    }
+/// Spoken lines through the local voice server (tools/voice-local-server). The server makes each line with the speech
+/// model on this Mac, plays it on this Mac's speakers in the order asked, and applies each seat's speed.
+public final class VoiceServerSpeech: SpeechEngine {
+    public let name = "voice-server"
+    public static let base = URL(string: "http://127.0.0.1:8179/v1")!
+    /// Requests start in the order asked; the server plays lines in the order it receives them.
+    private static let order = DispatchQueue(label: "freefall.voice-server.order")
+    public var onError: ((String) -> Void)?
+    let voice: String?
 
-    /// The utterance `speak` plays for a line; nil for a blank one.
-    public func utterance(_ text: String) -> AVSpeechUtterance? {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return nil }
-        let u = AVSpeechUtterance(string: t)
-        u.voice = voice
-        u.rate = rate
-        return u
-    }
+    public init(voice: String? = nil) { self.voice = voice }
 
     public func speak(_ text: String) {
-        guard let u = utterance(text) else { return }
-        synth.speak(u)  // queued after anything still speaking
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        var body: [String: Any] = ["input": t]
+        if let voice { body["voice"] = voice }
+        send("audio/say", body)
     }
 
-    public func stop() { synth.stopSpeaking(at: .immediate) }
+    public func stop() { send("audio/stop", [:]) }
 
-    /// Installed voices for the Settings picker: (identifier, "Name (language)").
-    public static var voices: [(id: String, name: String)] {
-        AVSpeechSynthesisVoice.speechVoices()
-            .sorted { ($0.language, $0.name) < ($1.language, $1.name) }
-            .map { ($0.identifier, "\($0.name) (\($0.language))") }
+    private func send(_ path: String, _ body: [String: Any]) {
+        var request = URLRequest(url: Self.base.appendingPathComponent(path))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 300
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        let onError = self.onError
+        Self.order.async {
+            URLSession.shared.dataTask(with: request) { _, response, error in
+                if error != nil {
+                    onError?("the voice server is not answering on 127.0.0.1:8179; the line is shown, not spoken")
+                } else if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    onError?("the voice server refused the line: HTTP \(http.statusCode)")
+                }
+            }.resume()
+        }
+    }
+
+    /// The voices the server offers (GET /v1/audio/voices), for the Settings picker.
+    public static func voices() async -> [VoiceChoice] {
+        guard let result = try? await URLSession.shared.data(from: base.appendingPathComponent("audio/voices")),
+              let object = try? JSONSerialization.jsonObject(with: result.0) as? [String: Any],
+              let list = object["voices"] as? [[String: Any]] else { return [] }
+        return list.compactMap { row in
+            guard let id = row["id"] as? String else { return nil }
+            return VoiceChoice(id: id, label: (row["name"] as? String) ?? id, default: (row["default"] as? Bool) ?? false)
+        }
     }
 }
 
@@ -121,7 +136,6 @@ public final class OpenAISpeech: SpeechEngine {
     let speed: Double
     let sink: PCMSink
     let fetch: Fetch
-    let fallback: SpeechEngine?
     /// Plain-words errors (never the key), for the client log.
     public var onError: ((String) -> Void)?
 
@@ -131,13 +145,12 @@ public final class OpenAISpeech: SpeechEngine {
     private var generation = 0
 
     public init(key: String, voice: String = "alloy", rate: Double = 0.5, sink: PCMSink = VoicePlayer(),
-                fallback: SpeechEngine? = nil, fetch: @escaping Fetch = OpenAISpeech.urlSessionFetch) {
+                fetch: @escaping Fetch = OpenAISpeech.urlSessionFetch) {
         self.key = key
         self.voice = voice
         // 0.5 -> 1x; 0 -> 0.5x; 1 -> 2x (the API takes 0.25...4).
         self.speed = pow(2, (min(1, max(0, rate)) - 0.5) * 2)
         self.sink = sink
-        self.fallback = fallback
         self.fetch = fetch
     }
 
@@ -172,7 +185,6 @@ public final class OpenAISpeech: SpeechEngine {
         worker = nil
         lock.unlock()
         sink.flush()
-        fallback?.stop()
     }
 
     func next(_ gen: Int) -> String? {
@@ -196,7 +208,6 @@ public final class OpenAISpeech: SpeechEngine {
     func drain(_ gen: Int) async {
         while let text = next(gen) {
             var pending = Data()
-            var played = false
             do {
                 for try await bytes in fetch(request(for: text)) {
                     guard current(gen) else { return }
@@ -204,16 +215,14 @@ public final class OpenAISpeech: SpeechEngine {
                     while pending.count >= Self.chunkBytes {
                         sink.play(pending.prefix(Self.chunkBytes))
                         pending.removeFirst(Self.chunkBytes)
-                        played = true
                     }
                 }
                 guard current(gen) else { return }
                 let even = pending.count - pending.count % 2
-                if even > 0 { sink.play(pending.prefix(even)); played = true }
+                if even > 0 { sink.play(pending.prefix(even)) }
             } catch {
                 guard current(gen) else { return }
-                onError?("cloud voice failed: \(Self.describe(error)); using the on-device voice")
-                if !played { fallback?.speak(text) }
+                onError?("cloud voice failed: \(Self.describe(error)); the line is shown, not spoken")
             }
         }
     }
