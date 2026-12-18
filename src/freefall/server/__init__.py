@@ -76,6 +76,22 @@ def _valid_nonce(nonce) -> bool:
     return isinstance(nonce, str) and 32 <= len(nonce) <= 128 and nonce.isascii() and nonce.isalnum()
 
 
+# Task ids stay numeric and fit a JSON safe integer, but each brain process
+# starts in its own block: a random 35-bit prefix times the block size. A
+# reconnect keeps counting from the same Hub, while an id from before a brain
+# restart never names a newer task (public #1159). Hubs in one process get
+# successive blocks so their ids cannot collide either.
+_TASK_ID_BLOCK = 100_000
+_TASK_ID_PREFIX_BITS = 35  # max id ~3.4e15, below 2**53
+_PROCESS_TASK_BASE = secrets.randbelow(1 << _TASK_ID_PREFIX_BITS) * _TASK_ID_BLOCK
+_HUB_TASK_BLOCKS = itertools.count()
+
+
+def _task_id_start() -> int:
+    # +1: never 0, even when the random prefix is 0 (code reads a task id 0 as no task).
+    return _PROCESS_TASK_BASE + next(_HUB_TASK_BLOCKS) * _TASK_ID_BLOCK + 1
+
+
 class Hub:
     def __init__(self, cfg, owner_token=None):
         self.cfg = cfg
@@ -88,8 +104,10 @@ class Hub:
         self._owner_token = owner_token
         # Task ids for every session of this brain: a reconnect starts a new
         # session but never reuses an id, so an MCP client polling an id from
-        # before it gets "unknown task", not a newer task (public #1039).
-        self.task_ids = functools.partial(next, itertools.count(1))
+        # before it gets "unknown task", not a newer task (public #1039). The
+        # starting block is per process, so a task id from before a brain
+        # restart cannot name a task of the new process either (public #1159).
+        self.task_ids = functools.partial(next, itertools.count(_task_id_start()))
         self._nonces = set()  # owner nonces already used: a proof is good once
         # The MCP clients listening for what the user says (hearing.py),
         # shared by every session: a reconnecting app keeps its listeners.
@@ -166,6 +184,7 @@ class Hub:
         while True:
             await asyncio.sleep(every_s)
             self.hearing.sweep()
+        self._control_tasks: set[asyncio.Task] = set()  # control requests in flight
 
     @property
     def owner_only(self) -> bool:
@@ -297,6 +316,9 @@ class Hub:
             gone.cancel()
 
     async def control(self, reader, writer, *, token=None):
+        # Tracked so a brain shutdown can cancel it (cancel_control).
+        task = asyncio.current_task()
+        self._control_tasks.add(task)
         client = heard = None
         try:
             async with asyncio.timeout(5):
@@ -351,7 +373,21 @@ class Hub:
             if heard is not None:
                 self.hearing.give_back(heard.pop("id"), heard)  # never lost to a caller that hung up
         finally:
+            # Also on cancellation, which propagates: nothing is answered then.
+            self._control_tasks.discard(task)
             writer.close()
+
+    async def cancel_control(self) -> None:
+        """Brain shutdown: cancel the control requests still running and wait
+        for them to end. Without this, closing the control server waits for
+        each one (Python 3.12 waits for open connections), so a request that
+        waits on the app (observe before the first frame) held the shutdown
+        for seconds before the app sessions closed (public #974)."""
+        tasks = [t for t in self._control_tasks if t is not asyncio.current_task() and not t.done()]
+        for t in tasks:
+            t.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
 
 
 class _WindowsControl:
@@ -423,4 +459,8 @@ async def serve(host, port, cfg):
         else:
             control = await asyncio.start_unix_server(hub.control, path)
         async with control:
-            await hub.sweep_agents()
+            try:
+                await hub.sweep_agents()
+            finally:
+                # Before the control server closes: it would wait for them.
+                await hub.cancel_control()
