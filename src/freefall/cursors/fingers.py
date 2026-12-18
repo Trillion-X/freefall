@@ -10,9 +10,9 @@ BLAKE3 in the person's cache folder, see settings.json):
 Mode `virtual` draws the pointers in the overlay (tools/agent-cursor) only. Mode `system` also posts the real
 pointer with Quartz from the index finger of the right hand.
 
-Run (the person in front of the camera):
-  python3 -I -m freefall.cursors.fingers --person PERSON_NAME --seconds 20
-  python3 -I -m freefall.cursors.fingers --person PERSON_NAME --seconds 12 --screenshot OUT.png --at 8
+Run (the person in front of the camera; the name comes from settings.json, no argument):
+  python3 -I -m freefall.cursors.fingers --seconds 20
+  python3 -I -m freefall.cursors.fingers --seconds 12 --screenshot OUT.png --at 8
 """
 
 from __future__ import annotations
@@ -38,6 +38,12 @@ from . import rows
 SETTINGS = json.loads(Path(__file__).with_name("settings.json").read_text(encoding="utf-8"))
 FINGERS = SETTINGS["fingertips"]  # name -> landmark index
 THUMB = FINGERS["thumb"]
+
+
+def self_name() -> str:
+    """The signed-in person's name for the cursor label, from data. settings.json `person.name` holds it once a
+    person row supplies it; while it is null the label reads `person.name_missing_label` (finding for V26)."""
+    return SETTINGS["person"]["name"] or SETTINGS["person"]["name_missing_label"]
 
 
 def model_path() -> Path:
@@ -298,7 +304,6 @@ def run(person: str, seconds: float, mode: str, screenshot: str | None, at: floa
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="freefall.cursors.fingers", description=__doc__.split("\n")[0])
-    p.add_argument("--person", required=True, help="the person whose fingers these are (a cursor row's actor)")
     p.add_argument("--seconds", type=float, default=20.0)
     p.add_argument("--mode", choices=["virtual", "system"], default=SETTINGS["mode"])
     p.add_argument("--no-overlay", action="store_true", help="write rows only, draw nothing")
@@ -315,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
         name, _, xy = spec.partition("@")
         x, _, y = xy.partition(",")
         pins.append((name, float(x), float(y)))
-    result = run(args.person, args.seconds, args.mode, args.screenshot, args.at, args.db,
+    result = run(self_name(), args.seconds, args.mode, args.screenshot, args.at, args.db,
                  not args.no_overlay, args.camera, args.video, pins)
     print(json.dumps(result, indent=1))
     return 0
