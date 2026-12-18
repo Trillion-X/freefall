@@ -864,6 +864,11 @@ class Session:
             heard = self.hearing.deliver(text, self.addressed_only) if self.hearing is not None else None
             clock.mark("handoff_done")
             self.conversation.keep("person", heard["to"] if heard else None, text, audio=audio_identity(pcm))
+            if heard is not None and heard.get("ask"):
+                # A name two live AIs share: nothing is queued or answered; Freefall asks which one (V7.2).
+                log(f"push to talk: a name fits {len(heard['ask'])} AIs, asking which one")
+                self.speaker.say(heard["say"], self.agent_voice(PLANNER_NAME), clock=clock)
+                return
             self.fast_first_words(text, clock)  # beside the AI the line is for, never in its place
             if heard is not None:
                 log(f"push to talk: heard for {redact(heard['to'])}")
