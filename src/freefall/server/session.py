@@ -331,7 +331,7 @@ class Session:
         # and anything else said is neither sent to an agent nor planned.
         self.addressed_only = False
         self.job = None
-        # Lines said while the one turn was busy, in the order said: (sequence, kind, args). release_held runs each once
+        # Lines said while the one turn was busy, in the order said: (sequence, kind, args). release_waiting_line runs each once
         # the turn is free: a spoken task ("start") or a Live act ("act"). Nothing said is refused or dropped.
         self.waiting_lines: list[tuple[int, str, dict]] = []
         self.waiting_seq = 0
@@ -1401,19 +1401,19 @@ class Session:
             raise ValueError("busy, stop the active task first")
 
     def own_job(self, coro):
-        """The session job. Its end lets the next held line run (release_held)."""
+        """The session job. Its end lets the next held line run (release_waiting_line)."""
         job = asyncio.create_task(coro)
-        job.add_done_callback(lambda _: self.release_held())
+        job.add_done_callback(lambda _: self.release_waiting_line())
         return job
 
     def hold(self, kind, args):
         """A line said while the one turn is busy: kept with its sequence number, in the order said, and run by
-        release_held once the turn is free. Returns the sequence number the person is told."""
+        release_waiting_line once the turn is free. Returns the sequence number the person is told."""
         self.waiting_seq += 1
         self.waiting_lines.append((self.waiting_seq, kind, args))
         return self.waiting_seq
 
-    def release_held(self):
+    def release_waiting_line(self):
         """Start the next held line when the turn is free (a job, a live act or a stop has just ended)."""
         if not self.waiting_lines or self.turn_busy():
             return
@@ -1431,7 +1431,7 @@ class Session:
         except Exception as exc:  # a held line that cannot run says why; the next one still runs
             await self.emit("error", code="held", message=str(exc))
         finally:
-            self.release_held()
+            self.release_waiting_line()
 
     def require_key(self, spec):
         """Raise MissingKey when `spec` needs an API key that is not set."""
@@ -1942,7 +1942,7 @@ class Session:
             yield True
         finally:
             self.acting, self.acting_owner = False, None
-            self.release_held()
+            self.release_waiting_line()
 
     async def live_act(self, lines):
         """Live tool `act`: the same path as MCP act (safety gate, modes).
@@ -1954,7 +1954,7 @@ class Session:
         """
         with self.live_turn() as held:
             if not held:
-                # Another action runs: these lines wait in order and run when the turn is free (release_held).
+                # Another action runs: these lines wait in order and run when the turn is free (release_waiting_line).
                 seq = self.hold("act", dict(lines=lines))
                 return [f"held as line {seq}: another action is running; these lines run after it ends"]
             self.validate_mode(self.mode)
@@ -2062,7 +2062,7 @@ class Session:
             # Never leave the session busy for good, even when the caller is
             # cancelled while waiting.
             self.stopping = False
-            self.release_held()
+            self.release_waiting_line()
         if notify:
             await self.label("Paused")
             await self.publish_tasks()
