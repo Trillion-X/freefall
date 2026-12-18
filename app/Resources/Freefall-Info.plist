@@ -7,7 +7,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>xdive</string>
 	<key>CFBundleExecutable</key>
-	<string>Freefall</string>
+	<string>xdive</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
