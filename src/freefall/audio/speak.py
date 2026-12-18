@@ -232,7 +232,7 @@ class Speaker:
                 return
 
     async def _say_keyed(self, reply: str, part: dict) -> bool:
-        line = {"words": set(words(part["text"])), "ended": None}
+        line = {"text": part["text"], "ended": None}
         self._lines.append(line)
         try:
             return bool(await self._say(part["text"], part["voice"] or self.voice, None, keyed=(reply, part["key"])))
