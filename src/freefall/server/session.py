@@ -15,12 +15,13 @@ from io import BytesIO
 
 from PIL import Image
 
-from .. import draw, instant
+from .. import draw, instant, vendors
 from ..app_notes import AppNotes
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.speak import Speaker
 from . import answer
+from .mic import RESUME_PHRASES, Mic
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
@@ -44,6 +45,7 @@ from ..safety.gate import TypedLine
 from ..tasks import TaskStore
 from ..tasks.routines import Recording
 from ..elements import ElementStore
+from .known_click import known_element
 from ..types import Frame
 from .dispatch import DryRunOnly, MissingKey, SessionBrain, WireGate, WireSink, scripted
 from . import routines
@@ -53,9 +55,6 @@ OVERLAY_CHARS = 40  # the app's overlay label (CompanionNotice.limit)
 ACTION_TIMES_KEPT = 200
 MODES = {"dry-run", "background", "drive", "guide"}
 GUIDE_HISTORY = 6  # earlier question/answer pairs a Guide follow-up sees
-# Planners with a local process to start before the first request (Codex's
-# app-server). HTTP providers already reuse one pooled connection.
-WARM_VENDORS = {"chatgpt", "codex"}
 TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that game", "under that")
 HISTORY_TTL_S = 30 * 60  # an earlier task is context for half an hour
 MAX_MEMORY_CHARS = 2000
@@ -265,6 +264,7 @@ class Session:
         # `voice` is the voice row the client now acting asked for (MCP:
         # FREEFALL_VOICE); None = config `voice`, else the server's default.
         self.speaker = Speaker.from_config(cfg)
+        self.mic = Mic()  # open, or paused (mic.py; R146)
         self.voice = None
         # voices.set lives on the Hub's Hearing, shared with every MCP call.
         self.agent_voices = hearing.voices if hearing is not None else {}
@@ -517,7 +517,7 @@ class Session:
             **({"owner_proof": self.owner_proof} if self.owner_proof else {}),
         )
         await self.emit("computer.label.updated", label=self.status)
-        if self.warming is None and split_spec(self.cfg.provider)[0] in WARM_VENDORS:
+        if self.warming is None and vendors.warm(split_spec(self.cfg.provider)[0]):
             self.warming = asyncio.create_task(self.warm_provider())
 
     async def warm_provider(self):
@@ -537,6 +537,9 @@ class Session:
         kind, ts, seq = HEADER.unpack_from(msg)
         if not math.isfinite(ts) or ts < 0:
             raise ValueError("invalid timestamp")
+        if kind == 2 and not self.mic.open:
+            self.mic.frames_dropped += 1  # paused: no frame reaches the brain (mic.py, R146)
+            return
         payload = msg[HEADER.size :]
         if kind == 2 and self.live is not None:
             if len(payload) % 2:
@@ -683,6 +686,23 @@ class Session:
         await self.hear_utterance(pcm)
         await self.emit("input.audio.ended")
 
+    async def set_mic(self, state, how: str = "app") -> None:
+        """The mic closes (paused) or opens. Paused: the voices stop and every AI holds; the lines not yet said are
+        kept and said again on resume (lead decision D6: pause holds, it does not cancel; "stop" cancels)."""
+        if not isinstance(state, str):
+            raise ValueError("mic state is open or paused")
+        t0 = time.perf_counter()
+        self.mic.set(state, how)
+        if self.hearing is not None:
+            self.hearing.mic_paused(not self.mic.open)
+        if self.speaker is not None:
+            if self.mic.open:
+                self.speaker.release()
+            else:
+                await self.speaker.hold()
+        log(f"mic: {state} by {how} in {(time.perf_counter() - t0) * 1000:.1f} ms")
+        await self.emit("mic.state", state=state, how=how, resume_phrases=RESUME_PHRASES)
+
     async def listen(self, pcm, early=None):
         try:
             failure = None
@@ -706,6 +726,10 @@ class Session:
                 return
             if self.speaker is not None and self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
+                return
+            if self.mic.heard_pause(text):
+                # The pause phrase is judged before the talk-over stop below, so a pause holds the lines, never cancels them.
+                await self.set_mic("paused", how="voice")
                 return
             if self.speaker is not None and self.speaker.busy:
                 # The person talked over a line (Jibran, Dec 17 2026 2:30 PM CST: "you kept talking when I started
@@ -855,6 +879,8 @@ class Session:
                 # Readers wake on a push; this frame may only match now that
                 # its capture time is known (_settle, ring.shows_after).
                 self.ring.notify()
+            case "mic.set":
+                await self.set_mic(d.get("state"), how=str(d.get("how") or "app")[:40])
             case "input.audio.end":
                 if self.audio_overflow:
                     self.audio_overflow = False
@@ -1191,6 +1217,13 @@ class Session:
             intent = instant.match(
                 text, last_scroll=self.last_scroll, now=self.clock.now(), platform=self.platform, app=app
             )
+            newest = self.ring.newest()
+            # A label the screen shows once: click it with no model. The brain gets the element table only
+            # for a target app that is not local (the same condition as the brain() call in run_instant).
+            if intent is None and newest is not None and self.target_app and not self.local:
+                n = known_element(text, self.elements.for_frame(newest.width, newest.height))
+                if n is not None:
+                    intent = instant.Intent(kind="element", text=str(n))
             if intent is not None:
                 return self.start_instant(text, intent, mode, decider, user=user)
         self.require_key(provider or self.cfg.provider)
@@ -1413,14 +1446,17 @@ class Session:
         try:
             async with asyncio.timeout(self.cfg.max_seconds):
                 await self.fresh(allow_held=True)
-                b = self.brain(decider=decider, model=NoModel())
+                b = self.brain(decider=decider, model=NoModel())  # brain() wires the element table itself (line 1078)
                 # Frames held by the app: the newest is from before the hold.
                 if (why := await b._wait_frames()) is not None:
                     raise instant.InstantError(f"Nothing was done: the app stopped sending the screen ({why}).")
                 frame = self.ring.newest() or await self.ring.wait_first()
                 if frame is None:
                     raise instant.InstantError("No screen frame yet: Freefall needs Screen Recording to act.")
-                lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame))
+                if intent.kind == "element":
+                    lines = [f"click #{intent.text}"]
+                else:
+                    lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame))
                 await self.publish_tasks()
                 await b.raw(lines)
             failed = [m for m in b.timings if m.extra.get("error") or m.extra.get("verdict") == "deny"]
