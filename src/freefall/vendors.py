@@ -63,6 +63,11 @@ def app_name_table() -> dict[str, str]:
     return {name: vendor for vendor, r in TABLE.items() for name in r.get("app_names", [])}
 
 
+def live_modules() -> dict[str, str]:
+    """alias -> live backend module in freefall.live (the old LIVE_VENDORS)."""
+    return {name: r["live"] for name, r in TABLE.items() if "live" in r}
+
+
 def planner_modules() -> dict[str, str]:
     """alias -> module name in freefall.providers, for every row that has one (the old VENDORS dict)."""
     return {name: r["module"] for name, r in TABLE.items() if "module" in r}
