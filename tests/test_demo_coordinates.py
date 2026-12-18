@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from freefall.capture.gate import fit_size
+from freefall.screen import fit_size
 from freefall.commands import Command, parse_all
 from freefall.providers.fake import DEMO_SCRIPT, FakeProvider, create
 from freefall.types import Frame

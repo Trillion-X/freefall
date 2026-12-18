@@ -18,7 +18,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
-from ..capture.ring import FrameRing
+from ..screen import FrameRing
 from ..commands import POINTER, Command, parse_line
 from ..elements import ElementStore, ElementTable
 from ..providers.base import Message

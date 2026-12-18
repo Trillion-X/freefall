@@ -141,7 +141,7 @@ def run_doctor(monkeypatch, capsys, tmp_path, app_status_data, perms):
     monkeypatch.setattr(cli, "agent_accounts_check", lambda: [])
     for check in ("pointer_check", "voice_check", "chatgpt_plan_check"):
         monkeypatch.setattr(cli, check, lambda cfg: ("ok", None))
-    from freefall.capture import displays
+    from freefall.screen import displays
 
     monkeypatch.setattr(displays, "list_displays", lambda: [])
     monkeypatch.setattr(displays, "cursor_position", lambda: (0, 0))

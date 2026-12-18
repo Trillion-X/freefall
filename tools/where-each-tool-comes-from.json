@@ -212,6 +212,43 @@
         "read-data/kill-switch.json": "656733e957c0fbb5ef7843d2e57f1a1a7009880f63ed87c8018b99f5c94a37ad",
         "what-this-tool-does-and-how-to-run-it.json": "93062779eaf8c2d981ad7de6fb87b2d8bbcaca5d092d7b0382b9a781502c6c7b"
       }
+    },
+    "capture-the-screen": {
+      "at": "tools/capture-the-screen",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/capture-the-screen",
+        "commit": "4713011053c9da0ea71f0d5a432130e544939b97"
+      },
+      "synced": true,
+      "copied_at_commit": "4713011053c9da0ea71f0d5a432130e544939b97",
+      "copied_at_files_blake3": "8c8684e83bd804c6cd726fe40663101c4c52d87182d6a1ed71d1bf27e539a635",
+      "source_files_blake3": "8c8684e83bd804c6cd726fe40663101c4c52d87182d6a1ed71d1bf27e539a635",
+      "closure_blake3": "8c8684e83bd804c6cd726fe40663101c4c52d87182d6a1ed71d1bf27e539a635",
+      "needs_tools": [],
+      "files": {
+        "README.md": "b6c31592386834ce891f292d57695947f534db1eef6e0df50d04c047730e1fc3",
+        "do-work/capture-once.py": "4b869a18fc1c4c029e20c913145407f328039acbb19263f0fc4cdcb072db40c8",
+        "do-work/capture_the_screen/__init__.py": "d362b347cb5444c7ea208f32b8b1ccbca80e0d1d7ad0e77795ffb5703f104e77",
+        "do-work/capture_the_screen/backends.py": "dc1fa8879cb739a1309beb4648226d041bd31501988980d19370a87ff89370ab",
+        "do-work/capture_the_screen/capturer.py": "d90c9aefc0ec9095b62e0987bbd01cb7c17713a6c9fd0c07103dcb199435b71b",
+        "do-work/capture_the_screen/displays.py": "a42440f386892b9e0ee38e128e3231fee0bdd86ce9a9b70c4ff64fbee26d1225",
+        "do-work/capture_the_screen/displays_win.py": "ceee11c4cb16d2a1dc1ae804bd48875a79d95569dd2eb45b19ffa32dd61d4356",
+        "do-work/capture_the_screen/dpi.py": "31e4f9995b8f359b9b626f772c605e5d8f264406a924d6eee151449acd79d561",
+        "do-work/capture_the_screen/gate.py": "8ac75f315cee3c4315de6a5568c7b8d3399dbfc8fe72cac11fddff79a88a608a",
+        "do-work/capture_the_screen/ring.py": "67fc27920db9d6ac8f2e1431c04158b228455e0041df56668a29b80f21dee540",
+        "do-work/capture_the_screen/types.py": "4e91e3d3dd9bafbbb7d9fd0d49cfa4aa25f8fc93149c5c77fef7eede9478e266",
+        "do-work/swift/Package.swift": "2d7d9531a29705ba82ce01e295a92a4f19a4de7b6dba3e287889c23e2899864c",
+        "do-work/swift/Sources/CaptureTheScreen/FrameGate.swift": "6a4e022a460cbb54456c904c24a3e4dcfd9ba6ffe73a1fabf6fe81a91f2d323e",
+        "part.json": "542b9882724ed76246d5d8fbd9a70e1d4bb4ffad8023e109ae91bbca28720244",
+        "what-this-tool-does-and-how-to-run-it.json": "e28fdcd0de4d16b8837f41666db2765c86ee1bae419200ed24aec048c95361ee"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/capture-the-screen"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
     }
   },
   "module_requests": "relative",

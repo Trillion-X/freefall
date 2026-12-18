@@ -1,3 +1,4 @@
+import CaptureTheScreen
 import CoreImage
 import CoreMedia
 import Foundation

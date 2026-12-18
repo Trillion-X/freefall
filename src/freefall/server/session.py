@@ -41,7 +41,7 @@ from ..brain.prompt import BACKGROUND_HINT
 from ..commands import PIXELS
 from ..config import split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
-from ..capture.ring import FrameRing
+from ..screen import FrameRing
 from ..clock import ClockOffset, LineClock, SessionClock
 from ..commands import MAX_TYPE_CHARS, Command, parse_line, quote
 from ..decide import Question, get_decider
@@ -2225,10 +2225,10 @@ class Session:
         if self.local and op == "run_task":
             self.validate_mode(args.get("mode") or self.mode)
         if self.local and op in ("observe", "run_task", "act", "decide") and not self.capture:
-            from ..capture.backends import make_backend
-            from ..capture.capturer import Capturer
-            from ..capture.displays import pick_display
-            from ..capture.gate import ChangeGate
+            from ..screen import make_backend
+            from ..screen import Capturer
+            from ..screen import pick_display
+            from ..screen import ChangeGate
 
             self.capture = Capturer(
                 make_backend("auto", self.cfg.exclude_bundle_ids),

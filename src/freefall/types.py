@@ -5,7 +5,7 @@ Kept dependency-free so every module (and every provider adapter) can import it.
 
 from __future__ import annotations
 
-import base64
+import sys
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -18,48 +18,14 @@ class Message:
     content: str
 
 
-@dataclass
-class DisplayGeometry:
-    """Where a captured display sits in global screen space.
+# DisplayGeometry and Frame are the capture tool's own types (tools/capture-the-screen, copied into this project).
+# Re-exported here so every module that imports them from freefall.types keeps working.
+from .tools_root import root as _tools_root  # noqa: E402
 
-    The main display starts at (0, 0) and Y grows downward. Geometry is in
-    Quartz points on macOS and physical pixels on Windows (scale 1).
-    """
-
-    display_id: int
-    x: float
-    y: float
-    width_pt: float
-    height_pt: float
-    scale: float = 2.0  # backing pixels per point (Retina = 2)
-    is_main: bool = True
-
-
-@dataclass
-class Frame:
-    """One captured, downscaled, JPEG-encoded screen frame."""
-
-    jpeg: bytes
-    width: int  # screenshot pixel space the model sees (<= 1280 long edge)
-    height: int
-    t: float  # session clock seconds at capture
-    seq: int = 0
-    display: DisplayGeometry | None = None
-    changed: bool = True  # passed the change gate
-    diff: float = 0.0  # change score vs previous kept frame (0..255)
-    label: str = ""  # e.g. "screen 1 of 2 (cursor here)"
-    meta: dict[str, Any] = field(default_factory=dict)
-
-    @property
-    def mime(self) -> str:
-        return "image/jpeg"
-
-    def b64(self) -> str:
-        return base64.b64encode(self.jpeg).decode("ascii")
-
-    def data_url(self) -> str:
-        return f"data:image/jpeg;base64,{self.b64()}"
-
+_CAPTURE_TOOL = str(_tools_root() / "capture-the-screen" / "do-work")
+if _CAPTURE_TOOL not in sys.path:
+    sys.path.insert(0, _CAPTURE_TOOL)
+from capture_the_screen.types import DisplayGeometry, Frame  # noqa: E402
 
 @dataclass
 class ToolSpec:

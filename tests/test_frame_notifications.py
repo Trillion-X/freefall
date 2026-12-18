@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from freefall.capture.ring import FrameRing
+from freefall.screen import FrameRing
 from freefall.types import Frame
 
 

@@ -7,8 +7,8 @@ import pytest
 from brain_host import as_brain_host
 from PIL import Image
 
-from freefall.capture.gate import ChangeGate, downscale, encode_jpeg, fit_size
-from freefall.capture.ring import FrameRing
+from freefall.screen import ChangeGate, downscale, encode_jpeg, fit_size
+from freefall.screen import FrameRing
 from freefall.commands import parse_line, quote
 from freefall.decide.fake import FakeDecider
 from freefall.safety.gate import SafetyGate

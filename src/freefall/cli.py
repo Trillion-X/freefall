@@ -720,7 +720,7 @@ def cmd_doctor(args) -> int:
             lead = line[: len(line) - len(line.lstrip())]
             print_report(line.lstrip(), first=lead, rest=lead + "    ")
     try:
-        from .capture.displays import cursor_position, list_displays
+        from ..screen import cursor_position, list_displays
 
         print("\nDisplays:")
         unit = "px" if sys.platform == "win32" else "pt"
@@ -844,11 +844,11 @@ async def _run_async(args, cfg: Config) -> int:
     from .act.agent_cursor import AgentCursor
     from .act.executor import Executor
     from .brain import Brain, BrainConfig, Printer, timing_table
-    from .capture.backends import make_backend
-    from .capture.capturer import Capturer
-    from .capture.displays import cursor_position, pick_display
-    from .capture.gate import ChangeGate
-    from .capture.ring import FrameRing
+    from ..screen import make_backend
+    from ..screen import Capturer
+    from ..screen import cursor_position, pick_display
+    from ..screen import ChangeGate
+    from ..screen import FrameRing
     from .clock import SessionClock
     from .decide import get_decider
     from .providers import get_provider
@@ -1331,9 +1331,9 @@ def cmd_bench(args) -> int:
             return asyncio.run(bench_live(args, cfg))
         except KeyboardInterrupt:
             return 130
-    from .capture.backends import make_backend
-    from .capture.displays import pick_display
-    from .capture.gate import encode_jpeg
+    from ..screen import make_backend
+    from ..screen import pick_display
+    from ..screen import encode_jpeg
 
     cfg = _config_from_args(args)
     try:
