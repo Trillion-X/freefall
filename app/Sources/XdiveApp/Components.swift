@@ -5,14 +5,59 @@ import SwiftUI
 typealias P = Theme.Palette
 typealias T = Theme.Typography
 
-/// The Drop as a brand mark.
+/// Sculptural geometric `xdive` brand emblem: precision twin-chevron Dive-X
+/// set inside an obsidian optical jewel with a subtle prismatic specular rim.
+struct XdiveMark: View {
+    var size: CGFloat = 22
+    var body: some View {
+        let corner = max(5, round(size * 0.28))
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        let prismRim = AngularGradient(
+            colors: [
+                P.emblemInk.opacity(0.42),
+                P.hold.opacity(0.65),
+                P.canopy.opacity(0.75),
+                P.sky.opacity(0.70),
+                P.emblemInk.opacity(0.28),
+                P.emblemInk.opacity(0.42),
+            ],
+            center: .center,
+            angle: .degrees(-35)
+        )
+        ZStack {
+            shape.fill(P.emblemFill)
+            // Soft internal optical refraction sheen in the top-right corner
+            shape.fill(
+                RadialGradient(
+                    colors: [P.prismWarm.opacity(0.55), P.prismCobalt.opacity(0.25), Color.clear],
+                    center: .topTrailing,
+                    startRadius: 0,
+                    endRadius: size * 0.95
+                )
+            )
+            shape.fill(LinearGradient(colors: [P.buttonSheenTop, P.buttonSheenBottom], startPoint: .top, endPoint: .bottom))
+            shape.strokeBorder(prismRim, lineWidth: 0.75)
+            XdiveLogoShape()
+                .fill(
+                    LinearGradient(
+                        colors: [P.emblemInk, P.emblemInk.opacity(0.86)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .padding(size * 0.21)
+        }
+        .frame(width: size, height: size)
+        .shadow(color: P.buttonContact, radius: 1.5, y: 1)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Backward-compatible alias for `XdiveMark` so every legacy call site wears the real `xdive` logo.
 struct DropMark: View {
     var size: CGFloat = 16
     var body: some View {
-        DropShape().fill(Theme.Gradient.body(for: .idle))
-            .overlay(DropShape().stroke(.white.opacity(0.9), lineWidth: 1))
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        XdiveMark(size: size)
     }
 }
 
@@ -25,58 +70,67 @@ struct Keycap: View {
             .foregroundStyle(P.ink2)
             .padding(.horizontal, 6)
             .frame(height: 20)
-            .background(RoundedRectangle(cornerRadius: 5).fill(P.surface))
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(lit ? P.canopy : P.hairlineStrong, lineWidth: lit ? 1.5 : 0.5))
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.keycap, style: .continuous).fill(P.glassWell))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.keycap, style: .continuous).stroke(lit ? P.canopy : P.glassBorder, lineWidth: lit ? 1.25 : 0.5))
     }
 }
 
-/// Dry-run | Background | Drive | Guide on a translucent Liquid Glass track.
-/// Concentric geometry: outer track radius 10pt − 3pt inset = 7pt active segment pill.
+/// Plain-English mode selector on a translucent Liquid Glass track.
+/// 2×2 grid eliminates truncation and internal jargon ("Keep my mouse", "Guide me",
+/// "Use my screen", "Preview"). Concentric geometry: 12pt track − 3pt padding = 9pt tiles.
 struct ModeSegments: View {
     @Binding var mode: InputMode
     var driveAllowed: Bool
     @State private var hovered: InputMode?
 
+    private let rows: [[InputMode]] = [
+        [.background, .guide],
+        [.drive, .dryRun],
+    ]
+
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(InputMode.allCases, id: \.self) { m in
-                let selected = mode == m
-                let disabled = m == .drive && !driveAllowed
-                Button { if !disabled { mode = m } } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: m.symbol)
-                            .font(.system(size: 10, weight: selected ? .semibold : .medium))
-                        Text(m.title)
-                            .font(.system(size: 11, weight: selected ? .semibold : .medium))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-                    .foregroundStyle(disabled ? P.ink3.opacity(0.65) : (selected ? P.ink : P.ink2))
-                    .padding(.horizontal, 8)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 26)
-                    .background {
-                        if selected {
-                            RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
-                                .fill(P.glassElevated)
-                                .overlay(
+        VStack(spacing: 3) {
+            ForEach(rows, id: \.self) { pair in
+                HStack(spacing: 3) {
+                    ForEach(pair, id: \.self) { m in
+                        let selected = mode == m
+                        let disabled = m == .drive && !driveAllowed
+                        Button { if !disabled { mode = m } } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: m.symbol)
+                                    .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
+                                Text(m.plainLabel)
+                                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(disabled ? P.ink3.opacity(0.65) : (selected ? P.ink : P.ink2))
+                            .padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(height: 28)
+                            .background {
+                                if selected {
                                     RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
-                                        .stroke(P.glassRim, lineWidth: 0.5)
-                                )
-                                .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
-                        } else if hovered == m && !disabled {
-                            RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
-                                .fill(P.glassHover)
+                                        .fill(P.glassElevated)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
+                                                .stroke(P.glassRim, lineWidth: 0.5)
+                                        )
+                                        .shadow(color: P.buttonContact, radius: 1.5, y: 1)
+                                } else if hovered == m && !disabled {
+                                    RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
+                                        .fill(P.glassHover)
+                                }
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous))
                         }
+                        .buttonStyle(TactilePressStyle())
+                        .disabled(disabled)
+                        .onHover { isOver in hovered = isOver ? m : (hovered == m ? nil : hovered) }
+                        .help(disabled ? "Enable Use my screen in Settings first" : m.note)
+                        .accessibilityLabel(m.plainLabel)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
-                    .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous))
                 }
-                .buttonStyle(TactilePressStyle())
-                .disabled(disabled)
-                .onHover { isOver in hovered = isOver ? m : (hovered == m ? nil : hovered) }
-                .help(disabled ? "Enable Drive mode in Settings first" : m.note)
-                .accessibilityLabel(m.title)
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(3)
@@ -95,12 +149,22 @@ extension InputMode {
         case .guide: return "hand.point.up.left"
         }
     }
+    /// Internal/legacy mode title preserved for onboarding compatibility tests.
     var title: String {
         switch self {
         case .dryRun: return "Dry-run"
         case .background: return "Background"
         case .drive: return "Drive"
         case .guide: return "Guide"
+        }
+    }
+    /// Plain human wording shown in the popover drawer (zero internal jargon).
+    var plainLabel: String {
+        switch self {
+        case .background: return "Keep my mouse"
+        case .guide: return "Guide me"
+        case .drive: return "Use my screen"
+        case .dryRun: return "Preview"
         }
     }
     var note: String {
@@ -160,7 +224,8 @@ struct GlassActionButton: View {
     }
 }
 
-/// 16 pt status glyph for a step or task.
+/// 16 pt status glyph for a step or task (`screen-look/show/step-mark.css`:
+/// done wears `--color-success`, active wears `--accent-primary`, waiting wears `--color-warning`).
 struct StepGlyph: View {
     let status: Step.Status
     var time: Double = 0
@@ -168,16 +233,18 @@ struct StepGlyph: View {
         ZStack {
             switch status {
             case .done:
-                Circle().fill(P.canopySoft)
-                Image(systemName: "checkmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(P.canopy)
+                Circle().fill(P.landedSoft)
+                Image(systemName: "checkmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(P.landed)
             case .active:
                 Circle().fill(P.canopySoft)
                 Circle().fill(P.canopy).frame(width: 6, height: 6)
                     .opacity(Theme.Motion.reduce ? 1 : 0.5 + 0.5 * cos(time * 4))
             case .waiting:
-                Circle().stroke(P.hold, lineWidth: 2).padding(2)
+                Circle().fill(P.hold.opacity(0.14))
+                Circle().stroke(P.hold, lineWidth: 1.75).padding(1.5)
+                Circle().fill(P.hold).frame(width: 4.5, height: 4.5)
             case .todo:
-                Circle().stroke(P.ink3, lineWidth: 1).padding(1.5)
+                Circle().stroke(P.hairlineStrong, lineWidth: 1.1).padding(1.5)
             case .failed:
                 Circle().fill(P.cutaway.opacity(0.14))
                 Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundStyle(P.cutaway)
@@ -200,18 +267,47 @@ struct SectionHeader: View {
     }
 }
 
+/// Shared Trillion `screen-look` button face (`ButtonFace.swift` / `resolveScreenLookButton`):
+/// continuous rounded rectangle (never a capsule), fill, top-to-bottom sheen, 1pt border,
+/// top inside highlight line, and contact + soft drop shadow.
+extension View {
+    func buttonFace(primary: Bool, pressed: Bool, cornerRadius: CGFloat = Theme.Radius.button) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return self
+            .background {
+                if primary {
+                    ZStack {
+                        shape.fill(pressed ? P.canopyDeep : P.canopy)
+                            .shadow(color: P.buttonContact, radius: 0.5, y: 1)
+                            .shadow(color: P.buttonShadow, radius: 4, y: 3)
+                        shape.fill(LinearGradient(colors: [P.buttonSheenTop, P.buttonSheenBottom], startPoint: .top, endPoint: .bottom))
+                        shape.inset(by: 0.5).stroke(pressed ? P.buttonPressedHighlight : P.buttonHighlight, lineWidth: 1)
+                            .offset(y: 1)
+                            .mask(shape)
+                        shape.strokeBorder(P.buttonEdge, lineWidth: 1)
+                    }
+                } else {
+                    ZStack {
+                        shape.fill(P.glassElevated)
+                            .shadow(color: P.buttonContact, radius: 0.5, y: 1)
+                        shape.strokeBorder(P.glassBorder, lineWidth: 0.5)
+                    }
+                }
+            }
+            .contentShape(shape)
+    }
+}
+
 struct PrimaryButton: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(P.buttonPrimaryText)
             .padding(.horizontal, 12)
             .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                .fill(LinearGradient(colors: [P.canopyHi, configuration.isPressed ? P.canopyDeep : P.canopy], startPoint: .top, endPoint: .bottom)))
-            .shadow(color: P.canopy.opacity(0.28), radius: 4, y: 2)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .buttonFace(primary: true, pressed: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }
@@ -224,10 +320,9 @@ struct SecondaryButton: ButtonStyle {
             .foregroundStyle(P.ink)
             .padding(.horizontal, 10)
             .frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(P.glassElevated))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).stroke(P.glassBorder, lineWidth: 0.5))
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
-            .opacity(configuration.isPressed ? 0.82 : 1)
+            .buttonFace(primary: false, pressed: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.86 : 1)
             .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }

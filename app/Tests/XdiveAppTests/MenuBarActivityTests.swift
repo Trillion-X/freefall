@@ -52,6 +52,21 @@ func tasksKeepTheirStatusWithTheMicClosed(label: BuddyState) {
     #expect(Theme.isDark(dark), "dark Aqua must resolve as dark")
 }
 
+@Test func concentricRadiusLadderAndXdiveVectorLogoGeometry() {
+    // Strict screen-look concentric corner invariants: outer - gap == inner
+    #expect(Theme.Radius.card == Theme.Radius.nested(in: Theme.Radius.popover, gap: Theme.Space.popoverPadding))
+    #expect(Theme.Radius.field == Theme.Radius.nested(in: Theme.Radius.popover, gap: Theme.Space.popoverPadding))
+    #expect(Theme.Radius.segment == Theme.Radius.nested(in: Theme.Radius.field, gap: 3))
+    #expect(Theme.Radius.innerControl == Theme.Radius.nested(in: Theme.Radius.field, gap: 6))
+
+    // Geometric xdive Dive-X vector logo scales cleanly at menu-bar (18pt) and header (36pt) sizes
+    let small = XdiveLogoShape().path(in: CGRect(x: 0, y: 0, width: 18, height: 18)).boundingRect
+    let large = XdiveLogoShape().path(in: CGRect(x: 0, y: 0, width: 36, height: 36)).boundingRect
+    #expect(!small.isEmpty && small.width > 10 && small.height > 10)
+    #expect(abs(large.width - small.width * 2) < 0.01)
+    #expect(abs(large.height - small.height * 2) < 0.01)
+}
+
 @Test func controlSocketPathUsesActiveBrainPortThenURLThenFallback() {
     let home = URL(fileURLWithPath: "/tmp/test-home")
     #expect(AppDelegate.controlSocketPath(listeningPort: 9123, brainURL: "ws://127.0.0.1:8765/session", home: home)

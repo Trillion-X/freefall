@@ -1,8 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Freefall design tokens. Every colour, font,
-/// radius, spring and timing used by the overlay and the app comes from here.
+/// xdive design tokens mapped strictly to Trillion's canonical `screen-look`
+/// resolved palettes (`trillion` light + `trillion-black` dark from
+/// `tools/screen-look/read-data/resolve-screen-look-palette.js`) and
+/// `look-readability.json` contrast floors.
 public enum Theme {
     /// True when `app` resolves to a dark appearance. Passing only dark names to
     /// `bestMatch(from:)` always returned non-nil even in light mode, rendering
@@ -22,31 +24,62 @@ public enum Theme {
         })
     }
 
+    /// Canonical `screen-look` palette tokens (`trillion` light / `trillion-black` dark).
     public enum Palette {
-        public static let canopy = dynamic(0xFF6233, 0xFF7246)
-        public static let canopyHi = dynamic(0xFF8F61, 0xFF9C73)
-        public static let canopyDeep = dynamic(0xE34A1C, 0xF0582B)
-        public static let canopySoft = dynamic(0xFF6233, 0xFF7246, la: 0.13, da: 0.18)
-        public static let sky = dynamic(0x5E9BFF, 0x7EAFFF)
-        public static let hold = dynamic(0xD98F00, 0xFFBB2E)
-        public static let holdDeep = dynamic(0xB87500, 0xE8A010)
-        public static let cutaway = dynamic(0xDC2E52, 0xFF5577)
-        public static let landed = dynamic(0x189662, 0x38C98B)
-        public static let ink = dynamic(0x121419, 0xF5F6FA)
-        public static let ink2 = dynamic(0x424854, 0xB2B8C6)
-        public static let ink3 = dynamic(0x6C7280, 0x82899A)
-        public static let hairline = dynamic(0x121419, 0xFFFFFF, la: 0.10, da: 0.10)
-        public static let hairlineStrong = dynamic(0x121419, 0xFFFFFF, la: 0.16, da: 0.18)
-        public static let surface = dynamic(0xFFFFFF, 0x1D1F26)
-        public static let surfaceSunken = dynamic(0xF2F3F5, 0x15171C)
-        /// Translucent Liquid Glass inner surfaces (dark layers step lighter for depth).
-        public static let glassWell = dynamic(0x121419, 0xFFFFFF, la: 0.055, da: 0.08)
-        public static let glassElevated = dynamic(0xFFFFFF, 0xFFFFFF, la: 0.88, da: 0.16)
-        public static let glassHover = dynamic(0x121419, 0xFFFFFF, la: 0.075, da: 0.11)
-        public static let glassBorder = dynamic(0x121419, 0xFFFFFF, la: 0.11, da: 0.14)
-        public static let glassRim = dynamic(0xFFFFFF, 0xFFFFFF, la: 0.65, da: 0.16)
-        public static let materialTint = dynamic(0xFFFFFF, 0x1E2028, la: 0.72, da: 0.78)
-        public static let stratos = Color(nsColor: NSColor(hex: 0x0E1222))
+        // Primary accent (`--accent-primary` / `--button-primary-bg`, Trillion thread red `#FF1D1D`).
+        public static let canopy = dynamic(0xFF1D1D, 0xFF1D1D)
+        public static let canopyHi = dynamic(0xFF4141, 0xFF4141)
+        public static let canopyDeep = dynamic(0xE01212, 0xE01212)
+        public static let canopySoft = dynamic(0xFF1D1D, 0xFF1D1D, la: 0.11, da: 0.18)
+        public static let buttonPrimaryText = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1)
+
+        // Semantic tones (`--color-info`, `--color-warning`, `--color-error`, `--color-success`).
+        // `--color-error` stays distinct from `--accent-primary` per `one-look-rules.json`.
+        public static let sky = dynamic(0x2563EB, 0x6AA8FF)
+        public static let hold = dynamic(0xB45309, 0xF59E0B)
+        public static let holdDeep = dynamic(0x92400E, 0xD97706)
+        public static let cutaway = dynamic(0xB42318, 0xFF6B6B)
+        public static let landed = dynamic(0x16865C, 0x4FCF94)
+        public static let landedSoft = dynamic(0x16865C, 0x4FCF94, la: 0.14, da: 0.18)
+
+        // Single ink ladder (`--ink`: `#191919` light / `#FFFFFF` dark; WCAG-verified steps).
+        public static let ink = dynamic(0x191919, 0xFFFFFF)
+        public static let ink2 = dynamic(0x191919, 0xFFFFFF, la: 0.74, da: 0.80)      // `--text-secondary` (7.3:1 light / 11.4:1 dark)
+        public static let ink3 = dynamic(0x191919, 0xFFFFFF, la: 0.60, da: 0.64)      // `--text-muted` (4.6:1 light / 7.2:1 dark)
+        public static let hairline = dynamic(0x191919, 0xFFFFFF, la: 0.10, da: 0.12)  // `--border-primary` (`--ink-4`)
+        public static let hairlineStrong = dynamic(0x191919, 0xFFFFFF, la: 0.16, da: 0.18) // `--border-secondary` (`--ink-5`)
+        public static let focusBorder = dynamic(0x191919, 0xFFFFFF, la: 0.90, da: 0.90)    // `--border-focus`
+
+        // Surfaces (`--surface-base`, `--surface-1..3`) & Liquid Glass translucent layers.
+        public static let surfaceBase = dynamic(0xF4F0E8, 0x000000)
+        public static let surface = dynamic(0xFFFDF8, 0x141414)
+        public static let surfaceRaised = dynamic(0xFFFEFC, 0x1C1C1C)
+        public static let surfaceSunken = dynamic(0xF4F0E8, 0x0D0D0D)
+        public static let glassWell = dynamic(0x191919, 0xFFFFFF, la: 0.045, da: 0.065)  // `--glass-bg-input` / `--ink-2..3`
+        public static let glassElevated = dynamic(0xFFFFFF, 0xFFFFFF, la: 0.95, da: 0.14) // `--surface-3` / `--ink-4..5`
+        public static let glassHover = dynamic(0x191919, 0xFFFFFF, la: 0.065, da: 0.095) // `--glass-bg-hover` / `--ink-3`
+        public static let glassBorder = dynamic(0x191919, 0xFFFFFF, la: 0.11, da: 0.14)  // `--border-primary`
+        public static let glassRim = dynamic(0xFFFFFF, 0xFFFFFF, la: 0.80, da: 0.18)     // `--surface-edge` specular rim
+        public static let materialTint = dynamic(0xFFFDF8, 0x141414, la: 0.82, da: 0.84) // Liquid Glass translucency veil
+        public static let stratos = Color(nsColor: NSColor(hex: 0x0D0D0D))
+
+        // Button face depth tokens (`resolveScreenLookButton` / `ButtonLook.swift`).
+        public static let buttonSheenTop = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.16)
+        public static let buttonSheenBottom = Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 0.10)
+        public static let buttonEdge = Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 0.22)
+        public static let buttonHighlight = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.30)
+        public static let buttonPressedHighlight = Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 0.12)
+        public static let buttonContact = Color(.sRGB, red: 0.098, green: 0.098, blue: 0.098, opacity: 0.16)
+        public static let buttonShadow = Color(.sRGB, red: 0.098, green: 0.098, blue: 0.098, opacity: 0.14)
+
+        // Optical Liquid Glass prism refraction spectrum (derived from screen-look
+        // semantic spectrum: champagne-hold, thread-red canopy, iridescent violet, cobalt-sky).
+        public static let prismWarm = dynamic(0xF5D08A, 0xFFE4A3, la: 0.30, da: 0.34)
+        public static let prismCoral = dynamic(0xFF1D1D, 0xFF3B30, la: 0.16, da: 0.26)
+        public static let prismViolet = dynamic(0x7C4DFF, 0x8B5CF6, la: 0.14, da: 0.24)
+        public static let prismCobalt = dynamic(0x2563EB, 0x3B82F6, la: 0.16, da: 0.28)
+        public static let emblemFill = dynamic(0x191919, 0x16161A)
+        public static let emblemInk = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1)
     }
 
     public enum Gradient {
@@ -75,13 +108,28 @@ public enum Theme {
         public static let label = Font.system(size: 12, weight: .semibold)
         public static let callout = Font.system(size: 12)
         public static let caption = Font.system(size: 11, weight: .medium)
-        public static let mono = Font.system(size: 11, design: .monospaced)
-        public static let monoStrong = Font.system(size: 11, weight: .semibold, design: .monospaced)
+        public static let mono = Font.system(size: 11, weight: .regular).monospacedDigit()
+        public static let monoStrong = Font.system(size: 11, weight: .semibold).monospacedDigit()
     }
 
+    /// Strict concentric corner ladder derived from `screen-look` (`nestedCorner(outer, gap) = max(0, outer - gap)`).
+    /// Outer popover (24pt) − 12pt padding = 12pt cards/wells;
+    /// 12pt track − 3pt padding = 9pt segments;
+    /// 12pt ask well − 6pt inset = 6pt inner controls/badges;
+    /// 8pt standalone buttons/chips (`--radius-lg`). Zero capsules or circles on buttons.
     public enum Radius {
-        public static let bubble: CGFloat = 14, popover: CGFloat = 20, window: CGFloat = 12, card: CGFloat = 10
-        public static let field: CGFloat = 10, button: CGFloat = 8, segment: CGFloat = 7, keycap: CGFloat = 6
+        public static func nested(in outer: CGFloat, gap: CGFloat) -> CGFloat { max(0, outer - gap) }
+
+        public static let popover: CGFloat = 24
+        public static let bubble: CGFloat = 14
+        public static let window: CGFloat = 12
+        public static let card: CGFloat = nested(in: popover, gap: Space.popoverPadding) // 12
+        public static let field: CGFloat = nested(in: popover, gap: Space.popoverPadding) // 12
+        public static let segment: CGFloat = nested(in: field, gap: 3) // 9
+        public static let button: CGFloat = 8
+        public static let innerControl: CGFloat = nested(in: field, gap: 6) // 6
+        public static let chip: CGFloat = 6
+        public static let keycap: CGFloat = 6
     }
 
     public enum Space {
@@ -202,5 +250,39 @@ public struct FloatingSurface<S: Shape>: ViewModifier {
 extension View {
     public func floatingSurface<S: Shape>(_ shape: S, material: Material = .ultraThinMaterial) -> some View {
         modifier(FloatingSurface(shape: shape, material: material))
+    }
+}
+
+/// Crisp geometric `xdive` vector monogram on a 24×24 coordinate grid:
+/// an upper downward dive chevron (`V`) mirrored by a lower chevron (`^`)
+/// separated by a razor-sharp waist gap to form a kinetic geometric `X`.
+/// Scales cleanly from 16pt menu-bar template icons up to large brand marks.
+public struct XdiveLogoShape: Shape {
+    public init() {}
+
+    public static let upperChevronPoints: [(CGFloat, CGFloat)] = [
+        (3.6, 3.2), (8.0, 3.2), (12.0, 7.2), (16.0, 3.2), (20.4, 3.2), (12.0, 11.4),
+    ]
+
+    public static let lowerChevronPoints: [(CGFloat, CGFloat)] = [
+        (3.6, 20.8), (12.0, 12.6), (20.4, 20.8), (16.0, 20.8), (12.0, 16.8), (8.0, 20.8),
+    ]
+
+    public func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 24
+        let sy = rect.height / 24
+        func pt(_ raw: (CGFloat, CGFloat)) -> CGPoint {
+            CGPoint(x: rect.minX + raw.0 * sx, y: rect.minY + raw.1 * sy)
+        }
+        var path = Path()
+        for polygon in [Self.upperChevronPoints, Self.lowerChevronPoints] {
+            guard let first = polygon.first else { continue }
+            path.move(to: pt(first))
+            for raw in polygon.dropFirst() {
+                path.addLine(to: pt(raw))
+            }
+            path.closeSubpath()
+        }
+        return path
     }
 }

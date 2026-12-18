@@ -34,8 +34,9 @@ enum Shots {
 
         if let outPath, name == "popover" || name == "popover-demo" || name == "popover-idle" {
             configurePopoverShot(name: name, state: state)
+            let expanded = (name == "popover")
             let cgImage: CGImage? = MainActor.assumeIsolated {
-                let canvas = popoverPreviewCanvas(state: state, isDark: isDark)
+                let canvas = popoverPreviewCanvas(state: state, isDark: isDark, expanded: expanded)
                     .environment(\.colorScheme, scheme)
                     .environment(\.popoverShotStatic, true)
                 let renderer = ImageRenderer(content: canvas)
@@ -128,44 +129,58 @@ enum Shots {
               opacity: opacity)
     }
 
-    /// Liquid Glass preview stage for `--out` PNG renders: soft translucent glass
-    /// surface over a subtle light/dark desktop backdrop so contrast and concentric
-    /// radii are verified under realistic translucency.
-    private static func popoverPreviewCanvas(state: AppState, isDark: Bool) -> some View {
+    /// Liquid Glass preview stage for `--out` PNG renders: museum-grade obsidian (`#0D0D0D`)
+    /// and warm alabaster (`#FFFDF8` / `#F4F0E8`) translucent Liquid Glass with subtle
+    /// optical prism light refraction and razor-thin specular rims.
+    private static func popoverPreviewCanvas(state: AppState, isDark: Bool, expanded: Bool = false) -> some View {
         let backdrop = LinearGradient(
             colors: isDark
-                ? [srgb(0x0E121B), srgb(0x171F30), srgb(0x1A1826)]
-                : [srgb(0xDCE5F4), srgb(0xEAECEF), srgb(0xF0E2DA)],
+                ? [srgb(0x06070A), srgb(0x0B0D14), srgb(0x121520)]
+                : [srgb(0xDAD3C5), srgb(0xE8E2D6), srgb(0xDFD8CB)],
             startPoint: .topLeading, endPoint: .bottomTrailing
         )
         let glassFill = LinearGradient(
             colors: isDark
-                ? [srgb(0x262933, opacity: 0.78), srgb(0x1B1D25, opacity: 0.84)]
-                : [srgb(0xFFFFFF, opacity: 0.74), srgb(0xF4F6FA, opacity: 0.80)],
+                ? [srgb(0x1A1B20, opacity: 0.90), srgb(0x121317, opacity: 0.94)]
+                : [srgb(0xFFFDF9, opacity: 0.92), srgb(0xFAF7F1, opacity: 0.96)],
             startPoint: .top, endPoint: .bottom
         )
-        let rim = isDark
-            ? Color.white.opacity(0.18)
-            : Color.white.opacity(0.85)
+        let specularRim = LinearGradient(
+            colors: isDark
+                ? [Color.white.opacity(0.28), Color.white.opacity(0.10), Color.white.opacity(0.05)]
+                : [Color.white.opacity(0.96), Color.white.opacity(0.50), Color.white.opacity(0.22)],
+            startPoint: .top, endPoint: .bottom
+        )
         let outerStroke = isDark
-            ? Color.black.opacity(0.45)
-            : Color.black.opacity(0.10)
+            ? Color.white.opacity(0.11)
+            : srgb(0x191919, opacity: 0.10)
 
         return ZStack {
             backdrop
-            // Soft blurred wallpaper color blobs to test glass contrast over colour shifts.
+            // Optical prism light refraction behind the frosted Liquid Glass card
+            // (champagne -> coral -> violet -> cobalt, diffused softly through glass).
             Circle()
-                .fill(isDark ? srgb(0x3A66B8, opacity: 0.22) : srgb(0x6A9BFF, opacity: 0.20))
-                .frame(width: 240, height: 240)
-                .blur(radius: 48)
-                .offset(x: 90, y: -90)
+                .fill(isDark ? srgb(0xFFE4A3, opacity: 0.16) : srgb(0xF5D08A, opacity: 0.22))
+                .frame(width: 210, height: 210)
+                .blur(radius: 62)
+                .offset(x: -110, y: 112)
             Circle()
-                .fill(isDark ? srgb(0xFF6233, opacity: 0.14) : srgb(0xFF8F61, opacity: 0.16))
+                .fill(isDark ? srgb(0xFF2D20, opacity: 0.16) : srgb(0xFF1D1D, opacity: 0.08))
                 .frame(width: 220, height: 220)
-                .blur(radius: 48)
-                .offset(x: -100, y: 110)
+                .blur(radius: 68)
+                .offset(x: -20, y: 120)
+            Circle()
+                .fill(isDark ? srgb(0x7C4DFF, opacity: 0.18) : srgb(0x7C4DFF, opacity: 0.09))
+                .frame(width: 230, height: 230)
+                .blur(radius: 66)
+                .offset(x: 92, y: 98)
+            Circle()
+                .fill(isDark ? srgb(0x2563EB, opacity: 0.22) : srgb(0x2563EB, opacity: 0.12))
+                .frame(width: 250, height: 250)
+                .blur(radius: 68)
+                .offset(x: 118, y: -96)
 
-            PopoverView(state: state)
+            PopoverView(state: state, initialControlsOpen: expanded)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
                         .fill(glassFill)
@@ -173,15 +188,15 @@ enum Shots {
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
-                        .strokeBorder(rim, lineWidth: 1)
+                        .strokeBorder(specularRim, lineWidth: 0.75)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
                         .stroke(outerStroke, lineWidth: 0.5)
                 )
-                .shadow(color: .black.opacity(isDark ? 0.45 : 0.16), radius: 20, y: 10)
-                .shadow(color: .black.opacity(isDark ? 0.25 : 0.06), radius: 2, y: 1)
-                .padding(28)
+                .shadow(color: srgb(0x000000, opacity: isDark ? 0.70 : 0.14), radius: 28, y: 14)
+                .shadow(color: srgb(0x000000, opacity: isDark ? 0.36 : 0.06), radius: 2, y: 1)
+                .padding(32)
         }
         .fixedSize()
     }
