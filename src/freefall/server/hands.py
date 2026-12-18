@@ -1,7 +1,7 @@
 """His hands win. An act line waits out a person's mouse or key input, then refuses.
 
-Windows: 1.5 s busy after a human key, click or scroll (Kevin-Liu-01/Jarhead README:394; brain/loop.py:2276).
-Poll: 50 ms (README:394, "re-reads the front app and the focus every 50 ms").
+Windows: 1.5 s busy after a human key, click or scroll (computer-use survey, hands-lease rule; brain/loop.py:2276).
+Poll: 50 ms (the same survey rule re-reads the focus every 50 ms).
 Freshness: the client reports `human_idle_s` in client.state. A report is a snapshot, so the client must
 send a new one while the person is typing or moving the mouse; a stale report would make the wait below
 end early. Until the Mac client reports the field, human_idle_s() is None and hands_free() returns True.
