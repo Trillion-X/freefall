@@ -196,7 +196,20 @@ public final class ClientSession {
     /// run. With an owner token only once the brain proved it; a brain the
     /// user chose (no token) as before, though capture still waits for
     /// session.created.
-    var mayTalk: Bool { brainVerified || config.ownerToken == nil }
+    var mayReach: Bool { brainVerified || config.ownerToken == nil }
+    /// Frames, audio and the app's events go out only while the mic is open (R146: paused sends no frame).
+    var mayTalk: Bool { !micPaused && mayReach }
+    /// The brain's mic state (mic.state). Paused: no frame or audio leaves this client, and the brain hears nothing.
+    public private(set) var micPaused = false
+    /// Called with the mic state whenever it changes (true: paused).
+    public var onMicState: ((Bool) -> Void)?
+
+    /// Pause (true) or resume (false) the mic. Applied here at once, so no frame leaves while the brain answers.
+    public func setMicPaused(_ paused: Bool) {
+        micPaused = paused
+        onMicState?(paused)
+        send(EventType.micSet, MicState(state: paused ? "paused" : "open", how: "app"), whilePaused: true)
+    }
 
     /// Speaks `say` lines; nil = silent. Replaceable (tests use a fake).
     public var speaker: SpeechEngine?
@@ -502,8 +515,9 @@ public final class ClientSession {
 
     // MARK: - Outgoing
 
-    func send<T: Encodable>(_ type: String, _ payload: T) {
-        guard mayTalk, let data = try? JSONValue.from(payload) else { return }
+    /// `whilePaused`: the mic state itself, which must still go out to resume.
+    func send<T: Encodable>(_ type: String, _ payload: T, whilePaused: Bool = false) {
+        guard whilePaused ? mayReach : mayTalk, let data = try? JSONValue.from(payload) else { return }
         connection.send(Envelope(type: type, session: sessionID, ts: clock.now(), data: data))
     }
 
@@ -834,8 +848,13 @@ public final class ClientSession {
     func handle(_ env: Envelope) {
         // Before the brain is verified only session.created counts: no
         // command, AX query or confirmation from it runs.
-        guard mayTalk || env.type == EventType.sessionCreated else { return }
+        guard mayReach || env.type == EventType.sessionCreated else { return }
         switch env.type {
+        case EventType.micState:
+            if let m = try? env.payload(MicState.self) {
+                micPaused = m.state == "paused"
+                onMicState?(micPaused)
+            }
         case EventType.sessionCreated:
             guard !brainVerified else { return }  // one per session
             if let c = try? env.payload(SessionCreated.self), created(c) {

@@ -43,6 +43,9 @@ class Speaker:
         self._tasks: set[asyncio.Task] = set()
         self._warned = False
         self._lines: list[dict] = []  # {"words": set, "ended": monotonic time or None while waiting or playing}
+        self._queue: list[dict] = []  # {"text", "voice", "task"} of each line not yet finished, in the order said
+        self.held = False  # paused (hold): lines said now are kept, not spoken
+        self._kept: list[tuple[str, str]] = []  # (text, voice) kept while held, said again on release()
 
     def own_voice(self, text: str) -> bool:
         """True when `text`, heard by the microphone, is mostly the words of a line this Mac is saying or ended
@@ -74,17 +77,43 @@ class Speaker:
         return cls(url, getattr(cfg, "voice", "") or "")
 
     def say(self, text: str, voice: str | None = None) -> None:
-        """Speak `text` after every line said before it; returns at once."""
+        """Speak `text` after every line said before it; returns at once. Held: the line is kept for release()."""
+        if self.held:
+            self._kept.append((text, voice or self.voice))
+            return
         line = {"words": set(words(text)), "ended": None}
         self._lines.append(line)
         task = asyncio.get_running_loop().create_task(self._say(text, voice or self.voice))
         self._tasks.add(task)
+        self._queue.append({"text": text, "voice": voice or self.voice, "task": task})
 
         def done(task: asyncio.Task) -> None:
             self._tasks.discard(task)
+            self._queue = [entry for entry in self._queue if entry["task"] is not task]
             line["ended"] = time.monotonic()
 
         task.add_done_callback(done)
+
+    async def hold(self) -> None:
+        """Pause: silence the line playing now and keep every line not yet finished, in order, for release().
+        Nothing is cancelled for good: the kept lines are said again (lead decision D6)."""
+        self.held = True
+        unfinished, self._queue = self._queue, []
+        self._kept = [(entry["text"], entry["voice"]) for entry in unfinished] + self._kept
+        for entry in unfinished:
+            entry["task"].cancel()
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                await client.post(f"{self.base_url}/audio/stop")
+        except httpx.TransportError:
+            pass
+
+    def release(self) -> None:
+        """Resume: the lines kept during the pause are said, in the order they were said."""
+        self.held = False
+        kept, self._kept = self._kept, []
+        for text, voice in kept:
+            self.say(text, voice)
 
     async def _say(self, text: str, voice: str) -> None:
         body = {"input": text, **({"voice": voice} if voice else {})}
@@ -121,7 +150,9 @@ class Speaker:
         ]
 
     async def stop(self) -> None:
-        """Silence the line playing and drop every line waiting."""
+        """Silence the line playing and drop every line waiting, kept ones included."""
+        self._kept = []
+        self._queue = []
         for task in list(self._tasks):
             task.cancel()
         try:
