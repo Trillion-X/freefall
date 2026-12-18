@@ -76,7 +76,7 @@ import XdiveCore
     /// source: SwiftUI does not expose a view's shortcuts.)
     @Test func nowHasNoReturnShortcut() throws {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/FreefallClient/UI/BuddyViews.swift")
+            .deletingLastPathComponent().appendingPathComponent("Sources/XdiveClient/UI/BuddyViews.swift")
         let source = try String(contentsOf: file, encoding: .utf8)
         let start = try #require(source.range(of: "public struct ConfirmPill: View {"))
         let end = try #require(source.range(of: "struct PillTextButton", range: start.upperBound..<source.endIndex))
