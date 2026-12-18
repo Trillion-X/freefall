@@ -28,6 +28,7 @@ from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
 from ..audio.output_device import output_transport
 from ..audio.speech_check import speech_share
+from ..audio.voice_gate import VoiceGate
 from importlib.resources import files as _files
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
@@ -318,6 +319,7 @@ class Session:
         self.fresh_after = None
         self.capture = None
         self.transcription = None
+        self.voice_gate = VoiceGate(log)
         # Transcribes push to talk in the pause before the keys are released
         # (audio/early.py); one per recording, handed to listen() at the end.
         # It only transcribes: nothing is planned or run before the release.
@@ -711,6 +713,8 @@ class Session:
     async def listen(self, pcm, early=None, clock=None):
         clock = clock if clock is not None else LineClock()
         clock.mark("turn_done")  # a talk-key line has no VAD end: its turn ends when it is heard
+        # The line's voice is measured beside its transcription (None when the voice gate is off).
+        measured = self.voice_gate.start(pcm) if pcm else None
         try:
             failure = None
             text = None
@@ -731,7 +735,19 @@ class Session:
                 # Logged (never the audio): an utterance that ended unheard is told apart from one that never ended.
                 log(f"push to talk: no speech heard in {len(pcm) / 48000:.1f} s of audio")
                 await self.emit("error", code="audio", message="No speech heard")
+                if measured is not None:
+                    measured.cancel()
                 return
+            if measured is not None:
+                # Only the enrolled person's own voice goes on (audio/voice_gate.py, the copied know-who-is-in-this tool).
+                # Any other voice, an unsure one and a line too short to judge are logged and dropped here, before any AI,
+                # pause or talk-over stop: they reach nothing.
+                kind = await self.voice_gate.judge(measured)
+                if kind != "me":
+                    log({"other": "push to talk: heard another voice, dropped",
+                         "unsure": "push to talk: unsure voice, dropped",
+                         "short": "push to talk: too short to judge the voice, dropped"}[kind])
+                    return
             if self.speaker is not None and self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
                 return

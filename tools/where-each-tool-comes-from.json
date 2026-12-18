@@ -44,6 +44,35 @@
       ],
       "module_requests": "relative"
     },
+    "know-who-is-in-this": {
+      "at": "tools/know-who-is-in-this",
+      "from": {
+        "repo": "https://github.com/Trillion-X/trillion-workshop",
+        "path": "tools/know-who-is-in-this",
+        "commit": "b8f50adb5b3227796234f545c6c612368e8a1e21",
+        "paths": [
+          "do-work/measure.py",
+          "read-data/who_is_in.py",
+          "test/test_who_is_in.py"
+        ]
+      },
+      "synced": true,
+      "copied_at_commit": "b8f50adb5b3227796234f545c6c612368e8a1e21",
+      "copied_at_files_blake3": "54114d344bcf488d1ab90b5657ed50596449e2b932d3b89d08521525a1b678e4",
+      "closure_blake3": "a987df331c125030e6c759d07ef26f0d7a62ae75cb13fb83656328bc56e4f029",
+      "needs_tools": [],
+      "files": {
+        "do-work/measure.py": "4da6e38bc015b24ee76a627c03d04437585b4f810e301ca778adbee970e7f7db",
+        "read-data/who_is_in.py": "538104567937172313f30031f748d2a9f3fe5b624f8edbbdfbf4f73de2b26f9b",
+        "test/test_who_is_in.py": "a19696996461e23e1b39f10e4bee6d126f00e74a1b16e5166338c34290af6dc8"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/trillion-workshop",
+        "path": "tools/know-who-is-in-this"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
     "read-silently-mouthed-words-from-headphone-motion": {
       "at": "tools/read-silently-mouthed-words-from-headphone-motion",
       "from": {
