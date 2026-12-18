@@ -1,5 +1,5 @@
 {
-  "about": "Each vendor's facts, read once at start by src/freefall/vendors.py. `module`: the planner module in src/freefall/providers that serves this alias. `label`: the name a message shows (MissingKey, MissingSTTKey). `warm`: start the planner before the first request (Codex's app-server, session.py warm_provider). `model_optional`: the spec may name no model. `keyless`: speech for this vendor needs no key (a local OpenAI-compatible server). `agent_clis` (top level): the sign-in status checks of the agent CLIs Freefall reads (accounts.py). `classify`: a named parser, or the words a CLI prints for signed out, signed in and API key. `finder`: how its binary is found. `catalog`: this vendor publishes a public model list (catalog.py fetches it). `live`: the live (speech-to-speech) backend module in src/freefall/live that serves this alias. `cli_key`: the one env var the app and CLI name for its key. `ping_model`: the model a doctor ping uses. `app_names`: names the Freefall app uses for it. `key_vendor`: the vendor whose key this alias uses (null: none needed). `key_env`: env var names tried in order for its key. `base_url`: the default endpoint (loopback for local servers). A new vendor or planner is a new row; code never names one; names live in data rows.",
+  "about": "Each vendor's facts, read once at start by src/freefall/vendors.py. `module`: the planner module in src/freefall/providers that serves this alias. `label`: the name a message shows (MissingKey, MissingSTTKey). `warm`: start the planner before the first request (Codex's app-server, session.py warm_provider). `model_optional`: the spec may name no model. `keyless`: speech for this vendor needs no key (a local OpenAI-compatible server). `agent_clis` (top level): the sign-in status checks of the agent CLIs Freefall reads (accounts.py). `classify`: a named parser, or the words a CLI prints for signed out, signed in and API key. `finder`: how its binary is found. `catalog`: this vendor publishes a public model list (catalog.py fetches it). `live`: the live (speech-to-speech) backend module in src/freefall/live that serves this alias. `live_default_model`: the Live model used when none is named; the one row that has it is the Live default (live/__init__.py DEFAULT_LIVE, config.py live_provider, cli.py --live-provider).`cli_key`: the one env var the app and CLI name for its key. `ping_model`: the model a doctor ping uses. `app_names`: names the Freefall app uses for it. `key_vendor`: the vendor whose key this alias uses (null: none needed). `key_env`: env var names tried in order for its key. `base_url`: the default endpoint (loopback for local servers). A new vendor or planner is a new row; code never names one; names live in data rows.",
   "vendors": {
     "openai": {
       "label": "OpenAI",
@@ -69,7 +69,8 @@
     "gemini-live": {
       "module": "gemini_live",
       "key_vendor": "gemini",
-      "live": "gemini"
+      "live": "gemini",
+      "live_default_model": "gemini-live-1"
     },
     "gemini-computer-use": {
       "module": "gemini_computer_use",

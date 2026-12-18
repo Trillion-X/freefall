@@ -19,6 +19,7 @@ from ..providers.gemini_live import (
     ProviderError,
 )
 from ..types import Frame, ToolSpec
+from ..vendors import live_default_model
 from .base import LiveEvent, Usage, resample_pcm16
 
 
@@ -58,7 +59,7 @@ class GeminiLiveBackend:
 
     def __init__(
         self,
-        model: str = "gemini-4-live",
+        model: str | None = None,
         *,
         api_key: str | None,
         base_url: str = DEFAULT_BASE_URL,
@@ -69,7 +70,7 @@ class GeminiLiveBackend:
     ):
         if not api_key:
             raise ProviderError("no Gemini API key (set GEMINI_API_KEY)")
-        self.model = model.removeprefix("models/")
+        self.model = (model or live_default_model()).removeprefix("models/")
         self.name = f"gemini-live:{self.model}"
         self._key = api_key
         self.base_url = base_url
@@ -187,7 +188,7 @@ class GeminiLiveBackend:
 
 def create(model: str, config, **kw) -> GeminiLiveBackend:
     return GeminiLiveBackend(
-        model or "gemini-live-1",
+        model or live_default_model(),
         api_key=config.api_key("gemini"),
         base_url=config.base_url("gemini") or DEFAULT_BASE_URL,
         **kw,

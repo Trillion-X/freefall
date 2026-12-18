@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from .vendors import base_url_table, key_env_table
+from .vendors import base_url_table, key_env_table, live_default
 
 # vendor -> env var names tried in order, and default endpoints: src/freefall/vendors.json (V9 sweep)
 DEFAULT_KEY_ENVS: dict[str, list[str]] = key_env_table()
@@ -247,7 +247,7 @@ class Config:
     answer_routes: str = ""
 
     # live mode (README: Live mode)
-    live_provider: str = "gemini-live:gemini-live-1"
+    live_provider: str = field(default_factory=live_default)  # vendors.json live_default_model
     grounder: str = "gemini-computer-use:gemini-3.5-flash-lite"  # "" = AX only
     live_silence_ms: int = 300  # end-of-speech silence before the live model answers
 

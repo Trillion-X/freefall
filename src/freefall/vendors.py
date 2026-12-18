@@ -69,6 +69,20 @@ def live_modules() -> dict[str, str]:
     return {name: r["live"] for name, r in TABLE.items() if "live" in r}
 
 
+def live_default_model() -> str:
+    """The Live model used when none is named: the `live_default_model` of the one row that has it."""
+    rows = [(name, r["live_default_model"]) for name, r in TABLE.items() if "live_default_model" in r]
+    if len(rows) != 1:
+        raise ValueError(f"vendors.json must name exactly one live default model, found {len(rows)}")
+    return rows[0][1]
+
+
+def live_default() -> str:
+    """The Live spec (alias:model) used when none is named, e.g. gemini-live:gemini-live-1."""
+    alias = next(name for name, r in TABLE.items() if "live_default_model" in r)
+    return f"{alias}:{live_default_model()}"
+
+
 def catalog_vendors() -> tuple[str, ...]:
     """Vendors with a public model list (the old CATALOG_VENDORS)."""
     return tuple(name for name, r in TABLE.items() if r.get("catalog") is True)
