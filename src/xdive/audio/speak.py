@@ -44,9 +44,10 @@ def _own_voice_rows() -> dict:
     return json.loads(Path(__file__).with_name("own_voice.json").read_text(encoding="utf-8"))
 
 
-# Where the copied tool is: the repo's tools/ in a checkout, the app's Resources/brain/tools in the packaged app
-# (src/xdive/brain_tools.json lists the files the build copies). The location is read when first used.
+# Where the copied tool is: staged brain tools (Contents/Resources/brain/tools) or canonical tool-registry
+# (src/xdive/brain_tools.json marks it `"from": "registry"`). The location is read when first used.
 OWN_VOICE_TOOL = "tell-our-own-voice-from-what-was-heard"
+_NODE_SEARCH_PATHS = ("/opt/homebrew/bin", "/usr/local/bin")
 # Runs the tool's do-work check: the JSON input comes on stdin, its answer goes to stdout as JSON.
 _OWN_VOICE_RUNNER = (
     "const [file] = process.argv.slice(1);"
@@ -57,6 +58,45 @@ _OWN_VOICE_RUNNER = (
     "process.stdout.write(JSON.stringify(await checkHeardEcho(JSON.parse(raw))));"
     "});"
 )
+
+
+def _node_binary() -> str | None:
+    found = shutil.which("node")
+    if found:
+        return found
+    path = os.pathsep.join([os.environ.get("PATH", ""), *_NODE_SEARCH_PATHS])
+    return shutil.which("node", path=path)
+
+
+def echo_tool_dir() -> Path:
+    """Locate canonical tell-our-own-voice-from-what-was-heard in staged brain tools or the tool registry."""
+    bundled = tools_root.root() / OWN_VOICE_TOOL
+    if (bundled / "read-data" / "echo-suppression.json").is_file():
+        return bundled
+    reg = Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
+    candidate = reg / "tools" / OWN_VOICE_TOOL
+    if (candidate / "read-data" / "echo-suppression.json").is_file():
+        return candidate
+    if (bundled / "do-work" / "check-heard-echo.mjs").is_file():
+        return bundled
+    return candidate
+
+
+def echo_tool_path() -> Path:
+    return echo_tool_dir() / "do-work" / "check-heard-echo.mjs"
+
+
+def echo_suppression_policy_path() -> Path | None:
+    candidate = echo_tool_dir() / "read-data" / "echo-suppression.json"
+    return candidate if candidate.is_file() else None
+
+
+def load_echo_suppression_policy() -> dict | None:
+    """Load the DATA-driven LocalVQE / Core Audio Process Tap echo suppression policy from canonical tool-registry."""
+    path = echo_suppression_policy_path()
+    if path is None:
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _iso(epoch: float) -> str:
@@ -75,12 +115,15 @@ class Speaker:
         timing_dir: str | None = None,
         offset: ClockOffset | None = None,
         playback: ReplyPlayback | None = None,
+        acoustic_metadata: dict | None = None,
     ):
         self.base_url = base_url
         self.voice = voice
         self.timing_dir = timing_dir  # data_dir: each spoken reply's clock row is kept under data_dir/timing (V11.1)
         self.offset = offset
         self.playback = playback  # keyed parts and attention rows (V22): a keyed part plays here only while this Mac holds attention
+        self.acoustic_metadata: dict | None = dict(acoustic_metadata) if acoustic_metadata else None
+        self.last_echo_result: dict | None = None
         self._replies: set[str] = set()  # replies with keyed parts this Mac has been given
         self._chains: set[str] = set()  # replies whose keyed parts are playing here now
         self._chain_tasks: set[asyncio.Task] = set()
@@ -93,13 +136,25 @@ class Speaker:
         self.held = False  # paused (hold): lines said now are kept, not spoken
         self._kept: list[tuple[str, str, LineClock | None]] = []  # (text, voice, clock) kept while held, said again on release()
 
-    async def own_voice(self, text: str) -> bool:
-        """True when the tool says `text`, heard by the microphone, echoes a line this Mac is saying or ended under
-        ECHO_TAIL_S ago. A check that cannot run answers False and is logged, so the words stay the person's."""
+    def set_acoustic_metadata(self, meta: dict | None) -> None:
+        """Update live acoustic/LocalVQE echo-cancellation telemetry attached to check-heard-echo.mjs calls."""
+        self.acoustic_metadata = dict(meta) if meta else None
+
+    async def check_echo(
+        self,
+        text: str,
+        *,
+        acoustic: dict | None = None,
+        echo_suppression_policy: dict | None = None,
+    ) -> dict:
+        """Run canonical check-heard-echo.mjs with spoken notices and optional LocalVQE acoustic policy metadata."""
         now = time.monotonic()
         self._lines = [line for line in self._lines if line["ended"] is None or now - line["ended"] < ECHO_TAIL_S]
-        if not text.strip() or not self._lines:
-            return False
+        effective_acoustic = acoustic if acoustic is not None else self.acoustic_metadata
+        if not text.strip() and not effective_acoustic:
+            return {"echo": None}
+        if not self._lines and not effective_acoustic and echo_suppression_policy is None:
+            return {"echo": None}
         wall = time.time()
         notices = [
             {
@@ -113,14 +168,22 @@ class Speaker:
             for seq, line in enumerate(self._lines, start=1)
         ]
         payload = {**_own_voice_rows()["input"], "notices": notices, "text": text, "at": _iso(wall)}
-        node = shutil.which("node")
-        tool = tools_root.root() / OWN_VOICE_TOOL / "do-work" / "check-heard-echo.mjs"
+        if effective_acoustic is not None:
+            payload["acoustic"] = effective_acoustic
+        if echo_suppression_policy is not None:
+            payload["echo_suppression_policy"] = echo_suppression_policy
+        node = _node_binary()
+        tool = echo_tool_path()
         if node is None or not tool.is_file():
             # Said once: without node or the copied tool the person's words are kept, and every line still plays.
             if not self._own_voice_warned:
                 self._own_voice_warned = True
-                print(f"[freefall] own voice not checked: {_own_voice_rows()['owner']} or node is missing", file=sys.stderr, flush=True)
-            return False
+                print(
+                    f"[freefall] own voice not checked: {_own_voice_rows()['owner']} or node is missing",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            return {"echo": None}
         proc = await asyncio.create_subprocess_exec(
             node,
             "-e",
@@ -131,16 +194,40 @@ class Speaker:
             stderr=asyncio.subprocess.PIPE,
         )
         try:
-            out, err = await asyncio.wait_for(proc.communicate(json.dumps(payload).encode()), _own_voice_rows()["timeout_s"])
+            out, err = await asyncio.wait_for(
+                proc.communicate(json.dumps(payload).encode()), _own_voice_rows()["timeout_s"]
+            )
         except asyncio.TimeoutError:
             proc.kill()
             await proc.wait()
-            print(f"[freefall] own voice not checked: {_own_voice_rows()['owner']} took over {_own_voice_rows()['timeout_s']} s", file=sys.stderr, flush=True)
-            return False
+            print(
+                f"[freefall] own voice not checked: {_own_voice_rows()['owner']} took over {_own_voice_rows()['timeout_s']} s",
+                file=sys.stderr,
+                flush=True,
+            )
+            return {"echo": None}
         if proc.returncode != 0:
             print(f"[freefall] own voice not checked: {err.decode(errors='replace')[:200]}", file=sys.stderr, flush=True)
-            return False
-        return json.loads(out).get("echo") is not None
+            return {"echo": None}
+        result = json.loads(out)
+        self.last_echo_result = result
+        return result
+
+    async def own_voice(
+        self,
+        text: str,
+        *,
+        acoustic: dict | None = None,
+        echo_suppression_policy: dict | None = None,
+    ) -> bool:
+        """True when the tool says `text`, heard by the microphone, echoes a line this Mac is saying or ended under
+        ECHO_TAIL_S ago (or is suppressed by canonical LocalVQE acoustic echo policy). A check that cannot run
+        answers False and is logged, so the words stay the person's."""
+        result = await self.check_echo(text, acoustic=acoustic, echo_suppression_policy=echo_suppression_policy)
+        policy = result.get("policy")
+        if isinstance(policy, dict):
+            return bool(policy.get("is_echo", False))
+        return result.get("echo") is not None
 
     @property
     def busy(self) -> bool:
