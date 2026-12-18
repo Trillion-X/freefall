@@ -71,12 +71,12 @@
       "additionalProperties": false,
       "properties": {
         "type": {"enum": [
-          "session.create", "input.text.append", "input.audio.end", "computer.command.results", "computer.input.nack",
+          "session.create", "input.text.append", "input.audio.end", "mic.set", "computer.command.results", "computer.input.nack",
           "task.activate", "task.dismiss", "task.finish", "confirm.reply", "client.state", "media.frame.meta",
           "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set", "voices.set", "agent.name",
           "session.created", "computer.label.updated", "input.audio.ended", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
-          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated", "actors.updated"
+          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated", "actors.updated", "mic.state"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
         "session": {"type": ["string", "null"], "maxLength": 128},
@@ -87,6 +87,7 @@
         {"if": {"properties": {"type": {"const": "session.create"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/SessionCreate"}}}},
         {"if": {"properties": {"type": {"const": "input.text.append"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/InputTextAppend"}}}},
         {"if": {"properties": {"type": {"const": "input.audio.end"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/Empty"}}}},
+        {"if": {"properties": {"type": {"const": "mic.set"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/MicSet"}}}},
         {"if": {"properties": {"type": {"const": "computer.command.results"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/CommandResults"}}}},
         {"if": {"properties": {"type": {"const": "computer.input.nack"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/InputNack"}}}},
         {"if": {"properties": {"type": {"enum": ["task.activate", "task.dismiss", "task.finish"]}}}, "then": {"properties": {"data": {"$ref": "#/$defs/TaskAction"}}}},
@@ -105,6 +106,7 @@
         {"if": {"properties": {"type": {"const": "agent.name"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AgentName"}}}},
         {"if": {"properties": {"type": {"const": "session.created"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SessionCreated"}}}},
         {"if": {"properties": {"type": {"const": "computer.label.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LabelUpdated"}}}},
+        {"if": {"properties": {"type": {"const": "mic.state"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/MicState"}}}},
         {"if": {"properties": {"type": {"const": "input.audio.ended"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AudioEnded"}}}},
         {"if": {"properties": {"type": {"const": "computer.commands"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/Commands"}}}},
         {"if": {"properties": {"type": {"enum": ["computer.safety.started", "computer.safety.finished"]}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SafetyEvent"}}}},
@@ -454,6 +456,20 @@
       "type": "object", "required": ["id", "name"], "additionalProperties": false,
       "properties": {"id": {"type": "string", "maxLength": 128}, "name": {"type": "string", "maxLength": 64}},
       "examples": [{"id": "mcp_0f3a", "name": "Ada"}]
+    },
+    "MicSet": {
+      "x-events": ["mic.set"], "x-direction": "client-to-brain",
+      "description": "The app closes the mic (state paused) or opens it (state open). While paused no audio frame is sent (R146); how names who wrote it.",
+      "type": "object", "additionalProperties": false, "required": ["state"],
+      "properties": {"state": {"enum": ["open", "paused"]}, "how": {"type": "string", "maxLength": 40}},
+      "examples": [{"state": "paused", "how": "app"}]
+    },
+    "MicState": {
+      "x-events": ["mic.state"], "x-direction": "brain-to-client",
+      "description": "The brain's mic state after each change (a pause phrase, the app, or the control socket). how names who wrote it.",
+      "type": "object", "additionalProperties": false, "required": ["state"],
+      "properties": {"state": {"enum": ["open", "paused"]}, "how": {"type": "string", "maxLength": 40}},
+      "examples": [{"state": "paused", "how": "app"}]
     },
     "AudioEnded": {
       "x-events": ["input.audio.ended"], "x-direction": "brain-to-client",
