@@ -18,7 +18,7 @@ from typing import TextIO
 
 from . import __version__, app_status
 from .config import Config, ConfigError, load_config, split_spec
-from .vendors import app_name_table, cli_key_env_table, key_vendor_of, ping_table
+from .vendors import app_name_table, cli_key_env_table, key_vendor_of, live_default, ping_table
 
 DEFAULT_PING_MODELS = ping_table()
 
@@ -1496,7 +1496,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="headless",
         help="comma list: headless, overlay (the client with the companion overlay the app shows)",
     )
-    lb.add_argument("--live-provider", default="gemini-live:gemini-live-1")
+    lb.add_argument("--live-provider", default=live_default())
     lb.add_argument(
         "--planner", default="gemini-computer-use:gemini-3.5-flash-lite", help="provider for the planner loop"
     )
