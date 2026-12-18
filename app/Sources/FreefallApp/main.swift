@@ -33,10 +33,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// "Check for Updates…" or turns on the daily check.
     var updates: UpdateController?
     let updateItem = NSMenuItem(title: "Check for Updates…", action: nil, keyEquivalent: "")
+    let listenItem = NSMenuItem(title: "Pause listening", action: nil, keyEquivalent: "")
 
     /// An accessory app shows no menu bar, but AppKit still finds the editing shortcuts
     /// (Cmd+V, Cmd+C, Cmd+A, Cmd+Z) through the main menu's key equivalents. Without one,
     /// nothing sends them to the focused field, so a key could not be pasted.
+    /// Pause listening / Resume listening: the same row the voice and the brain write (ClientSession.setMicPaused).
+    @objc func toggleListening() {
+        guard let session = state.session else { return }
+        session.setMicPaused(!session.micPaused)
+        listenItem.title = session.micPaused ? "Resume listening" : "Pause listening"
+    }
+
     func installMenu() {
         let main = NSMenu()
         let appItem = NSMenuItem()
@@ -44,6 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         updateItem.target = updates
         updateItem.action = #selector(UpdateController.menuAction)
         appMenu.addItem(updateItem)
+        listenItem.target = self
+        listenItem.action = #selector(toggleListening)
+        appMenu.addItem(listenItem)
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit Freefall", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu

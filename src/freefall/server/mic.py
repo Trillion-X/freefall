@@ -20,9 +20,10 @@ import time
 from importlib.resources import files
 
 STATES = ("open", "paused")
-PAUSE_PHRASES = frozenset(
-    json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["mic"]["pause_phrases"]
-)
+MIC_DATA = json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["mic"]
+PAUSE_PHRASES = frozenset(MIC_DATA["pause_phrases"])
+# Sent to the app in every mic.state: the app listens on this device for these while paused (lead decision D5).
+RESUME_PHRASES = list(MIC_DATA["resume_phrases"])
 
 
 def phrase(text: str) -> str:

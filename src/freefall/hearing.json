@@ -13,6 +13,7 @@
   },
   "mic": {
     "about": "Pause and resume the microphone (src/freefall/server/mic.py). A pause phrase is judged on the whole utterance (\"pause\", not \"pause the video\"). Paused: no frame reaches the brain (R146), the voices stop, and every AI holds (lead decision D6: running work keeps going and its spoken output is kept for resume; stop cancels).",
-    "pause_phrases": ["pause", "pause freefall"]
+    "pause_phrases": ["pause", "pause freefall"],
+    "resume_phrases": ["resume", "resume freefall", "continue", "unpause"]
   }
 }

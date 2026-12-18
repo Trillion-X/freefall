@@ -710,7 +710,11 @@ public struct SayEvent: Codable, Equatable, Sendable { public var text: String }
 public struct MicState: Codable, Equatable, Sendable {
     public var state: String
     public var how: String?
-    public init(state: String, how: String?) { self.state = state; self.how = how }
+    /// Words that resume a paused mic, from the brain's data (hearing.json mic.resume_phrases); the app listens for them on this device.
+    public var resume_phrases: [String]?
+    public init(state: String, how: String?, resume_phrases: [String]? = nil) {
+        self.state = state; self.how = how; self.resume_phrases = resume_phrases
+    }
 }
 
 public struct RoutineStep: Codable, Equatable, Sendable {

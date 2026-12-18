@@ -461,14 +461,14 @@
       "x-events": ["mic.set"], "x-direction": "client-to-brain",
       "description": "The app closes the mic (state paused) or opens it (state open). While paused no audio frame is sent (R146); how names who wrote it.",
       "type": "object", "additionalProperties": false, "required": ["state"],
-      "properties": {"state": {"enum": ["open", "paused"]}, "how": {"type": "string", "maxLength": 40}},
+      "properties": {"state": {"enum": ["open", "paused"]}, "how": {"type": "string", "maxLength": 40}, "resume_phrases": {"type": "array", "items": {"type": "string", "maxLength": 60}}},
       "examples": [{"state": "paused", "how": "app"}]
     },
     "MicState": {
       "x-events": ["mic.state"], "x-direction": "brain-to-client",
       "description": "The brain's mic state after each change (a pause phrase, the app, or the control socket). how names who wrote it.",
       "type": "object", "additionalProperties": false, "required": ["state"],
-      "properties": {"state": {"enum": ["open", "paused"]}, "how": {"type": "string", "maxLength": 40}},
+      "properties": {"state": {"enum": ["open", "paused"]}, "how": {"type": "string", "maxLength": 40}, "resume_phrases": {"type": "array", "items": {"type": "string", "maxLength": 60}}},
       "examples": [{"state": "paused", "how": "app"}]
     },
     "AudioEnded": {
