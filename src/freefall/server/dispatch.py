@@ -17,6 +17,7 @@ from .conversation import PLANNER_NAME
 from ..clock import ActionTiming
 from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, parse_line
 from ..elements import _clean_text
+from ..room.steps import StepLog
 from ..platforms import resolve_platform
 from ..act.keys import normalize_key
 from ..safety.gate import MODIFIER_KEYS, SafetyGate, _unside
@@ -253,6 +254,8 @@ class WireSink(Executor):
     def __init__(self, session, scripted=False):
         super().__init__(DryRunBackend(), session.clock)
         self.s = session
+        # The live edit room's step rows: the local path is kept by Executor.execute, the app path by execute below.
+        self.steps = StepLog(session.cfg.data_dir)
         # Set when a scripted planner drives this sink: its lines never leave dry-run.
         self.scripted = scripted
         self.clipboard_said = False
@@ -262,6 +265,16 @@ class WireSink(Executor):
         self.releasing = lambda: False
 
     async def execute(self, cmd, frame):
+        res = await self._execute(cmd, frame)
+        if not self.s.local:
+            # The app path: the act went to the app client, so its step row is kept here.
+            point = None
+            if frame is not None and (t := target(cmd, frame)) and t["x"] is not None and t["y"] is not None:
+                point = Mapping.for_frame(frame).to_global(t["x"], t["y"])
+            self.steps.keep(self.agent, cmd.summary(), point, "refused" if res.error else "done", res.error or "", cmd.reason)
+        return res
+
+    async def _execute(self, cmd, frame):
         s = self.s
         if self.scripted and not s.scripted_ok(s.mode):
             return ExecResult(cmd, error="dry_run_only")

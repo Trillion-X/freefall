@@ -192,6 +192,8 @@ def describe_command(cmd: "Command") -> str:
     return f"{cmd.raw} ({what})" if what else cmd.raw
 
 
+REASON_LIMIT = 400  # characters of the model's own prose kept as a command's reason
+
 @dataclass
 class Command:
     verb: str
@@ -201,6 +203,8 @@ class Command:
     # The line as the model wrote it, when `raw` was rewritten (coordinates
     # converted from the model's grid). Shown back to that model.
     source: str | None = None
+    # Why the model ran this line: the prose it wrote since the previous line, as written (empty when none).
+    reason: str = ""
 
     def summary(self) -> str:
         return self.raw
@@ -640,6 +644,8 @@ class LineParser:
     count: int = 0
     in_fence: bool = False
     prose: list[str] = field(default_factory=list)
+    # The prose lines written since the last command: they become that command's reason.
+    reason_lines: list[str] = field(default_factory=list)
     space: str = PIXELS
     elements: Any = None  # the element table shown to the model this turn
 
@@ -682,7 +688,11 @@ class LineParser:
         if p is None:
             if stripped:
                 self.prose.append(stripped)
+                self.reason_lines.append(stripped)
             return []
+        if isinstance(p, Command):
+            p.reason = " ".join(self.reason_lines)[:REASON_LIMIT]
+            self.reason_lines = []
         self.count += 1
         return [p]
 
