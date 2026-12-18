@@ -1,0 +1,8 @@
+{
+  "source": {
+    "repository": "https://github.com/Trillion-X/freefall",
+    "commit": "cb9561a",
+    "paths": ["src/freefall/safety/gate.py (shell-text statements)", "src/freefall/safety/terminal.py"]
+  },
+  "note": "Written new as a registry tool from the Freefall module; statements carried as written in file order."
+}

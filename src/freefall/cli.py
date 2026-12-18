@@ -1226,7 +1226,7 @@ def cmd_run(args) -> int:
         cfg.dry_run = False
         if not args.yes_live:
             print("LIVE mode moves your mouse and types on this computer. Esc twice stops it.")
-            from .safety.terminal import ask_line
+            from .safety.gate import ask_line
 
             try:
                 answer = ask_line("Type 'live' to continue: ")
