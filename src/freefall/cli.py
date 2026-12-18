@@ -15,14 +15,9 @@ from typing import TextIO
 
 from . import __version__
 from .config import Config, ConfigError, load_config, split_spec
+from .vendors import app_name_table, cli_key_env_table, key_vendor_of, ping_table
 
-DEFAULT_PING_MODELS = {
-    "openai": "openai:gpt-6-luna",
-    "anthropic": "anthropic:claude-haiku-5-5",
-    "gemini": "gemini:gemini-3.1-flash-lite",
-    "openrouter": "openrouter:google/gemini-3.1-flash-lite",
-    "deepseek": "deepseek:deepseek-flash",
-}
+DEFAULT_PING_MODELS = ping_table()
 
 
 # --------------------------------------------------------------------- helpers
@@ -60,44 +55,13 @@ def _config_from_args(args) -> Config:
 
 
 def _key_vendor(spec: str) -> str | None:
-    """The vendor whose key a spec needs (None = no key needed)."""
+    """The vendor whose key a spec needs (None = no key needed; each alias's key_vendor in vendors.json)."""
     vendor, rest = split_spec(spec)
-    if vendor in {
-        "local",
-        "heuristic",
-        "none",
-        "fake",
-        "nemotron",
-        "ollama",
-        "lmstudio",
-        "vllm",
-        "openai-compatible",
-        "whisper-local",
-        "chatgpt",
-        "codex",
-        "parakeet",
-        "canary",
-        "whisper",
-    }:
-        return None
     if vendor == "structured":
         return _key_vendor(rest)
     if vendor in {"jev", "typesafe"} and rest.startswith("openrouter:"):
         return "openrouter"
-    return {
-        "openai-decisions": "openai",
-        "decisions": "openai",
-        "jev": "typesafe",
-        "claude": "anthropic",
-        "google": "gemini",
-        "gemini-live": "gemini",
-        "gemini-computer-use": "gemini",
-        "openai-responses": "openai",
-        "openai-realtime": "openai",
-        "realtime": "openai",
-        "qwen": "dashscope",
-        "qwen-omni": "dashscope",
-    }.get(vendor, vendor)
+    return key_vendor_of(vendor)
 
 
 def _vendor_has_key(cfg: Config, spec: str) -> bool:
@@ -267,30 +231,13 @@ def _local_up(local: list[tuple[str, str]]) -> set[str]:
     return {v for v, s in local if s.startswith("reachable") and not s.endswith("(0 models)")}
 
 
-KEY_ENV_FOR = {
-    "openai": "OPENAI_API_KEY",
-    "anthropic": "ANTHROPIC_API_KEY",
-    "gemini": "GEMINI_API_KEY",
-    "openrouter": "OPENROUTER_API_KEY",
-    "deepseek": "DEEPSEEK_API_KEY",
-    "vercel": "AI_GATEWAY_API_KEY",
-}
+KEY_ENV_FOR = cli_key_env_table()
 
 # Freefall.app: provider names in Settings -> brain vendor. Keys live in the
 # login Keychain (service ai.freefall.app, account = env var name) and reach
 # only the brain the app starts, as that process's environment.
 APP_ID = "ai.freefall.app"
-APP_PROVIDERS = {
-    "openrouter": "openrouter",
-    "openai": "openai",
-    "anthropic": "anthropic",
-    "gemini": "gemini",
-    "deepseek": "deepseek",
-    "vercel": "vercel",
-    "vercel ai gateway": "vercel",
-    "local": "ollama",
-    "demo": "fake",
-}
+APP_PROVIDERS = app_name_table()
 # Set by Freefall.app on the brain it starts: the key env var names it supplied
 # from the Keychain (names only, never values). Present = the app started us.
 APP_KEYS_ENV = "FREEFALL_APP_KEYS"
