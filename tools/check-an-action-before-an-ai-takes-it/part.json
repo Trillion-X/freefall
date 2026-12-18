@@ -1,0 +1,6 @@
+{
+  "public": [
+    "do-work/one_actor_at_a_time.py",
+    "read-data/acting-lock.json"
+  ]
+}

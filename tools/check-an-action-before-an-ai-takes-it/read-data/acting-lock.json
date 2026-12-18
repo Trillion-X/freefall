@@ -1,0 +1,5 @@
+{
+  "_what": "Refusal texts for check-an-action-before-an-ai-takes-it. busy: another holder has the lock. unavailable: the lock file cannot be opened; {why} is the OS reason. Freefall's own texts (origin/main 9a81e12, src/freefall/safety/acting.py lines 34-36 and 54-56).",
+  "busy": "Another Freefall agent is acting on this computer. Stop it first (Esc twice, or Stop in the app), then try again.",
+  "unavailable": "Freefall cannot create its acting lock ({why}), so it will not act. Check that your home folder is writable, then try again."
+}
