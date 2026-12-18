@@ -1,7 +1,12 @@
 {
   "_what": "The copied tools the brain imports, and the files of each it needs. The build (scripts/dmg_brain.py stage_tools) copies each listed file from the repo's tools/<name>/ into the app at Contents/Resources/brain/tools/<name>/, where freefall.tools_root finds them. Patterns are relative to the tool folder.",
   "tools": {
-    "stop-everything-an-ai-is-doing": {"files": ["do-work/kill_switch.py", "read-data/kill-switch.json"]},
+    "stop-everything-an-ai-is-doing": {
+      "files": [
+        "do-work/kill_switch.py",
+        "read-data/kill-switch.json"
+      ]
+    },
     "know-who-is-in-this": {
       "files": [
         "do-work/measure.py",
@@ -35,6 +40,13 @@
     "capture-the-screen": {
       "files": [
         "do-work/capture_the_screen/*.py"
+      ]
+    },
+    "voice-local-server": {
+      "files": [
+        "do-work/speech_speed.py",
+        "do-work/speak_client.py",
+        "read-data/*"
       ]
     }
   }

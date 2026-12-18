@@ -249,6 +249,30 @@
       },
       "executable_files": [],
       "module_requests": "relative"
+    },
+    "voice-local-server": {
+      "at": "tools/voice-local-server",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry",
+        "path": "tools/voice-local-server",
+        "commit": "98c0d9bb5629819010926c3f3218c8cb19f697c2"
+      },
+      "synced": true,
+      "copied_at_commit": "98c0d9bb5629819010926c3f3218c8cb19f697c2",
+      "needs_tools": [],
+      "files": {
+        "README.md": "fd22b4b743cdfaf31ee24557dc9a60debbe4a24ebbab42f6e3c527154b196972",
+        "do-work/speak_client.py": "5634149d22d27c1258459df5c570df8b3c4073a923540764cac4898d8fe80c78",
+        "do-work/speech_speed.py": "678b370b8950abb3d1eeea729a1bd39fd7eee079a74cb4cabd0ef6bc1e462aea",
+        "part.json": "56e1a40bc08d1369b13b360113658feee02692e603fb3ba975cca573451230f2",
+        "read-data/speech-speed.json": "12fe93d8095074babb10d563bdbbbed39b66ba5ad51d272d144970f1be34fe83",
+        "serve.mjs": "7bee8b2e58adbe55f72b8bdf20699f22d43468e042ae3fb0c6c3ba33ec6da081",
+        "what-this-tool-does-and-how-to-run-it.json": "bf7dcb91351ea0eff0cc04f2c9bd0c84dd3f6580939e8f20ea116c35c2bdc554"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry",
+        "path": "tools/voice-local-server"
+      }
     }
   },
   "module_requests": "relative",
