@@ -22,7 +22,7 @@ from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.speak import Speaker
 from ..audio.line_timing import ClockOffset, LineClock
 from . import answer
-from .conversation import PLANNER_NAME, Conversation
+from .conversation import PLANNER_NAME, Conversation, audio_identity
 from .mic import RESUME_PHRASES, Mic
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
@@ -753,12 +753,12 @@ class Session:
                 # "stop", "arrête", "توقف" ...: stop like Esc twice, even while
                 # a task runs (a new task would only be refused as busy).
                 failure = "Heard stop. Could not stop the task."
-                self.conversation.keep("person", None, text)
+                self.conversation.keep("person", None, text, audio=audio_identity(pcm))
                 await self.stop()
                 return
             heard = self.hearing.deliver(text, self.addressed_only) if self.hearing is not None else None
             clock.mark("handoff_done")
-            self.conversation.keep("person", heard["to"] if heard else None, text)
+            self.conversation.keep("person", heard["to"] if heard else None, text, audio=audio_identity(pcm))
             self.fast_first_words(text, clock)  # beside the AI the line is for, never in its place
             if heard is not None:
                 log(f"push to talk: heard for {redact(heard['to'])}")

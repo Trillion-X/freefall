@@ -163,6 +163,32 @@ import Testing
         #expect(BrainLaunch.Voice(language: "--provider").serveArguments == [])
         #expect(BrainLaunch.Voice(language: "xx").serveArguments == [])
         #expect(BrainLaunch.Voice.localURL.hasPrefix("http://127.0.0.1:"))
+        // With the answer routes file found, `local` hears with the row's model in the brain; none found, the Whisper server.
+        #expect(BrainLaunch.Voice(local: true, answerRoutes: "/p/tools/route-model-calls/src/model-routes.json").serveArguments
+            == ["--stt", "local", "--answer-routes", "/p/tools/route-model-calls/src/model-routes.json"])
+        #expect(BrainLaunch.Voice(local: true, language: "es", answerRoutes: "/p/r.json").serveArguments
+            == ["--stt", "local", "--answer-routes", "/p/r.json", "--stt-language", "es"])
+        #expect(BrainLaunch.Voice(local: true, answerRoutes: "--provider").serveArguments == ["--stt", "whisper-local"])
+        #expect(BrainLaunch.Voice(answerRoutes: "/p/r.json").serveArguments == [])  // the routes file alone turns nothing on
+    }
+
+    @Test func theAnswerRoutesFileIsReadFromTheEntryTheEngineKeeps() {
+        let at = "/home/installed/workshop/abc"
+        let entry = Data(#"{"label":"workshop","packages":"tools","place":{"at":"\#(at)"}}"#.utf8)
+        let other = Data(#"{"label":"saved-tools","place":{"at":"/home/saved"}}"#.utf8)
+        let routes = at + "/tools/route-model-calls/src/model-routes.json"
+        let files: [String: Data] = ["/p/a/tool-places/saved-tools.json": other, "/p/b/tool-places/workshop.json": entry]
+        // The first person has no workshop entry; the second names the tree, whose routes file exists.
+        #expect(BrainLaunch.answerRoutesFile(personFolders: ["/p/a", "/p/b"], read: { files[$0] },
+                                             exists: { $0 == routes }) == routes)
+        // An entry whose tree holds no routes file, or no entry at all, gives nil: the Whisper server stays.
+        #expect(BrainLaunch.answerRoutesFile(personFolders: ["/p/b"], read: { files[$0] }, exists: { _ in false }) == nil)
+        #expect(BrainLaunch.answerRoutesFile(personFolders: ["/p/a"], read: { files[$0] }, exists: { _ in true }) == nil)
+        let relative = Data(#"{"label":"workshop","place":{"at":"relative/tree"}}"#.utf8)
+        #expect(BrainLaunch.answerRoutesFile(personFolders: ["/p/c"], read: { _ in relative }, exists: { _ in true }) == nil)
+    }
+
+    @Test func voiceLanguagesStillReachTheCommand() throws {
         let codes = BrainLaunch.Voice.languages.map(\.code)
         for c in ["es", "fr", "de", "pt", "ar", "hi", "zh", "ja", "ko", "ru"] { #expect(codes.contains(c)) }
         let cmd = try BrainLaunch.command(

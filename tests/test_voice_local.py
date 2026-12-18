@@ -747,3 +747,17 @@ def test_cli_flags_exist():
         ["doctor", "--stt", "whisper-local"],
     ):
         assert build_parser().parse_args(argv).stt_language in {"es", "fr", None}
+
+
+def test_serve_answer_routes_flag_sets_the_answer_routes_config():
+    """`serve --answer-routes PATH` names the routes file the hearing model is read from (the app passes it)."""
+    import argparse
+
+    from freefall import cli
+
+    args = argparse.Namespace(provider=None, decider=None, max_turns=None, fps=None, display=None, stt="local",
+                              stt_language=None, runs_dir=None, pointer=None, config=None,
+                              answer_routes="/installed/tree/tools/route-model-calls/src/model-routes.json")
+    cfg = cli._config_from_args(args)
+    assert cfg.stt == "local"
+    assert cfg.answer_routes == "/installed/tree/tools/route-model-calls/src/model-routes.json"

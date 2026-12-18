@@ -1,11 +1,9 @@
-"""One row per line said, however many microphones heard it (V7.1)."""
+"""Each line is one row of the day's file, with its audio identity; the seed dedup lives in the keeper (V7.1)."""
 
 import json
-import time
 from datetime import datetime
 
-from freefall.server import conversation
-from freefall.server.conversation import Conversation, line_key
+from freefall.server.conversation import Conversation, audio_identity
 
 
 def _rows(c: Conversation) -> list[dict]:
@@ -14,37 +12,22 @@ def _rows(c: Conversation) -> list[dict]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
 
-def test_the_same_line_from_two_microphones_is_one_row(tmp_path):
+def test_a_line_is_one_row_with_its_audio_identity(tmp_path):
     c = Conversation(tmp_path)
-    assert c.keep("person", None, "Claude, can you hear me") is True
-    assert c.keep("person", None, "Claude, can you hear me") is False
-    assert len(_rows(c)) == 1
+    c.keep("person", "Clive", "Clive, can you hear me", audio=audio_identity(b"\x00\x01"))
+    (row,) = _rows(c)
+    assert row["speaker"] == "person" and row["name"] == "Clive" and row["text"] == "Clive, can you hear me"
+    assert row["audio"] == audio_identity(b"\x00\x01") and row["audio"].startswith("1f:") and len(row["audio"]) == 67
 
 
-def test_case_and_spaces_do_not_make_a_new_line(tmp_path):
+def test_the_same_words_from_two_microphones_are_two_rows_here_and_one_seed_in_the_keeper(tmp_path):
     c = Conversation(tmp_path)
-    assert c.keep("person", None, "Claude  can you hear me") is True
-    assert c.keep("person", None, "claude can you hear me") is False
-    assert len(_rows(c)) == 1
+    c.keep("person", None, "ok", audio=audio_identity(b"mic-a"))
+    c.keep("person", None, "ok", audio=audio_identity(b"mic-b"))
+    assert len(_rows(c)) == 2  # the keeper dedups on (sender, words): one seed
 
 
-def test_the_same_words_said_again_later_are_kept_twice(tmp_path, monkeypatch):
-    monkeypatch.setattr(conversation, "KEY_WINDOW_S", 0.001)
+def test_an_ai_line_has_no_audio_identity(tmp_path):
     c = Conversation(tmp_path)
-    assert c.keep("person", None, "yes") is True
-    time.sleep(0.01)
-    assert c.keep("person", None, "yes") is True
-    assert len(_rows(c)) == 2
-
-
-def test_a_row_names_its_key(tmp_path):
-    c = Conversation(tmp_path)
-    c.keep("person", None, "hi")
-    assert _rows(c)[0]["key"] == line_key("person", "hi")
-
-
-def test_a_person_line_and_an_ai_line_with_the_same_words_are_both_kept(tmp_path):
-    c = Conversation(tmp_path)
-    assert c.keep("person", None, "ok") is True
-    assert c.keep("ai", "Freefall", "ok") is True
-    assert [r["speaker"] for r in _rows(c)] == ["person", "ai"]
+    c.keep("ai", "Freefall", "ok")
+    assert "audio" not in _rows(c)[0] and _rows(c)[0]["speaker"] == "ai"
