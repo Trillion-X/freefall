@@ -624,7 +624,9 @@ final class AppState: ObservableObject {
     var voiceKeptLocal: Bool { voiceLocal || !speechModel.isEmpty }
     var brainArguments: [String] {
         BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel,
-                          answerRoutes: BrainLaunch.liveAnswerRoutesFile() ?? "").serveArguments
+                          answerRoutes: BrainLaunch.bundledAnswerRoutesFile(
+                              bundlePath: Bundle.main.bundlePath,
+                              exists: { FileManager.default.fileExists(atPath: $0) }) ?? "").serveArguments
     }
 
     /// What the connected brain says about its speech-to-text

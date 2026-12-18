@@ -412,33 +412,13 @@ public enum BrainLaunch {
         public static func staysLocal(brainReported: Bool?) -> Bool { brainReported == true }
     }
 
-    /// The answer routes file of the Workshop place this Mac's engine keeps, or nil. The engine writes one entry per
-    /// place, `<persons>/<person>/tool-places/workshop.json` = {label, place: {at}} (`tools:place`); `wf` (kept_entry in
-    /// workflow-host src/main.rs) and the place mover (kept_tool_tree in .claude/hooks/lib/move_places_after_a_landing.py)
-    /// read that same entry. Its `at` is the installed tree, and the routes file is that tree's
-    /// tools/route-model-calls/src/model-routes.json. Nothing here names a commit or a hash.
-    public static func answerRoutesFile(personFolders: [String], read: (String) -> Data?,
-                                        exists: (String) -> Bool) -> String? {
-        for folder in personFolders {
-            guard let data = read(folder + "/tool-places/workshop.json"),
-                  let entry = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  entry["label"] as? String == "workshop",
-                  let place = entry["place"] as? [String: Any], let at = place["at"] as? String, at.hasPrefix("/") else { continue }
-            let routes = at + "/tools/route-model-calls/src/model-routes.json"
-            if exists(routes) { return routes }
-        }
-        return nil
-    }
-
-    /// `answerRoutesFile` over this Mac's persons folder, named by its computer settings file (`persons`).
-    public static func liveAnswerRoutesFile(home: String = NSHomeDirectory()) -> String? {
-        let settingsPath = home + "/Library/Application Support/Trillion/computer/computer.json"
-        guard let data = FileManager.default.contents(atPath: settingsPath),
-              let settings = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let persons = settings["persons"] as? String, persons.hasPrefix("/") else { return nil }
-        let folders = ((try? FileManager.default.contentsOfDirectory(atPath: persons)) ?? []).sorted().map { persons + "/" + $0 }
-        return answerRoutesFile(personFolders: folders, read: { FileManager.default.contents(atPath: $0) },
-                                exists: { FileManager.default.fileExists(atPath: $0) })
+    /// The answer routes file of this app: the hearing row staged into the bundle the way brain_tools stages every
+    /// copied tool (scripts/dmg_brain.py stage_tools, src/freefall/brain_tools.json `route-model-calls`). Only the
+    /// bundle is read at run time: never a Workshop place, a checkout or a home folder. nil when the bundle has none.
+    public static func bundledAnswerRoutesFile(bundlePath: String, exists: (String) -> Bool) -> String? {
+        guard bundlePath.hasPrefix("/") else { return nil }
+        let routes = bundlePath + "/Contents/Resources/brain/tools/route-model-calls/src/model-routes.json"
+        return exists(routes) ? routes : nil
     }
 
     /// Pick the command: the brain bundled in the app (DMG build), then the
