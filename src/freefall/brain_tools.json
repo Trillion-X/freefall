@@ -73,5 +73,10 @@
         "sources.json"
       ]
     }
-  }
+  },
+    "decide-when-a-person-finished-talking": {
+      "files": [
+        "do-work/*.py"
+      ]
+    }
 }
