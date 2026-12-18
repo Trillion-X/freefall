@@ -15,6 +15,8 @@
 //   POST /v1/audio/say      { input, voice? }                          plays the line on this Mac's speakers after every
 //                                                                         line asked before it -> { voice, seconds }
 //   POST /v1/audio/stop                                                stops the line playing and drops the queued ones
+//   POST /v1/audio/hold                                                pauses the line playing (the person talks over it)
+//   POST /v1/audio/resume                                              plays the held line on from where it stopped
 //
 // Non-negotiable invariants
 //   1. Voices are rows, never a list here: `--rows` prints a JSON array of { id, label, engine, speaker?, reference?,
@@ -144,11 +146,13 @@ async function makeSound(text, asked) {
 let queue = Promise.resolve();
 let generation = 0;
 let playing = null;
+let held = false;
 function play(file, speed, seconds) {
   if (MUTE) return new Promise(resolve => setTimeout(resolve, (seconds ?? 0) * 1000 / (speed || 1)));
   return new Promise(resolve => {
     const rate = speed && speed !== 1 ? ['-r', String(speed)] : [];
     playing = spawn('/usr/bin/afplay', [...rate, file], { stdio: 'ignore' });
+    if (held) playing.kill('SIGSTOP');
     playing.on('exit', () => { playing = null; resolve(); });
     playing.on('error', () => { playing = null; resolve(); });
   });
@@ -182,9 +186,23 @@ function sayAloud(text, asked) {
   queue = turn.catch(() => {});
   return turn;
 }
+// Hold: the line playing pauses where it is while the person talks over it (SIGSTOP to afplay). Resume plays on from
+// that point; stop ends it and drops the lines waiting (generation). A hold also covers the sentences of one line:
+// play() stops a new sentence at once while held.
+function hold() {
+  held = true;
+  playing?.kill('SIGSTOP');
+  return { held };
+}
+function resume() {
+  held = false;
+  playing?.kill('SIGCONT');
+  return { held };
+}
 function stop() {
   generation += 1;
-  playing?.kill();
+  held = false;
+  if (playing) { playing.kill('SIGCONT'); playing.kill(); } // a stopped process needs SIGCONT before SIGTERM lands
 }
 
 // A moved tool place: end between requests, so no line is cut and the keeper starts the new tree.
@@ -225,6 +243,8 @@ http.createServer(async (request, response) => {
       return reply(response, 200, { voices: list.map(row => ({ id: row.id, name: row.label, engine: engineFor(row, settings).id, paid: false, default: row.agents === 'default' })) });
     }
     if (route === 'POST /v1/audio/stop') { stop(); return reply(response, 200, { stopped: true }); }
+    if (route === 'POST /v1/audio/hold') return reply(response, 200, hold());
+    if (route === 'POST /v1/audio/resume') return reply(response, 200, resume());
     if (route === 'POST /v1/audio/say') {
       const input = await body(request);
       return reply(response, 200, await sayAloud(words(input), input.voice || null));
