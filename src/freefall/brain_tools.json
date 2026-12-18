@@ -61,6 +61,11 @@
         "do-work/reply-follow.mjs",
         "src/*"
       ]
+    },
+    "decide-when-a-person-finished-talking": {
+      "files": [
+        "do-work/*.py"
+      ]
     }
   }
 }
