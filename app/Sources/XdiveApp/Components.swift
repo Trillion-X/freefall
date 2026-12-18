@@ -30,41 +30,71 @@ struct Keycap: View {
     }
 }
 
-/// Dry-run | Background | Drive | Guide, styled like the mock (white selected segment on a sunken track).
+/// Dry-run | Background | Drive | Guide on a translucent Liquid Glass track.
+/// Concentric geometry: outer track radius 10pt − 3pt inset = 7pt active segment pill.
 struct ModeSegments: View {
     @Binding var mode: InputMode
     var driveAllowed: Bool
+    @State private var hovered: InputMode?
+
     var body: some View {
         HStack(spacing: 2) {
             ForEach(InputMode.allCases, id: \.self) { m in
+                let selected = mode == m
                 let disabled = m == .drive && !driveAllowed
                 Button { if !disabled { mode = m } } label: {
-                    Text(m.title)
-                        .font(.system(size: 12, weight: mode == m ? .semibold : .regular))
-                        .foregroundStyle(disabled ? P.ink3 : P.ink)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 24)
-                        .background {
-                            if mode == m {
-                                RoundedRectangle(cornerRadius: Theme.Radius.segment).fill(P.surface)
-                                    .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
-                            }
+                    HStack(spacing: 4) {
+                        Image(systemName: m.symbol)
+                            .font(.system(size: 10, weight: selected ? .semibold : .medium))
+                        Text(m.title)
+                            .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .foregroundStyle(disabled ? P.ink3.opacity(0.65) : (selected ? P.ink : P.ink2))
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 26)
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
+                                .fill(P.glassElevated)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
+                                        .stroke(P.glassRim, lineWidth: 0.5)
+                                )
+                                .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                        } else if hovered == m && !disabled {
+                            RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
+                                .fill(P.glassHover)
                         }
-                        .contentShape(Rectangle())
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous))
                 }
-                .buttonStyle(.plain)
-                .help(disabled ? "Turn on Allow Drive mode in Settings first" : m.note)
+                .buttonStyle(TactilePressStyle())
+                .disabled(disabled)
+                .onHover { isOver in hovered = isOver ? m : (hovered == m ? nil : hovered) }
+                .help(disabled ? "Enable Drive mode in Settings first" : m.note)
                 .accessibilityLabel(m.title)
-                .accessibilityAddTraits(mode == m ? .isSelected : [])
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 9).fill(P.surfaceSunken))
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.field, style: .continuous).fill(P.glassWell))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.field, style: .continuous).stroke(P.glassBorder, lineWidth: 0.5))
         .animation(Theme.Motion.snappy, value: mode)
     }
 }
 
 extension InputMode {
+    var symbol: String {
+        switch self {
+        case .dryRun: return "eye"
+        case .background: return "square.stack"
+        case .drive: return "cursorarrow"
+        case .guide: return "hand.point.up.left"
+        }
+    }
     var title: String {
         switch self {
         case .dryRun: return "Dry-run"
@@ -80,6 +110,53 @@ extension InputMode {
         case .drive: return "Uses your real mouse and keyboard. Move to take over."
         case .guide: return "Explains, points and draws. You do the clicking; it never acts."
         }
+    }
+}
+
+/// Tactile press scale (0.96, 140ms ease-out), respecting Reduce Motion.
+struct TactilePressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.86 : 1)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+    }
+}
+
+/// Compact glass icon-or-pill button with hover highlight, press scale, tooltip and a11y label.
+struct GlassActionButton: View {
+    let icon: String
+    var label: String? = nil
+    let tooltip: String
+    var destructive = false
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 11.5, weight: .medium))
+                if let label {
+                    Text(label)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(destructive && hovered ? P.cutaway : (hovered ? P.ink : P.ink2))
+            .padding(.horizontal, label == nil ? 0 : 6)
+            .frame(minWidth: 28, minHeight: 28)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .fill(hovered ? (destructive ? P.cutaway.opacity(0.12) : P.glassHover) : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        }
+        .buttonStyle(TactilePressStyle())
+        .onHover { hovered = $0 }
+        .help(tooltip)
+        .accessibilityLabel(label ?? tooltip)
     }
 }
 
@@ -124,28 +201,34 @@ struct SectionHeader: View {
 }
 
 struct PrimaryButton: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12.5, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
             .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.button)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                 .fill(LinearGradient(colors: [P.canopyHi, configuration.isPressed ? P.canopyDeep : P.canopy], startPoint: .top, endPoint: .bottom)))
-            .shadow(color: P.canopy.opacity(0.35), radius: 4, y: 2)
+            .shadow(color: P.canopy.opacity(0.28), radius: 4, y: 2)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }
 
 struct SecondaryButton: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12.5, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(P.ink)
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.button).fill(P.surface))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button).stroke(P.hairlineStrong, lineWidth: 0.5))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(P.glassElevated))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).stroke(P.glassBorder, lineWidth: 0.5))
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }
 

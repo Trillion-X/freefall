@@ -98,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         statusItem = item
 
         popover.behavior = .transient
+        popover.animates = true
         popover.delegate = self
 
         state.overlay.model.visible = state.showBuddy
@@ -345,24 +346,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         SecureFieldMask.restoreManualAccessibility()  // Electron apps and browsers go back as they were
     }
 
-    /// "Screen → OpenAI" next to the icon while frames stream, with the full
-    /// sentence as tooltip and accessibility label; the bare icon otherwise.
+    /// Icon-only menu-bar indicator: clean visual state (template Drop when idle,
+    /// color status dot when listening/acting/waiting/unreachable) with zero text
+    /// clutter. Full sending details stay in the tooltip and accessibility label.
     func refreshIndicator() {
         guard let item = statusItem, let b = item.button else { return }
         let activity = state.menuBarActivity
-        b.image = StatusIcon.image(running: activity.isActive)
+        item.length = NSStatusItem.squareLength
+        b.title = ""
+        b.imagePosition = .imageOnly
+        b.image = StatusIcon.image(activity: activity, status: state.status)
         let label = activity.displayLabel
         let word = label == .idle ? "" : ", \(label.word)"
         if state.status == .connected {
-            item.length = NSStatusItem.variableLength
-            b.imagePosition = .imageLeading
-            b.title = " " + state.menuBarTitle
             b.toolTip = "\(state.sendingText). Hold \(state.companion.talk.display) to talk."
             b.setAccessibilityLabel("xdive\(word). \(state.sendingText)")
         } else {
-            item.length = NSStatusItem.squareLength
-            b.title = ""
-            b.imagePosition = .imageOnly
             b.toolTip = "xdive: hold \(state.companion.talk.display) to talk. Not sending anything."
             b.setAccessibilityLabel("xdive\(word)")
         }
@@ -422,12 +421,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc func openSettingsWindow() { show("settings") }
 
+    /// Active brain control socket path, reading the live bound port first,
+    /// then the configured `brainURL` port, falling back to 8765 only when unset.
+    static func controlSocketPath(listeningPort: Int?, brainURL: String,
+                                  home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
+        let port = listeningPort ?? BrainLaunch.sessionURL(brainURL)?.port ?? 8765
+        return home.appendingPathComponent(".xdive/control-\(port).sock").path
+    }
+
     /// Returnable, self-demonstrating interactive guide powered by canonical tools/guided-tours.
     @objc func openInteractiveGuide() {
         popover.performClose(nil)
         commandPanel?.orderOut(nil)
-        let sockPath = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".xdive/control-8765.sock").path
+        let sockPath = Self.controlSocketPath(listeningPort: state.brain.listeningPort, brainURL: state.brainURL)
         DispatchQueue.global(qos: .userInitiated).async {
             let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
             guard fd >= 0 else { return }
@@ -617,9 +623,46 @@ enum AppWindows {
     }
 }
 
-/// Menu-bar icon: template outline, with an orange dot during tasks or microphone capture.
+/// Menu-bar icon: crisp Drop outline (template when idle), with a clean semantic
+/// status dot while listening, working, waiting, or offline.
 enum StatusIcon {
+    enum Dot: Equatable {
+        case none, active, attention, error
+
+        var color: NSColor? {
+            switch self {
+            case .none: return nil
+            case .active: return NSColor(srgbRed: 1, green: 0.384, blue: 0.2, alpha: 1)
+            case .attention: return NSColor(srgbRed: 0.95, green: 0.65, blue: 0.0, alpha: 1)
+            case .error: return NSColor(srgbRed: 0.89, green: 0.21, blue: 0.35, alpha: 1)
+            }
+        }
+    }
+
+    static func dot(for activity: MenuBarActivity, status: ConnectionStatus) -> Dot {
+        switch status {
+        case .unreachable: return .error
+        case .connecting: return .attention
+        case .off: return activity.isActive ? .active : .none
+        case .connected:
+            switch activity.displayLabel {
+            case .listening, .thinking, .working: return .active
+            case .waiting, .paused: return .attention
+            case .error: return .error
+            case .idle, .done: return activity.isActive ? .active : .none
+            }
+        }
+    }
+
+    static func image(activity: MenuBarActivity, status: ConnectionStatus) -> NSImage {
+        image(dot: dot(for: activity, status: status))
+    }
+
     static func image(running: Bool) -> NSImage {
+        image(dot: running ? .active : .none)
+    }
+
+    static func image(dot: Dot) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let img = NSImage(size: size, flipped: true) { _ in
             let k: CGFloat = 14 / 28
@@ -631,15 +674,17 @@ enum StatusIcon {
                         endAngle: atan2(18.43 - 16, 7.34 - 16) * 180 / .pi, clockwise: false)
             p.close()
             p.lineWidth = 1.4
-            NSColor.black.setStroke()
+            // Template uses black; colored-dot states use dynamic labelColor so the Drop stays
+            // crisp on both light and dark macOS menu bars.
+            (dot == .none ? NSColor.black : NSColor.labelColor).setStroke()
             p.stroke()
-            if running {
-                NSColor(srgbRed: 1, green: 0.384, blue: 0.2, alpha: 1).setFill()
-                NSBezierPath(ovalIn: NSRect(x: 13, y: 13, width: 4, height: 4)).fill()
+            if let dotColor = dot.color {
+                dotColor.setFill()
+                NSBezierPath(ovalIn: NSRect(x: 12.5, y: 12.5, width: 4.5, height: 4.5)).fill()
             }
             return true
         }
-        img.isTemplate = !running
+        img.isTemplate = (dot == .none)
         return img
     }
 }

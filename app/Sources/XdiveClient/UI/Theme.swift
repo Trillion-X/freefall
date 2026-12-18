@@ -4,11 +4,21 @@ import SwiftUI
 /// Freefall design tokens. Every colour, font,
 /// radius, spring and timing used by the overlay and the app comes from here.
 public enum Theme {
+    /// True when `app` resolves to a dark appearance. Passing only dark names to
+    /// `bestMatch(from:)` always returned non-nil even in light mode, rendering
+    /// white text on light Liquid Glass.
+    public static func isDark(_ app: NSAppearance) -> Bool {
+        let match = app.bestMatch(from: [
+            .aqua, .vibrantLight, .accessibilityHighContrastAqua,
+            .darkAqua, .vibrantDark, .accessibilityHighContrastDarkAqua,
+        ])
+        return match == .darkAqua || match == .vibrantDark || match == .accessibilityHighContrastDarkAqua
+    }
+
     /// Light/dark colour from two hex values (alpha optional).
     static func dynamic(_ light: UInt32, _ dark: UInt32, la: CGFloat = 1, da: CGFloat = 1) -> Color {
         Color(nsColor: NSColor(name: nil) { app in
-            let isDark = app.bestMatch(from: [.darkAqua, .vibrantDark, .accessibilityHighContrastDarkAqua]) != nil
-            return isDark ? NSColor(hex: dark, alpha: da) : NSColor(hex: light, alpha: la)
+            isDark(app) ? NSColor(hex: dark, alpha: da) : NSColor(hex: light, alpha: la)
         })
     }
 
@@ -16,19 +26,25 @@ public enum Theme {
         public static let canopy = dynamic(0xFF6233, 0xFF7246)
         public static let canopyHi = dynamic(0xFF8F61, 0xFF9C73)
         public static let canopyDeep = dynamic(0xE34A1C, 0xF0582B)
-        public static let canopySoft = dynamic(0xFF6233, 0xFF7246, la: 0.12, da: 0.16)
+        public static let canopySoft = dynamic(0xFF6233, 0xFF7246, la: 0.13, da: 0.18)
         public static let sky = dynamic(0x5E9BFF, 0x7EAFFF)
-        public static let hold = dynamic(0xF2A600, 0xFFBB2E)
-        public static let holdDeep = dynamic(0xD48A00, 0xE8A010)
-        public static let cutaway = dynamic(0xE3365A, 0xFF5577)
-        public static let landed = dynamic(0x1FA971, 0x38C98B)
-        public static let ink = dynamic(0x15171C, 0xF3F4F7)
-        public static let ink2 = dynamic(0x5A606C, 0xA4A9B5)
-        public static let ink3 = dynamic(0x8C919C, 0x6D7380)
-        public static let hairline = dynamic(0x15171C, 0xFFFFFF, la: 0.10, da: 0.09)
-        public static let hairlineStrong = dynamic(0x15171C, 0xFFFFFF, la: 0.16, da: 0.16)
+        public static let hold = dynamic(0xD98F00, 0xFFBB2E)
+        public static let holdDeep = dynamic(0xB87500, 0xE8A010)
+        public static let cutaway = dynamic(0xDC2E52, 0xFF5577)
+        public static let landed = dynamic(0x189662, 0x38C98B)
+        public static let ink = dynamic(0x121419, 0xF5F6FA)
+        public static let ink2 = dynamic(0x424854, 0xB2B8C6)
+        public static let ink3 = dynamic(0x6C7280, 0x82899A)
+        public static let hairline = dynamic(0x121419, 0xFFFFFF, la: 0.10, da: 0.10)
+        public static let hairlineStrong = dynamic(0x121419, 0xFFFFFF, la: 0.16, da: 0.18)
         public static let surface = dynamic(0xFFFFFF, 0x1D1F26)
         public static let surfaceSunken = dynamic(0xF2F3F5, 0x15171C)
+        /// Translucent Liquid Glass inner surfaces (dark layers step lighter for depth).
+        public static let glassWell = dynamic(0x121419, 0xFFFFFF, la: 0.055, da: 0.08)
+        public static let glassElevated = dynamic(0xFFFFFF, 0xFFFFFF, la: 0.88, da: 0.16)
+        public static let glassHover = dynamic(0x121419, 0xFFFFFF, la: 0.075, da: 0.11)
+        public static let glassBorder = dynamic(0x121419, 0xFFFFFF, la: 0.11, da: 0.14)
+        public static let glassRim = dynamic(0xFFFFFF, 0xFFFFFF, la: 0.65, da: 0.16)
         public static let materialTint = dynamic(0xFFFFFF, 0x1E2028, la: 0.72, da: 0.78)
         public static let stratos = Color(nsColor: NSColor(hex: 0x0E1222))
     }
@@ -64,14 +80,14 @@ public enum Theme {
     }
 
     public enum Radius {
-        public static let bubble: CGFloat = 14, popover: CGFloat = 14, window: CGFloat = 12, card: CGFloat = 10
-        public static let field: CGFloat = 8, button: CGFloat = 7, segment: CGFloat = 7, keycap: CGFloat = 8
+        public static let bubble: CGFloat = 14, popover: CGFloat = 20, window: CGFloat = 12, card: CGFloat = 10
+        public static let field: CGFloat = 10, button: CGFloat = 8, segment: CGFloat = 7, keycap: CGFloat = 6
     }
 
     public enum Space {
         public static let s4: CGFloat = 4, s6: CGFloat = 6, s8: CGFloat = 8, s12: CGFloat = 12
         public static let s16: CGFloat = 16, s20: CGFloat = 20, s24: CGFloat = 24, s32: CGFloat = 32
-        public static let popoverPadding: CGFloat = 14
+        public static let popoverPadding: CGFloat = 12
     }
 
     public enum Motion {
