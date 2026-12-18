@@ -1,7 +1,12 @@
 {
   "_what": "The copied tools the brain imports, and the files of each it needs. The build (scripts/dmg_brain.py stage_tools) copies each listed file from the repo's tools/<name>/ into the app at Contents/Resources/brain/tools/<name>/, where freefall.tools_root finds them. Patterns are relative to the tool folder.",
   "tools": {
-    "judge-a-shell-command-before-it-runs": {"files": ["do-work/shell_text.py", "do-work/terminal_input.py"]},
+    "judge-a-shell-command-before-it-runs": {
+      "files": [
+        "do-work/shell_text.py",
+        "do-work/terminal_input.py"
+      ]
+    },
     "stop-everything-an-ai-is-doing": {
       "files": [
         "do-work/kill_switch.py",
@@ -60,6 +65,12 @@
       "files": [
         "do-work/reply-follow.mjs",
         "src/*"
+      ]
+    },
+    "actor-rows-from-ai-sessions": {
+      "files": [
+        "produce_actor_rows.py",
+        "sources.json"
       ]
     }
   }
