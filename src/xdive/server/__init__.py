@@ -25,7 +25,7 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from .dispatch import DryRunOnly, MissingKey
-from . import flow_dispatch, placed_items, proactive, profiles_and_moment_tours, space_layers, tours, wake
+from . import flow_dispatch, harnesses_and_byo, placed_items, proactive, profiles_and_moment_tours, space_layers, tours, wake
 from .hearing import Hearing, clean_name, listener_id
 from .seats import from_config as seats_from_config
 from .seats import greet as seats_greet
@@ -105,6 +105,7 @@ class Hub:
         board_path: Path | None = None,
         profiles_path: Path | None = None,
         dynamic_tours_path: Path | None = None,
+        byo_models_path: Path | None = None,
     ):
         self.cfg = cfg
         self.sessions = set()
@@ -162,6 +163,17 @@ class Hub:
                 self.dynamic_tours = profiles_and_moment_tours.load_dynamic_tours_file(self.dynamic_tours_path)
             except Exception as exc:
                 log(f"moment tours restore skipped: {exc}")
+        self.byo_models_path: Path | None = (
+            byo_models_path
+            if byo_models_path is not None
+            else (harnesses_and_byo.default_byo_models_path() if cfg is not None else None)
+        )
+        self.byo_models_store: dict = {"schema_version": 1, "models": []}
+        if self.byo_models_path is not None:
+            try:
+                self.byo_models_store = harnesses_and_byo.load_byo_models_file(self.byo_models_path)
+            except Exception as exc:
+                log(f"byo models restore skipped: {exc}")
         self._space_layer_store = None  # canonical SpaceLayer (share-cursors-between-people-and-computers)
         self._gesture_bindings = None  # canonical GestureBindingTable (read-data/default-gestures.json)
         self._active_wakes: set[str] = set()  # listener client ids currently running a wake turn
@@ -687,6 +699,61 @@ class Hub:
             )
         return out
 
+    def _persist_byo_models(self) -> None:
+        if self.byo_models_path is not None:
+            try:
+                harnesses_and_byo.save_byo_models_file(self.byo_models_path, self.byo_models_store)
+            except OSError as exc:
+                log(f"byo models save failed: {exc}")
+
+    async def handle_harnesses_list(self, req: dict) -> dict:
+        out = await asyncio.to_thread(
+            harnesses_and_byo.list_harnesses,
+            path_env=req.get("path_env") if isinstance(req.get("path_env"), str) else None,
+            apps_dir=req.get("apps_dir") if isinstance(req.get("apps_dir"), (str, list)) else None,
+            extra_harnesses=req.get("extra_harnesses") if isinstance(req.get("extra_harnesses"), list) else None,
+            env=req.get("env") if isinstance(req.get("env"), dict) else None,
+        )
+        return {"ok": True, **out}
+
+    async def handle_byo_models_list(self, req: dict) -> dict:
+        providers = await asyncio.to_thread(harnesses_and_byo.list_byo_provider_templates)
+        return {
+            "ok": True,
+            "models": list(self.byo_models_store.get("models") or []),
+            "providers": providers,
+        }
+
+    async def handle_byo_models_save(self, req: dict) -> dict:
+        entry = req.get("entry")
+        if entry is None:
+            entry = {k: v for k, v in req.items() if k not in ("op", "token", "client", "kind")}
+        if not isinstance(entry, dict):
+            raise ValueError("byo_models_save requires an entry object")
+        out = await asyncio.to_thread(harnesses_and_byo.upsert_custom_model, self.byo_models_store, entry)
+        self.byo_models_store = out["store"]
+        self._persist_byo_models()
+        return {
+            "ok": True,
+            "entry": out["entry"],
+            "created": bool(out["created"]),
+            "models": list(self.byo_models_store.get("models") or []),
+        }
+
+    async def handle_byo_models_remove(self, req: dict) -> dict:
+        model_id = str(req.get("id") or "").strip()
+        if not model_id:
+            raise ValueError("byo_models_remove requires an id")
+        out = await asyncio.to_thread(harnesses_and_byo.remove_custom_model, self.byo_models_store, model_id)
+        self.byo_models_store = out["store"]
+        self._persist_byo_models()
+        return {
+            "ok": True,
+            "removed": bool(out["removed"]),
+            "removed_id": out["removed_id"],
+            "models": list(self.byo_models_store.get("models") or []),
+        }
+
     async def handle_tour(self, req: dict) -> dict:
         """Returnable, self-demonstrating interactive tours powered by existing canonical tools/guided-tours."""
         action = str(req.get("action") or "status").strip().lower()
@@ -1012,6 +1079,14 @@ class Hub:
                     result = {"value": await self.handle_profile_set_gesture(req)}
                 elif req.get("op") == "profile_returnable_setups":
                     result = {"value": await self.handle_profile_returnable_setups(req)}
+                elif req.get("op") == "harnesses_list":
+                    result = {"value": await self.handle_harnesses_list(req)}
+                elif req.get("op") == "byo_models_list":
+                    result = {"value": await self.handle_byo_models_list(req)}
+                elif req.get("op") == "byo_models_save":
+                    result = {"value": await self.handle_byo_models_save(req)}
+                elif req.get("op") == "byo_models_remove":
+                    result = {"value": await self.handle_byo_models_remove(req)}
                 elif req.get("op") == "trigger":
                     out = await self.handle_trigger(req, client or "person")
                     await self.record_tour_signal("xdive:trigger")
