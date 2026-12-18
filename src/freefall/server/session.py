@@ -21,7 +21,7 @@ from ..audio import local_speech
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.speak import Speaker
-from . import answer
+from . import answer, first_response
 from .conversation import PLANNER_NAME, Conversation, audio_identity
 from .mic import RESUME_PHRASES, Mic
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
@@ -954,7 +954,14 @@ class Session:
             if self.speaker is not None:
                 self.speaker.say(sentence, self.agent_voice(PLANNER_NAME), clock=clock)
 
-        task = asyncio.get_running_loop().create_task(answer.answer(row, text, PLANNER_NAME, speak, log))
+        def timing(**stages):
+            # V37: one first-response row per answered line; the line clock's marks ride along when it has them.
+            line = clock.derived() if clock is not None else {}
+            first_response.write_row(self.cfg.data_dir, first_response.PATH_ANSWER, **stages, **line)
+
+        task = asyncio.get_running_loop().create_task(
+            answer.answer(row, text, PLANNER_NAME, speak, log, timing=timing)
+        )
         self.fast_words.add(task)
         task.add_done_callback(self.fast_words.discard)
 

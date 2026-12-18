@@ -84,24 +84,30 @@ async def sentences(row: dict, text: str, name: str):
         yield held.strip()
 
 
-async def answer(row: dict, text: str, name: str, speak, log) -> str | None:
+async def answer(row: dict, text: str, name: str, speak, log, timing=None) -> str | None:
     """Route and answer `text`. The router and the answerer are asked at the same moment; the answerer's first
     sentence is written while the router decides. Only an answer-now choice is spoken, sentence by sentence (the
     first sound is the real answer, R147). Real work, a router that did not answer, or an answerer that failed
     speaks nothing: the agent the person talks to speaks its own real events. Returns the router's choice.
-    Logs each stage's ms from the moment the words were known."""
+    Logs each stage's ms from the moment the words were known. `timing(first_sentence_ready_ms=, routed_ms=,
+    routed=)` gets the same numbers as data (None where a stage did not finish), for the first-response rows."""
     t0 = time.perf_counter()
     ms = lambda: round((time.perf_counter() - t0) * 1000)  # noqa: E731
     answers_now = (row.get("router") or {}).get("answers_now_when")
     routed = asyncio.create_task(route(row, text))
     stream = sentences(row, text, name)
     choice = None
+    first_ms = None
+    routed_ms = None
     try:
         first = await anext(stream, None)
+        if first is not None:
+            first_ms = ms()
         choice = await routed
-        log(f"answer: routed {choice!r} at {ms()} ms")
+        routed_ms = ms()
+        log(f"answer: routed {choice!r} at {routed_ms} ms")
         if choice == answers_now and first is not None:
-            log(f"answer: first sentence ready at {ms()} ms")
+            log(f"answer: first sentence ready at {first_ms} ms")
             speak(first)
             async for sentence in stream:
                 speak(sentence)
@@ -110,4 +116,6 @@ async def answer(row: dict, text: str, name: str, speak, log) -> str | None:
     finally:
         routed.cancel()  # a no-op once the router has answered
         await stream.aclose()
+    if timing is not None:
+        timing(first_sentence_ready_ms=first_ms, routed_ms=routed_ms, routed=choice)
     return choice
