@@ -4,7 +4,7 @@ import FreefallCore
 import Testing
 @testable import FreefallApp
 
-/// A request made while Freefall.app lacks a grant is not queued or sent: the
+/// A request made while xdive.app lacks a grant is not queued or sent: the
 /// answer card names the missing grant, and the status for `freefall-client doctor` is
 /// recorded either way.
 private final class CountingMic: MicrophoneStreaming {

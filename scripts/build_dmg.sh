@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build dist/xdive.dmg: Freefall.app with its brain inside, for a Mac with
+# Build dist/xdive.dmg: xdive.app with its brain inside, for a Mac with
 # no Command Line Tools, no Python and no clone (macOS 14+, Apple silicon).
 #
 #   scripts/build_dmg.sh             build, sign, and notarize when credentials are set
@@ -78,15 +78,15 @@ step "Release plan: $MODE ($WHY)"
 [ "$MODE" != error ] || fail "$WHY"
 
 # ---------------------------------------------------------------- app
-step "Freefall.app (release build)"
+step "xdive.app (release build)"
 # Never a local identity in a DMG for other Macs: ad hoc, or FREEFALL_SIGN_ID.
 FREEFALL_CONFIG=release FREEFALL_SIGNING=adhoc FREEFALL_LOCAL_SIGN=0 "$ROOT/app/scripts/bundle.sh"
 mkdir -p "$WORK" "$DIST"
 STAGE="$WORK/stage"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
-ditto "$ROOT/app/build/Freefall.app" "$STAGE/Freefall.app"
-APP="$STAGE/Freefall.app"
+ditto "$ROOT/app/build/xdive.app" "$STAGE/xdive.app"
+APP="$STAGE/xdive.app"
 # Debug symbols carry this machine's build paths (object files, home folder):
 # strip them before signing. check_dmg.sh greps the result for the build root.
 strip -S "$APP/Contents/MacOS/Freefall"
@@ -117,7 +117,7 @@ notarize() (  # file
 
 if [ "$MODE" = notarize ]; then
   step "Notarize and staple the app"
-  ZIP="$WORK/Freefall-notarize.zip"
+  ZIP="$WORK/xdive-notarize.zip"
   rm -f "$ZIP"
   ditto -c -k --keepParent "$APP" "$ZIP"
   notarize "$ZIP"
@@ -130,7 +130,7 @@ step "xdive.dmg"
 ROOTDIR="$WORK/dmgroot"
 rm -rf "$ROOTDIR" "$DMG"
 mkdir -p "$ROOTDIR"
-ditto "$APP" "$ROOTDIR/Freefall.app"
+ditto "$APP" "$ROOTDIR/xdive.app"
 ln -s /Applications "$ROOTDIR/Applications"
 hdiutil create -quiet -volname xdive -srcfolder "$ROOTDIR" -fs APFS -format ULMO -ov "$DMG"
 rm -rf "$ROOTDIR"

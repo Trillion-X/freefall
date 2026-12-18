@@ -5,7 +5,7 @@ import Foundation
 /// answer card instead of the request going nowhere.
 ///
 /// The usual case is an install done by someone else (or by an AI agent in a
-/// terminal): the permissions end up on the terminal, not on Freefall.app,
+/// terminal): the permissions end up on the terminal, not on xdive.app,
 /// and Freefall "does not take input". Each problem says it is Freefall that
 /// needs the switch, where the switch is, and what to do after.
 public enum InputReadiness {
@@ -130,7 +130,7 @@ public enum InputReadiness {
 
     /// What the app found, written to Application Support so `freefall-client doctor`
     /// (run in a terminal, whose own permissions are a different app's) can
-    /// say what Freefall.app itself is missing. No keys, no text, no paths
+    /// say what xdive.app itself is missing. No keys, no text, no paths
     /// other than the app's own.
     public struct Status: Codable, Equatable, Sendable {
         public var version = 1
