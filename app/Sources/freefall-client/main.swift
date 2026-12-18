@@ -65,6 +65,8 @@ usage: freefall-client <command> [options]
   read          print an element's value
   elements      print the element table the client sends; act on it by id
   overlay-demo  show the overlay states (companion, bubble, pill, ink)
+  draw-host     draw every line appended to --lines PATH on the real screen (by=SEAT, layer=PATH)
+  draw-layers   show, hide, opacity, who, region, labels: the rules that show or hide AI drawings
   draw-shots    render every drawing over FixtureApp offscreen (PNG files)
   doctor       check permissions and displays
   update       check, download, install or roll back an update
@@ -127,6 +129,10 @@ case "overlay-demo":
     OverlayDemo.run(args)
 case "draw-shots":
     DrawShotsCommand.run(args)
+case "draw-host":
+    DrawHost.run(args)
+case "draw-layers":
+    DrawLayersCommand.run(args)
 case "update":
     UpdateCommand.run(args)
 case "-h", "--help", "help":

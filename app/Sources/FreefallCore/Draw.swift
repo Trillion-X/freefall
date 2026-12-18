@@ -51,6 +51,11 @@ public struct DrawSpec: Equatable, Sendable {
     public var width: Int?
     public var speed: Int?
     public var straight = false
+    /// The seat (AI) that drew it: `by=NAME`. Erase: `erase by=NAME` clears that seat's drawings.
+    public var by: String?
+    /// The layer it is drawn in: `layer=PATH`, dotted and nested. Erase: `erase layer=PATH`
+    /// clears that layer and every layer under it.
+    public var layer: String?
 
     public init(shape: DrawShape, nums: [Int] = [], element: Int? = nil, step: Int? = nil, text: String? = nil,
                 id: String? = nil, color: String? = nil, keep: Bool = false, icon: String? = nil, width: Int? = nil,
@@ -199,6 +204,17 @@ public enum DrawParser {
                     throw Failure.bad("bad id '\(o)': 1-24 letters, digits, - or _")
                 }
                 spec.id = name
+            } else if key == "by" && eq {
+                // The seat (the AI) that draws; its drawings are rows of that seat.
+                guard DrawShowRules.validSeat(value.lowercased()) else {
+                    throw Failure.bad("bad by '\(value)': 1-24 letters, digits, - or _")
+                }
+                spec.by = value.lowercased()
+            } else if key == "layer" && eq {
+                guard DrawShowRules.validLayer(value.lowercased()) else {
+                    throw Failure.bad("bad layer '\(value)': dotted names such as room.review, each part 1-24 letters, digits, - or _")
+                }
+                spec.layer = value.lowercased()
             } else if key == "keep" && !eq {
                 spec.keep = true
             } else if key == "straight" && !eq && spec.shape == .arrow {
@@ -330,7 +346,9 @@ public enum DrawParser {
                     throw Failure.bad("\(verb) needs X Y then 1-\(DrawLimits.maxInkMoves) moves DX DY")
                 }
             case .erase:
-                if n == 0 && spec.id != nil && spec.color == nil && !spec.keep && spec.icon == nil {
+                if n == 0 && (spec.by != nil || spec.layer != nil) && spec.id == nil && spec.color == nil && !spec.keep {
+                    // `erase by=SEAT` or `erase layer=PATH`: everything that seat or layer drew.
+                } else if n == 0 && spec.id != nil && spec.color == nil && !spec.keep && spec.icon == nil {
                 } else if n != 4 || spec.id != nil || spec.color != nil || spec.keep {
                     throw Failure.bad(needs[.erase]!)
                 }

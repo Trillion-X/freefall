@@ -307,6 +307,8 @@ public struct DrawItem: Identifiable, Equatable, Sendable {
 
 public enum DrawError: Error, Equatable {
     case limit(String)
+    /// The seat may not draw in that layer or at that place (who-can-draw, region).
+    case refused(String)
 }
 
 public struct DrawBoard: Equatable, Sendable {
@@ -338,6 +340,14 @@ public struct DrawBoard: Equatable, Sendable {
         }
         items.append(item)
         return evicted
+    }
+
+    /// Remove every drawing the predicate names (`erase by=` and `erase layer=`).
+    @discardableResult
+    public mutating func erase(where named: (DrawItem) -> Bool) -> [DrawItem] {
+        let gone = items.filter(named)
+        items.removeAll(where: named)
+        return gone
     }
 
     @discardableResult
