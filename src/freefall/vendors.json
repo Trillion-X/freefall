@@ -1,5 +1,5 @@
 {
-  "about": "Each vendor's facts, read once at start by src/freefall/vendors.py. `module`: the planner module in src/freefall/providers that serves this alias. `label`: the name a message shows (MissingKey, MissingSTTKey). `warm`: start the planner before the first request (Codex's app-server, session.py warm_provider). `model_optional`: the spec may name no model. `keyless`: speech for this vendor needs no key (a local OpenAI-compatible server). `live`: the live (speech-to-speech) backend module in src/freefall/live that serves this alias. `cli_key`: the one env var the app and CLI name for its key. `ping_model`: the model a doctor ping uses. `app_names`: names the Freefall app uses for it. `key_vendor`: the vendor whose key this alias uses (null: none needed). `key_env`: env var names tried in order for its key. `base_url`: the default endpoint (loopback for local servers). A new vendor or planner is a new row; code never names one; names live in data rows.",
+  "about": "Each vendor's facts, read once at start by src/freefall/vendors.py. `module`: the planner module in src/freefall/providers that serves this alias. `label`: the name a message shows (MissingKey, MissingSTTKey). `warm`: start the planner before the first request (Codex's app-server, session.py warm_provider). `model_optional`: the spec may name no model. `keyless`: speech for this vendor needs no key (a local OpenAI-compatible server). `catalog`: this vendor publishes a public model list (catalog.py fetches it). `live`: the live (speech-to-speech) backend module in src/freefall/live that serves this alias. `cli_key`: the one env var the app and CLI name for its key. `ping_model`: the model a doctor ping uses. `app_names`: names the Freefall app uses for it. `key_vendor`: the vendor whose key this alias uses (null: none needed). `key_env`: env var names tried in order for its key. `base_url`: the default endpoint (loopback for local servers). A new vendor or planner is a new row; code never names one; names live in data rows.",
   "vendors": {
     "openai": {
       "label": "OpenAI",
@@ -86,7 +86,8 @@
       "ping_model": "openrouter:google/gemini-3.1-flash-lite",
       "app_names": [
         "openrouter"
-      ]
+      ],
+      "catalog": true
     },
     "deepseek": {
       "label": "DeepSeek",
@@ -112,7 +113,8 @@
       "app_names": [
         "vercel",
         "vercel ai gateway"
-      ]
+      ],
+      "catalog": true
     },
     "typesafe": {
       "label": "Typesafe",

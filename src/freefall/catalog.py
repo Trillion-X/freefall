@@ -28,8 +28,9 @@ from typing import Any, Callable
 import httpx
 
 from .config import Config
+from .vendors import catalog_vendors
 
-CATALOG_VENDORS = ("openrouter", "vercel")
+CATALOG_VENDORS = catalog_vendors()  # src/freefall/vendors.json rows with catalog: true (V9 sweep)
 TTL_S = 24 * 3600
 TIMEOUT = httpx.Timeout(15.0)
 USER_AGENT = "freefall-catalog/1"

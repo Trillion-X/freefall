@@ -68,6 +68,11 @@ def live_modules() -> dict[str, str]:
     return {name: r["live"] for name, r in TABLE.items() if "live" in r}
 
 
+def catalog_vendors() -> tuple[str, ...]:
+    """Vendors with a public model list (the old CATALOG_VENDORS)."""
+    return tuple(name for name, r in TABLE.items() if r.get("catalog") is True)
+
+
 def planner_modules() -> dict[str, str]:
     """alias -> module name in freefall.providers, for every row that has one (the old VENDORS dict)."""
     return {name: r["module"] for name, r in TABLE.items() if "module" in r}
