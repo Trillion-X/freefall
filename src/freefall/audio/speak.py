@@ -18,15 +18,17 @@ import os
 import shutil
 import sys
 import time
-from datetime import datetime, timezone
-from pathlib import Path
 
 import httpx
+from datetime import datetime, timezone
+from pathlib import Path
 
 from .. import tools_root
 from ..clock import ClockOffset, LineClock, keep_row
 from .reply_playback import ReplyPlayback
 from .stt import LocalURLError, loopback_url
+
+from . import voice_tool
 
 # A line's words stay recognisable this long after it ends: the transcript of an utterance that ended on its tail
 # arrives a moment later.
@@ -212,8 +214,7 @@ class Speaker:
         for entry in unfinished:
             entry["task"].cancel()
         try:
-            async with httpx.AsyncClient(timeout=5) as client:
-                await client.post(f"{self.base_url}/audio/stop")
+            await voice_tool.load("speak_client").stop(self.base_url)
         except httpx.TransportError:
             pass
 
@@ -262,25 +263,24 @@ class Speaker:
         return not self.held and self.playback.holder() == "mac" and part is not None and part["key"] == key
 
     async def _say(self, text: str, voice: str, clock: LineClock | None = None, keyed: tuple[str, int] | None = None) -> bool:
-        body = {"input": text, **({"voice": voice} if voice else {})}
         async with self._lock:
             if keyed is not None and not self._my_turn(*keyed):
                 return False
+
+            def headers() -> None:
+                # The voice server has the sound; its device time is not seen here (G-V11-1). One row per spoken reply:
+                # the reply's later sentences share this clock and do not write again.
+                if clock is not None and "say_headers" not in clock.marks:
+                    clock.mark("say_headers")
+                    if self.timing_dir is not None:
+                        keep_row(self.timing_dir, clock, self.offset)
+
             try:
-                async with httpx.AsyncClient(timeout=300) as client:
-                    if clock is not None:
-                        clock.mark("say_sent")
-                    async with client.stream("POST", f"{self.base_url}/audio/say", json=body) as r:
-                        status = r.status_code
-                        detail = None if status == 200 else (await r.aread()).decode(errors="replace")[:200]
-                        if clock is not None and "say_headers" not in clock.marks:
-                            # The voice server has the sound; its device time is not seen here (G-V11-1). One row per
-                            # spoken reply: the reply's later sentences share this clock and do not write again.
-                            clock.mark("say_headers")
-                            if self.timing_dir is not None:
-                                keep_row(self.timing_dir, clock, self.offset)
-                if status != 200:
-                    print(f"[freefall] say not spoken: {detail or status}", file=sys.stderr, flush=True)
+                if clock is not None:
+                    clock.mark("say_sent")
+                spoken, detail = await voice_tool.load("speak_client").say(self.base_url, text, voice or None, on_headers=headers)
+                if not spoken:
+                    print(f"[freefall] say not spoken: {detail}", file=sys.stderr, flush=True)
                     return False
                 if keyed is not None:
                     self.playback.ack(keyed[0], keyed[1], "mac")
@@ -294,19 +294,10 @@ class Speaker:
     async def voices(self, timeout_s: float = 1.0) -> list[dict] | None:
         """The voice server's voices now ([{id, label, default}], label from its `name`), or None when it does not answer: a client that
         speaks lines itself stays silent only when this Mac really speaks them, and picks each agent's voice from these."""
-        try:
-            async with httpx.AsyncClient(timeout=timeout_s) as client:
-                r = await client.get(f"{self.base_url}/audio/voices")
-            rows = r.json().get("voices") if r.status_code == 200 else None
-        except (httpx.HTTPError, ValueError, AttributeError):
+        rows = await voice_tool.load("speak_client").voices(self.base_url, timeout_s)
+        if rows is None:
             return None
-        if not isinstance(rows, list):
-            return None
-        return [
-            {"id": v["id"], "label": str(v.get("name") or v["id"]), "default": v.get("default") is True}
-            for v in rows
-            if isinstance(v, dict) and isinstance(v.get("id"), str)
-        ]
+        return [{"id": v["id"], "label": str(v.get("name") or v["id"]), "default": v.get("default") is True} for v in rows]
 
     async def stop(self) -> None:
         """Silence the line playing and drop every line waiting, kept ones included."""
@@ -315,7 +306,6 @@ class Speaker:
         for task in list(self._tasks):
             task.cancel()
         try:
-            async with httpx.AsyncClient(timeout=5) as client:
-                await client.post(f"{self.base_url}/audio/stop")
+            await voice_tool.load("speak_client").stop(self.base_url)
         except httpx.TransportError:
             pass

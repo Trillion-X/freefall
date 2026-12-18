@@ -1,7 +1,7 @@
 // tools/voice-local-server/serve.mjs
 //
 // Purpose
-//   Speaks Freefall's `say` lines on this Mac in a voice an agent chose, with a speech model on this computer, and
+//   Speaks the lines a caller asks for on this Mac in a voice the caller chose, with a speech model on this computer, and
 //   answers OpenAI-compatible text-to-speech on 127.0.0.1 for any client that wants the sound itself:
 //
 //     node serve.mjs --speech <folder holding speak.mjs> --rows "<command printing the voice rows as JSON>" [--port 8179]
@@ -68,12 +68,12 @@ const IDLE_MS = 120_000;
 // --mute: every line is made and timed as if played, and nothing comes out of the speakers (tests and proofs).
 const MUTE = process.argv.includes('--mute');
 const WARM = new Set(argument('--warm', 'kokoro').split(',').map(id => id.trim()).filter(Boolean));
-const SOUNDS = path.join(os.homedir(), 'Library', 'Caches', 'freefall-voice-local');
+const SOUNDS = path.join(os.homedir(), 'Library', 'Caches', 'voice-local-server');
 mkdirSync(SOUNDS, { recursive: true, mode: 0o700 });
 
-// Speed rows (V51). The file names and the command words are data in src/freefall/hearing.json (speech_speed);
-// rows_file holds { rows: { "<path>": { speed?, group? } } } written by src/freefall/audio/speech_speed.py.
-const SPEECH = JSON.parse(readFileSync(new URL('../../src/freefall/hearing.json', import.meta.url), 'utf8')).speech_speed;
+// Speed rows (V51). The file names, the step and the native range are data in read-data/speech-speed.json;
+// rows_file holds { rows: { "<path>": { speed?, group? } } } written by the caller's speed command.
+const SPEECH = JSON.parse(readFileSync(new URL('./read-data/speech-speed.json', import.meta.url), 'utf8'));
 const homeFile = file => file.replace(/^~(?=$|\/)/, os.homedir());
 const readJson = (file, fallback) => { try { return JSON.parse(readFileSync(homeFile(file), 'utf8')); } catch { return fallback; } };
 const seatPath = name => `speech.seat.${name}`;
