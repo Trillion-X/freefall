@@ -88,8 +88,10 @@
       ]
     },
     "capture-the-screen": {
+      "from": "registry",
       "files": [
-        "do-work/capture_the_screen/*.py"
+        "do-work/capture_the_screen/*.py",
+        "read-data/capture-policy.json"
       ]
     },
     "voice-local-server": {

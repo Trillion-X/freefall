@@ -30,7 +30,7 @@ from xdive.decide.fake import FakeDecider
 from xdive.providers import get_provider
 from xdive.providers.fake import FakeProvider
 from xdive.safety.gate import SafetyGate
-from xdive.safety.killswitch import KillSwitch
+from xdive.safety import KillSwitch
 from xdive.types import Frame
 from brain_host import as_brain_host
 
