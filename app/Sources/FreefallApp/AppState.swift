@@ -430,6 +430,8 @@ final class AppState: ObservableObject {
     var session: ClientSession?
     let mic: any MicrophoneStreaming
     var audioSeq: UInt32 = 0
+    /// The push-to-talk utterance kept until a brain has it (replayUtterance).
+    let recovery = RecoveryAudio()
     /// Monotonic clock for the microphone arrival watchdog; replaced in tests.
     var audioClock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     /// Runs repeated audio arrival checks while capture is active; returns a
@@ -864,6 +866,7 @@ final class AppState: ObservableObject {
             let queued = self.pendingText
             self.pendingText.removeAll()
             queued.forEach { self.session?.sendText($0.text, replay: $0.replay) }
+            self.replayUtterance(to: s)
             if self.reconnectAttempt > 0 {  // back after a drop: say so
                 self.reconnectAttempt = 0
                 self.notify(.reconnected, state: .done)
@@ -909,6 +912,7 @@ final class AppState: ObservableObject {
         // The brain ended an utterance on silence: the talk mode keeps the mic open for the next one, or closes it.
         s.events.audioEnded = { [weak self, weak s] in
             guard let self, let s, self.session === s, self.listening, self.talkMode.keeps_listening != true else { return }
+            self.recovery.finish()  // the brain ended the utterance itself: it has all of it
             self.closeMicrophone()
         }
         // The companion shows the brain's resting Listening only while the
@@ -1032,6 +1036,7 @@ final class AppState: ObservableObject {
             guard current == gen else { return }
             if requiresLive && !self.live { return }
             self.audioSeq &+= 1
+            self.recovery.append(c)
             self.session?.sendAudio(c, seq: self.audioSeq)
             self.noteAudio(gen, at: self.audioClock())
         }
@@ -1183,6 +1188,7 @@ final class AppState: ObservableObject {
         if session == nil || status != .connected { connect() }
         session?.resumeInput()
         mic.deviceID = chosenMicrophone
+        recovery.begin()
         beginAudioCapture(requiresLive: false)
         do {
             try mic.start()
@@ -1197,7 +1203,27 @@ final class AppState: ObservableObject {
     func stopListening() {
         guard listening, !live else { return }
         closeMicrophone()
-        session?.endAudio()
+        if let session, status == .connected {
+            session.endAudio()
+            recovery.finish()
+        } else {
+            recovery.end()  // no brain now: its end goes to the next one (replayUtterance)
+        }
+    }
+
+    /// A brain that connected after a restart that cut the open push-to-talk utterance gets its audio again from the
+    /// first sample, then its end if the key was let go meanwhile, so the words said in the gap arrive exactly once.
+    func replayUtterance(to s: ClientSession) {
+        guard recovery.open else { return }
+        let audio = recovery.snapshot()
+        if !audio.isEmpty {
+            audioSeq &+= 1
+            s.sendAudio(audio, seq: audioSeq)
+        }
+        if recovery.ended {
+            s.endAudio()
+            recovery.finish()
+        }
     }
 
     /// The microphone stops; the utterance already went to the brain (talk keys or its silence ending).
