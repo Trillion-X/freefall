@@ -165,6 +165,25 @@
       },
       "executable_files": [],
       "module_requests": "relative"
+    },
+    "stop-everything-an-ai-is-doing": {
+      "at": "tools/stop-everything-an-ai-is-doing",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/stop-everything-an-ai-is-doing",
+        "commit": "b7541f2"
+      },
+      "synced": true,
+      "copied_at_commit": "b7541f2",
+      "needs_tools": [],
+      "files": {
+        "README.md": "698c368a8633a0e8ea3367b0cd42f2ccbed179f2b813fd8dfc10ed97a240f548",
+        "do-work/kill_switch.py": "531345404c107d18fb09db282359290789ef57b8c75a57daa20ae511f20bc6b1",
+        "moved-from.json": "8e1a89117dd2191e73903613d6ad821ff50af1c8b0fb112745467498f1fc6510",
+        "part.json": "98b69b13d56abbcdef3ff805d598b2892880e52edea404bc767272a5e7d09e3b",
+        "read-data/kill-switch.json": "656733e957c0fbb5ef7843d2e57f1a1a7009880f63ed87c8018b99f5c94a37ad",
+        "what-this-tool-does-and-how-to-run-it.json": "93062779eaf8c2d981ad7de6fb87b2d8bbcaca5d092d7b0382b9a781502c6c7b"
+      }
     }
   },
   "module_requests": "relative",

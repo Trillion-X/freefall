@@ -1,13 +1,27 @@
-"""Kill switch: Esc twice within 1 s stops everything. Pure logic + flag."""
+"""Stop everything an AI is doing: two Esc presses within a window stop it.
+
+Pure logic plus a flag, with no product words. The window and the key rule
+are DATA in read-data/kill-switch.json; a caller passes its own window only to
+override the data default. Carried from Freefall src/freefall/safety/killswitch.py
+(Freefall commit 2a70e25), behaviour unchanged.
+"""
 
 from __future__ import annotations
 
+import json
 import threading
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parent.parent / "read-data" / "kill-switch.json"
+
+
+def default_window_s() -> float:
+    return float(json.loads(DATA.read_text())["window_s"])
 
 
 class KillSwitch:
-    def __init__(self, window_s: float = 1.0):
-        self.window_s = window_s
+    def __init__(self, window_s: float | None = None):
+        self.window_s = default_window_s() if window_s is None else window_s
         self._last_esc: float | None = None
         self._stopped = threading.Event()
         self.reason: str | None = None

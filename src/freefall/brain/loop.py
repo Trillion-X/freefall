@@ -55,7 +55,7 @@ from ..safety.gate import (
     leaves_field_at,
 )
 from ..safety.acting import acting
-from ..safety.killswitch import KillSwitch
+from ..safety import KillSwitch
 from ..tasks import TaskStore
 from ..telemetry import Telemetry
 from ..types import Frame

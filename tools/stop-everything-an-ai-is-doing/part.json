@@ -1,0 +1,6 @@
+{
+  "public": [
+    "do-work/kill_switch.py",
+    "read-data/kill-switch.json"
+  ]
+}

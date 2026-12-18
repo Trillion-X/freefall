@@ -1,0 +1,8 @@
+{
+  "source": {
+    "repository": "https://github.com/Trillion-X/freefall",
+    "commit": "2a70e25",
+    "paths": ["src/freefall/safety/killswitch.py"]
+  },
+  "note": "Written new as a registry tool from the Freefall module; the class and its behaviour are unchanged, the 1.0 s window moved from code to read-data/kill-switch.json."
+}

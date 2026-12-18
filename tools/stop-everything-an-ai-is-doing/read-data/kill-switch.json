@@ -1,0 +1,6 @@
+{
+  "_what": "Data for stop-everything-an-ai-is-doing. window_s is the largest gap in seconds between two Esc key-downs that counts as a double press. Freefall's value (1 s) is the same as its own default.",
+  "window_s": 1.0,
+  "presses_to_stop": 2,
+  "key": "escape"
+}
