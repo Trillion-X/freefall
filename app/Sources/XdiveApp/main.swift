@@ -623,8 +623,9 @@ enum AppWindows {
     }
 }
 
-/// Menu-bar icon: crisp Drop outline (template when idle), with a clean semantic
-/// status dot while listening, working, waiting, or offline.
+/// Menu-bar icon: crisp geometric `xdive` twin-chevron dive-X vector mark
+/// (template when idle), with a Trillion `screen-look` semantic status dot
+/// while listening, working, waiting, or offline.
 enum StatusIcon {
     enum Dot: Equatable {
         case none, active, attention, error
@@ -632,9 +633,9 @@ enum StatusIcon {
         var color: NSColor? {
             switch self {
             case .none: return nil
-            case .active: return NSColor(srgbRed: 1, green: 0.384, blue: 0.2, alpha: 1)
-            case .attention: return NSColor(srgbRed: 0.95, green: 0.65, blue: 0.0, alpha: 1)
-            case .error: return NSColor(srgbRed: 0.89, green: 0.21, blue: 0.35, alpha: 1)
+            case .active: return NSColor(srgbRed: 1.0, green: 0.1137, blue: 0.1137, alpha: 1)    // `--accent-primary` #FF1D1D
+            case .attention: return NSColor(srgbRed: 0.9608, green: 0.6196, blue: 0.0431, alpha: 1) // `--color-warning` #F59E0B
+            case .error: return NSColor(srgbRed: 0.7059, green: 0.1373, blue: 0.0941, alpha: 1)   // `--color-error` #B42318
             }
         }
     }
@@ -665,22 +666,27 @@ enum StatusIcon {
     static func image(dot: Dot) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let img = NSImage(size: size, flipped: true) { _ in
-            let k: CGFloat = 14 / 28
-            let p = NSBezierPath()
-            func pt(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: 2 + x * k, y: 2 + y * k) }
-            p.move(to: pt(3, 3))
-            p.line(to: pt(18.43, 7.34))
-            p.appendArc(withCenter: pt(16, 16), radius: 9 * k, startAngle: atan2(7.34 - 16, 18.43 - 16) * 180 / .pi,
-                        endAngle: atan2(18.43 - 16, 7.34 - 16) * 180 / .pi, clockwise: false)
-            p.close()
-            p.lineWidth = 1.4
-            // Template uses black; colored-dot states use dynamic labelColor so the Drop stays
-            // crisp on both light and dark macOS menu bars.
-            (dot == .none ? NSColor.black : NSColor.labelColor).setStroke()
-            p.stroke()
+            let inset: CGFloat = 2.0
+            let scale: CGFloat = (18.0 - inset * 2.0) / 24.0
+            func pt(_ raw: (CGFloat, CGFloat)) -> NSPoint {
+                NSPoint(x: inset + raw.0 * scale, y: inset + raw.1 * scale)
+            }
+            let glyph = NSBezierPath()
+            for polygon in [XdiveLogoShape.upperChevronPoints, XdiveLogoShape.lowerChevronPoints] {
+                guard let first = polygon.first else { continue }
+                glyph.move(to: pt(first))
+                for raw in polygon.dropFirst() {
+                    glyph.line(to: pt(raw))
+                }
+                glyph.close()
+            }
+            // Template uses black; colored-dot states use dynamic labelColor so the xdive mark
+            // stays razor-sharp on both light and dark macOS menu bars.
+            (dot == .none ? NSColor.black : NSColor.labelColor).setFill()
+            glyph.fill()
             if let dotColor = dot.color {
                 dotColor.setFill()
-                NSBezierPath(ovalIn: NSRect(x: 12.5, y: 12.5, width: 4.5, height: 4.5)).fill()
+                NSBezierPath(ovalIn: NSRect(x: 13.0, y: 12.8, width: 4.5, height: 4.5)).fill()
             }
             return true
         }

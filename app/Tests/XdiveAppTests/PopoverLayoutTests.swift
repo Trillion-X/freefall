@@ -105,6 +105,35 @@ import XdiveCore
     #expect(abs(backToIdle.height - idle.height) <= 1, "expected backToIdle \(backToIdle.height) to match idle \(idle.height)")
 }
 
+@MainActor
+@Test func progressiveDisclosureDrawerExpandsFromCalmRestingState() throws {
+    _ = NSApplication.shared
+    let suite = "ai.xdive.popover-disclosure-tests"
+    let store = try #require(UserDefaults(suiteName: suite))
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+    let state = AppState(store: store)
+    state.keyIsSaved = { _ in true }
+    state.provider = "OpenAI"
+    state.model = "gpt-6-luna"
+    state.chatgptSignIn = .missing
+    state.status = .connected
+    state.tasks = []
+    state.actors = [
+        ActorSeen(id: "ai:a", name: "Ada", voice: "af_heart", working_on: "Editing", speaking: true),
+        ActorSeen(id: "ai:b", name: "Theo", voice: "am_adam", working_on: nil, speaking: false),
+    ]
+
+    let restingHost = PopoverView(state: state, initialControlsOpen: false).makeController()
+    let expandedHost = PopoverView(state: state, initialControlsOpen: true).makeController()
+    let restingSize = restingHost.preferredContentSize
+    let expandedSize = expandedHost.preferredContentSize
+    #expect(restingSize.width == 360)
+    #expect(expandedSize.width == 360)
+    #expect(restingSize.height <= 200, "resting state should stay calm and ultra-compact (\(restingSize.height) pt)")
+    #expect(expandedSize.height > restingSize.height + 60, "opening controls drawer should reveal mode/agents/capabilities")
+}
+
 @Test func activeActorsFilterDropsHistoricalTranscriptsAndCapsLiveChipsToFour() {
     let historical = (1...25).map { i in
         ActorSeen(id: "actor:claude:dead-\(i)", name: i.isMultiple(of: 2) ? "Claude Code in pf-work" : "Claude Code in brianakhtar",
