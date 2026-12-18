@@ -25,7 +25,7 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from .dispatch import DryRunOnly, MissingKey
-from . import flow_dispatch, placed_items, proactive, profiles_and_moment_tours, tours, wake
+from . import flow_dispatch, placed_items, proactive, profiles_and_moment_tours, space_layers, tours, wake
 from .hearing import Hearing, clean_name, listener_id
 from .seats import from_config as seats_from_config
 from .seats import greet as seats_greet
@@ -162,6 +162,8 @@ class Hub:
                 self.dynamic_tours = profiles_and_moment_tours.load_dynamic_tours_file(self.dynamic_tours_path)
             except Exception as exc:
                 log(f"moment tours restore skipped: {exc}")
+        self._space_layer_store = None  # canonical SpaceLayer (share-cursors-between-people-and-computers)
+        self._gesture_bindings = None  # canonical GestureBindingTable (read-data/default-gestures.json)
         self._active_wakes: set[str] = set()  # listener client ids currently running a wake turn
         self.hearing.on_change = self.agents_changed
         self.hearing.on_unanswered = self.wake_chat
@@ -183,6 +185,18 @@ class Hub:
             except (RuntimeError, OSError, ValueError) as exc:
                 print(f"actors: the actor rows could not be read: {exc}", file=sys.stderr, flush=True)
             await asyncio.sleep(settings["refresh_seconds"])
+
+    def space_layer_store(self):
+        """Lazily initialize canonical multiplayer SpaceLayer store."""
+        if self._space_layer_store is None:
+            self._space_layer_store = space_layers.new_store()
+        return self._space_layer_store
+
+    def gesture_bindings(self):
+        """Lazily load canonical per-profile GestureBindingTable."""
+        if self._gesture_bindings is None:
+            self._gesture_bindings = space_layers.load_gesture_bindings()
+        return self._gesture_bindings
 
     def seat_of_session(self, session_id):
         """The seat's {name, voice} for an AI session id, or None (no seat yet for it)."""
@@ -1002,6 +1016,19 @@ class Hub:
                     out = await self.handle_trigger(req, client or "person")
                     await self.record_tour_signal("xdive:trigger")
                     result = {"value": out}
+                elif req.get("op") == "space_layer_grant":
+                    result = {"value": space_layers.space_layer_grant(self.space_layer_store(), req)}
+                elif req.get("op") == "space_layer_revoke":
+                    result = {"value": space_layers.space_layer_revoke(self.space_layer_store(), req)}
+                elif req.get("op") == "space_layer_publish":
+                    result = {"value": space_layers.space_layer_publish(self.space_layer_store(), req)}
+                elif req.get("op") == "space_layer_sync":
+                    result = {"value": space_layers.space_layer_sync(self.space_layer_store(), req)}
+                elif req.get("op") == "space_layer_filter":
+                    store = None if req.get("items") is not None else self.space_layer_store()
+                    result = {"value": space_layers.space_layer_filter(store, req)}
+                elif req.get("op") == "gesture_bindings_resolve":
+                    result = {"value": space_layers.gesture_bindings_resolve(self.gesture_bindings(), req)}
                 elif not self.sessions:
                     result = {"offline": True}
                 elif len(self.sessions) > 1:
@@ -1016,7 +1043,7 @@ class Hub:
                         agent = self.hearing.agent_of(client) if client else None
                         req["by"] = (agent.name or agent.kind) if agent else None
                     result = {"value": await next(iter(self.sessions)).call(**req)}
-            except ValueError as exc:
+            except (ValueError, PermissionError) as exc:
                 result = {"error": str(exc)}
             except Exception:
                 result = {"error": "control request failed"}
