@@ -1,0 +1,62 @@
+{
+  "kind": "package-set-records",
+  "record_set": "share-cursors-between-people-and-computers-tool-rows",
+  "what_this_is": "Cursor rows for the person and the AIs: one row per pointer (a person's fingertip from the Mac camera, or an AI's pointer), who owns it, which computer it is on, where it is, whether it is pinched, and which person's cursor holds it. Rows are shared between computers as one small named thing per person per computer, replaced on each change, taken by identity.",
+  "records": [
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:read-cursor-rows",
+        "label": "Read where each person's and each AI's cursor is now",
+        "job": "Say where the person's pointers and the AIs' pointers are on this computer and on the computers that send theirs",
+        "command": "python3 do-work/cli.py read [--actor NAME] [--live]",
+        "reads": "the cursor store (CURSOR_ROWS_FILE, else ~/.freefall/cursors.sqlite)",
+        "writes": "nothing"
+      }
+    },
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:target-my-cursor",
+        "label": "Where my cursor is (for an act aimed at my cursor)",
+        "job": "Give the newest live person cursor point, so an act can go there; refuses when no person cursor is live",
+        "command": "python3 -I do-work/cli.py target",
+        "reads": "the cursor store",
+        "writes": "nothing"
+      }
+    },
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:send-my-cursor-rows",
+        "label": "Send this computer's cursor rows of the person to another computer",
+        "job": "Name this computer's person rows as one small named thing, replaced on each change",
+        "command": "python3 -I do-work/cli.py send --outbox DIR",
+        "reads": "the cursor store",
+        "writes": "DIR: the named thing's bytes and its .ref"
+      }
+    },
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:receive-cursor-rows",
+        "label": "Take another computer's cursor rows",
+        "job": "Take a named thing by its identity, refuse bytes that do not hash to it, keep the rows as remote rows",
+        "command": "python3 -I do-work/cli.py receive --source DIR --name NAME",
+        "reads": "DIR",
+        "writes": "the cursor store (remote rows, id computer|row id)"
+      }
+    },
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:track-my-fingers",
+        "label": "Make each of my fingertips from the camera a cursor (pinch = click)",
+        "job": "Track both hands from the Mac camera and write one row per fingertip; a pinch over an AI cursor grabs it",
+        "command": "python3 -I do-work/fingers.py --seconds N [--screenshot PATH --at S] [--video FILE] [--ai NAME@X,Y]",
+        "reads": "the camera (or a recording), the gesture model in the cache by BLAKE3",
+        "writes": "the cursor store"
+      }
+    }
+  ]
+}

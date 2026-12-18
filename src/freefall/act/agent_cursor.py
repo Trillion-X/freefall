@@ -48,19 +48,20 @@ class AgentCursor:
         self.proc.stdin.flush()
 
     async def point(self, agent: str, x: float, y: float, text: str) -> None:
-        """Move `agent`'s pointer tip to (x, y) in top-left screen points, then wait until it lands."""
+        """An AI's act: move `agent`'s pointer tip to (x, y) in top-left screen points, write the AI's cursor row
+        (the tool's rows.py, so every AI pointer is a row a person or AI can read), then wait until it lands."""
         self.move(agent, x, y, text)
-        await asyncio.sleep(TRAVEL_S)
-
-    def move(self, agent: str, x: float, y: float, text: str) -> None:
-        """Move `agent`'s pointer without waiting (the finger tracker sends one per frame). The AI's cursor row
-        (cursors/rows.py) is written here too, so every AI pointer is a row a person or AI can read."""
-        self._send({"op": "point", "agent": agent, "x": float(x), "y": float(y), "text": text})
         conn = cursor_rows.open_store()
         try:
             cursor_rows.put(conn, cursor_rows.ai_row(agent, x, y))
         finally:
             conn.close()
+        await asyncio.sleep(TRAVEL_S)
+
+    def move(self, agent: str, x: float, y: float, text: str) -> None:
+        """Draw `agent`'s pointer at (x, y) without waiting and without writing rows: the finger tracker's pointers
+        are person rows, written by the tracker, and move the overlay once per frame."""
+        self._send({"op": "point", "agent": agent, "x": float(x), "y": float(y), "text": text})
 
     def say(self, agent: str, text: str) -> None:
         """Change the bubble of `agent` without moving its pointer (typing, keys)."""

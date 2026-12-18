@@ -1,46 +1,37 @@
-"""Read the cursor rows: where each person's and each AI's pointer is now.
+"""Run the finger cursors on this Mac with Freefall's overlay (the AI pointers and the finger pointers are drawn by the
+agent-cursor overlay in tools/agent-cursor). The tool's own commands (read, target, send, receive) are in the copy:
+  python3 -I tools/share-cursors-between-people-and-computers/do-work/cli.py read
 
-  python3 -I -m freefall.cursors read                    every row, as JSON
-  python3 -I -m freefall.cursors read --actor PERSON_NAME      one actor's rows (a person's fingers, or an AI's pointer)
-  python3 -I -m freefall.cursors read --live             only rows whose writer is still updating them
-
-Each row: id, actor, actor_kind (person|ai), source, computer, mode, x, y (top-left screen points),
-colour, label, pinched, clicks, held_by, age_s, live.
+  PYTHONPATH=src python3 -m freefall.cursors --seconds 25 [--screenshot PATH --at 15] [--video FILE] [--ai NAME@X,Y]
 """
-
-from __future__ import annotations
 
 import argparse
 import json
 import sys
 
-from . import rows
+from ..act.agent_cursor import AgentCursor
+from . import fingers
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="freefall.cursors")
-    sub = p.add_subparsers(dest="command", required=True)
-    r = sub.add_parser("read", help="print the cursor rows as JSON")
-    r.add_argument("--actor")
-    r.add_argument("--live", action="store_true")
-    r.add_argument("--db", help="cursor store path (default: FREEFALL_DATA_DIR/cursors.sqlite)")
-    t = sub.add_parser("target", help="print the person's newest live cursor point: where 'my cursor' is")
-    t.add_argument("--db", help="cursor store path (default: FREEFALL_DATA_DIR/cursors.sqlite)")
+    p.add_argument("--seconds", type=float, default=20.0)
+    p.add_argument("--screenshot")
+    p.add_argument("--at", type=float, default=0.0)
+    p.add_argument("--video")
+    p.add_argument("--camera", type=int)
+    p.add_argument("--ai", action="append", default=[], metavar="NAME@X,Y")
     args = p.parse_args(argv)
-    conn = rows.open_store(args.db)
-    try:
-        if args.command == "target":
-            row = rows.newest_person_row(conn)
-            if row is None:
-                print(json.dumps({"refused": "no live person cursor; the act does not guess a point"}))
-                return 1
-            print(json.dumps({"actor": row["actor"], "label": row["label"], "x": row["x"], "y": row["y"],
-                              "age_s": row["age_s"], "pinched": row["pinched"]}, indent=1))
-            return 0
-        out = rows.read(conn, actor=args.actor, live_only=args.live)
-    finally:
-        conn.close()
-    print(json.dumps(out, indent=1))
+    pins = []
+    for spec in args.ai:
+        name, _, xy = spec.partition("@")
+        x, _, y = xy.partition(",")
+        pins.append((name, float(x), float(y)))
+    overlay = AgentCursor()
+    overlay.start()
+    result = fingers.run(fingers.self_name(), args.seconds, fingers.SETTINGS["mode"], args.screenshot, args.at,
+                         None, overlay, args.camera, args.video, pins)
+    print(json.dumps(result, indent=1))
     return 0
 
 
