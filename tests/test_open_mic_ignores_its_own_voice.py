@@ -56,7 +56,7 @@ def saying(speaker, text, done):
     """Speaker.say with a voice server that answers only when `done` is set (a line that is made slowly, waits, or never
     finishes)."""
 
-    async def slow(self, text, voice):
+    async def slow(self, text, voice, clock=None):
         await done.wait()
 
     speaker._say = slow.__get__(speaker)

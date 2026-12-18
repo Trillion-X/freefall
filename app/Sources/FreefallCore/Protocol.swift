@@ -31,6 +31,8 @@ public enum EventType {
     public static let drawEvent = "draw.event"
     /// The user names an agent from agents.updated ("": back to its own name).
     public static let agentName = "agent.name"
+    /// The app's monotonic clock at send; the brain answers with clock.sync.reply (D11, brain side first).
+    public static let clockSync = "clock.sync"
     // brain -> client
     public static let liveState = "live.state"
     public static let liveTranscript = "live.transcript"
@@ -56,6 +58,8 @@ public enum EventType {
     public static let say = "say"
     public static let taskUpdated = "task.updated"
     public static let clockReport = "clock.report"
+    /// The brain's answer to clock.sync: the app's clock echoed and the brain's clock at receive.
+    public static let clockSyncReply = "clock.sync.reply"
     public static let error = "error"
 }
 

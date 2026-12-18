@@ -98,7 +98,7 @@ def _say_lines_never_reach_this_computers_speakers(monkeypatch: pytest.MonkeyPat
 
     said: list[tuple[str, str]] = []
 
-    async def unspoken(self, text, voice):
+    async def unspoken(self, text, voice, clock=None):
         said.append((text, voice))
 
     async def unstopped(self):

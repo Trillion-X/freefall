@@ -76,7 +76,8 @@
           "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set", "voices.set", "agent.name",
           "session.created", "computer.label.updated", "input.audio.ended", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
-          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated", "actors.updated", "mic.state", "pointer.taken"
+          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated", "actors.updated", "mic.state", "pointer.taken",
+          "clock.sync", "clock.sync.reply"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
         "session": {"type": ["string", "null"], "maxLength": 128},
@@ -104,6 +105,7 @@
         {"if": {"properties": {"type": {"const": "answer.insert"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AnswerInsert"}}}},
         {"if": {"properties": {"type": {"const": "draw.event"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/DrawEvent"}}}},
         {"if": {"properties": {"type": {"const": "agent.name"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AgentName"}}}},
+        {"if": {"properties": {"type": {"const": "clock.sync"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/ClockSync"}}}},
         {"if": {"properties": {"type": {"const": "session.created"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SessionCreated"}}}},
         {"if": {"properties": {"type": {"const": "computer.label.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LabelUpdated"}}}},
         {"if": {"properties": {"type": {"const": "mic.state"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/MicState"}}}},
@@ -116,6 +118,7 @@
         {"if": {"properties": {"type": {"const": "say"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/Say"}}}},
         {"if": {"properties": {"type": {"const": "task.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/TaskUpdated"}}}},
         {"if": {"properties": {"type": {"const": "clock.report"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/ClockReport"}}}},
+        {"if": {"properties": {"type": {"const": "clock.sync.reply"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/ClockSyncReply"}}}},
         {"if": {"properties": {"type": {"const": "error"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/Error"}}}},
         {"if": {"properties": {"type": {"const": "live.state"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveState"}}}},
         {"if": {"properties": {"type": {"const": "live.transcript"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveTranscript"}}}},
@@ -576,6 +579,20 @@
         "origin": {"enum": ["user", "model"], "description": "user: typed, spoken or re-activated in the app; model: added by the model, delegated by the Live model or started by an MCP client; re-activation keeps the origin. Memory keeps only user tasks."}
       },
       "examples": [{"task_id": 1, "state": "active", "title": "show me a dry run", "notes": [], "origin": "user"}]
+    },
+    "ClockSync": {
+      "x-events": ["clock.sync"], "x-direction": "client-to-brain",
+      "description": "The app's clock at send (seconds, its monotonic clock). The brain answers with clock.sync.reply and keeps the pair as one offset sample (D11).",
+      "type": "object", "required": ["app"], "additionalProperties": false,
+      "properties": {"app": {"type": "number"}},
+      "examples": [{"app": 12345.678}]
+    },
+    "ClockSyncReply": {
+      "x-events": ["clock.sync.reply"], "x-direction": "brain-to-client",
+      "description": "The brain's answer to clock.sync: the app's own clock echoed back and the brain's monotonic clock at receive (seconds).",
+      "type": "object", "required": ["app", "brain"], "additionalProperties": false,
+      "properties": {"app": {"type": "number"}, "brain": {"type": "number"}},
+      "examples": [{"app": 12345.678, "brain": 98765.432}]
     },
     "ClockReport": {
       "x-events": ["clock.report"], "x-direction": "brain-to-client", "x-swift": "ClockReport",
