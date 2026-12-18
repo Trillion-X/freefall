@@ -54,7 +54,10 @@
     "route-model-calls": {
       "from": "registry",
       "files": [
-        "src/model-routes.json"
+        "src/model-routes.json",
+        "do-work/harnesses-and-byo.mjs",
+        "read-data/agent-harnesses.json",
+        "read-data/byo-providers.json"
       ]
     },
     "drive-the-screen": {

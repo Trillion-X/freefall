@@ -211,6 +211,7 @@ struct SettingsView: View {
     var models: some View {
         Form {
             brainSection
+            HarnessesAndBYOModelsSection()
             Section(header: FormHeader("API keys")) {
                 Picker("Key", selection: $keyAccount) {
                     ForEach(BrainLaunch.keyAccounts, id: \.self) { Text($0).font(T.mono) }
@@ -569,6 +570,379 @@ struct SettingsView: View {
                 }
                 Text(DiagnosticReport.contents).font(T.callout).foregroundStyle(P.ink2)
             }
+        }
+    }
+}
+
+// MARK: - V80-7 Harnesses & BYO Models (Raycast-grade tonal Liquid Glass)
+
+private struct HarnessesAndBYOModelsSection: View {
+    @State private var harnesses: [HarnessStatus] = []
+    @State private var showAllHarnesses = false
+
+    @State private var providerTemplates: [BYOProviderTemplate] = []
+    @State private var customModels: [BYOModelEntry] = []
+    @State private var showingAddForm = false
+
+    @State private var selectedPresetId = "ollama"
+    @State private var draftDisplayName = ""
+    @State private var draftBaseURL = "http://127.0.0.1:11434/v1"
+    @State private var draftModelId = ""
+    @State private var draftAPIStyle = "openai-compatible"
+    @State private var draftAPIKey = ""
+    @State private var draftError: String?
+
+    private let store = BYOModelStore()
+    private let featuredPresetIds = [
+        "ollama", "lm-studio", "mlx-local", "openrouter", "groq", "deepseek", "custom-openai-compatible",
+    ]
+
+    private var installedCount: Int { harnesses.filter(\.installed).count }
+
+    private var visibleHarnesses: [HarnessStatus] {
+        if showAllHarnesses { return harnesses }
+        let highlighted = harnesses.filter { $0.installed || $0.definition.category == "protocol" }
+        return highlighted.isEmpty ? Array(harnesses.prefix(6)) : highlighted
+    }
+
+    private var quickPresets: [BYOProviderTemplate] {
+        let byId = Dictionary(uniqueKeysWithValues: providerTemplates.map { ($0.id, $0) })
+        let ordered = featuredPresetIds.compactMap { byId[$0] }
+        return ordered.isEmpty ? Array(providerTemplates.prefix(7)) : ordered
+    }
+
+    private var selectedTemplate: BYOProviderTemplate? {
+        providerTemplates.first(where: { $0.id == selectedPresetId })
+    }
+
+    var body: some View {
+        Section(header: FormHeader("Harnesses & BYO Models")) {
+            VStack(alignment: .leading, spacing: Theme.Space.s12) {
+                harnessesCard
+                byoModelsCard
+            }
+            .padding(.vertical, Theme.Space.s4)
+        }
+        .onAppear(perform: reloadAll)
+    }
+
+    private var harnessesCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s8) {
+            HStack(spacing: Theme.Space.s8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Agent Harnesses").font(T.headline).foregroundStyle(P.ink)
+                    Text("Non-invasive local detection across CLI, IDE, and protocol harnesses.")
+                        .font(T.caption).foregroundStyle(P.ink3)
+                }
+                Spacer()
+                Text(installedCount == 1 ? "1 detected" : "\(installedCount) detected")
+                    .font(T.caption)
+                    .foregroundStyle(installedCount > 0 ? P.landed : P.ink3)
+                    .padding(.horizontal, Theme.Space.s8)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                            .fill(installedCount > 0 ? P.landedSoft : P.glassWell)
+                    )
+                GlassActionButton(icon: "arrow.clockwise", tooltip: "Re-scan local harnesses") {
+                    refreshHarnesses()
+                }
+            }
+
+            if harnesses.isEmpty {
+                Text("No harness catalog staged yet. Harnesses load automatically from route-model-calls.")
+                    .font(T.callout).foregroundStyle(P.ink3)
+                    .padding(.vertical, Theme.Space.s6)
+            } else {
+                VStack(spacing: Theme.Space.s4) {
+                    ForEach(visibleHarnesses) { item in
+                        harnessRow(item)
+                    }
+                }
+                if harnesses.count > visibleHarnesses.count || showAllHarnesses {
+                    Button(showAllHarnesses ? "Show detected only" : "Show all \(harnesses.count) harnesses") {
+                        withAnimation(Theme.Motion.snappy) { showAllHarnesses.toggle() }
+                    }
+                    .buttonStyle(LinkButton(color: P.ink2))
+                    .padding(.top, 2)
+                }
+            }
+        }
+        .padding(Theme.Space.s12)
+        .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
+    }
+
+    private func harnessRow(_ item: HarnessStatus) -> some View {
+        let isProtocolReady = !item.installed && item.definition.category == "protocol"
+        let dotColor: Color = item.installed ? P.landed : (isProtocolReady ? P.sky : P.ink3.opacity(0.4))
+        let badgeText: String = {
+            if item.socketConfigured { return "Connected · Socket" }
+            if item.installed { return "Installed · \(item.connectMode.uppercased())" }
+            if isProtocolReady { return "Ready · \(item.connectMode.uppercased())" }
+            return "Not installed"
+        }()
+
+        return HStack(spacing: Theme.Space.s8) {
+            Circle().fill(dotColor).frame(width: 6, height: 6)
+            Text(item.definition.name)
+                .font(T.body)
+                .foregroundStyle(item.installed || isProtocolReady ? P.ink : P.ink2)
+            Text(item.definition.category)
+                .font(T.caption)
+                .foregroundStyle(P.ink3)
+            Spacer()
+            Text(badgeText)
+                .font(T.caption)
+                .foregroundStyle(item.installed ? P.landed : (isProtocolReady ? P.sky : P.ink3))
+                .padding(.horizontal, Theme.Space.s6)
+                .padding(.vertical, 2)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                        .fill(item.installed ? P.landedSoft : P.glassElevated.opacity(0.55))
+                )
+        }
+        .padding(.horizontal, Theme.Space.s8)
+        .padding(.vertical, Theme.Space.s6)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                .fill(item.installed ? P.glassElevated.opacity(0.5) : Color.clear)
+        )
+        .help(item.definition.connectHint)
+    }
+
+    private var byoModelsCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s8) {
+            HStack(spacing: Theme.Space.s8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("BYO Models & Providers").font(T.headline).foregroundStyle(P.ink)
+                    Text("Bring local or cloud OpenAI-compatible, Anthropic, or Gemini endpoints.")
+                        .font(T.caption).foregroundStyle(P.ink3)
+                }
+                Spacer()
+                Button(showingAddForm ? "Close" : "+ Add Model / Provider") {
+                    withAnimation(Theme.Motion.snappy) {
+                        showingAddForm.toggle()
+                        draftError = nil
+                        if showingAddForm { applyPreset(selectedPresetId) }
+                    }
+                }
+                .buttonStyle(SecondaryButton())
+            }
+
+            if showingAddForm {
+                addModelInlineForm
+            }
+
+            if customModels.isEmpty {
+                Text("No custom models added yet. Add Ollama, LM Studio, MLX Local, OpenRouter, Groq, DeepSeek, or any custom endpoint.")
+                    .font(T.callout).foregroundStyle(P.ink3)
+                    .padding(.vertical, Theme.Space.s6)
+            } else {
+                VStack(spacing: Theme.Space.s6) {
+                    ForEach(customModels) { model in
+                        byoModelRow(model)
+                    }
+                }
+            }
+        }
+        .padding(Theme.Space.s12)
+        .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
+    }
+
+    private var addModelInlineForm: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s8) {
+            if !quickPresets.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Theme.Space.s6) {
+                        ForEach(quickPresets) { preset in
+                            let active = selectedPresetId == preset.id
+                            Button {
+                                applyPreset(preset.id)
+                            } label: {
+                                Text(preset.name)
+                                    .font(T.caption)
+                                    .foregroundStyle(active ? P.ink : P.ink2)
+                                    .padding(.horizontal, Theme.Space.s8)
+                                    .padding(.vertical, 5)
+                                    .background(
+                                        GlassSurfaceBackground(elevated: active, cornerRadius: Theme.Radius.chip)
+                                    )
+                            }
+                            .buttonStyle(TactilePressStyle())
+                        }
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: Theme.Space.s6) {
+                TextField("Display Name", text: $draftDisplayName, prompt: Text("e.g. Local Qwen3 or OpenRouter Sonnet"))
+                    .textFieldStyle(.roundedBorder)
+                TextField("Base URL", text: $draftBaseURL, prompt: Text("https://openrouter.ai/api/v1 or http://127.0.0.1:11434/v1"))
+                    .font(T.mono)
+                    .textFieldStyle(.roundedBorder)
+                TextField(
+                    "Model ID",
+                    text: $draftModelId,
+                    prompt: Text(selectedTemplate?.exampleModels.first ?? "e.g. qwen3:8b")
+                )
+                .font(T.mono)
+                .textFieldStyle(.roundedBorder)
+
+                HStack(spacing: Theme.Space.s8) {
+                    Picker("API Style", selection: $draftAPIStyle) {
+                        Text("OpenAI-Compatible").tag("openai-compatible")
+                        Text("Anthropic").tag("anthropic")
+                        Text("Gemini").tag("gemini")
+                    }
+                    .labelsHidden()
+                    .frame(width: 160)
+
+                    SecureField("API Key (optional, saved in Keychain)", text: $draftAPIKey)
+                        .textFieldStyle(.roundedBorder)
+                }
+
+                Text("Keys stay in your login Keychain via opaque account refs and are never written to preferences or JSON.")
+                    .font(T.caption).foregroundStyle(P.ink3)
+
+                if let draftError {
+                    Text(draftError).font(T.caption).foregroundStyle(P.cutaway)
+                }
+
+                HStack(spacing: Theme.Space.s8) {
+                    Button("Save Model") { saveDraftModel() }
+                        .buttonStyle(PrimaryButton())
+                    Button("Cancel") {
+                        withAnimation(Theme.Motion.snappy) {
+                            showingAddForm = false
+                            draftError = nil
+                            draftAPIKey = ""
+                        }
+                    }
+                    .buttonStyle(LinkButton(color: P.ink2))
+                    Spacer()
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(Theme.Space.s12)
+        .background(GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.card))
+    }
+
+    private func byoModelRow(_ model: BYOModelEntry) -> some View {
+        let hasKey = model.apiKeyRef.map { KeychainStore.has(account: $0) } ?? false
+        return HStack(spacing: Theme.Space.s8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: Theme.Space.s6) {
+                    Text(model.displayName).font(T.label).foregroundStyle(model.enabled ? P.ink : P.ink3)
+                    Text(model.modelId).font(T.mono).foregroundStyle(P.ink2).lineLimit(1)
+                    if hasKey {
+                        Text("Key in Keychain")
+                            .font(T.caption)
+                            .foregroundStyle(P.landed)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(
+                                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                                    .fill(P.landedSoft)
+                            )
+                    }
+                }
+                Text("\(model.baseURL) · \(model.apiStyle)")
+                    .font(T.caption).foregroundStyle(P.ink3).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer()
+            Toggle("", isOn: Binding(
+                get: { model.enabled },
+                set: { enabled in
+                    if let next = try? store.setEnabled(id: model.id, enabled: enabled) {
+                        customModels = next
+                    }
+                }
+            ))
+            .labelsHidden()
+            .toggleStyle(CanopySwitch())
+            .accessibilityLabel("Enable \(model.displayName)")
+
+            GlassActionButton(icon: "trash", tooltip: "Remove \(model.displayName)", destructive: true) {
+                removeModel(model)
+            }
+        }
+        .padding(.horizontal, Theme.Space.s8)
+        .padding(.vertical, Theme.Space.s6)
+        .background(GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.button))
+    }
+
+    private func reloadAll() {
+        providerTemplates = BYOProviderCatalog.load()
+        customModels = store.load()
+        refreshHarnesses()
+    }
+
+    private func refreshHarnesses() {
+        harnesses = HarnessCatalog.probe()
+    }
+
+    private func applyPreset(_ presetId: String) {
+        selectedPresetId = presetId
+        guard let preset = providerTemplates.first(where: { $0.id == presetId }) else { return }
+        draftBaseURL = preset.defaultBaseURL
+        draftAPIStyle = preset.apiStyle
+        if draftDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            draftDisplayName = preset.name
+        }
+        if draftModelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let sample = preset.exampleModels.first {
+            draftModelId = sample
+        }
+    }
+
+    private func saveDraftModel() {
+        let modelId = draftModelId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayName = draftDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let entryId = BYOModelEntry.makeId(providerId: selectedPresetId, modelId: modelId, displayName: displayName)
+        let rawKey = draftAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let keyAccount = rawKey.isEmpty ? nil : BYOModelEntry.makeKeychainAccount(for: entryId)
+
+        let draft = BYOModelEntry(
+            id: entryId,
+            displayName: displayName,
+            providerId: selectedPresetId,
+            baseURL: draftBaseURL,
+            modelId: modelId,
+            apiStyle: draftAPIStyle,
+            apiKeyRef: keyAccount,
+            enabled: true
+        )
+
+        switch draft.validated() {
+        case .failure(let err):
+            draftError = err.localizedDescription
+        case .success(let valid):
+            if let keyAccount, !rawKey.isEmpty {
+                guard KeychainStore.save(rawKey, account: keyAccount) else {
+                    draftError = "Could not save API key to Keychain. Try again."
+                    return
+                }
+            }
+            do {
+                customModels = try store.upsert(valid)
+                draftDisplayName = ""
+                draftModelId = ""
+                draftAPIKey = ""
+                draftError = nil
+                withAnimation(Theme.Motion.snappy) { showingAddForm = false }
+            } catch {
+                draftError = error.localizedDescription
+            }
+        }
+    }
+
+    private func removeModel(_ model: BYOModelEntry) {
+        if let keyRef = model.apiKeyRef {
+            KeychainStore.delete(account: keyRef)
+        }
+        if let next = try? store.remove(id: model.id) {
+            customModels = next
         }
     }
 }
