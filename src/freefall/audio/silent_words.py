@@ -14,13 +14,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
-RECORDER = (
-    Path(__file__).resolve().parents[3]
-    / "tools"
-    / "read-silently-mouthed-words-from-headphone-motion"
-    / "do-work"
-    / "record-headphone-motion.mjs"
-)
+from ..tools_root import root as tools_root
+
+RECORDER = tools_root() / "read-silently-mouthed-words-from-headphone-motion" / "do-work" / "record-headphone-motion.mjs"
 # Imports the recorder by its path (argv[1]), hands it the request on stdin, prints its answer as one JSON line.
 RUNNER = (
     "import { pathToFileURL } from 'node:url';"

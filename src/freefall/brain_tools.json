@@ -39,6 +39,8 @@
     },
     "audio-transcription": {
       "files": [
+        "do-work/hearing_rows.py",
+        "do-work/cloud_rows.py",
         "do-work/hear-on-the-neural-engine/Package.swift",
         "do-work/hear-on-the-neural-engine/Package.resolved",
         "do-work/hear-on-the-neural-engine/Sources/*/*.swift"
@@ -111,6 +113,14 @@
       "from": "registry",
       "files": [
         "do-work/serve_page.py"
+      ]
+    },
+    "read-silently-mouthed-words-from-headphone-motion": {
+      "files": [
+        "do-work/*.mjs",
+        "do-work/*.plist",
+        "do-work/*.swift",
+        "read-data/*"
       ]
     }
   },

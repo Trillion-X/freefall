@@ -438,6 +438,38 @@
       },
       "executable_files": [],
       "module_requests": "relative"
+    },
+    "audio-transcription": {
+      "at": "tools/audio-transcription",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/audio-transcription",
+        "commit": "f6cd6ad71c1bec03252a497b351141c97b54604a",
+        "paths": [
+          "do-work/cloud_rows.py",
+          "do-work/hear-on-the-neural-engine/Package.resolved",
+          "do-work/hear-on-the-neural-engine/Package.swift",
+          "do-work/hear-on-the-neural-engine/Sources/hear-on-the-neural-engine/main.swift",
+          "do-work/hearing_rows.py"
+        ]
+      },
+      "synced": true,
+      "copied_at_commit": "f6cd6ad71c1bec03252a497b351141c97b54604a",
+      "copied_at_files_blake3": "430b18a02e3b149f74a43cb0fd2ab9904273d70d8560a2dd61ddbc77184560ed",
+      "closure_blake3": "6d3cca682f6db07ca4a1fa8b9ada83c94cf3cca54313b116f914c756d853cb8d",
+      "needs_tools": [],
+      "files": {
+        "do-work/cloud_rows.py": "9e51e7cb551b162017df61b824b0748b1a26967706a8fc2b94f0e65ca31f9065",
+        "do-work/hear-on-the-neural-engine/Package.resolved": "c902d8c87a2076d0dcc5d1c7b7d9b3a5a45f3bc7fd8ac86d84a36be8e194f3d4",
+        "do-work/hear-on-the-neural-engine/Package.swift": "30fb82b922ac4a25242f55a14d82c9c7f1d9243d1986bc5ce0a5e6475ca73eea",
+        "do-work/hear-on-the-neural-engine/Sources/hear-on-the-neural-engine/main.swift": "485fd758bd41bb2c514d0a5d30282800eefc77ba12b87159ad5b8f54af47f708",
+        "do-work/hearing_rows.py": "de4640077eb5d4cd77d3edd86a328314051956cc06098b1099c2e4e16953db0e"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/audio-transcription"
+      },
+      "executable_files": []
     }
   },
   "module_requests": "relative",
