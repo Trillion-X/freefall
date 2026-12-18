@@ -72,6 +72,19 @@
         "produce_actor_rows.py",
         "sources.json"
       ]
+    },
+    "share-cursors-between-people-and-computers": {
+      "files": [
+        "do-work/rows.py",
+        "do-work/fingers.py",
+        "do-work/sync.py",
+        "read-data/*"
+      ]
+    },
+    "decide-when-a-person-finished-talking": {
+      "files": [
+        "do-work/*.py"
+      ]
     }
   },
     "decide-when-a-person-finished-talking": {
