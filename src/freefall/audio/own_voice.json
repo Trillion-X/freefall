@@ -1,0 +1,56 @@
+{
+  "owner": "tool:tell-our-own-voice-from-what-was-heard",
+  "tool_dir": "~/dev/tool-registry/tools/tell-our-own-voice-from-what-was-heard",
+  "timeout_s": 5,
+  "input": {
+    "settings": {
+      "spoken": {
+        "words": {
+          "say": "{title} {body}",
+          "ask": ""
+        },
+        "longest_body": 100000
+      },
+      "skip_word": "[0-9]",
+      "window_before_hours": 1,
+      "window_after_minutes": 1,
+      "min_words": 4,
+      "gram": 2,
+      "threshold": 0.8,
+      "matched_words_most": 10,
+      "stopwords": [],
+      "min_word_letters": 3,
+      "min_content_words": 4,
+      "min_found": 4,
+      "word_share": 0.8,
+      "word_window_before_minutes": 5,
+      "word_window_after_minutes": 1,
+      "sources": {
+        "notice": "notice {seq}",
+        "ask": "ask"
+      },
+      "evidence": "{source} {matched}",
+      "word_evidence": "{source} {matched}"
+    },
+    "notification_rows": {
+      "channels": [
+        {
+          "id": "voice",
+          "can": [
+            "speak"
+          ]
+        }
+      ],
+      "kinds": [
+        {
+          "id": "update",
+          "channels": {
+            "every": true,
+            "except": []
+          }
+        }
+      ],
+      "default_kind": "update"
+    }
+  }
+}

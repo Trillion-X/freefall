@@ -26,13 +26,18 @@ async def _no_stop():
     return None
 
 
+async def _no_own_voice(text):
+    """The fake speaker's own_voice(): nothing it says is ever heard back, so every utterance is the person's."""
+    return False
+
+
 def fake_speaker(said=None):
     """A stand-in for audio/speak.py Speaker with every attribute the brain reads: busy, own_voice, say, stop.
     `said` collects each line spoken, in order."""
     spoken = said if said is not None else []
     return SimpleNamespace(
         say=lambda text, voice=None, clock=None: spoken.append(text),
-        own_voice=lambda text: False,
+        own_voice=_no_own_voice,
         busy=False,
         speaking=False,
         stop=_no_stop,
