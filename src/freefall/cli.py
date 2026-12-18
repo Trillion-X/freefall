@@ -841,6 +841,7 @@ def watch_user_input(brain, executor, loop):
 
 async def _run_async(args, cfg: Config) -> int:
     from .act.backend import make_input_backend
+    from .act.agent_cursor import AgentCursor
     from .act.executor import Executor
     from .brain import Brain, BrainConfig, Printer, timing_table
     from .capture.backends import make_backend
@@ -890,7 +891,7 @@ async def _run_async(args, cfg: Config) -> int:
         return 2
     killswitch = KillSwitch()
     exec_backend = make_input_backend(live)
-    executor = Executor(exec_backend, clock, killswitch, live=live)
+    executor = Executor(exec_backend, clock, killswitch, live=live, cursor=AgentCursor() if live else None)
     call_soon = asyncio.get_running_loop().call_soon_threadsafe
 
     def capture_lost() -> None:

@@ -10,7 +10,8 @@ from io import BytesIO
 from PIL import Image
 from .. import draw, vendors
 from ..act.quartz import DryRunBackend
-from ..act.executor import Executor, ExecResult
+from ..act.executor import INPUT_VERBS, Executor, ExecResult
+from ..act.mapping import Mapping
 from ..brain.loop import STOPPED_BEFORE_SEND, Brain
 from .conversation import PLANNER_NAME
 from ..clock import ActionTiming
@@ -294,6 +295,14 @@ class WireSink(Executor):
         )
         if point := target(cmd, frame):
             item["target"] = point
+        if self.cursor is not None and cmd.verb in INPUT_VERBS:
+            # The brain's own screen: the acting AI's pointer goes to the act's point before it is sent.
+            point_xy = None
+            if point:
+                point_xy = Mapping.for_frame(frame).to_global(point["x"], point["y"])
+            cursor_error = await self.show_cursor(cmd, point_xy)
+            if cursor_error:
+                return ExecResult(cmd, error=cursor_error)
         if cmd.verb == "copy":
             # The picture is cut from the frame the model looked at, so it is
             # exactly what it asked for and nothing the client did not send.
