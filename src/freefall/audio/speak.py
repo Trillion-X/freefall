@@ -18,7 +18,7 @@ import time
 
 import httpx
 
-from .line_timing import ClockOffset, LineClock, keep_row
+from ..clock import ClockOffset, LineClock, keep_row
 from .stt import LocalURLError, loopback_url
 
 # A line's words stay recognisable this long after it ends: the transcript of an utterance that ended on its tail
