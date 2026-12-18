@@ -1349,6 +1349,9 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["parakeet:v3", "canary:180m-flash", "whisper:small", "whisper:turbo"],
     )
     speech.set_defaults(func=cmd_speech_model)
+    voice = sub.add_parser("voice-model", help="the voice model the voice gate runs: download, check or remove it")
+    voice.add_argument("action", choices=["install", "status", "remove"])
+    voice.set_defaults(func=cmd_voice_model)
     mcp = sub.add_parser("mcp", help="expose local brain tools over stdio or HTTP")
     mcp.add_argument("--http", metavar="127.0.0.1:8766")
     mcp.set_defaults(func=cmd_mcp)
@@ -1658,6 +1661,33 @@ def cmd_speech_model(args):
             raise local_speech.LocalSpeechError(local_speech.NO_RUNTIME)
         local_speech.install(args.model, progress)
     except local_speech.LocalSpeechError as exc:
+        print(f"error {exc}", flush=True)
+        return 1
+    print("ready", flush=True)
+    return 0
+
+
+def cmd_voice_model(args):
+    """Short lines, as speech-model prints them: "ready" or "missing" (status), "progress 0.42" then "ready" or
+    "error <why>" (install), "missing" after remove. The file is fetched once, pinned to one revision and hash-checked."""
+    from .audio import voice_model
+
+    if args.action == "remove":
+        try:
+            import shutil
+
+            shutil.rmtree(voice_model.folder(), ignore_errors=True)
+        except OSError as exc:
+            print(f"error {exc}", flush=True)
+            return 1
+        print("missing", flush=True)
+        return 0
+    if args.action == "status":
+        print("ready" if voice_model.installed() else "missing", flush=True)
+        return 0
+    try:
+        voice_model.install(lambda p: print(f"progress {p:.2f}", flush=True))
+    except Exception as exc:  # local_speech.LocalSpeechError carries the user's words
         print(f"error {exc}", flush=True)
         return 1
     print("ready", flush=True)
