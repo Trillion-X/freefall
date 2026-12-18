@@ -183,6 +183,15 @@
         "do-work/serve_page.py"
       ]
     },
+    "show-an-ai-as-a-living-face": {
+      "from": "registry",
+      "files": [
+        "do-work/blink.mjs",
+        "do-work/generated-shape.mjs",
+        "read-data/agent-shapes.json",
+        "read-data/emotions.json"
+      ]
+    },
     "read-silently-mouthed-words-from-headphone-motion": {
       "files": [
         "do-work/*.mjs",
