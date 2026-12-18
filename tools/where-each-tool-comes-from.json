@@ -44,6 +44,38 @@
       ],
       "module_requests": "relative"
     },
+    "know-who-is-in-this": {
+      "at": "tools/know-who-is-in-this",
+      "from": {
+        "registry": "https://github.com/kngf222/tool-registry.git",
+        "tool": "know-who-is-in-this"
+      },
+      "synced": true,
+      "copied_at_commit": "2a8b92fef2d305a7ff91be9d38c5c6bea6be073f",
+      "copied_at_files_blake3": "eb88c9ca03662050df64f9cf564c10f49dc2977b258bd21d5f9ce14af6feab92",
+      "closure_blake3": "83590406b32009b47ca9c62b93b46885d65cde35a3c04b4dcc03147ce20ff88f",
+      "needs_tools": [],
+      "files": {
+        "README.md": "dbf3158a3358e4ced7b7b2c176e2dbe82ac9eb2e2c36e57a78d8dc6ea30a4a17",
+        "do-work/arcface.py": "b0e2026b60aeaf25348adbd31a5d6175438187e8a6bbb0486c788f1d4a99df15",
+        "do-work/capture-an-enrolment-sample.py": "c820bf2959a21fb6829bf56a8cbfcfa1a6f0ceb8bb77cd673c9c34bd04bbf529",
+        "do-work/enrol-a-print.py": "a666a3a2c05326b721a318ff540e234c29e1709c90ce09fab322f20c6e7d59f0",
+        "do-work/measure.py": "4da6e38bc015b24ee76a627c03d04437585b4f810e301ca778adbee970e7f7db",
+        "kits/enrol-a-voice-or-face.json": "6a853768daafecd7e8589c99533e22e53fe6025f8b5567f86169e206952aac8f",
+        "moved-from.json": "ac28194ec31d23e2afa844b948343a99169fdf1b4df387c6ec65ed695be6c483",
+        "part.json": "662691283ac3d879b332ac724c449a4a23ce5371febc7777542c2b1312d850f8",
+        "read-data/who_is_in.py": "538104567937172313f30031f748d2a9f3fe5b624f8edbbdfbf4f73de2b26f9b",
+        "test/test_capture_enrolment_sample.py": "e82ae3fcc8fb76f9b6ab75094cecc8d817a1ed667ae3746526c584d9cdf85ccf",
+        "test/test_who_is_in.py": "a19696996461e23e1b39f10e4bee6d126f00e74a1b16e5166338c34290af6dc8",
+        "what-this-tool-does-and-how-to-run-it.json": "7127358f12461659b4493ec1be3a60f4ac9a9c27e2a390e0a04700d9626beab7"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/trillion-workshop.git",
+        "path": "tools/know-who-is-in-this"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
     "read-silently-mouthed-words-from-headphone-motion": {
       "at": "tools/read-silently-mouthed-words-from-headphone-motion",
       "from": {
@@ -84,5 +116,6 @@
       "module_requests": "relative"
     }
   },
-  "module_requests": "relative"
+  "module_requests": "relative",
+  "registry": "https://github.com/kngf222/tool-registry.git"
 }
