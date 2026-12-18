@@ -67,3 +67,27 @@ def test_clock_offset_is_the_median_of_the_last_32_samples():
     # the first 8 samples (offset 100) have left the window of 32; the median of the rest is 5
     assert len(offset.samples) == 32
     assert offset.value() == 5.0
+
+
+def test_clock_sync_is_answered_with_the_brain_clock_and_kept_as_a_sample():
+    import asyncio
+    import json
+    from unittest.mock import AsyncMock
+
+    import pytest
+
+    from freefall.config import Config
+    from freefall.server.session import Session
+
+    s = Session(Config(stt="openai-compatible:test"))
+    s.emit = AsyncMock()
+    try:
+        asyncio.run(s.receive(json.dumps({"type": "clock.sync", "data": {"app": 123.5}})))
+        args, kwargs = s.emit.await_args
+        assert args == ("clock.sync.reply",)
+        assert kwargs["app"] == 123.5 and kwargs["brain"] > 0
+        assert len(s.clock_offset.samples) == 1
+        with pytest.raises(ValueError):
+            asyncio.run(s.receive(json.dumps({"type": "clock.sync", "data": {"app": "x"}})))
+    finally:
+        asyncio.run(s.close())
