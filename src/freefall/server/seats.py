@@ -9,12 +9,15 @@ server's list.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import sys
 import threading
 import urllib.request
 from pathlib import Path
+
+from .. import tools_root
 
 NAMES_PATH = Path(os.path.expanduser("~/.config/freefall/seat-names.json"))
 SEATS_PATH = Path(os.path.expanduser("~/.config/freefall/seats.json"))
@@ -31,42 +34,17 @@ def load_voices(base_url: str) -> list[dict]:
     return [{"id": v["id"], "sex": v.get("sex")} for v in data.get("voices", []) if not v.get("paid")]
 
 
-class Seats:
-    def __init__(self, store: Path, names: list[dict], voices: list[dict]):
-        self.store = Path(store)
-        self.names = names
-        self.voices = voices
-        self.seats: dict[str, dict] = json.loads(self.store.read_text()) if self.store.exists() else {}
+def _seats_program():
+    path = tools_root.root() / "give-each-ai-a-name-and-voice" / "do-work" / "seats.py"
+    spec = importlib.util.spec_from_file_location("freefall_tool_seats", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
-    def save(self) -> None:
-        self.store.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.store.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.seats, indent=2, ensure_ascii=False) + "\n")
-        os.replace(tmp, self.store)
 
-    def assign(self, key: str, live=()) -> dict:
-        if key in self.seats:
-            return self.seats[key]
-        taken_names = {seat["name"] for seat in self.seats.values()}
-        name = next((n for n in self.names if n["name"] not in taken_names), None)
-        if name is None:
-            raise ValueError("every name on the seat names list is held; add a name to seat-names.json")
-        held = {self.seats[k]["voice"] for k in live if k in self.seats}
-        used = {seat["voice"] for seat in self.seats.values()}
-
-        def pick(same_sex: bool):
-            return next((v["id"] for v in self.voices
-                         if v["id"] not in held and v["id"] not in used
-                         and (not same_sex or (name["sex"] and v["sex"] == name["sex"]))), None)
-
-        voice = pick(True) or pick(False)
-        if voice is None:
-            voice = next((v["id"] for v in self.voices if v["id"] not in held), None)
-        if voice is None:
-            raise ValueError("every voice is held by a live seat")
-        self.seats[key] = {"name": name["name"], "voice": voice}
-        self.save()
-        return self.seats[key]
+def Seats(store: Path, names: list[dict], voices: list[dict]):
+    """The seat pick, from the tool give-each-ai-a-name-and-voice."""
+    return _seats_program().Seats(store, names, voices)
 
 
 def from_config(base_url: str, names_path: Path = NAMES_PATH, store: Path = SEATS_PATH):

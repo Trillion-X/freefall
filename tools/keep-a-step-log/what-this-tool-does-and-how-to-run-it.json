@@ -1,0 +1,6 @@
+{
+  "what": "Keeps one row per act a room runs (time, AI, step, point, outcome, refusal, reason) in the person's database table and reads a day's rows back.",
+  "how_to_run": "from step_log import StepLog, psql_runner; StepLog(psql_runner(reader, helper, database)).keep(...)",
+  "storage": "read-data/step-log.json: database and table; the schema is migrations/001-room-steps.sql",
+  "owner_reason": "No registry tool kept step rows (grep StepLog and steps- in tools: none). The rows go to the person's database, not disk, per the rule that records go to Postgres rows."
+}

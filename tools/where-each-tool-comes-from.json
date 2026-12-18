@@ -339,6 +339,105 @@
       },
       "executable_files": [],
       "module_requests": "relative"
+    },
+    "give-each-ai-a-name-and-voice": {
+      "at": "tools/give-each-ai-a-name-and-voice",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/give-each-ai-a-name-and-voice",
+        "commit": "61cb28a3d1baa38a806abaecf642fba04710d38e"
+      },
+      "synced": true,
+      "copied_at_commit": "61cb28a3d1baa38a806abaecf642fba04710d38e",
+      "copied_at_files_blake3": "30ad68706547d02e9c346c97833e5ddbe4cfaa38c7077b06bfbc1af5a34cdbf9",
+      "closure_blake3": "9868631d48a8dfefdac2bbeac4f21a3e0e5b750ec424e5aeca3572f3536198a6",
+      "needs_tools": [],
+      "files": {
+        "README.md": "9c2e2da7022287f9fe203067f3673cbd031bd66e91d8c9d9249bb5e2c3c4be06",
+        "do-work/seats.py": "c899ef0b36a2e847a9d7e56e1a46a6181b2b1be42d451d21c532540ca08032e5",
+        "what-this-tool-does-and-how-to-run-it.json": "a9449ab57d940285996858cca6c73543252e39409c9d0576592475f71aaf9506"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/give-each-ai-a-name-and-voice"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
+    "keep-a-step-log": {
+      "at": "tools/keep-a-step-log",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/keep-a-step-log",
+        "commit": "61cb28a3d1baa38a806abaecf642fba04710d38e"
+      },
+      "synced": true,
+      "copied_at_commit": "61cb28a3d1baa38a806abaecf642fba04710d38e",
+      "copied_at_files_blake3": "04475ccf8778eee0db3f6b9c7f523335abe35a64eb6351c565b0cc59bac8afe1",
+      "closure_blake3": "ef2152a97f25eb843d0f17598b7f0e1b98dafd2cbe48decec707e0d2a43adeb5",
+      "needs_tools": [],
+      "files": {
+        "README.md": "db5ab5e0014ef59f2efa39fce4d39fd227c288d343deed507740afa6612261f7",
+        "do-work/step_log.py": "86284d83f0d623fbf96709a4e6e7b0a1180f6230ff836a9ca83f21e0436cd8f1",
+        "migrations/001-room-steps.sql": "b5a0ba4815a4af6f3740e74cee2c8cb1ba28e54b0d36153292c43105ca2583cd",
+        "read-data/step-log.json": "d734621daf9ce65a85ac46cca4f5db6938334dd5ec9eb7a4ec5e01e2a3a480d6",
+        "what-this-tool-does-and-how-to-run-it.json": "b2a6f16f085d63ba84f5a61f5d12950cbef873f6b3c20e9327fc64ff93a37a87"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/keep-a-step-log"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
+    "serve-a-page-on-this-computer-with-a-token": {
+      "at": "tools/serve-a-page-on-this-computer-with-a-token",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/serve-a-page-on-this-computer-with-a-token",
+        "commit": "61cb28a3d1baa38a806abaecf642fba04710d38e"
+      },
+      "synced": true,
+      "copied_at_commit": "61cb28a3d1baa38a806abaecf642fba04710d38e",
+      "copied_at_files_blake3": "d6d6a6061c94740beff579ee0e182b241c9c463000d31d6e47fef7aa1cd2f4ea",
+      "closure_blake3": "7acfbd6e5947d350bbca33a691a916835afb12ab7162d848c1235fe09bf46066",
+      "needs_tools": [],
+      "files": {
+        "README.md": "24721b7c042afb952acfba1522059479dfebe9d784694dfabaf20eb6546fbcc9",
+        "do-work/serve_page.py": "185d0be4e976bda3b0e8f181aafecf419a9c11b0bc46d88af9924e404e34efd1",
+        "what-this-tool-does-and-how-to-run-it.json": "f929032504dd3faba79665d8ba72ec489c65699196d8896c1a7412ff5fc23db6"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/serve-a-page-on-this-computer-with-a-token"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
+    "run-sql-in-my-database": {
+      "at": "tools/run-sql-in-my-database",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/run-sql-in-my-database",
+        "commit": "b6e04d33557a798802e7fff8943282c2a9c8d7c2",
+        "paths": [
+          "do-work/with-the-held-password.py"
+        ]
+      },
+      "synced": true,
+      "copied_at_commit": "b6e04d33557a798802e7fff8943282c2a9c8d7c2",
+      "copied_at_files_blake3": "e26bcb8cfd6c1cb60f0180f78da8962c1459709dc4866c0777bd7282605a0841",
+      "closure_blake3": "9e1f453455feef1a0834797c2a06445705980bb2790c26a54755030c85715548",
+      "needs_tools": [],
+      "files": {
+        "do-work/with-the-held-password.py": "c93ae301e5c60f11f6985d882fec2315456cdb5db36870be050ec45b18d2cf69"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/run-sql-in-my-database"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
     }
   },
   "module_requests": "relative",

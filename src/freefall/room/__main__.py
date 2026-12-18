@@ -19,7 +19,7 @@ from .ask import answer
 from .comments import keep_comment
 from .page import render
 from .serve import serve
-from .steps import StepLog
+from .step_log import StepLog
 
 
 def main(argv: list[str] | None = None) -> int:

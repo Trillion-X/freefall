@@ -92,11 +92,31 @@
       "files": [
         "do-work/*.py"
       ]
-    }
-  },
-    "decide-when-a-person-finished-talking": {
+    },
+    "give-each-ai-a-name-and-voice": {
+      "from": "registry",
       "files": [
-        "do-work/*.py"
+        "do-work/seats.py"
+      ]
+    },
+    "keep-a-step-log": {
+      "from": "registry",
+      "files": [
+        "do-work/step_log.py",
+        "read-data/step-log.json",
+        "migrations/001-room-steps.sql"
+      ]
+    },
+    "serve-a-page-on-this-computer-with-a-token": {
+      "from": "registry",
+      "files": [
+        "do-work/serve_page.py"
       ]
     }
+  },
+  "decide-when-a-person-finished-talking": {
+    "files": [
+      "do-work/*.py"
+    ]
+  }
 }
