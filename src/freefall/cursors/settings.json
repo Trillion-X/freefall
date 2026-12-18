@@ -22,6 +22,11 @@
     "close": 0.3,
     "open": 0.45
   },
+  "person": {
+    "name": null,
+    "name_missing_label": "you",
+    "_finding": "V50 finding for the V26 People enrolment: the person database's person table holds 162 rows, none with the signed-in person's name (all placeholder labels, checked Dec 18 2026 00:44 CST), and the shared persons table is empty. The gateway names the signed-in person by issuer and subject through the account identity files; no name is stored there."
+  },
   "smooth": 0.5,
   "grab_radius_points": 90,
   "mode": "virtual"
