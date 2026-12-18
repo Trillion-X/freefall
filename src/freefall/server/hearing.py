@@ -34,6 +34,8 @@ from typing import Callable
 # now would answer something the person said long ago (Dec 17 2026: lines from 10 PM the night before were handed
 # out at 12:15 PM as if new).
 FRESH_S = float(json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["fresh_s"])
+# The question said when a spoken name fits two live AIs (src/freefall/hearing.json `ask_which`).
+ASK_WHICH = json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["ask_which"]
 
 # An agent that has not called the brain for this long is gone (its chat
 # closed): what the user says next goes to someone else, or to the planner.
@@ -229,8 +231,26 @@ class Hearing:
         waiting = [x for x in listeners if x.waiting] or listeners
         return max(waiting, key=lambda x: x.active), None
 
+    def which_one(self, text: str) -> list[str] | None:
+        """The live listeners the first spoken name fits, when two or more of them listen under that same name
+        (V7.2): the person is asked which one, and nothing is picked. None when no listener's name is spoken or
+        only one listener answers to it."""
+        listeners = self.alive()
+        named = [(m.start(), -len(x.name), x) for x in listeners if x.name and (m := name_pattern(x.name).search(text))]
+        if not named:
+            return None
+        first = min(named, key=lambda n: n[:2])[2].name
+        same = [x for x in listeners if x.name == first]
+        if len(same) < 2:
+            return None
+        return [f"{x.name} ({x.kind or 'agent'})" for x in same]
+
     def deliver(self, text: str, named_only: bool = False) -> dict | None:
-        """Queue `text` for its addressee; the utterance, or None when no agent listens (or none is named)."""
+        """Queue `text` for its addressee; the utterance, or None when no agent listens (or none is named). A name
+        two live listeners share is not queued: the result carries `ask` (the names) and `say` (the question)."""
+        ask = self.which_one(text)
+        if ask is not None:
+            return dict(text=text, to=None, ask=ask, say=ASK_WHICH.format(names=" or ".join(ask)))
         target = self.addressee(text, named_only)
         if target is None:
             return None
