@@ -18,6 +18,7 @@ import time
 
 import httpx
 
+from . import output_device
 from .line_timing import ClockOffset, LineClock, keep_row
 from .stt import LocalURLError, loopback_url
 
@@ -120,6 +121,8 @@ class Speaker:
             self.say(text, voice, clock)
 
     async def _say(self, text: str, voice: str, clock: LineClock | None = None) -> None:
+        info = output_device.route()  # read on every reply (V8.1): this Mac's output route and its latency terms
+        print(f"[freefall] reply route: {info}", file=sys.stderr, flush=True)
         body = {"input": text, **({"voice": voice} if voice else {})}
         async with self._lock:
             try:
