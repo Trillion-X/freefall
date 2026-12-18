@@ -20,7 +20,7 @@ from pathlib import Path
 import blake3
 
 # The name the planner's own `say` lines go by in voices.set and in these rows.
-PLANNER_NAME = "Freefall"
+PLANNER_NAME = "xdive"
 
 
 def audio_identity(pcm: bytes) -> str:

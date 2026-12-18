@@ -1,6 +1,7 @@
-// Agent cursor colours. Each agent family has a theme colour it takes first: Claude coral red,
-// DeepSeek blue, GPT/Codex purple, WorkBuddy green, Grok a rainbow gradient. A cursor falls back
-// to another colour only when its theme colour is already on screen on another active cursor.
+// Actor cursor colours. Each known family has a theme colour it takes first: xdive indigo,
+// Claude coral red, DeepSeek blue, GPT/Codex purple, WorkBuddy green, Grok a rainbow gradient.
+// A cursor falls back to another colour only when its theme colour is already on screen on another
+// active cursor. Any actor can override its colour/fill/shape at runtime via `style` or `skin`.
 import SwiftUI
 
 struct CursorTint: Equatable {
@@ -21,6 +22,7 @@ struct CursorTint: Equatable {
 
     private static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
 
+    static let xdive = CursorTint(id: "xdive", color: rgb(0.39, 0.40, 0.95), gradient: nil)
     static let claude = CursorTint(id: "claude", color: rgb(0.88, 0.42, 0.28), gradient: nil)
     static let deepseek = CursorTint(id: "deepseek", color: rgb(0.30, 0.42, 0.98), gradient: nil)
     static let gpt = CursorTint(id: "gpt", color: rgb(0.56, 0.32, 0.86), gradient: nil)
@@ -39,9 +41,10 @@ struct CursorTint: Equatable {
         CursorTint(id: "slate", color: rgb(0.42, 0.48, 0.58), gradient: nil),
     ]
 
-    /// The theme colour of the agent's family, or nil for an agent without one.
+    /// The theme colour of the actor's family, or nil for an actor without one.
     static func theme(for agent: String) -> CursorTint? {
         let name = agent.lowercased()
+        if name.contains("xdive") { return .xdive }
         if name.contains("claude") { return .claude }
         if name.contains("deepseek") { return .deepseek }
         if name.contains("gpt") || name.contains("codex") || name.contains("openai") { return .gpt }
@@ -55,11 +58,11 @@ struct CursorTint: Equatable {
     static func assign(agent: String, taken: [CursorTint]) -> CursorTint {
         let first = preferred(for: agent)
         if !taken.contains(first) { return first }
-        let order = fallbacks + [.claude, .deepseek, .gpt, .workbuddy]
+        let order = fallbacks + [.xdive, .claude, .deepseek, .gpt, .workbuddy]
         return order.first(where: { !taken.contains($0) }) ?? first
     }
 
-    /// The colour an agent shows when it is alone on screen.
+    /// The colour an actor shows when it is alone on screen.
     static func preferred(for agent: String) -> CursorTint {
         if let theme = theme(for: agent) { return theme }
         let hash = agent.unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }

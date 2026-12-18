@@ -1,4 +1,4 @@
-// Freefall's cursor overlay has no language switching: the root is the content itself.
+// The cursor overlay has no language switching: the root is the content itself.
 import SwiftUI
 
 struct LocalizedRoot<Content: View>: View {

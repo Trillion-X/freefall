@@ -538,7 +538,7 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
     )
 
     async def sentences(row, text, name):
-        assert row["answerer"]["model"] == "answerer-y" and name == "Freefall"
+        assert row["answerer"]["model"] == "answerer-y" and name == "xdive"
         yield "Yes, I hear you."
         yield "It is ten past three."
 
@@ -585,8 +585,8 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
                 ]
                 assert [(r["speaker"], r["name"], r["text"]) for r in rows] == [
                     ("person", "Clive", "Clive, can you hear me"),
-                    ("ai", "Freefall", "Yes, I hear you."),
-                    ("ai", "Freefall", "It is ten past three."),
+                    ("ai", "xdive", "Yes, I hear you."),
+                    ("ai", "xdive", "It is ten past three."),
                     ("ai", "Clive", "Here is the real answer."),
                 ]
                 assert len({r["session"] for r in rows}) == 1 and all(r["at"][-6] in "+-" for r in rows)
