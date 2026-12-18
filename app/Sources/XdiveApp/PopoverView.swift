@@ -323,108 +323,63 @@ struct PopoverView: View {
         }
     }
 
-    /// Plain-human Trillion X attention glance ("Needs you 0" / "Needs you 1") —
-    /// consistent monochrome glass badge with top specular inset rim (zero brown/orange mud).
+    /// Plain-human Trillion X attention glance with number BEFORE text ("0 need you" / "1 needs you") —
+    /// reads naturally in English without awkward trailing zero badges.
     private var needsYouIndicator: some View {
         let count = needsYouCount
         let hasItems = count > 0
+        let verb = count == 1 ? "needs you" : "need you"
         return HStack(spacing: 6) {
-            Text("Needs you")
-                .font(.system(size: 11.5, weight: hasItems ? .semibold : .medium))
-                .foregroundStyle(hasItems ? P.ink : P.ink2)
             Text("\(count)")
                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
                 .foregroundStyle(hasItems ? P.ink : P.ink2)
                 .padding(.horizontal, 6)
                 .frame(height: 20)
                 .glassControlFace(elevated: hasItems, cornerRadius: Theme.Radius.chip)
+            Text(verb)
+                .font(.system(size: 11.5, weight: hasItems ? .semibold : .medium))
+                .foregroundStyle(hasItems ? P.ink : P.ink2)
         }
         .help(hasItems ? "\(count) item waiting for your press" : "Nothing needs you")
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Needs you: \(count)")
+        .accessibilityLabel("\(count) \(verb)")
     }
 
-    // MARK: - Hero Command Well (the single focal jewel; 12pt outer − 6pt inset = 6pt inner)
+    // MARK: - Hero Voice Action (zero blank chatbot input box, zero redundant mic button)
 
     var askField: some View {
-        let wellShape = RoundedRectangle(cornerRadius: Theme.Radius.field, style: .continuous)
-        let innerShape = RoundedRectangle(cornerRadius: Theme.Radius.innerControl, style: .continuous)
         let isActiveMic = state.listening
-        return HStack(spacing: 9) {
-            Button { isActiveMic ? state.stopListening() : state.startListening() } label: {
-                ZStack {
-                    innerShape.fill(isActiveMic ? P.canopy : (micHovered ? P.glassHover : P.glassElevated))
-                    if isActiveMic {
-                        innerShape.fill(LinearGradient(colors: [P.buttonSheenTop, P.buttonSheenBottom], startPoint: .top, endPoint: .bottom))
-                        innerShape.strokeBorder(P.buttonEdge, lineWidth: 0.75)
-                    } else {
-                        GlassSurfaceBackground(elevated: true, hovered: micHovered, cornerRadius: Theme.Radius.innerControl)
-                    }
-                    Image(systemName: isActiveMic ? "waveform" : "mic.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(isActiveMic ? P.buttonPrimaryText : P.ink)
+        let shortcut = state.companion.talk.display
+        let labelText = isActiveMic ? "Listening…" : "Hold to talk"
+        return Button {
+            isActiveMic ? state.stopListening() : state.startListening()
+        } label: {
+            HStack(spacing: 10) {
+                if isActiveMic {
+                    Circle()
+                        .fill(P.canopy)
+                        .frame(width: 7, height: 7)
                 }
-                .frame(width: 32, height: 32)
-                .shadow(color: isActiveMic ? P.canopy.opacity(0.32) : P.buttonContact.opacity(0.45), radius: isActiveMic ? 5 : 1, y: isActiveMic ? 2 : 0.5)
-                .contentShape(innerShape)
-            }
-            .buttonStyle(TactilePressStyle())
-            .onHover { micHovered = $0 }
-            .accessibilityLabel(isActiveMic ? "Stop listening" : "Talk")
-            .help("Talk: \(state.companion.talk.display) · \(state.talkMode.name)")
-
-            if shotStatic {
-                Text(state.draft.isEmpty ? "Ask xdive…" : state.draft)
-                    .font(.system(size: 13.5, weight: .regular))
-                    .foregroundStyle(state.draft.isEmpty ? P.ink3 : P.ink)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                TextField("Ask xdive…", text: $state.draft)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13.5, weight: .regular))
+                Text(labelText)
+                    .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(P.ink)
-                    .focused($askFocused)
-                    .onSubmit { state.ask(state.draft) }
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(shortcut)
+                    .font(T.mono.weight(.semibold))
+                    .foregroundStyle(isActiveMic ? P.ink : P.ink2)
+                    .padding(.horizontal, 8)
+                    .frame(height: 24)
+                    .glassControlFace(elevated: true, cornerRadius: Theme.Radius.innerControl)
             }
-
-            if hasDraft {
-                Button { state.ask(state.draft) } label: {
-                    ZStack {
-                        innerShape.fill(P.canopy)
-                        innerShape.fill(LinearGradient(colors: [P.buttonSheenTop, P.buttonSheenBottom], startPoint: .top, endPoint: .bottom))
-                        innerShape.strokeBorder(P.buttonEdge, lineWidth: 0.75)
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 11.5, weight: .bold))
-                            .foregroundStyle(P.buttonPrimaryText)
-                    }
-                    .frame(width: 32, height: 32)
-                    .shadow(color: P.canopy.opacity(0.28), radius: 4, y: 1.5)
-                    .contentShape(innerShape)
-                }
-                .buttonStyle(TactilePressStyle())
-                .accessibilityLabel("Send")
-                .help("Send (Return)")
-                .transition(.scale(scale: 0.85).combined(with: .opacity))
-            } else {
-                Text(state.companion.talk.display)
-                    .font(T.mono.weight(.medium))
-                    .foregroundStyle(P.ink3)
-                    .padding(.trailing, 4)
-                    .help("Hold \(state.companion.talk.display) to talk (\(state.talkMode.name.lowercased()))")
-                    .accessibilityHidden(true)
-            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .glassControlFace(elevated: isActiveMic, hovered: micHovered, cornerRadius: Theme.Radius.field)
         }
-        .padding(.horizontal, 6)
-        .frame(height: 44)
-        .background(wellShape.fill(P.glassWell))
-        .overlay(
-            wellShape.strokeBorder(
-                askFocused ? P.focusBorder : P.glassBorder.opacity(0.65),
-                lineWidth: askFocused ? 1.25 : 0.5
-            )
-        )
-        .animation(.easeOut(duration: 0.16), value: hasDraft)
+        .buttonStyle(TactilePressStyle())
+        .onHover { micHovered = $0 }
+        .accessibilityLabel(isActiveMic ? "Stop listening" : "Hold \(shortcut) to talk")
+        .help(isActiveMic ? "Click or release \(shortcut) to stop" : "Click or hold \(shortcut) to talk (\(state.talkMode.name.lowercased()))")
     }
 
     // MARK: - Progressive Disclosure Power Drawer (calm 2-row rhythm, unified glass surface)
