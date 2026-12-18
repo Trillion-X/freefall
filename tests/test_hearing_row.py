@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from freefall.audio import hearing_row
-from freefall.audio.hearing_row import HearingError, HearingTranscription, _to_16k, entry, problem
+from freefall.audio.hearing_row import HearingError, HearingTranscription, _to_16k, entries, problem
 
 
 CACHE = Path.home() / ".cache/huggingface/hub/models--mlx-community--parakeet-tdt-0.6b-v3"
@@ -22,13 +22,13 @@ def _routes(path: Path, hearing=None) -> str:
 
 
 def test_the_row_names_the_model_and_refuses_a_row_without_one(tmp_path):
-    with pytest.raises(HearingError, match="hearing entry"):
-        entry(_routes(tmp_path / "routes.json"))
+    with pytest.raises(HearingError, match="hearing list"):
+        entries(_routes(tmp_path / "routes.json"))
 
 
-def test_the_row_entry_is_read_with_its_runner_model_and_revision(tmp_path):
+def test_the_row_entries_are_read_in_order_with_runner_model_and_revision(tmp_path):
     h = {"runner": "parakeet-mlx", "model": "mlx-community/parakeet-tdt-0.6b-v3", "revision": "abc"}
-    assert entry(_routes(tmp_path / "routes.json", h)) == h
+    assert entries(_routes(tmp_path / "routes.json", [h])) == [h]
 
 
 def test_a_cache_at_another_revision_is_refused(tmp_path, monkeypatch):
@@ -51,7 +51,7 @@ def test_a_short_utterance_is_empty_without_the_model(tmp_path, monkeypatch):
     def no_model(h, samples):
         raise AssertionError("the model must not run for a short utterance")
 
-    monkeypatch.setattr(hearing_row, "_hear", no_model)
+    monkeypatch.setattr(hearing_row, "_parakeet_mlx", no_model)
     assert asyncio.run(HearingTranscription(path).transcribe(b"\x00\x00" * 800, 24000)) == ""
 
 
@@ -67,7 +67,7 @@ def test_real_model_on_this_mac_measures_a_line(tmp_path):
         },
     }
     stt = HearingTranscription(_routes(tmp_path / "routes.json", h))
-    assert stt._why is None, stt._why
+    assert stt._why == [None], stt._why
     asyncio.run(stt.warm())
     text = asyncio.run(stt.transcribe(b"\x00\x00" * 16000, 16000))
     assert isinstance(text, str)

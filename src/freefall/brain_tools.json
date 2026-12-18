@@ -24,6 +24,12 @@
         "do-work/hear-on-the-neural-engine/Package.resolved",
         "do-work/hear-on-the-neural-engine/Sources/*/*.swift"
       ]
+    },
+    "route-model-calls": {
+      "from": "registry",
+      "files": [
+        "src/model-routes.json"
+      ]
     }
   }
 }

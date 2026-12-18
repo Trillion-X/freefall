@@ -186,20 +186,13 @@ import Testing
         #expect(BrainLaunch.Voice(answerRoutes: "/p/r.json").serveArguments == [])  // the routes file alone turns nothing on
     }
 
-    @Test func theAnswerRoutesFileIsReadFromTheEntryTheEngineKeeps() {
-        let at = "/home/installed/workshop/abc"
-        let entry = Data(#"{"label":"workshop","packages":"tools","place":{"at":"\#(at)"}}"#.utf8)
-        let other = Data(#"{"label":"saved-tools","place":{"at":"/home/saved"}}"#.utf8)
-        let routes = at + "/tools/route-model-calls/src/model-routes.json"
-        let files: [String: Data] = ["/p/a/tool-places/saved-tools.json": other, "/p/b/tool-places/workshop.json": entry]
-        // The first person has no workshop entry; the second names the tree, whose routes file exists.
-        #expect(BrainLaunch.answerRoutesFile(personFolders: ["/p/a", "/p/b"], read: { files[$0] },
-                                             exists: { $0 == routes }) == routes)
-        // An entry whose tree holds no routes file, or no entry at all, gives nil: the Whisper server stays.
-        #expect(BrainLaunch.answerRoutesFile(personFolders: ["/p/b"], read: { files[$0] }, exists: { _ in false }) == nil)
-        #expect(BrainLaunch.answerRoutesFile(personFolders: ["/p/a"], read: { files[$0] }, exists: { _ in true }) == nil)
-        let relative = Data(#"{"label":"workshop","place":{"at":"relative/tree"}}"#.utf8)
-        #expect(BrainLaunch.answerRoutesFile(personFolders: ["/p/c"], read: { _ in relative }, exists: { _ in true }) == nil)
+    @Test func theAnswerRoutesFileIsTheOneStagedInTheBundle() {
+        let bundle = "/Applications/Freefall.app"
+        let routes = bundle + "/Contents/Resources/brain/tools/route-model-calls/src/model-routes.json"
+        #expect(BrainLaunch.bundledAnswerRoutesFile(bundlePath: bundle, exists: { $0 == routes }) == routes)
+        // No staged row, or a relative bundle path: nil, and the Whisper server stays.
+        #expect(BrainLaunch.bundledAnswerRoutesFile(bundlePath: bundle, exists: { _ in false }) == nil)
+        #expect(BrainLaunch.bundledAnswerRoutesFile(bundlePath: "relative/Freefall.app", exists: { _ in true }) == nil)
     }
 
     @Test func voiceLanguagesStillReachTheCommand() throws {

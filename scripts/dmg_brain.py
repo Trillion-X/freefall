@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -401,7 +402,12 @@ def stage_tools(brain: Path, root: Path = ROOT) -> list[str]:
     rows = json.loads((root / "src" / "freefall" / "brain_tools.json").read_text(encoding="utf-8"))["tools"]
     copied = []
     for name, row in rows.items():
-        source = root / "tools" / name
+        # `from: registry` rows are the tool registry's copy (private data lives there, never in this public repo):
+        # FREEFALL_TOOL_REGISTRY names the registry checkout; by default it is the registry under the build machine's home.
+        if row.get("from") == "registry":
+            source = Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or Path.home() / "dev" / "tool-registry") / "tools" / name
+        else:
+            source = root / "tools" / name
         for pattern in row["files"]:
             matches = sorted(p for p in source.glob(pattern) if p.is_file())
             if not matches:
@@ -422,15 +428,23 @@ def build_neural_engine(brain: Path) -> Path:
     """Build the hearing server (the brain's neural-engine row entry) from its staged Swift source, with this Mac's
     Swift toolchain, into the app at brain/tools/<NEURAL_ENGINE>/hear-on-the-neural-engine. The build folder is removed."""
     pkg = brain / "tools" / NEURAL_ENGINE
-    scratch = pkg / ".build"
-    subprocess.run(
-        ["swift", "build", "-c", "release", "--package-path", str(pkg), "--scratch-path", str(scratch)],
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
-    binary = pkg / "hear-on-the-neural-engine"
-    shutil.copy2(scratch / "release" / "hear-on-the-neural-engine", binary)
-    shutil.rmtree(scratch, ignore_errors=True)
+    # The build folder lives outside the checkout and the home folder: the compiler writes its build root into the
+    # binary (a resource-bundle path), and the app's leak check refuses build paths inside the app.
+    # The compiler records each source file's path in the binary, so the package is built from a copy in a temporary
+    # folder: the checkout's path and the home folder never reach the binary.
+    work = Path(tempfile.mkdtemp(prefix="neural-engine-build-"))
+    try:
+        src = work / "src"
+        shutil.copytree(pkg, src, ignore=shutil.ignore_patterns(".build"))
+        subprocess.run(
+            ["swift", "build", "-c", "release", "--package-path", str(src), "--scratch-path", str(work / "out")],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        binary = pkg / "hear-on-the-neural-engine"
+        shutil.copy2(work / "out" / "release" / "hear-on-the-neural-engine", binary)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
     log(f"brain tools: built {binary.relative_to(brain)}")
     return binary
 
