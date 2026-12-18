@@ -105,32 +105,39 @@ class Bridge:
             return None
         return reader, writer, None
 
-    async def stay_present(self, retry_s: float = 2.0):
+    async def stay_present(self, retry_s: float = 0.1, max_retry_s: float = 2.0):
         """Hold one `present` connection to the brain while this MCP server runs, so the brain knows this chat is
-        open and wakes it when the person speaks to it; opened again whenever the brain (re)starts."""
+        open and wakes it when the person speaks to it; opened again whenever the brain (re)starts. The first retry
+        comes `retry_s` after a connection ends (a restarted brain is found at once); while no brain answers, the
+        wait doubles up to `max_retry_s`."""
+        delay = retry_s
         while True:
             conn = await self._open()
-            if conn is not None:
-                reader, writer, token = conn
-                request = dict(
-                    op="present",
-                    client=self.client,
-                    kind=self.last_kind,
-                    where=self.where,
-                    name=self.last_name,
-                    ago_s=time.monotonic() - self.last_call,
-                )
-                if token is not None:
-                    request["token"] = token
-                try:
-                    writer.write(json.dumps(request).encode() + b"\n")
-                    await writer.drain()
-                    while await reader.read(1024):
-                        pass  # the brain keeps it open until it exits
-                except (ConnectionError, OSError):
-                    pass
-                finally:
-                    writer.close()
+            if conn is None:
+                await asyncio.sleep(delay)
+                delay = min(max_retry_s, delay * 2)
+                continue
+            delay = retry_s
+            reader, writer, token = conn
+            request = dict(
+                op="present",
+                client=self.client,
+                kind=self.last_kind,
+                where=self.where,
+                name=self.last_name,
+                ago_s=time.monotonic() - self.last_call,
+            )
+            if token is not None:
+                request["token"] = token
+            try:
+                writer.write(json.dumps(request).encode() + b"\n")
+                await writer.drain()
+                while await reader.read(1024):
+                    pass  # the brain keeps it open until it exits
+            except (ConnectionError, OSError):
+                pass
+            finally:
+                writer.close()
             await asyncio.sleep(retry_s)
 
     async def call(self, op, **args):

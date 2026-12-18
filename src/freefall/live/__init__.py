@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib
 
 from ..config import split_spec
+from ..vendors import live_modules
 from .agent import LIVE_PROMPT, TOOLS, LiveAgent
 from .base import PRICES, LiveBackend, LiveEvent, Usage
 from .resolve import Found, ProviderGrounder, Resolver, match_ax
@@ -27,17 +28,7 @@ __all__ = [
 ]
 
 DEFAULT_LIVE = "gemini-live:gemini-4-live"
-LIVE_VENDORS = {
-    "gemini-live": "gemini",
-    "gemini": "gemini",
-    "openai-realtime": "openai",
-    "realtime": "openai",
-    "openai": "openai",
-    "qwen": "qwen",
-    "qwen-omni": "qwen",
-    "dashscope": "qwen",
-    "fake": "fake",
-}
+LIVE_VENDORS = live_modules()  # alias -> module, from src/freefall/vendors.json (V9 sweep)
 
 
 def make_backend(spec: str | None, config, **kw) -> LiveBackend:

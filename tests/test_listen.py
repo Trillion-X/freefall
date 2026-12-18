@@ -674,6 +674,39 @@ def test_a_held_present_connection_wakes_the_chat_after_the_ttl(monkeypatch, tmp
     asyncio.run(run())
 
 
+def test_a_chat_that_comes_back_after_a_restart_is_present_again_at_once():
+    """After a brain restart the chat's first `touch` (its MCP call or its present) makes it present with no wait."""
+    h = hub()
+    assert h.hearing.listeners.get("mcp_9") is None
+    h.hearing.touch("mcp_9", "claude-code", where={"T3CODE_THREAD_ID": "import:claudeAgent:x"})
+    assert h.hearing.present(h.hearing.listeners["mcp_9"]) is True
+
+
+def test_the_mcp_server_reannounces_at_once_after_a_restart_then_backs_off(monkeypatch):
+    """A brain restart is found 0.1 s after the connection ends; while no brain answers, the wait doubles to 2 s."""
+    import freefall.mcp as mcp_module
+
+    delays = []
+
+    async def no_brain(self):
+        return None
+
+    async def record(seconds):
+        delays.append(seconds)
+        if len(delays) == 8:
+            raise asyncio.CancelledError()
+
+    monkeypatch.setattr(mcp_module.Bridge, "_open", no_brain)
+    monkeypatch.setattr(mcp_module.asyncio, "sleep", record)
+
+    async def run():
+        with pytest.raises(asyncio.CancelledError):
+            await mcp_module.Bridge().stay_present()
+
+    asyncio.run(run())
+    assert delays == [0.1, 0.2, 0.4, 0.8, 1.6, 2.0, 2.0, 2.0]
+
+
 @pytest.mark.skipif(__import__("sys").platform == "win32", reason="the brain's control channel is a Unix socket here")
 def test_the_mcp_server_stays_present_and_comes_back_after_a_brain_restart(monkeypatch):
     import freefall.mcp as mcp_module
