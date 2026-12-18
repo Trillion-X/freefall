@@ -92,3 +92,21 @@ def test_the_gate_is_off_and_says_the_command_while_the_model_is_missing(tmp_pat
     gate = voice_gate.VoiceGate(lines.append)
     assert gate.start(b"\x00\x00" * 2400) is None
     assert len(lines) == 1 and "freefall voice-model install" in lines[0]
+
+
+def test_the_brain_tool_list_matches_files_in_the_tree():
+    """Every pattern in brain_tools.json names at least one file of its copied tool (the build fails otherwise)."""
+    from freefall import tools_root
+
+    rows = json.loads(files("freefall").joinpath("brain_tools.json").read_text(encoding="utf-8"))["tools"]
+    if not tools_root.root().is_dir() or not (tools_root.root() / "know-who-is-in-this").is_dir():
+        pytest.skip("the copied tools are not in this tree")
+    for name, row in rows.items():
+        for pattern in row["files"]:
+            assert [p for p in (tools_root.root() / name).glob(pattern) if p.is_file()], f"{name}: {pattern}"
+
+
+def test_in_a_checkout_the_tools_root_is_the_repo_tools_folder():
+    from freefall import tools_root
+
+    assert tools_root.root() == Path(__file__).resolve().parents[1] / "tools"
