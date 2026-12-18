@@ -35,10 +35,9 @@ def jpeg(color: str) -> bytes:
 def test_a_changed_screen_does_not_make_inspect_stale():
     old = Frame(jpeg("white"), 400, 300, 3.312, seq=5)
     new = Frame(jpeg("black"), 400, 300, 5.531, seq=6)
-    now = 6.015  # the #938 timings: dispatched 2.7 s after the turn's frame
-    # The same frames make a click stale: the setup is the #938 case.
-    assert stale(parse_line("click 250 120"), old, new, now)
-    assert not stale(parse_line("inspect 250 120 88 60"), old, new, now)
+    # The same frames make a click stale: the setup is the #938 case (dispatched 2.7 s after the turn's frame).
+    assert stale(parse_line("click 250 120"), old, new)
+    assert not stale(parse_line("inspect 250 120 88 60"), old, new)
 
 
 def test_a_failed_inspect_is_feedback_and_the_turn_goes_on(monkeypatch):

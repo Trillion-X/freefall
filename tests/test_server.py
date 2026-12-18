@@ -274,10 +274,9 @@ def test_region_freshness():
     old = s.ring.newest()
     cmd = parse_line("click 5 5")
     s.media(frame(18))
-    assert not stale(cmd, old, s.ring.newest(), old.t + 2)
+    assert not stale(cmd, old, s.ring.newest())  # same pixels under the tap: fresh at any age
     s.media(frame(19, "red"))
-    assert not stale(cmd, old, s.ring.newest(), old.t + 1)
-    assert stale(cmd, old, s.ring.newest(), old.t + 2)
+    assert stale(cmd, old, s.ring.newest())  # the tap's crop changed: no 1.5 s grace (V12-1)
     s.tasks.close()
 
 
