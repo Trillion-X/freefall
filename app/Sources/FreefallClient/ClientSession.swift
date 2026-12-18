@@ -1198,7 +1198,9 @@ public final class ClientSession {
         }
         let store = o.drawing.store
         if spec.shape == .erase {
-            if let name = spec.id {
+            if spec.by != nil || spec.layer != nil {
+                store.erase(by: spec.by, layer: spec.layer)
+            } else if let name = spec.id {
                 store.erase(name: name)
             } else if let place = DrawGeometry.place(spec, mapping: mapping) {
                 store.erase(touching: place.rect)
@@ -1256,6 +1258,9 @@ public final class ClientSession {
                 do {
                     try store.add(item, element: element?.node)
                 } catch DrawError.limit(let why) {
+                    done(ExecOutcome(ok: false, error: why, via: "none"))
+                    return
+                } catch DrawError.refused(let why) {
                     done(ExecOutcome(ok: false, error: why, via: "none"))
                     return
                 } catch {

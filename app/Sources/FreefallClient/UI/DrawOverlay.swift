@@ -10,6 +10,9 @@ public final class DrawingStore: ObservableObject {
     @Published public var hover: String?
     /// The user turned drawing off: new lines are refused with draw_paused.
     @Published public private(set) var paused = false
+    /// Show rules for AI drawings (seat and layer rows, DrawShowRules). A hidden
+    /// drawing stays on the board, so showing it again brings it back.
+    @Published public private(set) var rules = DrawShowRules.empty
     /// Card and answer frames as laid out (global points), for clicks.
     public var cardFrames: [String: CGRect] = [:]
     /// Elements drawings follow (`box #N`), re-read by the tracker.
@@ -19,11 +22,24 @@ public final class DrawingStore: ObservableObject {
 
     public init() {}
 
-    public var items: [DrawItem] { board.items }
+    /// What is drawn now: the board without the drawings a show rule hides.
+    public var items: [DrawItem] { board.items.filter { !rules.hides(seat: $0.spec.by, layer: $0.spec.layer) } }
 
-    /// Add a drawing. Throws `draw_limit` (too many kept or on screen) or `draw_paused`.
+    /// The rules changed (the host read them again). Drawings re-render with them.
+    public func setRules(_ next: DrawShowRules) {
+        guard next != rules else { return }
+        rules = next
+        // A rules change alone does not repaint the overlay; `now` changes with it so the view redraws at once.
+        now = BuddyModel.now
+    }
+
+    /// Add a drawing. Throws `draw_limit` (too many kept or on screen), `draw_paused`
+    /// or `draw_refused` (the seat may not draw in that layer or at that place).
     public func add(_ item: DrawItem, element: AXNode? = nil) throws {
         if paused { throw DrawError.limit("draw_paused: the user turned drawing off") }
+        if !rules.allows(seat: item.spec.by ?? "", layer: item.spec.layer, anchor: item.place.anchor) {
+            throw DrawError.refused("draw_refused: seat '\(item.spec.by ?? "")' may not draw in layer '\(item.spec.layer ?? "")' here")
+        }
         let evicted = try board.add(item)
         for id in evicted { forget(id) }
         if let element { elements[item.id] = element }
@@ -35,6 +51,19 @@ public final class DrawingStore: ObservableObject {
         cardFrames[id] = nil
         lastMoved[id] = nil
         if hover == id { hover = nil }
+    }
+
+    /// `erase by=SEAT` / `erase layer=PATH`: every drawing of that seat, or in that layer
+    /// and every layer nested under it. Returns how many went.
+    @discardableResult
+    public func erase(by seat: String?, layer: String?) -> Int {
+        let gone = board.erase { item in
+            if let s = seat, item.spec.by == s { return true }
+            if let l = layer, let il = item.spec.layer, il == l || il.hasPrefix(l + ".") { return true }
+            return false
+        }
+        gone.forEach { forget($0.id) }
+        return gone.count
     }
 
     /// `erase @id`: true when there was one.
