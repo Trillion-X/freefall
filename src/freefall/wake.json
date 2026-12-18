@@ -32,7 +32,5 @@
     "/opt/homebrew/bin",
     "/usr/local/bin"
   ],
-  "message": "The person just said this to you out loud through Freefall ({heard_at}): \"{text}\"\nAnswer them out loud now: call freefall_act with one say line of one or two short sentences, and keep your turn short. Do not call freefall_listen: their next spoken line reaches this chat the same way, and they may also type here at any time.",
-  "hold_after_s": 5,
-  "hold": "{name} is on it."
+  "message": "The person just said this to you out loud through Freefall ({heard_at}): \"{text}\"\nAnswer them out loud now: call freefall_act with one say line of one or two short sentences, and keep your turn short. Do not call freefall_listen: their next spoken line reaches this chat the same way, and they may also type here at any time."
 }
