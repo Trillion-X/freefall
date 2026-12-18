@@ -105,6 +105,8 @@ public final class BuddyModel: ObservableObject {
     /// Optional per-actor visibility filter (empty = show every actor's placed items).
     @Published public var actorFilter: Set<String> = []
     @Published public var visible = true
+    /// When true, `LivingPerimeterAuraView` hides itself so screen captures stay unobstructed.
+    @Published public var hideForCapture = false
 
     public var visiblePlacedItems: [PlacedItem] {
         guard !actorFilter.isEmpty else { return placedItems }
