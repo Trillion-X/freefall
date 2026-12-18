@@ -73,6 +73,12 @@ struct OverlayRootView: View {
         let onThisScreen = CGRect(origin: .zero, size: size).insetBy(dx: -60, dy: -60).contains(tip)
         ZStack(alignment: .topLeading) {
             Color.clear
+            LivingPerimeterAuraView(
+                level: model.micLevel,
+                time: pose.time,
+                active: model.state == .listening,
+                hideForCapture: model.hideForCapture
+            )
             if !model.ink.isEmpty { InkLayer(inks: model.ink, origin: origin, time: pose.time) }
             if !model.visiblePlacedItems.isEmpty {
                 PlacedItemsLayer(items: model.visiblePlacedItems, origin: origin, size: size)
@@ -97,10 +103,12 @@ struct OverlayRootView: View {
                     .allowsHitTesting(false)
             }
             if model.visible && onThisScreen {
+                let livingActive = model.state == .listening || model.state == .thinking || model.state == .working
                 BuddyView(state: model.state, micLevel: model.micLevel, time: pose.time, breath: pose.breath,
                           burst: model.burstStart.map { pose.time - $0 })
                     .scaleEffect(pose.scale, anchor: UnitPoint(x: 16 / 28, y: 16 / 28))
                     .rotationEffect(.degrees(pose.tilt), anchor: UnitPoint(x: 16 / 28, y: 16 / 28))
+                    .livingMaterialize(visible: model.visible, active: false)
                     .position(x: tip.x - 3 + 14 + pose.shake, y: tip.y - 3 + 14)
                     .allowsHitTesting(false)
                 if let b = model.bubble {
@@ -109,12 +117,14 @@ struct OverlayRootView: View {
                     // Tail tip sits 16 pt from the body centre (bubble edge 24 pt).
                     let x = flip ? center.x - 16 - w / 2 : center.x + 16 + w / 2
                     SpeechBubble(bubble: b, time: pose.time, tailOnLeft: !flip)
+                        .livingMaterialize(visible: model.visible, active: livingActive)
                         .frame(width: w, height: h, alignment: flip ? .trailing : .leading)
                         .position(x: x, y: center.y)
                         .allowsHitTesting(false)
                 }
                 // Pill: centred on the body centre, its centre 22 pt + half height below it.
                 PillContent(model: model, time: pose.time)
+                    .livingMaterialize(visible: model.visible, active: false)
                     .background(GeometryReader { g in
                         Color.clear.preference(key: PillFrameKey.self, value: g.frame(in: .named("overlay")))
                     })
@@ -165,6 +175,16 @@ struct InkLayer: View {
                 case "text":
                     c.draw(c.resolve(Text(ink.text ?? "").font(Theme.Typography.headline).foregroundColor(ink.color)),
                            at: CGPoint(x: r.midX, y: r.midY))
+                case "target-lock":
+                    let layout = LivingSignalMath.cornerBracketLayout(rect: r, progress: 1.0)
+                    var brackets = Path()
+                    for corner in layout.corners {
+                        brackets.move(to: corner.start)
+                        brackets.addLine(to: corner.vertex)
+                        brackets.addLine(to: corner.end)
+                    }
+                    c.stroke(brackets, with: .color(ink.color),
+                             style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                 default:  // rect (inspect)
                     c.stroke(Path(roundedRect: r, cornerRadius: 6), with: .color(ink.color),
                              style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
@@ -272,6 +292,7 @@ struct PlacedItemCard: View {
         .padding(.vertical, 9)
         .frame(maxWidth: 340, alignment: .leading)
         .floatingSurface(RoundedRectangle(cornerRadius: 12, style: .continuous), material: .regularMaterial)
+        .livingMaterialize(visible: true, active: false)
     }
 }
 
@@ -342,6 +363,7 @@ public final class OverlayController {
     /// Let the model see Freefall: include the overlay in screen capture.
     public func setVisibleToCapture(_ on: Bool) {
         visibleToCapture = on
+        model.hideForCapture = on
         panels.forEach { $0.sharingType = on ? .readOnly : .none }
     }
 

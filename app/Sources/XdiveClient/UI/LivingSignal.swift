@@ -1,0 +1,775 @@
+import AppKit
+import SwiftUI
+
+/// Canonical Living Signal tokens shared with Trillion's `tools/ui/show/sound-signal`
+/// (`LIVING_SIGNAL_TOKENS`, `sound-looks.json`) and `tools/ui/show/feel/scene-motion-feels.json`.
+public enum LivingSignalTokens {
+    /// Materialize (`enter-scene`) cubic-bezier: fast settle, zero bounce.
+    public static let enterBezier: (Double, Double, Double, Double) = (0.16, 1.0, 0.3, 1.0)
+    /// Dissolve (`leave-scene`) cubic-bezier: clean acceleration out.
+    public static let exitBezier: (Double, Double, Double, Double) = (0.4, 0.0, 1.0, 1.0)
+
+    public static let enterDuration: Double = 0.38
+    public static let exitDuration: Double = 0.24
+    public static let targetLockDuration: Double = 0.30
+    public static let edgeArrivalDuration: Double = 0.42
+    public static let reducedMotionDuration: Double = 0.15
+
+    /// Asymmetric audio envelope constants (30 ms fast attack, 120 ms smooth release).
+    public static let attackMs: Double = 30.0
+    public static let releaseMs: Double = 120.0
+    public static let noiseGate: Double = 0.015
+
+    /// Half-resolution bloom factor and fine procedural film grain constants.
+    public static let blurFactor: CGFloat = 0.5
+    public static let grainOpacity: Double = 0.06
+    public static let grainScale: CGFloat = 1.5
+    public static let defaultStrandCount: Int = 20
+}
+
+/// Default brand-agnostic palettes derived strictly from `Theme.Palette` (`screen-look`).
+public enum LivingSignalPalette {
+    public static var screenLookPrism: [Color] {
+        [
+            Theme.Palette.prismWarm,
+            Theme.Palette.prismCoral,
+            Theme.Palette.prismViolet,
+            Theme.Palette.prismCobalt,
+        ]
+    }
+
+    public static var thread: [Color] {
+        [
+            Theme.Palette.canopy,
+            Theme.Palette.canopyHi,
+            Theme.Palette.prismWarm,
+        ]
+    }
+
+    public static var lock: [Color] {
+        [
+            Theme.Palette.landed,
+            Theme.Palette.sky,
+            Theme.Palette.prismViolet,
+        ]
+    }
+}
+
+/// Pure, zero-dependency deterministic math core for Living Signal surfaces.
+public enum LivingSignalMath {
+    public struct HarmonicTerm: Sendable, Equatable {
+        public let k: Int
+        public let amplitude: Double
+        public let speed: Double
+        public let phase: Double
+
+        public init(k: Int, amplitude: Double, speed: Double, phase: Double = 0) {
+            self.k = k
+            self.amplitude = amplitude
+            self.speed = speed
+            self.phase = phase
+        }
+    }
+
+    public struct SignalTriad: Sendable, Equatable {
+        public let low: Double
+        public let mid: Double
+        public let high: Double
+        public let values: [Double]
+    }
+
+    public struct StrandPoint: Sendable, Equatable {
+        public let x: Double
+        public let y: Double
+        public let r: Double
+        public let theta: Double
+    }
+
+    public struct LiquidStrand: Sendable, Equatable {
+        public let points: [StrandPoint]
+        public let radialOffset: Double
+        public let strokeWidth: Double
+        public let opacity: Double
+    }
+
+    public struct BracketCorner: Sendable, Equatable {
+        public let start: CGPoint
+        public let vertex: CGPoint
+        public let end: CGPoint
+    }
+
+    public struct CornerBracketLayout: Sendable, Equatable {
+        public let corners: [BracketCorner]
+        public let opacity: Double
+        public let easedProgress: Double
+        public let insetOffset: Double
+    }
+
+    public struct GrainDot: Sendable, Equatable {
+        public let x: Double
+        public let y: Double
+        public let size: Double
+        public let alpha: Double
+        public let bright: Bool
+    }
+
+    @inline(__always)
+    public static func clamp01(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return min(1.0, max(0.0, value))
+    }
+
+    /// Asymmetric attack/release envelope follower with noise gate (30 ms attack, 120 ms release, 0.015 gate).
+    public static func stepEnvelope(
+        previous: Double,
+        target: Double,
+        dtMs: Double,
+        attackMs: Double = LivingSignalTokens.attackMs,
+        releaseMs: Double = LivingSignalTokens.releaseMs,
+        noiseGate: Double = LivingSignalTokens.noiseGate
+    ) -> Double {
+        let prev = clamp01(previous)
+        let raw = clamp01(target)
+        let gate = clamp01(noiseGate)
+        let gated = raw <= gate ? 0.0 : clamp01((raw - gate) / max(1e-6, 1.0 - gate))
+        let dt = dtMs.isFinite ? max(0.0, dtMs) : 16.67
+        if dt == 0 { return prev }
+        let tau = gated > prev ? max(1.0, attackMs) : max(1.0, releaseMs)
+        let alpha = 1.0 - exp(-dt / tau)
+        return clamp01(prev + (gated - prev) * alpha)
+    }
+
+    /// Extracts low/mid/high triad from any 3-band or multi-band (e.g. 12-band) signal vector.
+    public static func extractSignalTriad(bands: [Double], fallbackLevel: Double = 0) -> SignalTriad {
+        let cleaned = bands.map(clamp01)
+        if cleaned.isEmpty {
+            let f = clamp01(fallbackLevel)
+            return SignalTriad(low: f, mid: f, high: f, values: [f, f, f])
+        }
+        let third = max(1, cleaned.count / 3)
+        func avg(_ slice: ArraySlice<Double>) -> Double {
+            slice.isEmpty ? clamp01(fallbackLevel) : slice.reduce(0, +) / Double(slice.count)
+        }
+        let lowEnd = min(cleaned.count, third)
+        let midEnd = min(cleaned.count, third * 2)
+        return SignalTriad(
+            low: avg(cleaned[0..<lowEnd]),
+            mid: avg(cleaned[lowEnd..<midEnd]),
+            high: avg(cleaned[midEnd..<cleaned.count]),
+            values: cleaned
+        )
+    }
+
+    /// Polar harmonic radius solver: r(theta, t) = R_0 + sum_k A_k * sin(k * theta + phase_k + speed_k * t).
+    public static func polarHarmonicRadius(
+        theta: Double,
+        time: Double,
+        baseRadius: Double,
+        harmonics: [HarmonicTerm]
+    ) -> Double {
+        var radius = baseRadius
+        for term in harmonics {
+            radius += term.amplitude * sin(Double(term.k) * theta + term.phase + term.speed * time)
+        }
+        return max(0.0, radius)
+    }
+
+    /// Computes one closed braided polar-harmonic liquid strand around a hollow core (never a solid disk).
+    public static func liquidStrand(
+        center: CGPoint,
+        baseRadius: Double,
+        time: Double,
+        strandIndex: Int,
+        strandCount: Int,
+        bands: [Double],
+        strength: Double,
+        sampleCount: Int = 96,
+        level: Double = 0
+    ) -> LiquidStrand {
+        let count = max(1, strandCount)
+        let fraction = count > 1 ? Double(strandIndex) / Double(count - 1) : 0.5
+        let signed = fraction * 2.0 - 1.0
+        let triad = extractSignalTriad(bands: bands, fallbackLevel: level)
+        let ampScale = max(0.0, strength)
+
+        let ribbonHalfWidth = baseRadius * (0.14 + 0.06 * triad.low * ampScale)
+        let radialOffset = signed * ribbonHalfWidth
+        let effectiveBase = baseRadius * (1.0 + 0.08 * triad.low * ampScale) + radialOffset
+
+        let values = triad.values
+        let b2 = values[0 % values.count]
+        let b3 = values[1 % values.count]
+        let b4 = values[2 % values.count]
+        let b5 = values[3 % values.count]
+
+        let harmonics: [HarmonicTerm] = [
+            HarmonicTerm(
+                k: 2,
+                amplitude: baseRadius * (0.032 + 0.078 * (triad.low * 0.55 + b2 * 0.45) * ampScale),
+                speed: 0.75 + 0.35 * signed,
+                phase: Double(strandIndex) * 0.41
+            ),
+            HarmonicTerm(
+                k: 3,
+                amplitude: baseRadius * (0.024 + 0.068 * (triad.mid * 0.6 + b3 * 0.4) * ampScale),
+                speed: -(1.05 + 0.45 * (fraction - 0.5)),
+                phase: Double(strandIndex) * 0.73 + 1.1
+            ),
+            HarmonicTerm(
+                k: 4,
+                amplitude: baseRadius * (0.014 + 0.046 * (triad.high * 0.6 + b4 * 0.4) * ampScale),
+                speed: 1.45 + 0.6 * triad.high * ampScale + 0.25 * signed,
+                phase: Double(strandIndex) * 1.17 + 2.3
+            ),
+            HarmonicTerm(
+                k: 5,
+                amplitude: baseRadius * (0.008 + 0.032 * (triad.high * 0.7 + b5 * 0.3) * ampScale),
+                speed: -(1.85 + 0.75 * triad.high * ampScale),
+                phase: Double(strandIndex) * 1.53 + 0.6
+            ),
+        ]
+
+        let minHollowRadius = max(0.0, baseRadius * 0.48)
+        let steps = max(16, sampleCount)
+        let tau = Double.pi * 2.0
+        var points: [StrandPoint] = []
+        points.reserveCapacity(steps)
+        for step in 0..<steps {
+            let theta = (Double(step) / Double(steps)) * tau
+            let r = max(minHollowRadius, polarHarmonicRadius(theta: theta, time: time, baseRadius: effectiveBase, harmonics: harmonics))
+            let x = Double(center.x) + cos(theta) * r
+            let y = Double(center.y) + sin(theta) * r
+            points.append(StrandPoint(x: x, y: y, r: r, theta: theta))
+        }
+
+        let centerFocus = 1.0 - abs(signed)
+        let strokeWidth = 0.8 + 1.0 * (0.35 + 0.65 * centerFocus)
+        let opacity = 0.25 + 0.60 * (0.25 + 0.75 * centerFocus)
+        return LiquidStrand(points: points, radialOffset: radialOffset, strokeWidth: strokeWidth, opacity: opacity)
+    }
+
+    /// Normalizes any FFT/band vector into a deterministic [0, 1] radial voiceprint/biometric signature ring.
+    public static func normalizeVoiceSignature(
+        bands: [Double],
+        sampleCount: Int = 64,
+        lockProgress: Double = 0
+    ) -> [Double] {
+        let count = max(8, sampleCount)
+        let triad = extractSignalTriad(bands: bands, fallbackLevel: 0)
+        let values = triad.values
+        let maxVal = values.max() ?? 0
+        let lock = clamp01(lockProgress)
+        let tau = Double.pi * 2.0
+        var result: [Double] = []
+        result.reserveCapacity(count)
+        for index in 0..<count {
+            let theta = (Double(index) / Double(count)) * tau
+            var accum = 0.0
+            var weightSum = 0.0
+            for (b, value) in values.enumerated() {
+                let norm = maxVal > 1e-6 ? value / maxVal : 0.0
+                let harmonic = 0.5 + 0.5 * cos(Double(b + 1) * theta + Double(b) * 0.85)
+                let weight = 1.0 / (1.0 + Double(b) * 0.22)
+                accum += norm * harmonic * weight
+                weightSum += weight
+            }
+            let raw = weightSum > 0 ? clamp01(accum / weightSum) : 0.0
+            let lockedCrystal = 0.58 + 0.14 * cos(theta * 3.0) * (0.35 + 0.65 * maxVal)
+            result.append(clamp01(raw * (1.0 - lock) + lockedCrystal * lock))
+        }
+        return result
+    }
+
+    /// Exact CSS cubic-bezier(p1x, p1y, p2x, p2y) evaluator via Newton-Raphson with bisection fallback.
+    public static func evaluateCubicBezier(
+        t: Double,
+        p1x: Double,
+        p1y: Double,
+        p2x: Double,
+        p2y: Double
+    ) -> Double {
+        let x = clamp01(t)
+        if x <= 0 { return 0 }
+        if x >= 1 { return 1 }
+
+        func sampleX(_ u: Double) -> Double {
+            (((1.0 - 3.0 * p2x + 3.0 * p1x) * u + (3.0 * p2x - 6.0 * p1x)) * u + 3.0 * p1x) * u
+        }
+        func sampleY(_ u: Double) -> Double {
+            (((1.0 - 3.0 * p2y + 3.0 * p1y) * u + (3.0 * p2y - 6.0 * p1y)) * u + 3.0 * p1y) * u
+        }
+        func slopeX(_ u: Double) -> Double {
+            (3.0 * (1.0 - 3.0 * p2x + 3.0 * p1x) * u + 2.0 * (3.0 * p2x - 6.0 * p1x)) * u + 3.0 * p1x
+        }
+
+        var u = x
+        for _ in 0..<8 {
+            let err = sampleX(u) - x
+            if abs(err) < 1e-7 { break }
+            let slope = slopeX(u)
+            if abs(slope) < 1e-7 { break }
+            u -= err / slope
+        }
+        if u < 0 || u > 1 || abs(sampleX(u) - x) > 1e-5 {
+            var lo = 0.0
+            var hi = 1.0
+            u = x
+            for _ in 0..<24 {
+                let mid = sampleX(u)
+                if abs(mid - x) < 1e-7 { break }
+                if mid < x { lo = u } else { hi = u }
+                u = (lo + hi) * 0.5
+            }
+        }
+        return sampleY(u)
+    }
+
+    /// Computes 4 razor-thin corner brackets flying inward on `enterBezier` to lock onto `rect`.
+    public static func cornerBracketLayout(
+        rect: CGRect,
+        progress: Double,
+        bracketLength: CGFloat? = nil,
+        flightDistance: CGFloat = 22
+    ) -> CornerBracketLayout {
+        let b = LivingSignalTokens.enterBezier
+        let eased = evaluateCubicBezier(t: progress, p1x: b.0, p1y: b.1, p2x: b.2, p2y: b.3)
+        let insetOffset = Double(flightDistance) * (1.0 - eased)
+        let offset = CGFloat(insetOffset)
+        let minEdge = max(8, min(rect.width, rect.height))
+        let length = min(bracketLength ?? max(10, min(22, minEdge * 0.24)), minEdge * 0.45)
+
+        let left = rect.minX - offset
+        let right = rect.maxX + offset
+        let top = rect.minY - offset
+        let bottom = rect.maxY + offset
+
+        let corners: [BracketCorner] = [
+            BracketCorner(start: CGPoint(x: left, y: top + length), vertex: CGPoint(x: left, y: top), end: CGPoint(x: left + length, y: top)),
+            BracketCorner(start: CGPoint(x: right - length, y: top), vertex: CGPoint(x: right, y: top), end: CGPoint(x: right, y: top + length)),
+            BracketCorner(start: CGPoint(x: left, y: bottom - length), vertex: CGPoint(x: left, y: bottom), end: CGPoint(x: left + length, y: bottom)),
+            BracketCorner(start: CGPoint(x: right - length, y: bottom), vertex: CGPoint(x: right, y: bottom), end: CGPoint(x: right, y: bottom - length)),
+        ]
+        return CornerBracketLayout(
+            corners: corners,
+            opacity: clamp01(eased * 1.15),
+            easedProgress: eased,
+            insetOffset: insetOffset
+        )
+    }
+
+    /// Deterministic LCG fine film grain coordinates (zero global randomness).
+    public static func deterministicGrainPoints(seed: UInt32, count: Int, size: CGSize) -> [GrainDot] {
+        var state: UInt32 = seed ^ 0x9E37_79B9
+        func next() -> Double {
+            state = state &* 1_664_525 &+ 1_013_904_223
+            return Double(state) / Double(UInt32.max)
+        }
+        let n = max(0, count)
+        var dots: [GrainDot] = []
+        dots.reserveCapacity(n)
+        for _ in 0..<n {
+            dots.append(GrainDot(
+                x: next() * Double(size.width),
+                y: next() * Double(size.height),
+                size: 0.75 + next() * Double(LivingSignalTokens.grainScale),
+                alpha: (0.35 + next() * 0.65) * LivingSignalTokens.grainOpacity,
+                bright: next() > 0.45
+            ))
+        }
+        return dots
+    }
+}
+
+/// Deterministic state projection for `.livingMaterialize(visible:active:)` so tests and views share one source of truth.
+public struct LivingMaterializeState: Sendable, Equatable {
+    public let opacity: Double
+    public let scale: CGFloat
+    public let offsetY: CGFloat
+    public let blurRadius: CGFloat
+    public let shimmerOpacity: Double
+
+    public static func resolve(visible: Bool, active: Bool, reduceMotion: Bool) -> LivingMaterializeState {
+        if reduceMotion {
+            return LivingMaterializeState(
+                opacity: visible ? 1.0 : 0.0,
+                scale: 1.0,
+                offsetY: 0,
+                blurRadius: 0,
+                shimmerOpacity: 0
+            )
+        }
+        return LivingMaterializeState(
+            opacity: visible ? 1.0 : 0.0,
+            scale: visible ? 1.0 : 0.94,
+            offsetY: visible ? 0 : 8,
+            blurRadius: visible ? 0 : 6,
+            shimmerOpacity: (visible && active) ? 0.28 : 0.0
+        )
+    }
+}
+
+/// Bezier materialize (`enter-scene`) & dissolve (`leave-scene`) modifier with subtle fine-grain chromatic shimmer
+/// and automatic Reduce Motion fallback.
+public struct LivingMaterializeModifier: ViewModifier {
+    public let visible: Bool
+    public let active: Bool
+    public let colors: [Color]
+    public let reduceMotionOverride: Bool?
+
+    public init(
+        visible: Bool,
+        active: Bool = false,
+        colors: [Color] = LivingSignalPalette.screenLookPrism,
+        reduceMotionOverride: Bool? = nil
+    ) {
+        self.visible = visible
+        self.active = active
+        self.colors = colors
+        self.reduceMotionOverride = reduceMotionOverride
+    }
+
+    private var reduceMotion: Bool { reduceMotionOverride ?? Theme.Motion.reduce }
+
+    private var animation: Animation {
+        if reduceMotion {
+            return .easeOut(duration: LivingSignalTokens.reducedMotionDuration)
+        }
+        if visible {
+            let b = LivingSignalTokens.enterBezier
+            return .timingCurve(b.0, b.1, b.2, b.3, duration: LivingSignalTokens.enterDuration)
+        }
+        let b = LivingSignalTokens.exitBezier
+        return .timingCurve(b.0, b.1, b.2, b.3, duration: LivingSignalTokens.exitDuration)
+    }
+
+    public func body(content: Content) -> some View {
+        let state = LivingMaterializeState.resolve(visible: visible, active: active, reduceMotion: reduceMotion)
+        let rimColors = colors.isEmpty ? LivingSignalPalette.screenLookPrism : colors
+        content
+            .opacity(state.opacity)
+            .scaleEffect(state.scale)
+            .offset(y: state.offsetY)
+            .blur(radius: state.blurRadius)
+            .overlay {
+                if state.shimmerOpacity > 0 {
+                    RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                        .strokeBorder(
+                            AngularGradient(colors: rimColors + [rimColors[0]], center: .center),
+                            lineWidth: 0.9
+                        )
+                        .opacity(state.shimmerOpacity)
+                        .allowsHitTesting(false)
+                }
+            }
+            .animation(animation, value: visible)
+            .animation(animation, value: active)
+    }
+}
+
+extension View {
+    public func livingMaterialize(
+        visible: Bool,
+        active: Bool = false,
+        colors: [Color] = LivingSignalPalette.screenLookPrism,
+        reduceMotion: Bool? = nil
+    ) -> some View {
+        modifier(LivingMaterializeModifier(visible: visible, active: active, colors: colors, reduceMotionOverride: reduceMotion))
+    }
+}
+
+/// Hollow ~20-thread braided liquid-strand halo (Nuraphone / living voice signature):
+/// NO solid filled center disk — ~20 fine silk threads trace polar-harmonic currents with
+/// soft luminous gradient blur spread and subtle film grain around a clear hollow center.
+public struct LivingOrbView: View {
+    public let level: Double
+    public let bands: [Double]
+    public let time: Double
+    public let colors: [Color]
+    public let strandCount: Int
+    public let strength: Double
+    public let reduceMotionOverride: Bool?
+
+    public init(
+        level: Double,
+        bands: [Double] = [],
+        time: Double = 0,
+        colors: [Color] = LivingSignalPalette.screenLookPrism,
+        strandCount: Int = LivingSignalTokens.defaultStrandCount,
+        strength: Double = 0.78,
+        reduceMotion: Bool? = nil
+    ) {
+        self.level = level
+        self.bands = bands
+        self.time = time
+        self.colors = colors
+        self.strandCount = max(8, min(36, strandCount))
+        self.strength = LivingSignalMath.clamp01(strength)
+        self.reduceMotionOverride = reduceMotion
+    }
+
+    private var reduceMotion: Bool { reduceMotionOverride ?? Theme.Motion.reduce }
+
+    private static func closedPath(from points: [LivingSignalMath.StrandPoint]) -> Path {
+        var path = Path()
+        guard points.count >= 3 else { return path }
+        let first = points[0]
+        let last = points[points.count - 1]
+        path.move(to: CGPoint(x: (last.x + first.x) * 0.5, y: (last.y + first.y) * 0.5))
+        for i in 0..<points.count {
+            let cur = points[i]
+            let nxt = points[(i + 1) % points.count]
+            path.addQuadCurve(
+                to: CGPoint(x: (cur.x + nxt.x) * 0.5, y: (cur.y + nxt.y) * 0.5),
+                control: CGPoint(x: cur.x, y: cur.y)
+            )
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    public var body: some View {
+        let palette = colors.isEmpty ? LivingSignalPalette.screenLookPrism : colors
+        let activeBands = bands.isEmpty ? [level, level * 0.8, level * 0.6] : bands
+        let effectiveTime = reduceMotion ? time * 0.08 : time
+        let effectiveStrength = reduceMotion ? strength * 0.28 : strength
+        let samples = reduceMotion ? 64 : 96
+
+        ZStack {
+            // Layer 1: Soft wide blurred chromatic halo along the undulating ring band — center stays hollow.
+            Canvas { ctx, size in
+                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                let unit = Double(min(size.width, size.height))
+                let baseRadius = unit * 0.30
+                let haloStrand = LivingSignalMath.liquidStrand(
+                    center: center,
+                    baseRadius: baseRadius,
+                    time: effectiveTime,
+                    strandIndex: strandCount / 2,
+                    strandCount: strandCount,
+                    bands: activeBands,
+                    strength: effectiveStrength * 0.85,
+                    sampleCount: 72,
+                    level: level
+                )
+                let path = Self.closedPath(from: haloStrand.points)
+                let gradient = Gradient(colors: palette + [palette[0]])
+                let shading = GraphicsContext.Shading.conicGradient(
+                    gradient,
+                    center: center,
+                    angle: .radians(effectiveTime * 0.35)
+                )
+                ctx.opacity = 0.28 * (0.5 + 0.5 * strength) * (0.65 + 0.35 * LivingSignalMath.clamp01(level))
+                ctx.stroke(path, with: shading, lineWidth: CGFloat(baseRadius * 0.26))
+            }
+            .blur(radius: 14 * (1 + LivingSignalTokens.blurFactor))
+
+            // Layer 2: ~20 fine braided silk threads + subtle annulus film grain around the hollow core.
+            Canvas { ctx, size in
+                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                let unit = Double(min(size.width, size.height))
+                let baseRadius = unit * 0.30
+                let gradient = Gradient(colors: palette + [palette[0]])
+                let lv = LivingSignalMath.clamp01(level)
+
+                for index in 0..<strandCount {
+                    let strand = LivingSignalMath.liquidStrand(
+                        center: center,
+                        baseRadius: baseRadius,
+                        time: effectiveTime,
+                        strandIndex: index,
+                        strandCount: strandCount,
+                        bands: activeBands,
+                        strength: effectiveStrength,
+                        sampleCount: samples,
+                        level: lv
+                    )
+                    let path = Self.closedPath(from: strand.points)
+                    let angle = effectiveTime * 0.35 + (Double(index) / Double(strandCount)) * Double.pi * 0.9
+                    var strandCtx = ctx
+                    strandCtx.opacity = LivingSignalMath.clamp01(strand.opacity * (0.45 + 0.55 * (0.35 + 0.65 * lv * strength)))
+                    strandCtx.stroke(
+                        path,
+                        with: .conicGradient(gradient, center: center, angle: .radians(angle)),
+                        lineWidth: CGFloat(strand.strokeWidth)
+                    )
+                }
+
+                // Subtle fine procedural grain strictly on the luminous ring annulus.
+                let seed: UInt32 = reduceMotion ? 17 : UInt32(max(0, Int(effectiveTime * 24))) &+ 17
+                let dots = LivingSignalMath.deterministicGrainPoints(seed: seed, count: 80, size: size)
+                let innerR = baseRadius * 0.68
+                let outerR = baseRadius * 1.42
+                for dot in dots {
+                    let dist = hypot(dot.x - Double(center.x), dot.y - Double(center.y))
+                    guard dist >= innerR && dist <= outerR else { continue }
+                    let color = dot.bright ? palette[0] : palette[palette.count - 1]
+                    ctx.fill(
+                        Path(CGRect(x: dot.x, y: dot.y, width: dot.size, height: dot.size)),
+                        with: .color(color.opacity(dot.alpha * (0.5 + 0.5 * strength)))
+                    )
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Siri / Agent.ly 5-layer click-through screen/window perimeter glow driven by live audio level.
+/// Automatically hides itself whenever `hideForCapture` is true so screen captures remain spotless.
+public struct LivingPerimeterAuraView: View {
+    public let level: Double
+    public let bands: [Double]
+    public let time: Double
+    public let active: Bool
+    public let hideForCapture: Bool
+    public let colors: [Color]
+    public let cornerRadius: CGFloat
+    public let reduceMotionOverride: Bool?
+
+    public init(
+        level: Double,
+        bands: [Double] = [],
+        time: Double = 0,
+        active: Bool = true,
+        hideForCapture: Bool = false,
+        colors: [Color] = LivingSignalPalette.screenLookPrism,
+        cornerRadius: CGFloat = 0,
+        reduceMotion: Bool? = nil
+    ) {
+        self.level = level
+        self.bands = bands
+        self.time = time
+        self.active = active
+        self.hideForCapture = hideForCapture
+        self.colors = colors
+        self.cornerRadius = cornerRadius
+        self.reduceMotionOverride = reduceMotion
+    }
+
+    /// Pure capture/activity gate: strictly 0 when hidden for capture or inactive.
+    public static func effectiveOpacity(active: Bool, hideForCapture: Bool, level: Double) -> Double {
+        guard active && !hideForCapture else { return 0 }
+        return LivingSignalMath.clamp01(0.28 + 0.72 * LivingSignalMath.clamp01(level))
+    }
+
+    private var reduceMotion: Bool { reduceMotionOverride ?? Theme.Motion.reduce }
+
+    public var body: some View {
+        let opacity = Self.effectiveOpacity(active: active, hideForCapture: hideForCapture, level: level)
+        if opacity <= 0 {
+            Color.clear.allowsHitTesting(false).accessibilityHidden(true)
+        } else {
+            let palette = colors.isEmpty ? LivingSignalPalette.screenLookPrism : colors
+            let gradient = Gradient(colors: palette + [palette[0]])
+            let triad = LivingSignalMath.extractSignalTriad(bands: bands, fallbackLevel: level)
+            let energy = reduceMotion ? 0.25 : LivingSignalMath.clamp01(0.2 + 0.8 * triad.low)
+            let angle = reduceMotion ? 0.0 : time * 0.55
+
+            ZStack {
+                if !reduceMotion {
+                    // Layer 1: Wide half-res-equivalent chromatic outer bloom.
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            AngularGradient(gradient: gradient, center: .center, angle: .radians(angle)),
+                            lineWidth: CGFloat(10 + 18 * energy)
+                        )
+                        .blur(radius: CGFloat(16 + 18 * energy) * LivingSignalTokens.blurFactor)
+                        .opacity(0.45 * opacity)
+
+                    // Layer 2: Mid wave chromatic glow driven by mids.
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            AngularGradient(gradient: gradient, center: .center, angle: .radians(-angle * 1.2 + 1.1)),
+                            lineWidth: CGFloat(4 + 8 * triad.mid)
+                        )
+                        .blur(radius: CGFloat(7 + 8 * triad.mid) * LivingSignalTokens.blurFactor)
+                        .opacity(0.62 * opacity)
+
+                    // Layer 3: Inner chromatic rim wash driven by highs.
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            AngularGradient(gradient: gradient, center: .center, angle: .radians(angle * 1.6 + 2.2)),
+                            lineWidth: CGFloat(2 + 3 * triad.high)
+                        )
+                        .blur(radius: 2)
+                        .opacity(0.75 * opacity)
+                }
+
+                // Layer 4: Crisp 1 px retina perimeter hairline.
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(
+                        AngularGradient(gradient: gradient, center: .center, angle: .radians(angle)),
+                        lineWidth: 1
+                    )
+                    .opacity(reduceMotion ? 0.45 * opacity : opacity)
+
+                // Layer 5: Subtle edge-only film grain.
+                if !reduceMotion {
+                    Canvas { ctx, size in
+                        let seed = UInt32(max(0, Int(time * 24))) &+ 73
+                        let dots = LivingSignalMath.deterministicGrainPoints(seed: seed, count: 48, size: size)
+                        let margin = 16.0
+                        for dot in dots {
+                            let nearEdge = dot.x < margin || dot.x > Double(size.width) - margin
+                                || dot.y < margin || dot.y > Double(size.height) - margin
+                            guard nearEdge else { continue }
+                            ctx.fill(
+                                Path(CGRect(x: dot.x, y: dot.y, width: dot.size, height: dot.size)),
+                                with: .color(palette[0].opacity(dot.alpha * opacity))
+                            )
+                        }
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// 4 razor-thin brackets flying inward on `enter-scene` bezier `[0.16, 1, 0.3, 1]` to lock onto an agent's target rect.
+public struct CornerBracketLockView: View {
+    public let targetRect: CGRect
+    public let progress: Double
+    public let color: Color
+    public let lineWidth: CGFloat
+    public let reduceMotionOverride: Bool?
+
+    public init(
+        targetRect: CGRect,
+        progress: Double = 1.0,
+        color: Color = Theme.Palette.canopy,
+        lineWidth: CGFloat = 1.5,
+        reduceMotion: Bool? = nil
+    ) {
+        self.targetRect = targetRect
+        self.progress = progress
+        self.color = color
+        self.lineWidth = lineWidth
+        self.reduceMotionOverride = reduceMotion
+    }
+
+    private var reduceMotion: Bool { reduceMotionOverride ?? Theme.Motion.reduce }
+
+    public var body: some View {
+        let effectiveProgress = reduceMotion ? 1.0 : progress
+        let layout = LivingSignalMath.cornerBracketLayout(rect: targetRect, progress: effectiveProgress)
+        Canvas { ctx, _ in
+            var path = Path()
+            for corner in layout.corners {
+                path.move(to: corner.start)
+                path.addLine(to: corner.vertex)
+                path.addLine(to: corner.end)
+            }
+            ctx.opacity = layout.opacity
+            ctx.stroke(
+                path,
+                with: .color(color),
+                style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
+            )
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

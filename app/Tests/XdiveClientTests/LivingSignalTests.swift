@@ -1,0 +1,182 @@
+import CoreGraphics
+import Foundation
+import SwiftUI
+import Testing
+
+@testable import XdiveClient
+
+@Suite struct LivingSignalTests {
+    @Test func canonicalTokensMatchSharedContract() {
+        #expect(LivingSignalTokens.enterBezier == (0.16, 1.0, 0.3, 1.0))
+        #expect(LivingSignalTokens.exitBezier == (0.4, 0.0, 1.0, 1.0))
+        #expect(LivingSignalTokens.attackMs == 30.0)
+        #expect(LivingSignalTokens.releaseMs == 120.0)
+        #expect(LivingSignalTokens.noiseGate == 0.015)
+        #expect(LivingSignalTokens.blurFactor == 0.5)
+        #expect(LivingSignalTokens.defaultStrandCount == 20)
+    }
+
+    @Test func polarHarmonicRadiusIsDeterministicPeriodicAndNonNegative() {
+        let harmonics = [
+            LivingSignalMath.HarmonicTerm(k: 2, amplitude: 12, speed: 0.8, phase: 0.3),
+            LivingSignalMath.HarmonicTerm(k: 3, amplitude: 7, speed: -1.1, phase: 1.2),
+            LivingSignalMath.HarmonicTerm(k: 5, amplitude: 4, speed: 1.7, phase: 0.5),
+        ]
+        let r0 = LivingSignalMath.polarHarmonicRadius(theta: 0, time: 2.5, baseRadius: 100, harmonics: harmonics)
+        let rTau = LivingSignalMath.polarHarmonicRadius(theta: Double.pi * 2.0, time: 2.5, baseRadius: 100, harmonics: harmonics)
+        #expect(abs(r0 - rTau) < 1e-9)
+
+        let expected = 100.0
+            + 12.0 * sin(2.0 * 0.7 + 0.3 + 0.8 * 1.25)
+            + 7.0 * sin(3.0 * 0.7 + 1.2 - 1.1 * 1.25)
+            + 4.0 * sin(5.0 * 0.7 + 0.5 + 1.7 * 1.25)
+        let actual = LivingSignalMath.polarHarmonicRadius(theta: 0.7, time: 1.25, baseRadius: 100, harmonics: harmonics)
+        #expect(abs(actual - expected) < 1e-9)
+
+        let clamped = LivingSignalMath.polarHarmonicRadius(
+            theta: Double.pi * 1.5,
+            time: 0,
+            baseRadius: 10,
+            harmonics: [LivingSignalMath.HarmonicTerm(k: 1, amplitude: 50, speed: 0)]
+        )
+        #expect(clamped == 0)
+    }
+
+    @Test func stepEnvelopeEnforcesAsymmetricAttackReleaseAndNoiseGate() {
+        #expect(LivingSignalMath.stepEnvelope(previous: 0, target: 0.014, dtMs: 30) == 0)
+        #expect(LivingSignalMath.stepEnvelope(previous: 0, target: 0.015, dtMs: 30) == 0)
+
+        let attack = LivingSignalMath.stepEnvelope(previous: 0, target: 1, dtMs: 30)
+        let releaseDrop = 1.0 - LivingSignalMath.stepEnvelope(previous: 1, target: 0, dtMs: 30)
+        #expect(attack > 0.60 && attack < 0.65)
+        #expect(releaseDrop > 0.20 && releaseDrop < 0.25)
+        #expect(attack > releaseDrop * 2.5)
+    }
+
+    @Test func cubicBezierEvaluatorMatchesEnterExitAndOvershootCurves() {
+        let enter = LivingSignalTokens.enterBezier
+        let exit = LivingSignalTokens.exitBezier
+
+        #expect(LivingSignalMath.evaluateCubicBezier(t: 0, p1x: enter.0, p1y: enter.1, p2x: enter.2, p2y: enter.3) == 0)
+        #expect(LivingSignalMath.evaluateCubicBezier(t: 1, p1x: enter.0, p1y: enter.1, p2x: enter.2, p2y: enter.3) == 1)
+        #expect(LivingSignalMath.evaluateCubicBezier(t: 0, p1x: exit.0, p1y: exit.1, p2x: exit.2, p2y: exit.3) == 0)
+        #expect(LivingSignalMath.evaluateCubicBezier(t: 1, p1x: exit.0, p1y: exit.1, p2x: exit.2, p2y: exit.3) == 1)
+
+        let enterMid = LivingSignalMath.evaluateCubicBezier(t: 0.5, p1x: enter.0, p1y: enter.1, p2x: enter.2, p2y: enter.3)
+        let exitMid = LivingSignalMath.evaluateCubicBezier(t: 0.5, p1x: exit.0, p1y: exit.1, p2x: exit.2, p2y: exit.3)
+        #expect(enterMid > 0.85 && enterMid < 1.0)
+        #expect(exitMid > 0.0 && exitMid < 0.35)
+
+        let overshoot = LivingSignalMath.evaluateCubicBezier(t: 0.55, p1x: 0.34, p1y: 1.56, p2x: 0.64, p2y: 1.0)
+        #expect(overshoot > 1.0)
+    }
+
+    @Test func liquidStrandMaintainsHollowCenterAndBraidsAcrossTwelveBands() {
+        let baseRadius = 100.0
+        let twelveBand = [0.85, 0.78, 0.70, 0.62, 0.55, 0.48, 0.42, 0.36, 0.30, 0.24, 0.18, 0.12]
+        let triad = LivingSignalMath.extractSignalTriad(bands: twelveBand, fallbackLevel: 0.5)
+        #expect(triad.low > triad.mid && triad.mid > triad.high)
+
+        let center = CGPoint(x: 160, y: 160)
+        var radialOffsets: [Double] = []
+        for idx in 0..<LivingSignalTokens.defaultStrandCount {
+            let strand = LivingSignalMath.liquidStrand(
+                center: center,
+                baseRadius: baseRadius,
+                time: 1.4,
+                strandIndex: idx,
+                strandCount: LivingSignalTokens.defaultStrandCount,
+                bands: twelveBand,
+                strength: 0.82,
+                sampleCount: 64,
+                level: 0.6
+            )
+            #expect(strand.points.count == 64)
+            #expect(strand.strokeWidth >= 0.8 && strand.strokeWidth <= 1.8)
+            #expect(strand.opacity >= 0.25 && strand.opacity <= 0.85)
+            radialOffsets.append(strand.radialOffset)
+            for pt in strand.points {
+                #expect(pt.r >= baseRadius * 0.48)
+            }
+            if idx == 10 {
+                let radii = strand.points.map(\.r)
+                let spread = (radii.max() ?? 0) - (radii.min() ?? 0)
+                #expect(spread > 6.0)
+            }
+        }
+        #expect((radialOffsets.first ?? 0) < 0 && (radialOffsets.last ?? 0) > 0)
+    }
+
+    @Test func voiceSignatureLocksSmoothlyAndDeterministically() {
+        let bands = [0.9, 0.45, 0.2]
+        let live = LivingSignalMath.normalizeVoiceSignature(bands: bands, sampleCount: 48, lockProgress: 0)
+        let locked = LivingSignalMath.normalizeVoiceSignature(bands: bands, sampleCount: 48, lockProgress: 1)
+        #expect(live.count == 48 && locked.count == 48)
+        #expect(live == LivingSignalMath.normalizeVoiceSignature(bands: bands, sampleCount: 48, lockProgress: 0))
+        for v in live + locked {
+            #expect(v >= 0 && v <= 1)
+        }
+        func variance(_ arr: [Double]) -> Double {
+            let mean = arr.reduce(0, +) / Double(arr.count)
+            return arr.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(arr.count)
+        }
+        #expect(variance(locked) < variance(live))
+    }
+
+    @Test func cornerBracketsFlyInwardAndLockOntoTargetRect() {
+        let rect = CGRect(x: 100, y: 80, width: 220, height: 120)
+        let start = LivingSignalMath.cornerBracketLayout(rect: rect, progress: 0)
+        let locked = LivingSignalMath.cornerBracketLayout(rect: rect, progress: 1)
+        #expect(start.corners.count == 4)
+        #expect(locked.corners.count == 4)
+        #expect(start.insetOffset > 15)
+        #expect(locked.insetOffset == 0)
+        #expect(locked.opacity == 1)
+        #expect(locked.corners[0].vertex == CGPoint(x: 100, y: 80))
+        #expect(locked.corners[1].vertex == CGPoint(x: 320, y: 80))
+        #expect(locked.corners[2].vertex == CGPoint(x: 100, y: 200))
+        #expect(locked.corners[3].vertex == CGPoint(x: 320, y: 200))
+    }
+
+    @Test func perimeterAuraHidesCompletelyDuringHideForCapture() {
+        #expect(LivingPerimeterAuraView.effectiveOpacity(active: true, hideForCapture: true, level: 1.0) == 0)
+        #expect(LivingPerimeterAuraView.effectiveOpacity(active: false, hideForCapture: false, level: 1.0) == 0)
+        let liveOpacity = LivingPerimeterAuraView.effectiveOpacity(active: true, hideForCapture: false, level: 0.7)
+        #expect(liveOpacity > 0.7 && liveOpacity <= 1.0)
+
+        let controller = OverlayController()
+        #expect(controller.model.hideForCapture == false)
+        controller.setVisibleToCapture(true)
+        #expect(controller.model.hideForCapture == true)
+        controller.setVisibleToCapture(false)
+        #expect(controller.model.hideForCapture == false)
+    }
+
+    @Test func materializeModifierRespectsReduceMotionAndActiveShimmer() {
+        let hidden = LivingMaterializeState.resolve(visible: false, active: false, reduceMotion: false)
+        #expect(hidden.opacity == 0 && hidden.scale < 1 && hidden.offsetY > 0 && hidden.blurRadius > 0)
+
+        let active = LivingMaterializeState.resolve(visible: true, active: true, reduceMotion: false)
+        #expect(active.opacity == 1 && active.scale == 1 && active.offsetY == 0 && active.blurRadius == 0 && active.shimmerOpacity > 0)
+
+        let reducedHidden = LivingMaterializeState.resolve(visible: false, active: true, reduceMotion: true)
+        #expect(reducedHidden.opacity == 0 && reducedHidden.scale == 1 && reducedHidden.offsetY == 0 && reducedHidden.blurRadius == 0 && reducedHidden.shimmerOpacity == 0)
+
+        let reducedActive = LivingMaterializeState.resolve(visible: true, active: true, reduceMotion: true)
+        #expect(reducedActive.opacity == 1 && reducedActive.scale == 1 && reducedActive.shimmerOpacity == 0)
+    }
+
+    @Test func deterministicGrainIsReproducibleAndViewsConstructCleanly() {
+        let a = LivingSignalMath.deterministicGrainPoints(seed: 42, count: 32, size: CGSize(width: 300, height: 300))
+        let b = LivingSignalMath.deterministicGrainPoints(seed: 42, count: 32, size: CGSize(width: 300, height: 300))
+        #expect(a == b && a.count == 32)
+
+        let customColors = [Theme.Palette.canopy, Theme.Palette.sky, Theme.Palette.landed]
+        let orb = LivingOrbView(level: 0.6, bands: [0.7, 0.5, 0.3], time: 1.0, colors: customColors, strandCount: 20, reduceMotion: false)
+        let aura = LivingPerimeterAuraView(level: 0.5, time: 1.0, active: true, hideForCapture: false, colors: customColors, reduceMotion: false)
+        let brackets = CornerBracketLockView(targetRect: CGRect(x: 10, y: 10, width: 100, height: 60), progress: 0.8, color: Theme.Palette.canopy, reduceMotion: false)
+        #expect(orb.strandCount == 20)
+        #expect(aura.active == true && aura.hideForCapture == false)
+        #expect(brackets.progress == 0.8)
+    }
+}
