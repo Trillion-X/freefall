@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import urllib.request
 from pathlib import Path
 
@@ -78,3 +79,17 @@ def from_config(base_url: str, names_path: Path = NAMES_PATH, store: Path = SEAT
         print(f"[freefall] seats off: the voice list at {base_url} did not load ({exc})", file=sys.stderr, flush=True)
         return None
     return Seats(store, load_names(names_path), voices) if voices else None
+
+
+def greet(base_url: str, name: str, voice: str) -> None:
+    """Say "<name> here." in the seat's voice, on a thread: a new seat's first line never waits for the call."""
+    body = json.dumps({"input": f"{name} here.", "voice": voice}).encode()
+
+    def run() -> None:
+        request = urllib.request.Request(base_url.rstrip("/") + "/audio/say", data=body, headers={"Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(request, timeout=300).read()
+        except Exception as exc:  # the line is not spoken; the seat keeps its name
+            print(f"[freefall] seat greeting not spoken: {exc}", file=sys.stderr, flush=True)
+
+    threading.Thread(target=run, daemon=True).start()

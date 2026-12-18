@@ -28,6 +28,7 @@ from .dispatch import DryRunOnly, MissingKey
 from . import wake
 from .hearing import Hearing, clean_name, listener_id
 from .seats import from_config as seats_from_config
+from .seats import greet as seats_greet
 from ..redact import redact
 from .session import PLANNER_NAME, Session, log
 
@@ -112,7 +113,10 @@ class Hub:
         self._nonces = set()  # owner nonces already used: a proof is good once
         # The MCP clients listening for what the user says (hearing.py),
         # shared by every session: a reconnecting app keeps its listeners.
-        self.hearing = Hearing(seats=seats_from_config(self.cfg.base_urls.get("voice-local", "")))
+        voice_base = self.cfg.base_urls.get("voice-local", "")
+        self.hearing = Hearing(seats=seats_from_config(voice_base))
+        if self.hearing.seats is not None:
+            self.hearing.on_new_seat = lambda seat, listener: seats_greet(voice_base, seat["name"], seat["voice"])
         self.actors: list[dict] = []  # the actor rows last given to set_actors
         self.hearing.on_change = self.agents_changed
         self.hearing.on_unanswered = self.wake_chat
