@@ -18,6 +18,7 @@ import time
 
 import httpx
 
+from .line_timing import ClockOffset, LineClock, keep_row
 from .stt import LocalURLError, loopback_url
 
 # A line's words stay recognisable this long after it ends: the transcript of an utterance that ended on its tail
@@ -36,9 +37,11 @@ class Speaker:
     wait behind others or for the server): every utterance is transcribed, and one made of the words being said is
     this Mac's own voice (own_voice), never the person's. The person talking over a line keeps their own words."""
 
-    def __init__(self, base_url: str, voice: str = ""):
+    def __init__(self, base_url: str, voice: str = "", timing_dir: str | None = None, offset: ClockOffset | None = None):
         self.base_url = base_url
         self.voice = voice
+        self.timing_dir = timing_dir  # data_dir: each spoken reply's clock row is kept under data_dir/timing (V11.1)
+        self.offset = offset
         self._lock = asyncio.Lock()  # FIFO: lines are sent in the order they were said
         self._tasks: set[asyncio.Task] = set()
         self._warned = False
@@ -61,7 +64,7 @@ class Speaker:
         return bool(self._tasks)
 
     @classmethod
-    def from_config(cls, cfg) -> Speaker | None:
+    def from_config(cls, cfg, offset: ClockOffset | None = None) -> Speaker | None:
         """The speaker `cfg.speak` names, or None when spoken replies are off."""
         spec = (getattr(cfg, "speak", "") or "").strip()
         if not spec:
@@ -71,13 +74,13 @@ class Speaker:
         except LocalURLError as exc:
             print(f"[freefall] say lines stay unspoken: {exc}", file=sys.stderr, flush=True)
             return None
-        return cls(url, getattr(cfg, "voice", "") or "")
+        return cls(url, getattr(cfg, "voice", "") or "", timing_dir=getattr(cfg, "data_dir", None), offset=offset)
 
-    def say(self, text: str, voice: str | None = None) -> None:
-        """Speak `text` after every line said before it; returns at once."""
+    def say(self, text: str, voice: str | None = None, clock: LineClock | None = None) -> None:
+        """Speak `text` after every line said before it; returns at once. `clock` is the spoken line's LineClock."""
         line = {"words": set(words(text)), "ended": None}
         self._lines.append(line)
-        task = asyncio.get_running_loop().create_task(self._say(text, voice or self.voice))
+        task = asyncio.get_running_loop().create_task(self._say(text, voice or self.voice, clock))
         self._tasks.add(task)
 
         def done(task: asyncio.Task) -> None:
@@ -86,18 +89,24 @@ class Speaker:
 
         task.add_done_callback(done)
 
-    async def _say(self, text: str, voice: str) -> None:
+    async def _say(self, text: str, voice: str, clock: LineClock | None = None) -> None:
         body = {"input": text, **({"voice": voice} if voice else {})}
         async with self._lock:
             try:
                 async with httpx.AsyncClient(timeout=300) as client:
-                    r = await client.post(f"{self.base_url}/audio/say", json=body)
-                if r.status_code != 200:
-                    print(
-                        f"[freefall] say not spoken: {r.json().get('error', r.status_code)}",
-                        file=sys.stderr,
-                        flush=True,
-                    )
+                    if clock is not None:
+                        clock.mark("say_sent")
+                    async with client.stream("POST", f"{self.base_url}/audio/say", json=body) as r:
+                        status = r.status_code
+                        detail = None if status == 200 else (await r.aread()).decode(errors="replace")[:200]
+                        if clock is not None and "say_headers" not in clock.marks:
+                            # The voice server has the sound; its device time is not seen here (G-V11-1). One row per
+                            # spoken reply: the reply's later sentences share this clock and do not write again.
+                            clock.mark("say_headers")
+                            if self.timing_dir is not None:
+                                keep_row(self.timing_dir, clock, self.offset)
+                if status != 200:
+                    print(f"[freefall] say not spoken: {detail or status}", file=sys.stderr, flush=True)
             except httpx.TransportError:
                 if not self._warned:
                     self._warned = True
