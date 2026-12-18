@@ -57,6 +57,8 @@ public enum EventType {
     public static let inkDraw = "ink.draw"
     public static let say = "say"
     public static let taskUpdated = "task.updated"
+    /// A job's live-watch page, sent once when the brain first sees the job (WatchLink).
+    public static let watchLink = "watch.link"
     public static let clockReport = "clock.report"
     /// The brain's answer to clock.sync: the app's clock echoed and the brain's clock at receive.
     public static let clockSyncReply = "clock.sync.reply"
@@ -755,6 +757,16 @@ public struct NamedRoutine: Codable, Equatable, Sendable {
     public init(name: String, plan: RoutinePlan) {
         self.name = name
         self.plan = plan
+    }
+}
+
+/// `watch.link`: the page that shows one job's live step, checks and words (the brain's watch/ module, this Mac only).
+public struct WatchLink: Codable, Equatable, Sendable {
+    public var task_id: Int
+    public var url: String
+    public init(taskID: Int, url: String) {
+        self.task_id = taskID
+        self.url = url
     }
 }
 

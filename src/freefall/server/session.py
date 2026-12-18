@@ -729,8 +729,14 @@ class Session:
 
     def early_text_seen(self, text: str) -> None:
         """The early transcript of the line being said (audio/early.py), once it is ready. Only counted: nothing is
-        started from it until the measured gate of voice plan V5.5 passes. The words are never logged."""
+        started from it until the measured gate of voice plan V5.5 passes. The words are never logged.
+        Shown, not kept: the same words go to the Mac's overlay as a partial live.transcript (final false), and the
+        final transcript replaces them when the line ends (V16)."""
         log(f"early words: {len(text.split())} words at the quiet point")
+        if self.ws is not None and text.strip():
+            asyncio.get_running_loop().create_task(
+                self.emit("live.transcript", role="user", text=text[-400:], final=False)
+            )
 
     async def hear_utterance(self, pcm, early=None, clock=None, finished=True):
         """One utterance ended (talk keys or silence): transcribe it, unless the last one is still being transcribed.

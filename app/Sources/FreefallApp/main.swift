@@ -385,6 +385,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func statusMenu() -> NSMenu {
         let m = NSMenu()
         m.autoenablesItems = false
+        if state.liveWatchURL != nil {
+            let watch = NSMenuItem(title: "Watch live", action: #selector(openWatchLive), keyEquivalent: "")
+            watch.target = self
+            m.addItem(watch)
+            m.addItem(.separator())
+        }
         if let u = updates {
             let check = NSMenuItem(title: u.menuTitle, action: #selector(UpdateController.menuAction), keyEquivalent: "")
             check.target = u
@@ -409,6 +415,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc func openSettingsWindow() { show("settings") }
+
+    /// "Watch live": the live-watch page of the newest running job, in the default browser (this Mac only).
+    @objc func openWatchLive() {
+        guard let text = state.liveWatchURL, let url = URL(string: text) else { return }
+        NSWorkspace.shared.open(url)
+    }
 
     /// "Talk": one item per talk-mode row, the one in use checked.
     func talkModeMenu() -> NSMenuItem {

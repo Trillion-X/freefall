@@ -108,6 +108,7 @@ public struct SessionEvents {
     /// The actor rows as they are now (sent on connect and whenever one changes).
     public var actors: ([ActorSeen]) -> Void = { _ in }
     public var task: (TaskUpdated) -> Void = { _ in }
+    public var watchLink: (WatchLink) -> Void = { _ in }
     public var clock: (ClockReport) -> Void = { _ in }
     public var say: (String) -> Void = { _ in }
     public var error: (ErrorEvent) -> Void = { _ in }
@@ -1015,6 +1016,8 @@ public final class ClientSession {
                 if t.state == "done", overlay?.model.state != .error { overlay?.model.set(state: .done) }
                 events.task(t)
             }
+        case EventType.watchLink:
+            if let w = try? env.payload(WatchLink.self) { events.watchLink(w) }
         case EventType.axQuery:
             if let q = try? env.payload(AXQuery.self) { answerAX(q) }
         case EventType.liveState:
