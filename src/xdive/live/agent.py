@@ -316,6 +316,13 @@ class LiveAgent:
         self.heard_stop = False
 
     # ---------------------------------------------------------------- lifecycle
+    async def prewarm(self, *, best_effort: bool = True) -> bool:
+        """Prime the backend's standby connection (Instant Connect) if supported."""
+        fn = getattr(self.backend, "prewarm", None)
+        if fn is None:
+            return False
+        return bool(await fn(best_effort=best_effort))
+
     async def start(self) -> None:
         await self.backend.connect(LIVE_PROMPT, TOOLS)
         self.metrics.started_t = self.s.clock.now()

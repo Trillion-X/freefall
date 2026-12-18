@@ -172,6 +172,8 @@ class StreamTiming:
     output_tokens: int | None = None
     cached_input_tokens: int | None = None
     cache_creation_tokens: int | None = None
+    # True when transport reused a pre-warmed standby connection (Instant Connect).
+    prewarmed: bool = False
     # The reply stopped at the output token limit (max_tokens): its last
     # line may be cut in the middle, so the loop does not run it.
     truncated: bool = False

@@ -13,7 +13,8 @@ import asyncio
 import base64
 import json
 import ssl
-from typing import Any, AsyncIterator, Sequence
+import time
+from typing import Any, AsyncIterator, Callable, Sequence
 from urllib.parse import urlencode
 
 import certifi
@@ -22,6 +23,7 @@ from websockets.exceptions import ConnectionClosed
 
 from ..config import ws_proxy
 from ..providers.base import ProviderError
+from ..providers.openai_realtime import _ws_alive
 from ..types import Frame, ToolSpec
 from .base import LiveEvent, Usage
 
@@ -63,6 +65,8 @@ class OpenAIRealtimeBackend:
         silence_ms: int = 300,
         speak: bool = False,
         transcribe: str | None = "gpt-4o-mini-transcribe",
+        standby_ttl_s: float = 45.0,
+        clock: Callable[[], float] = time.monotonic,
     ):
         if not api_key:
             raise ProviderError(f"no {self.vendor} API key")
@@ -73,8 +77,15 @@ class OpenAIRealtimeBackend:
         self.silence_ms = silence_ms
         self.speak = speak
         self.transcribe = transcribe
+        self.standby_ttl_s = max(0.0, float(standby_ttl_s))
+        self._clock = clock
         self._ws = None
         self._cm = None
+        self._standby_ws = None
+        self._standby_cm = None
+        self._standby_at: float | None = None
+        self._standby_lock = asyncio.Lock()
+        self.last_connect_prewarmed = False
         self._lock = asyncio.Lock()
         self._images: list[str] = []
         self._crops_since_full = 0
@@ -111,16 +122,86 @@ class OpenAIRealtimeBackend:
         }
         return {"type": "session.update", "session": session}
 
-    async def connect(self, system: str, tools: Sequence[ToolSpec]) -> None:
+    def _open_cm(self):
         url = self.url()
-        self._cm = connect(
+        return connect(
             url,
             ssl=ssl.create_default_context(cafile=certifi.where()),
             additional_headers={"Authorization": f"Bearer {self._key}"},
             max_size=16 << 20,
             proxy=ws_proxy(url),
         )
-        self._ws = await self._cm.__aenter__()
+
+    def _standby_is_fresh(self) -> bool:
+        if self._standby_ws is None or self._standby_at is None:
+            return False
+        if (self._clock() - self._standby_at) > self.standby_ttl_s:
+            return False
+        return _ws_alive(self._standby_ws)
+
+    async def _close_cm(self, cm) -> None:
+        if cm is None:
+            return
+        try:
+            await cm.__aexit__(None, None, None)
+        except Exception:
+            pass
+
+    async def prewarm(self, *, best_effort: bool = False) -> bool:
+        """Open a standby WebSocket ahead of connect() (Instant Connect)."""
+        async with self._standby_lock:
+            if self._standby_is_fresh():
+                return True
+            old_cm = self._standby_cm
+            self._standby_cm = None
+            self._standby_ws = None
+            self._standby_at = None
+            await self._close_cm(old_cm)
+            try:
+                cm = self._open_cm()
+                ws = await cm.__aenter__()
+            except Exception as exc:
+                if best_effort:
+                    return False
+                if isinstance(exc, ProviderError):
+                    raise
+                raise ProviderError(f"{self.vendor} Realtime prewarm failed: {exc}") from exc
+            self._standby_cm = cm
+            self._standby_ws = ws
+            self._standby_at = self._clock()
+            return True
+
+    async def close_standby(self) -> None:
+        """Close any idle standby socket opened by prewarm()."""
+        async with self._standby_lock:
+            cm = self._standby_cm
+            self._standby_cm = None
+            self._standby_ws = None
+            self._standby_at = None
+        await self._close_cm(cm)
+
+    async def _take_standby(self):
+        async with self._standby_lock:
+            cm, ws = self._standby_cm, self._standby_ws
+            fresh = self._standby_is_fresh()
+            self._standby_cm = None
+            self._standby_ws = None
+            self._standby_at = None
+        if fresh and cm is not None and ws is not None:
+            return cm, ws
+        await self._close_cm(cm)
+        return None, None
+
+    async def connect(self, system: str, tools: Sequence[ToolSpec]) -> None:
+        standby_cm, standby_ws = await self._take_standby()
+        if standby_ws is not None:
+            self._cm = standby_cm
+            self._ws = standby_ws
+            self.last_connect_prewarmed = True
+        else:
+            self._cm = self._open_cm()
+            self._ws = await self._cm.__aenter__()
+            self.last_connect_prewarmed = False
         await self._send(self.session_update(system, tools))
         self._images.clear()
         self._crops_since_full = 0
@@ -233,11 +314,8 @@ class OpenAIRealtimeBackend:
 
     async def close(self) -> None:
         cm, self._cm, self._ws = self._cm, None, None
-        if cm is not None:
-            try:
-                await cm.__aexit__(None, None, None)
-            except Exception:
-                pass
+        await self._close_cm(cm)
+        await self.close_standby()
 
 
 def create(model: str, config, **kw) -> OpenAIRealtimeBackend:
