@@ -1,25 +1,22 @@
 """Speaking speed by spoken command (V51).
 
-"<seat> speak faster", "everyone slower", "<seat> speak at 2.75x", "the <group> group speak slower" and "put <seat> in the <group>
-group" change a row of the speed rows file (~/.config/freefall/speech-speed.json, keyed by path):
+"<seat> speak faster", "everyone slower", "<seat> speak at 2.75x", "the <group> group speak slower" and "put <seat> in
+the <group> group" change a row of the speed rows file through the voice server, the one writer of those rows
+(tools/voice-local-server/serve.mjs: POST /v1/audio/speed/set, GET /v1/audio/speed):
 
     speech                    everyone
     speech.seat.NAME          one seat (its name from seat-names.json, its voice from seats.json)
     speech.group.A.B          a group, nested to any depth; a seat's row names its group with "group"
 
-The rule that reads the rows is one place only: tools/voice-local-server/serve.mjs speedAt (the nearest explicit row
-wins). This module asks that server for the current speed (GET /v1/audio/speed) and writes rows; it never resolves a
-speed itself. Every word and number here is data in src/freefall/hearing.json (speech_speed). There is no ceiling or
-floor on a speed: any positive number is a row.
+This module reads the words and posts the change; it never resolves or writes a speed itself. Every word and number
+here is data in src/freefall/hearing.json (speech_speed). There is no ceiling or floor on a speed.
 """
 
 from __future__ import annotations
 
 import json
-import math
 import os
 import re
-import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from functools import cache
@@ -44,30 +41,12 @@ def names() -> list[str]:
         return []
 
 
-def _seats() -> dict:
-    try:
-        return json.loads(_file("seats_file").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
 def _seat_voice(name: str) -> str | None:
-    return next((seat.get("voice") for seat in _seats().values() if seat.get("name") == name), None)
-
-
-def _rows() -> dict:
     try:
-        return json.loads(_file("rows_file").read_text(encoding="utf-8")).get("rows", {})
+        seats = json.loads(_file("seats_file").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {}
-
-
-def _save_rows(rows: dict) -> None:
-    path = _file("rows_file")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"rows": rows}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+        return None
+    return next((seat.get("voice") for seat in seats.values() if seat.get("name") == name), None)
 
 
 _NUMBER_WITH_X = re.compile(r"(\d+(?:\.\d+)?)\s*(?:x|times)\b")
@@ -155,11 +134,12 @@ def _join(words: list[str], d: dict, by_lower: dict[str, str]) -> Command | None
     return Command("join", f"speech.seat.{seat}", seat, group, "join", None)
 
 
-def speed_at(base_url: str, path: str) -> float:
-    """The speed the voice server gives `path` now (its speedAt, the nearest explicit row)."""
-    query = urllib.parse.urlencode({"path": path})
-    with urllib.request.urlopen(f"{base_url}/audio/speed?{query}", timeout=3) as response:
-        return float(json.load(response)["speed"])
+def set_row(base_url: str, body: dict) -> dict:
+    """Post one change to the voice server, which writes the row and answers the speed the path has now."""
+    request = urllib.request.Request(f"{base_url}/audio/speed/set", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(request, timeout=5) as response:
+        return json.load(response)
 
 
 def _shown(speed: float) -> str:
@@ -174,24 +154,14 @@ class Reply:
 
 
 def apply(command: Command, base_url: str) -> Reply:
-    """Write the command's row and say the result. The new speed is the server's reading of the row after the write."""
+    """Change the command's row through the voice server and say the result, in the seat's voice."""
     d = _data()
-    rows = _rows()
     if command.kind == "join":
-        rows[command.path] = {**rows.get(command.path, {}), "group": command.group}
-        _save_rows(rows)
-        return Reply(d["reply_join"].format(name=command.seat, group=command.group.split("speech.group.", 1)[1]),
+        set_row(base_url, {"path": command.path, "op": "join", "group": command.group})
+        return Reply(d["reply_join"].format(name=command.seat, group=command.group.split("speech.group.", 1)[1].replace(".", " ")),
                      _seat_voice(command.seat), command)
-    if command.action == "set":
-        new = float(command.value)
-    else:
-        current = speed_at(base_url, command.path)
-        new = current * d["step"] if command.action == "faster" else current / d["step"]
-    if not (math.isfinite(new) and new > 0):
-        raise ValueError(f"a speed must be a positive number; {new} is not one")
-    rows[command.path] = {**rows.get(command.path, {}), "speed": round(new, 6)}
-    _save_rows(rows)
-    shown = _shown(speed_at(base_url, command.path))
+    answer = set_row(base_url, {"path": command.path, "op": command.action, "value": command.value})
+    shown = _shown(float(answer["speed"]))
     if command.seat:
         return Reply(d["reply_seat"].format(name=command.seat, speed=shown), _seat_voice(command.seat), command)
     if command.group:

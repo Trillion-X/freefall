@@ -26,6 +26,7 @@ from typing import Any
 from PIL import Image, ImageChops
 
 from .. import draw
+from ..audio import speech_speed
 from ..audio.utterance import is_stop
 from ..commands import POINTER, VERB_ALIASES, Command, Rejected, parse_line
 from ..decide.base import Question
@@ -491,6 +492,8 @@ class LiveAgent:
             await s.emit("live.transcript", role="user", text=self.user_text[-400:], final=ev.final)
             if ev.final and self.duplex and is_stop(ev.text):
                 await self._spoken_stop()
+            elif ev.final and s.speaker is not None:
+                await self._speech_speed(ev.text)
         elif ev.kind == "transcript_out":
             if self.heard_stop:
                 return
@@ -543,6 +546,18 @@ class LiveAgent:
             self.metrics.interrupts += 1
             self.trace.append({"t": round(s.clock.now(), 3), "barge_in": True})
             await s.emit("live.activity", who="agent", active=False, interrupted=True)
+
+    async def _speech_speed(self, text: str) -> None:
+        """A spoken speed command (V51): the row changes through the voice server and the reply is said in that seat's
+        voice, the same as the push-to-talk path (server/session.py). The live model's own voice takes no seat's speed."""
+        try:
+            said = await asyncio.to_thread(speech_speed.heard, text, self.s.speaker.base_url)
+        except (OSError, ValueError) as exc:
+            print(f"[freefall] live: speed command not applied: {exc}", file=sys.stderr, flush=True)
+            return
+        if said is not None:
+            print(f"[freefall] live: speed command {said.command.kind} {said.command.path} -> {said.text}", file=sys.stderr, flush=True)
+            self.s.speaker.say(said.text, said.voice)
 
     async def _spoken_stop(self) -> None:
         """The user's whole utterance was a stop word ("stop", "arrête"...):
