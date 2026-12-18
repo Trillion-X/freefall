@@ -1,7 +1,7 @@
 """His hands win (V12-2): an act line refuses while the person's mouse or keys are in use.
 
-Rule source: Kevin-Liu-01/Jarhead README:394 (1.5 s busy after a human key, click or scroll) and
-packages/hands/src/lease.ts:14-16. Freefall's own 1.5 s: brain/loop.py:2276.
+Rule: the computer-use survey's hands-lease rule (1.5 s busy after a human key, click or scroll).
+Freefall's own 1.5 s: brain/loop.py:2276.
 """
 
 import asyncio

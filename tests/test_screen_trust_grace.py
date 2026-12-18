@@ -2,8 +2,8 @@
 
 Before V12-1 a coordinate line was allowed to post for 1.5 s after the frame it was decided
 on, even when the pixels under it had changed. The rule now: a tap whose crop changed is
-stale at any age. Rule source: DanielOu1208__stardive Core/AgentLoop/Sources/AgentLoop/ScreenTrust.swift
-:3-9 ("when in doubt it assumes the screen changed").
+stale at any age. Rule: the computer-use survey's screen-trust rule ("when in doubt it assumes the screen
+changed"; a wrong tap on a changed screen is worse than one extra model call).
 """
 
 import time
