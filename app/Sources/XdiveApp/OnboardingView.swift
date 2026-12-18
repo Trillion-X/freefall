@@ -4,7 +4,7 @@ import XdiveCore
 import SwiftUI
 
 /// First run: three steps (Agent, Permissions, Voice), then an optional
-/// practice run. FreefallCore `OnboardingFlow` holds the order and the gates.
+/// practice run. XdiveCore `OnboardingFlow` holds the order and the gates.
 /// 720 x 700, hidden title bar. The agent page and the voice page live in
 /// OnboardingAgentStep.swift and OnboardingVoiceStep.swift.
 ///
@@ -59,8 +59,11 @@ struct OnboardingView: View {
     }
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .top) {
             OB.surface
+            prismaticEdgeRefraction
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             stepPage
                 .id(flow.step)
                 .transition(pageTransition)
@@ -167,9 +170,50 @@ struct OnboardingView: View {
         }
     }
 
+    /// Subtle optical Liquid Glass prism refraction along the top edge (matching PopoverView).
+    private var prismaticEdgeRefraction: some View {
+        ZStack(alignment: .topTrailing) {
+            HStack(spacing: -36) {
+                Ellipse()
+                    .fill(P.prismWarm.opacity(0.68))
+                    .frame(width: 190, height: 68)
+                    .blur(radius: 38)
+                Ellipse()
+                    .fill(P.prismCoral.opacity(0.62))
+                    .frame(width: 164, height: 64)
+                    .blur(radius: 40)
+                Ellipse()
+                    .fill(P.prismViolet.opacity(0.60))
+                    .frame(width: 164, height: 66)
+                    .blur(radius: 40)
+                Ellipse()
+                    .fill(P.prismCobalt.opacity(0.66))
+                    .frame(width: 190, height: 70)
+                    .blur(radius: 40)
+            }
+            .offset(x: 32, y: -38)
+
+            LinearGradient(
+                colors: [
+                    Color.clear,
+                    P.prismWarm.opacity(0.45),
+                    P.prismCoral.opacity(0.38),
+                    P.prismViolet.opacity(0.38),
+                    P.prismCobalt.opacity(0.45),
+                    Color.clear,
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: 1)
+            .padding(.horizontal, 40)
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+
     var stepPage: some View {
         VStack(spacing: 0) {
-            topBar.padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 12)
+            topBar.padding(.horizontal, 32).padding(.top, 22).padding(.bottom, 12)
             if heroHeight > 0 {
                 hero.frame(height: heroHeight).frame(maxWidth: .infinity).clipped().accessibilityHidden(true)
             }
@@ -178,13 +222,13 @@ struct OnboardingView: View {
                     header
                     stepBody.padding(.top, 14)
                 }
-                .padding(.horizontal, 40)
-                .padding(.top, 14)
-                .padding(.bottom, 12)
+                .padding(.horizontal, 36)
+                .padding(.top, 10)
+                .padding(.bottom, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Rectangle().fill(OB.line).frame(height: 1).accessibilityHidden(true)
-            footer.padding(.horizontal, 40).padding(.vertical, 14)
+            Rectangle().fill(P.hairline).frame(height: 1).accessibilityHidden(true)
+            footer.padding(.horizontal, 36).padding(.vertical, 14)
         }
     }
 
@@ -198,19 +242,24 @@ struct OnboardingView: View {
         }
     }
 
-    /// "xdive" and the three steps, as pills. The step in progress is
-    /// filled; finished ones carry a check (never colour alone).
+    /// "xdive" brand mark and the three Liquid Glass step segments.
+    /// Current step elevates on frosted glass with a subtle red accent dot; finished steps show a check.
     var topBar: some View {
         HStack(spacing: 12) {
-            Text("xdive").font(.system(.title3, weight: .bold)).foregroundStyle(OB.ink)
-                .accessibilityHidden(true)
+            HStack(spacing: 8) {
+                XdiveMark(size: 24)
+                Text("xdive")
+                    .font(.system(size: 16, weight: .semibold))
+                    .tracking(-0.3)
+                    .foregroundStyle(P.ink)
+            }
+            .accessibilityHidden(true)
             Spacer()
-            HStack(spacing: 2) {
+            HStack(spacing: 3) {
                 ForEach(OnboardingTab.allCases, id: \.self) { tab in tabPill(tab) }
             }
             .padding(3)
-            .background(Capsule().fill(OB.card))
-            .overlay(Capsule().stroke(OB.line, lineWidth: 1))
+            .glassControlFace(elevated: false, cornerRadius: Theme.Radius.field)
             .accessibilityElement(children: .ignore)
             .obLabel(progressLabel)
         }
@@ -219,17 +268,27 @@ struct OnboardingView: View {
     func tabPill(_ tab: OnboardingTab) -> some View {
         let current = flow.step.tab == tab
         let done = flow.step.tab.map { tab.rawValue < $0.rawValue } ?? true
-        return HStack(spacing: 5) {
+        return HStack(spacing: 6) {
             if done && !current {
-                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                Image(systemName: "checkmark")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(P.landed)
             } else {
-                Text("\(tab.number)").font(.system(.callout, weight: .bold)).monospacedDigit()
+                Text("\(tab.number)")
+                    .font(.system(size: 11, weight: .bold).monospacedDigit())
+                    .foregroundStyle(current ? P.canopy : P.ink3)
             }
-            Text(tab.name).font(.system(.callout, weight: current ? .semibold : .medium))
+            Text(tab.name)
+                .font(.system(size: 12, weight: current ? .semibold : .medium))
+                .foregroundStyle(current ? P.ink : P.ink2)
         }
-        .foregroundStyle(current ? OB.actionText : OB.ink2)
-        .padding(.horizontal, 12).frame(minHeight: 28)
-        .background(Capsule().fill(current ? OB.action : Color.clear))
+        .padding(.horizontal, 12)
+        .frame(minHeight: 28)
+        .background {
+            if current {
+                GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.segment)
+            }
+        }
     }
 
     var progressLabel: String {
@@ -326,17 +385,13 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 14) {
             // The disclosure itself, word for word (Disclosure.firstRun).
             Text(state.disclosureText)
-                .font(.system(.title3, weight: .medium)).foregroundStyle(OB.ink)
+                .font(.system(.title3, weight: .medium)).foregroundStyle(P.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .obLabel(state.disclosureText)
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
-                .overlay(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 2).fill(OB.action).frame(width: 4).padding(.vertical, 14)
-                        .accessibilityHidden(true)
-                }
+                .glassControlFace(elevated: true, cornerRadius: Theme.Radius.card)
             Text(Disclosure.onDeviceSpeech)
                 .font(.callout).foregroundStyle(OB.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -419,15 +474,18 @@ struct OnboardingView: View {
     /// An allowed permission, folded to one line.
     func permissionDone(_ p: PermissionInfo) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: p.icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(OB.ink2)
+            Image(systemName: p.icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(P.landed)
                 .frame(width: 28).accessibilityHidden(true)
-            Text(p.name).font(.system(.body, weight: .semibold)).foregroundStyle(OB.ink)
+            Text(p.name).font(.system(.body, weight: .semibold)).foregroundStyle(P.ink)
             Spacer()
             OBStatusTag(on: true, onText: "Allowed")
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 12).fill(OB.card))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(OB.ok, lineWidth: 1.5))
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .strokeBorder(P.landed.opacity(0.45), lineWidth: 1)
+        )
         .accessibilityElement(children: .ignore)
         .obLabel("\(p.name): allowed")
     }
@@ -437,16 +495,16 @@ struct OnboardingView: View {
         let isMic = i == 2
         let button = isMic && mic.status == .notDetermined ? "Allow" : "Open Settings"
         return HStack(spacing: 14) {
-            Image(systemName: p.icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(OB.ink)
-                .frame(width: 40, height: 40)
-                .background(RoundedRectangle(cornerRadius: 10).fill(OB.surface))
+            Image(systemName: p.icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(P.ink)
+                .frame(width: 38, height: 38)
+                .glassControlFace(elevated: true, cornerRadius: Theme.Radius.button)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(p.name).font(.system(.title3, weight: .semibold)).foregroundStyle(OB.ink)
-                Text(p.why).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
-                if isMic, let note = micNote { Text(note).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink) }
+                Text(p.name).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(P.ink)
+                Text(p.why).font(.system(size: 12.5)).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
+                if isMic, let note = micNote { Text(note).font(.system(size: 12, weight: .semibold)).foregroundStyle(P.ink) }
                 if i == 0, let note = ControlPermission.note() {
-                    Text(note).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                    Text(note).font(.system(size: 12)).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -467,8 +525,7 @@ struct OnboardingView: View {
                        hint: button == "Allow" ? "macOS asks you once" : "Opens Privacy & Security > \(p.name). Turn on xdive there.")
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14).fill(current ? OB.cardOn : OB.card))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(current ? OB.action : OB.line, lineWidth: current ? 2 : 1))
+        .obGlassCard(selected: current, cornerRadius: Theme.Radius.card)
     }
 
     var micNote: String? {
@@ -530,7 +587,7 @@ struct OnboardingView: View {
                          isOn: $state.companion.memoryEnabled, hint: "Memory of your recent tasks and stated preferences")
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 14).fill(OB.card))
+            .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
             openLine
         }
     }

@@ -332,7 +332,7 @@ struct PopoverView: View {
         .accessibilityLabel("\(count) \(verb)")
     }
 
-    // MARK: - Living Center-Outward Voice Wavelength (canonical V80-1 CenterWaveView — zero text redundancy, zero cryptic keycaps)
+    // MARK: - Whimsical Siri-Style Flowing Multi-Ribbon Silk Voice Wave (canonical CenterWaveView)
 
     private var speakingActor: ActorSeen? {
         liveAgents.visible.first(where: { $0.speaking })
@@ -343,15 +343,16 @@ struct PopoverView: View {
         let speaker = speakingActor
         let active = isActiveMic || speaker != nil
         let shortcutWords = state.companion.talk.words
-        let paused = reduceMotion || shotStatic || !active
+        // Always gently undulating and breathing at rest; paused only under Reduce Motion or static PNG shots.
+        let paused = reduceMotion || shotStatic
         return Button {
             state.listening ? state.stopListening() : state.startListening()
         } label: {
             TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { ctx in
-                popoverWaveContent(at: ctx.date, active: active, speaker: speaker)
+                popoverWaveContent(at: ctx.date, active: active)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 36)
+            .frame(height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(TactilePressStyle())
@@ -361,51 +362,28 @@ struct PopoverView: View {
     }
 
     @ViewBuilder
-    private func popoverWaveContent(at date: Date, active: Bool, speaker: ActorSeen?) -> some View {
-        let t = (reduceMotion || shotStatic) ? 0.0 : date.timeIntervalSinceReferenceDate
+    private func popoverWaveContent(at date: Date, active: Bool) -> some View {
+        let t = reduceMotion ? 0.0 : (shotStatic ? 1.45 : date.timeIntervalSinceReferenceDate)
         let raw = max(0.0, min(1.0, state.overlay.model.micLevel))
-        let base = active ? max(0.42, raw) : (micHovered ? 0.16 : 0.06)
+        let base = active ? max(0.54, raw) : (micHovered ? 0.24 : 0.12)
         let bands: [Double] = (0..<12).map { i in
             let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
-            let ripple = active ? (0.72 + 0.28 * sin(t * 6.4 + Double(i) * 0.7)) : 0.65
+            let ripple = active
+                ? (0.72 + 0.28 * sin(t * 5.8 + Double(i) * 0.65))
+                : (0.75 + 0.25 * sin(t * 1.4 + Double(i) * 0.5))
             return max(0.0, min(1.0, base * spread * ripple))
         }
-        let accent: Color = active ? P.canopy : P.ink2.opacity(micHovered ? 0.65 : 0.35)
 
-        if let speaker, !speaker.name.isEmpty {
-            HStack(spacing: 12) {
-                LivingOrbView(
-                    level: base,
-                    bands: bands,
-                    time: t,
-                    strandCount: 16,
-                    strength: 0.88,
-                    reduceMotion: reduceMotion || shotStatic
-                )
-                .frame(width: 28, height: 28)
-                .accessibilityLabel("\(speaker.name) speaking")
-
-                CenterWaveView(
-                    signal: bands,
-                    accent: accent,
-                    active: true,
-                    compact: false,
-                    time: t,
-                    reduceMotion: reduceMotion || shotStatic
-                )
-            }
-            .padding(.horizontal, 4)
-        } else {
-            CenterWaveView(
-                signal: bands,
-                accent: accent,
-                active: active,
-                compact: false,
-                time: t,
-                reduceMotion: reduceMotion || shotStatic
-            )
-            .padding(.horizontal, 4)
-        }
+        CenterWaveView(
+            signal: bands,
+            colors: LivingSignalPalette.screenLookPrism,
+            active: active,
+            compact: false,
+            time: t,
+            ribbonCount: 14,
+            reduceMotion: reduceMotion
+        )
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Progressive Disclosure Power Drawer (calm 2-row rhythm, unified glass surface)

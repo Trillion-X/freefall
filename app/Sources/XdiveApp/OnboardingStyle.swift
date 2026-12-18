@@ -2,32 +2,33 @@ import AppKit
 import XdiveClient
 import SwiftUI
 
-/// Onboarding look: big type, few colours, every text pair at least WCAG AA
-/// (4.5:1) in light and dark. The colours are hex pairs so the contrast test
-/// can check the exact values drawn.
+/// Liquid Glass onboarding look mapped to Trillion X `screen-look` tokens
+/// (`trillion` light alabaster + `trillion-black` dark obsidian).
+/// Every text pair meets WCAG 2.1 AA (>= 4.5:1) in both light and dark.
+/// The hex pairs stay exposed so `OnboardingAccessibilityTests` verifies exact contrast.
 enum OB {
     struct Pair: Equatable { let light: UInt32, dark: UInt32 }
 
-    // Text and surfaces
-    static let inkHex = Pair(light: 0x15171C, dark: 0xF3F4F7)
-    static let ink2Hex = Pair(light: 0x50555F, dark: 0xB4B9C4)
-    static let surfaceHex = Pair(light: 0xFFFFFF, dark: 0x17191F)
-    static let cardHex = Pair(light: 0xF6F7F9, dark: 0x22252D)
-    static let cardOnHex = Pair(light: 0xFFF3EE, dark: 0x3A2620)
-    /// Buttons and the selected border. White text on it passes AA in both modes.
-    static let actionHex = Pair(light: 0xC93C12, dark: 0xC93C12)
+    // Text and Liquid Glass surfaces (alabaster light / museum obsidian dark)
+    static let inkHex = Pair(light: 0x191919, dark: 0xFFFFFF)
+    static let ink2Hex = Pair(light: 0x525257, dark: 0xB8BCC8)
+    static let surfaceHex = Pair(light: 0xFFFDF8, dark: 0x0E0F13)
+    static let cardHex = Pair(light: 0xF4F0E8, dark: 0x171920)
+    static let cardOnHex = Pair(light: 0xFFF2F1, dark: 0x261518)
+    /// Trillion thread-red strong action (white text passes AA >= 5.3:1 in both modes).
+    static let actionHex = Pair(light: 0xD41919, dark: 0xD41919)
     static let actionTextHex = Pair(light: 0xFFFFFF, dark: 0xFFFFFF)
-    /// Accent text (links, "Selected"): on surface and card.
-    static let accentTextHex = Pair(light: 0xB33A10, dark: 0xFF9A78)
-    /// Granted.
-    static let okHex = Pair(light: 0x137A50, dark: 0x4FD39A)
-    static let lineHex = Pair(light: 0xD5D8DE, dark: 0x3A3E48)
-    /// Hero text on the sky band.
-    static let heroInkHex = Pair(light: 0x15171C, dark: 0xFFFFFF)
+    /// Accent text (links, "Selected"): passes AA on surface, card, and selected card.
+    static let accentTextHex = Pair(light: 0xB81414, dark: 0xFF8282)
+    /// Granted / completed semantic emerald.
+    static let okHex = Pair(light: 0x12734B, dark: 0x4FCF94)
+    static let lineHex = Pair(light: 0xDDD8CE, dark: 0x2A2D36)
+    /// Hero text on the atmospheric glass band.
+    static let heroInkHex = Pair(light: 0x191919, dark: 0xFFFFFF)
 
     static func color(_ p: Pair) -> Color {
         Color(nsColor: NSColor(name: nil) { app in
-            let dark = app.bestMatch(from: [.darkAqua, .vibrantDark, .accessibilityHighContrastDarkAqua]) != nil
+            let dark = Theme.isDark(app)
             return NSColor(hex: dark ? p.dark : p.light)
         })
     }
@@ -55,14 +56,14 @@ enum OB {
         ("button text", actionTextHex, actionHex),
     ]
 
-    /// The sky band: day in light mode, dusk in dark mode. Hero text sits on
-    /// its lightest (light) or darkest (dark) stop; both are checked.
-    static let skyLight: [UInt32] = [0xA9C6F2, 0xD3DCEF, 0xF8D9C2, 0xF6BE9E]
-    static let skyDark: [UInt32] = [0x121A33, 0x1E2747, 0x3B2E4A, 0x5A3542]
+    /// Atmospheric Liquid Glass prism horizon band: soft daylight alabaster-prism in light,
+    /// deep obsidian-prism in dark. Every stop meets AA against `heroInkHex`.
+    static let skyLight: [UInt32] = [0xE3EBF9, 0xECE9F6, 0xF9EAE2, 0xF6E1D7]
+    static let skyDark: [UInt32] = [0x0C0F19, 0x121626, 0x1A1628, 0x1F141D]
 
     static func sky(_ scheme: ColorScheme) -> LinearGradient {
         LinearGradient(colors: (scheme == .dark ? skyDark : skyLight).map { Color(nsColor: NSColor(hex: $0)) },
-                       startPoint: .top, endPoint: .bottom)
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     // MARK: - WCAG
@@ -113,55 +114,81 @@ extension View {
         if OBAccessibilityLog.recording { OBAccessibilityLog.entries.append(.init(label: label, hint: nil, control: false)) }
         return accessibilityLabel(label)
     }
+
+    /// Canonical Liquid Glass card surface for onboarding panels: tonal depth + whisper top rim.
+    func obGlassCard(selected: Bool = false, cornerRadius: CGFloat = Theme.Radius.card) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return self
+            .background {
+                ZStack {
+                    shape.fill(selected ? OB.cardOn : P.glassWell)
+                    if selected {
+                        shape.strokeBorder(P.canopy.opacity(0.65), lineWidth: 1.25)
+                    } else {
+                        shape.strokeBorder(
+                            LinearGradient(
+                                colors: [P.glassRim.opacity(0.55), P.glassBorder, P.glassBorder.opacity(0.45)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.75
+                        )
+                    }
+                }
+            }
+            .clipShape(shape)
+    }
 }
 
-// MARK: - Buttons
+// MARK: - Liquid Glass Buttons
 
 struct OBPrimaryButton: ButtonStyle {
     @Environment(\.isEnabled) var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.body, weight: .bold))
+            .font(.system(size: 13.5, weight: .semibold))
             .foregroundStyle(OB.actionText)
             .padding(.horizontal, 20)
-            .frame(minHeight: 38)
-            .background(RoundedRectangle(cornerRadius: 10).fill(OB.action))
-            .opacity(enabled ? (configuration.isPressed ? 0.85 : 1) : 0.45)
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .frame(minHeight: 36)
+            .buttonFace(primary: true, pressed: configuration.isPressed, cornerRadius: Theme.Radius.button)
+            .opacity(enabled ? 1 : 0.45)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }
 
 struct OBSecondaryButton: ButtonStyle {
     @Environment(\.isEnabled) var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.body, weight: .semibold))
-            .foregroundStyle(OB.ink)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 36)
-            .background(RoundedRectangle(cornerRadius: 10).fill(OB.card))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(OB.line, lineWidth: 1))
-            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(P.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 34)
+            .buttonFace(primary: false, pressed: configuration.isPressed, cornerRadius: Theme.Radius.button)
+            .opacity(enabled ? (configuration.isPressed ? 0.84 : 1) : 0.45)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }
 
-/// Quiet text button (Back, Skip, links). Underlined when it is a link.
+/// Quiet text button (Back, Skip, subtle inline actions).
 struct OBTextButton: ButtonStyle {
     var accent = false
     @Environment(\.isEnabled) var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.body, weight: .medium))
-            .foregroundStyle(accent ? OB.accentText : OB.ink2)
-            .padding(.vertical, 6).padding(.horizontal, 4)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(accent ? OB.accentText : P.ink2)
+            .padding(.vertical, 6).padding(.horizontal, 6)
             .opacity(enabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
             .contentShape(Rectangle())
     }
 }
 
-/// A selectable card: icon, title, one line, and who gets the data. The
-/// selected card has a thick border and a "Selected" tag, not colour alone.
+/// A selectable Liquid Glass card: icon, title, one line, and who gets the data.
 struct OBChoiceCard: View {
     let icon: String
     let title: String
@@ -175,33 +202,35 @@ struct OBChoiceCard: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 10) {
-                    Image(systemName: icon).font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(selected ? OB.actionText : OB.ink)
+                    Image(systemName: icon).font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(selected ? OB.actionText : P.ink)
                         .frame(width: 30, height: 30)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(selected ? OB.action : OB.surface))
+                        .background(
+                            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                                .fill(selected ? P.canopy : P.glassElevated)
+                        )
                         .accessibilityHidden(true)
-                    Text(title).font(.system(.title3, weight: .semibold)).foregroundStyle(OB.ink)
+                    Text(title).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(P.ink)
                     Spacer(minLength: 4)
                     if selected {
                         Label("Selected", systemImage: "checkmark.circle.fill")
-                            .font(.system(.callout, weight: .semibold)).foregroundStyle(OB.accentText)
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(OB.accentText)
                             .labelStyle(.titleAndIcon)
                     }
                 }
-                Text(line).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                Text(line).font(.system(size: 12.5)).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
                 if let footnote {
-                    Text(footnote).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink)
+                    Text(footnote).font(.system(size: 12, weight: .semibold)).foregroundStyle(P.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 14).fill(selected ? OB.cardOn : OB.card))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? OB.action : OB.line, lineWidth: selected ? 2.5 : 1))
-            .contentShape(RoundedRectangle(cornerRadius: 14))
+            .obGlassCard(selected: selected, cornerRadius: Theme.Radius.card)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .opacity(enabled ? 1 : 0.6)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TactilePressStyle())
         .accessibilityElement(children: .ignore)
         .obControl(title, hint: [line, footnote].compactMap { $0 }.joined(separator: ". "),
                    value: selected ? "Selected" : "Not selected")
@@ -209,7 +238,7 @@ struct OBChoiceCard: View {
     }
 }
 
-/// A two or three way choice drawn as pills (pure SwiftUI so it renders to PNG).
+/// Liquid Glass segmented choice control (concentric continuous corners, never old orange capsules).
 struct OBSegments<V: Hashable>: View {
     let label: String
     let options: [(value: V, title: String)]
@@ -217,27 +246,38 @@ struct OBSegments<V: Hashable>: View {
     var enabled = true
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             ForEach(options.indices, id: \.self) { i in
                 let o = options[i]
                 let on = o.value == selection
                 Button { selection = o.value } label: {
                     HStack(spacing: 5) {
-                        if on { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).accessibilityHidden(true) }
-                        Text(o.title).font(.system(.callout, weight: on ? .semibold : .regular))
+                        if on {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(P.canopy)
+                                .accessibilityHidden(true)
+                        }
+                        Text(o.title).font(.system(size: 12, weight: on ? .semibold : .medium))
                     }
-                    .foregroundStyle(on ? OB.actionText : OB.ink)
-                    .padding(.horizontal, 12).frame(minHeight: 30)
-                    .background(Capsule().fill(on ? OB.action : OB.surface))
-                    .overlay(Capsule().stroke(on ? Color.clear : OB.line, lineWidth: 1))
-                    .contentShape(Capsule())
+                    .foregroundStyle(on ? P.ink : P.ink2)
+                    .padding(.horizontal, 11)
+                    .frame(minHeight: 28)
+                    .background {
+                        if on {
+                            GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.segment)
+                        }
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TactilePressStyle())
                 .obControl("\(label): \(o.title)", hint: "Choose \(o.title) for \(label.lowercased())",
                            value: on ? "Selected" : "Not selected")
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
         }
+        .padding(3)
+        .glassControlFace(elevated: false, cornerRadius: Theme.Radius.field)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.5)
     }
@@ -254,18 +294,19 @@ struct OBSwitch: View {
         Button { isOn.toggle() } label: {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(.body, weight: .semibold)).foregroundStyle(OB.ink)
+                    Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(P.ink)
                     if let detail {
-                        Text(detail).font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                        Text(detail).font(.system(size: 12)).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 8)
-                Text(isOn ? "On" : "Off").font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink2)
+                Text(isOn ? "On" : "Off").font(.system(size: 12, weight: .semibold)).foregroundStyle(P.ink2)
                 ZStack(alignment: isOn ? .trailing : .leading) {
-                    Capsule().fill(isOn ? OB.action : OB.line).frame(width: 38, height: 22)
-                    Circle().fill(.white).frame(width: 18, height: 18).padding(2)
-                        .shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
+                    Capsule().fill(isOn ? P.canopy : P.glassBorder).frame(width: 36, height: 21)
+                    Circle().fill(.white).frame(width: 17, height: 17).padding(2)
+                        .shadow(color: .black.opacity(0.22), radius: 1.5, y: 0.5)
                 }
+                .animation(Theme.Motion.snappy, value: isOn)
             }
             .contentShape(Rectangle())
         }
@@ -276,20 +317,29 @@ struct OBSwitch: View {
     }
 }
 
-/// "On" with a check, or "Off" with an empty circle.
+/// Liquid Glass status tag ("Allowed" / "In use" / "Next").
 struct OBStatusTag: View {
     let on: Bool
     var onText = "On"
     var offText = "Off"
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 13, weight: .semibold))
-            Text(on ? onText : offText).font(.system(.callout, weight: .semibold))
+            Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 11.5, weight: .semibold))
+            Text(on ? onText : offText)
+                .font(.system(size: 11.5, weight: .semibold))
         }
-        .foregroundStyle(on ? OB.ok : OB.ink2)
-        .padding(.horizontal, 10).frame(minHeight: 26)
-        .background(Capsule().fill(OB.surface))
-        .overlay(Capsule().stroke(on ? OB.ok : OB.line, lineWidth: 1))
+        .foregroundStyle(on ? P.landed : P.ink2)
+        .padding(.horizontal, 9)
+        .frame(minHeight: 24)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                .fill(on ? P.landedSoft : P.glassWell)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                .stroke(on ? P.landed.opacity(0.45) : P.glassBorder, lineWidth: 0.75)
+        )
     }
 }
 
@@ -297,10 +347,11 @@ struct OBKeycap: View {
     let text: String
     var small = false
     var body: some View {
-        Text(text).font(.system(small ? .callout : .title3, design: .rounded, weight: .semibold)).foregroundStyle(OB.ink)
-            .padding(.horizontal, small ? 7 : 12).frame(minWidth: small ? 32 : 44, minHeight: small ? 26 : 40)
-            .background(RoundedRectangle(cornerRadius: 9).fill(OB.surface))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(OB.line, lineWidth: 1))
-            .shadow(color: .black.opacity(0.08), radius: 0, y: 2)
+        Text(text)
+            .font(.system(size: small ? 11.5 : 13.5, weight: .semibold, design: .rounded))
+            .foregroundStyle(P.ink)
+            .padding(.horizontal, small ? 7 : 11)
+            .frame(minWidth: small ? 30 : 40, minHeight: small ? 24 : 32)
+            .glassControlFace(elevated: true, cornerRadius: Theme.Radius.keycap)
     }
 }

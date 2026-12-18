@@ -64,6 +64,46 @@ enum Shots {
             }
         }
 
+        if let outPath, name == "onboarding" || name.hasPrefix("onboarding-") {
+            let step = OnboardingRender.step(named: String(name.dropFirst("onboarding".count).drop { $0 == "-" }))
+            let cgImage: CGImage? = MainActor.assumeIsolated {
+                OnboardingRender.reset(state)
+                state.agentAccounts = OnboardingRender.accounts([.codex, .claude, .antigravity])
+                state.chatgptSignIn = .chatgpt
+                let speechPreview = OnboardingRender.speech(ready: [LocalSpeechModel.defaultID])
+                let view = OnboardingView(
+                    state: state,
+                    flow: .walked(to: step),
+                    previewGrants: [true, false, false],
+                    speechPreview: speechPreview
+                )
+                .environment(\.onboardingStatic, true)
+                .environment(\.colorScheme, scheme)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 2
+                var rendered: CGImage?
+                (appearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                    rendered = renderer.cgImage
+                }
+                return rendered
+            }
+            guard let cgImage,
+                  let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else {
+                fputs("failed to render shot \(name)\n", stderr)
+                exit(1)
+            }
+            let url = URL(fileURLWithPath: outPath)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try png.write(to: url)
+                print(url.path)
+                exit(0)
+            } catch {
+                fputs("failed to write \(outPath): \(error)\n", stderr)
+                exit(1)
+            }
+        }
+
         let w: NSWindow
         switch name {
         case "popover", "popover-demo", "popover-idle":
