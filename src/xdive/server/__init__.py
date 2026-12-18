@@ -25,7 +25,7 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from .dispatch import DryRunOnly, MissingKey
-from . import flow_dispatch, placed_items, proactive, tours, wake
+from . import flow_dispatch, placed_items, proactive, profiles_and_moment_tours, tours, wake
 from .hearing import Hearing, clean_name, listener_id
 from .seats import from_config as seats_from_config
 from .seats import greet as seats_greet
@@ -97,7 +97,15 @@ def _task_id_start() -> int:
 
 
 class Hub:
-    def __init__(self, cfg, owner_token=None, *, board_path: Path | None = None):
+    def __init__(
+        self,
+        cfg,
+        owner_token=None,
+        *,
+        board_path: Path | None = None,
+        profiles_path: Path | None = None,
+        dynamic_tours_path: Path | None = None,
+    ):
         self.cfg = cfg
         self.sessions = set()
         # A session that proves this token in session.create is the app that
@@ -131,6 +139,29 @@ class Hub:
         self.actor_filter: dict | None = None  # canonical filterActorSurfaces filter (dispatch-or-spawn.mjs)
         self.pending_suggestions: dict[str, dict] = {}  # canonical PAI 1.5 proactive suggestions awaiting human approval
         self.tour_state: dict | None = None  # active canonical guided-tours state ({tour, cursor, step})
+        self.profiles_path: Path | None = (
+            profiles_path
+            if profiles_path is not None
+            else (profiles_and_moment_tours.default_profiles_path() if cfg is not None else None)
+        )
+        self.profiles: dict[str, dict] = {}
+        self.active_profile_id: str | None = None
+        if self.profiles_path is not None:
+            try:
+                self.profiles, self.active_profile_id = profiles_and_moment_tours.load_profiles_file(self.profiles_path)
+            except Exception as exc:
+                log(f"actor profiles restore skipped: {exc}")
+        self.dynamic_tours_path: Path | None = (
+            dynamic_tours_path
+            if dynamic_tours_path is not None
+            else (profiles_and_moment_tours.default_dynamic_tours_path() if cfg is not None else None)
+        )
+        self.dynamic_tours: dict[str, dict] = {}
+        if self.dynamic_tours_path is not None:
+            try:
+                self.dynamic_tours = profiles_and_moment_tours.load_dynamic_tours_file(self.dynamic_tours_path)
+            except Exception as exc:
+                log(f"moment tours restore skipped: {exc}")
         self._active_wakes: set[str] = set()  # listener client ids currently running a wake turn
         self.hearing.on_change = self.agents_changed
         self.hearing.on_unanswered = self.wake_chat
@@ -492,13 +523,170 @@ class Hub:
             return {"kind": kind, "suggestion_id": sid, "placed": placed}
         return None
 
+    def all_tours(self) -> list[dict]:
+        """Return static DATA tours merged with AI-published returnable moment tours."""
+        by_id: dict[str, dict] = {}
+        for t in tours.load_tours():
+            tid = str(t.get("id") or "")
+            if tid:
+                by_id[tid] = t
+        for tid, t in self.dynamic_tours.items():
+            by_id[tid] = t
+        return list(by_id.values())
+
+    def get_tour(self, tour_id: str | None = None) -> dict:
+        items = self.all_tours()
+        if not items:
+            raise ValueError("no tours defined")
+        if not tour_id:
+            return items[0]
+        for t in items:
+            if t.get("id") == tour_id:
+                return t
+        raise ValueError(f"unknown tour: {tour_id}")
+
+    def _persist_profiles(self) -> None:
+        if self.profiles_path is not None:
+            try:
+                profiles_and_moment_tours.save_profiles_file(self.profiles_path, self.profiles, self.active_profile_id)
+            except Exception as exc:
+                log(f"actor profiles persist skipped: {exc}")
+
+    def _persist_dynamic_tours(self) -> None:
+        if self.dynamic_tours_path is not None:
+            try:
+                profiles_and_moment_tours.save_dynamic_tours_file(self.dynamic_tours_path, self.dynamic_tours)
+            except Exception as exc:
+                log(f"moment tours persist skipped: {exc}")
+
+    async def _resolve_profile(self, req: dict, *, create_if_missing: bool = False) -> dict:
+        actor_id = req.get("actor_id") or self.active_profile_id
+        if actor_id and str(actor_id) in self.profiles:
+            return self.profiles[str(actor_id)]
+        if create_if_missing or req.get("display_name"):
+            display_name = str(req.get("display_name") or actor_id or "Primary Actor").strip()
+            profile = await asyncio.to_thread(
+                profiles_and_moment_tours.create_profile,
+                display_name,
+                actor_id=str(actor_id) if actor_id else None,
+                actor_kind=str(req.get("actor_kind") or "human"),
+                talk_shortcut=req.get("talk_shortcut"),
+                preferred_tts_engine=req.get("preferred_tts_engine"),
+                tts_tone=req.get("tts_tone"),
+            )
+            pid = str(profile["actor_id"])
+            self.profiles[pid] = profile
+            if req.get("activate", True) or self.active_profile_id is None:
+                self.active_profile_id = pid
+            self._persist_profiles()
+            return profile
+        raise ValueError(f"unknown actor profile: {actor_id or '(no active profile)'}")
+
+    async def handle_profile_get(self, req: dict) -> dict:
+        if req.get("list") is True:
+            return {
+                "ok": True,
+                "active_profile_id": self.active_profile_id,
+                "profiles": list(self.profiles.values()),
+            }
+        profile = await self._resolve_profile(req, create_if_missing=bool(req.get("create", False)))
+        if req.get("activate") is True:
+            self.active_profile_id = str(profile["actor_id"])
+            self._persist_profiles()
+        return {"ok": True, "profile": profile, "active_profile_id": self.active_profile_id}
+
+    async def handle_profile_set_calibration(self, req: dict, *, fallback_kind: str | None = None) -> dict:
+        kind = str(req.get("calibration_kind") or req.get("kind") or fallback_kind or "").strip()
+        data = req.get("data")
+        if not isinstance(data, dict):
+            raise ValueError("profile_set_calibration requires a data object")
+        profile = await self._resolve_profile(req, create_if_missing=bool(req.get("display_name")))
+        updated = await asyncio.to_thread(profiles_and_moment_tours.update_calibration, profile, kind, data)
+        pid = str(updated["actor_id"])
+        self.profiles[pid] = updated
+        if self.active_profile_id is None:
+            self.active_profile_id = pid
+        self._persist_profiles()
+        setups = await asyncio.to_thread(profiles_and_moment_tours.list_returnable_setups, updated)
+        return {"ok": True, "profile": updated, "setups": setups}
+
+    async def handle_profile_set_gesture(self, req: dict) -> dict:
+        gesture_id = str(req.get("gesture_id") or "").strip()
+        action_spec = req.get("action_spec")
+        if not isinstance(action_spec, dict):
+            raise ValueError("profile_set_gesture requires an action_spec object")
+        profile = await self._resolve_profile(req, create_if_missing=bool(req.get("display_name")))
+        updated = await asyncio.to_thread(
+            profiles_and_moment_tours.set_custom_gesture, profile, gesture_id, action_spec
+        )
+        pid = str(updated["actor_id"])
+        self.profiles[pid] = updated
+        self._persist_profiles()
+        return {"ok": True, "profile": updated}
+
+    async def handle_profile_returnable_setups(self, req: dict) -> dict:
+        profile = await self._resolve_profile(req, create_if_missing=bool(req.get("display_name")))
+        setups = await asyncio.to_thread(profiles_and_moment_tours.list_returnable_setups, profile)
+        return {"ok": True, **setups}
+
+    async def handle_moment_tour_brief(self, req: dict) -> dict:
+        profile = req.get("person_profile")
+        if profile is None:
+            actor_id = req.get("actor_id") or self.active_profile_id
+            if actor_id and str(actor_id) in self.profiles:
+                profile = self.profiles[str(actor_id)]
+        brief = await asyncio.to_thread(
+            profiles_and_moment_tours.moment_tour_brief,
+            profile,
+            req.get("current_context") if isinstance(req.get("current_context"), dict) else {},
+            tools_dir=req.get("tools_dir"),
+            capabilities=req.get("capabilities") if isinstance(req.get("capabilities"), list) else None,
+            max_demos=req.get("max_demos"),
+        )
+        return {"ok": True, "brief": brief}
+
+    async def handle_moment_tour_publish(self, req: dict) -> dict:
+        spec = req.get("spec")
+        if not isinstance(spec, dict):
+            raise ValueError("moment_tour_publish requires a spec object")
+        existing = self.dynamic_tours.get(str(spec.get("id") or ""))
+        compiled = await asyncio.to_thread(
+            profiles_and_moment_tours.compile_moment_tour,
+            spec,
+            earlier=existing,
+            authored_by=req.get("authored_by"),
+        )
+        tour = compiled["tour"]
+        tid = str(tour["id"])
+        self.dynamic_tours[tid] = tour
+        self._persist_dynamic_tours()
+        out: dict = {
+            "ok": True,
+            "tour": tour,
+            "tour_id": tid,
+            "category": compiled["category"],
+            "returnable": compiled["returnable"],
+        }
+        if req.get("start_now") is True:
+            out["started"] = await self.handle_tour(
+                {"action": "start", "tour_id": tid, "demonstrate": bool(req.get("demonstrate", False))}
+            )
+        return out
+
     async def handle_tour(self, req: dict) -> dict:
         """Returnable, self-demonstrating interactive tours powered by existing canonical tools/guided-tours."""
         action = str(req.get("action") or "status").strip().lower()
         if action == "list":
             items = [
-                {"id": t.get("id"), "title": t.get("title"), "summary": t.get("summary"), "steps": len(t.get("steps") or [])}
-                for t in tours.load_tours()
+                {
+                    "id": t.get("id"),
+                    "title": t.get("title"),
+                    "summary": t.get("summary"),
+                    "category": t.get("category", "onboarding"),
+                    "returnable": bool(t.get("returnable", True)),
+                    "steps": len(t.get("steps") or []),
+                }
+                for t in self.all_tours()
             ]
             return {"ok": True, "tours": items, "active": self.tour_state is not None}
         if action == "status":
@@ -524,7 +712,7 @@ class Hub:
             demo = await self._run_tour_demo(self.tour_state["step"])
             return {"ok": True, "step": self.tour_state["step"], "demo": demo}
         if action in ("start", "restart"):
-            tour = tours.get_tour(req.get("tour_id"))
+            tour = self.get_tour(req.get("tour_id"))
             stepped = await asyncio.to_thread(tours.step_tour, tour, action)
         elif action in ("advance", "back", "jump"):
             if self.tour_state is None:
@@ -798,6 +986,18 @@ class Hub:
                     result = {"value": await self.handle_proactive_decide(req)}
                 elif req.get("op") == "tour":
                     result = {"value": await self.handle_tour(req)}
+                elif req.get("op") == "moment_tour_brief":
+                    result = {"value": await self.handle_moment_tour_brief(req)}
+                elif req.get("op") == "moment_tour_publish":
+                    result = {"value": await self.handle_moment_tour_publish(req)}
+                elif req.get("op") == "profile_get":
+                    result = {"value": await self.handle_profile_get(req)}
+                elif req.get("op") == "profile_set_calibration":
+                    result = {"value": await self.handle_profile_set_calibration(req, fallback_kind=kind)}
+                elif req.get("op") == "profile_set_gesture":
+                    result = {"value": await self.handle_profile_set_gesture(req)}
+                elif req.get("op") == "profile_returnable_setups":
+                    result = {"value": await self.handle_profile_returnable_setups(req)}
                 elif req.get("op") == "trigger":
                     out = await self.handle_trigger(req, client or "person")
                     await self.record_tour_signal("xdive:trigger")

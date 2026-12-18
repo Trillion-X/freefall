@@ -80,6 +80,22 @@
         "do-work/tours.mjs"
       ]
     },
+    "let-an-ai-write-a-guided-tour-for-the-moment": {
+      "from": "registry",
+      "files": [
+        "do-work/compose-moment-tour.mjs",
+        "read-data/tour-authoring-prompt.json",
+        "what-this-tool-does-and-how-to-run-it.json"
+      ]
+    },
+    "person-profile": {
+      "from": "registry",
+      "files": [
+        "do-work/person-profile.mjs",
+        "read-data/profile-schema.json",
+        "what-this-tool-does-and-how-to-run-it.json"
+      ]
+    },
     "proactive-next-step": {
       "from": "registry",
       "files": [
