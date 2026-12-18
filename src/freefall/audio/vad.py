@@ -39,6 +39,7 @@ class VADEvent:
     kind: str  # start | speech | end
     pcm: bytes = b""  # whole utterance so far (speech) or final (end)
     t: float = 0.0  # seconds since stream start
+    finished: bool = False  # an end: the turn model said the line is finished (not the hangover or a cap)
 
 
 @dataclass
@@ -117,7 +118,7 @@ class EnergyVAD:
             or escaped
             or len(self._buf) / 2 / self.rate >= self.max_utterance_s
         ):
-            out.append(VADEvent("end", bytes(self._buf), self._t))
+            out.append(VADEvent("end", bytes(self._buf), self._t, finished=finished))
             self._active = False
             self._voiced_samples = 0
             self._peak_db = -120.0

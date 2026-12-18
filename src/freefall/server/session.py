@@ -27,6 +27,7 @@ from .mic import RESUME_PHRASES, Mic
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
+from ..audio.line_join import LineJoin
 from ..audio.output_device import output_transport
 from ..audio.speech_check import speech_share
 from ..audio import voice_gate
@@ -270,6 +271,8 @@ LIVE_TOOL_STOP_WAIT_S = 2.0
 # Longest push to talk transcribed (24 kHz PCM16 in the buffer); also DeepSeek's cap.
 # A line stops at the person's first sound on headphones (src/freefall/hearing.json `stop_on_onset`).
 STOP_ON_ONSET = json.loads(_files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["stop_on_onset"]
+# A line the turn model did not call finished waits this long for the person's next words (hearing.json `line_join`).
+LINE_JOIN = json.loads(_files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["line_join"]
 MAX_TALK_S = 120
 
 
@@ -318,6 +321,10 @@ class Session:
         self.onset: bytearray | None = None
         # Between the energy VAD's start and end: some sound is going on now.
         self.sounding = False
+        # A line the turn model did not call finished is held here until the person's next words join it or they stay quiet.
+        self.line_join = LineJoin(LINE_JOIN["join_window_ms"] / 1000)
+        self._release = None  # the task that delivers a held line
+        self._ends_pending = 0  # VAD ends whose line has not begun to be heard yet
         # The talk mode answers only speech that names a listening agent
         # (session.create `addressed_only`): the agent's name is the wake word,
         # and anything else said is neither sent to an agent nor planned.
@@ -605,7 +612,10 @@ class Session:
                         clock = LineClock()  # one clock per line (V11.1): the VAD's end minus its hangover is the last voiced sample
                         clock.mark("last_voiced", time.monotonic() - self.silence_vad.hangover_ms / 1000)
                         clock.mark("turn_done")
-                        asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm, clock))
+                        # Without a turn model nothing is held: the hangover ends the line as it always did.
+                        finished = ev.finished or self.silence_vad.turn is None
+                        self._ends_pending += 1
+                        asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm, clock, finished))
                 # A line that starts while the person is already talking is scored the same way as one they start
                 # talking over (Jibran, Dec 17 2026 4:08 PM CST: "You're still talking while I'm talking right now").
                 if self.sounding and self.onset is None and self.speaker is not None and self.speaker.busy:
@@ -711,8 +721,9 @@ class Session:
         started from it until the measured gate of voice plan V5.5 passes. The words are never logged."""
         log(f"early words: {len(text.split())} words at the quiet point")
 
-    async def hear_utterance(self, pcm, early=None, clock=None):
-        """One utterance ended (talk keys or silence): transcribe it, unless the last one is still being transcribed."""
+    async def hear_utterance(self, pcm, early=None, clock=None, finished=True):
+        """One utterance ended (talk keys or silence): transcribe it, unless the last one is still being transcribed.
+        `finished` False holds the line for the person's next words (line_join); talk keys are always finished."""
         if self.transcription and not self.transcription.done():
             if early is not None:
                 early.cancel()  # never prepend it to the next utterance
@@ -721,7 +732,7 @@ class Session:
         if not pcm:
             await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
             return
-        self.transcription = asyncio.create_task(self.listen(pcm, early, clock))
+        self.transcription = asyncio.create_task(self.listen(pcm, early, clock, finished=finished))
 
     async def confirm_onset(self, pcm: bytes) -> None:
         """Stop the line when the sound that opened over it is speech; a breath or a chair never stops it."""
@@ -732,11 +743,29 @@ class Session:
         elif share is not None:
             log(f"onset: not speech ({share:.2f}), the line goes on")
 
-    async def silence_ended(self, pcm, clock=None):
+    async def silence_ended(self, pcm, clock=None, finished=True):
         """The VAD heard the end of an utterance: the client's talk mode closes or keeps its mic (input.audio.ended)."""
         self.request_pointer = None
-        await self.hear_utterance(pcm, clock=clock)
+        self._ends_pending -= 1
+        await self.hear_utterance(pcm, clock=clock, finished=finished)
         await self.emit("input.audio.ended")
+
+    def schedule_release(self) -> None:
+        if self._release is None or self._release.done():
+            self._release = asyncio.get_running_loop().create_task(self.release_held())
+
+    async def release_held(self) -> None:
+        """Deliver a held line once its window has passed, the person is quiet and nothing is being transcribed.
+        The window is read again each time, so words that joined the line moved its due time."""
+        while (wait := self.line_join.wait_s(time.monotonic())) is not None:
+            if wait > 0:
+                await asyncio.sleep(wait)
+            elif self.sounding or self._ends_pending or (self.transcription and not self.transcription.done()):
+                await asyncio.sleep(0.1)
+            else:
+                text, pcm = self.line_join.take()
+                self.transcription = asyncio.create_task(self.listen(pcm, None, None, transcript=text, finished=True))
+                return
 
     async def set_mic(self, state, how: str = "app") -> None:
         """The mic closes (paused) or opens. Paused: the voices stop and every AI holds; the lines not yet said are
@@ -783,11 +812,12 @@ class Session:
         tags dropped, a stop word stops, anything else is the user's task)."""
         await self.listen(b"", transcript=text)
 
-    async def listen(self, pcm, early=None, clock=None, transcript: str | None = None):
+    async def listen(self, pcm, early=None, clock=None, transcript: str | None = None, finished: bool = True):
         clock = clock if clock is not None else LineClock()
         clock.mark("turn_done")  # a talk-key line has no VAD end: its turn ends when it is heard
-        # The line's voice is measured beside its transcription (None when the voice gate is off).
-        measured = self.voice_gate.start(pcm) if pcm else None
+        # The line's voice is measured beside its transcription (None when the voice gate is off, or for a held line
+        # released as text: its pieces were judged when they were heard).
+        measured = self.voice_gate.start(pcm) if pcm and transcript is None else None
         try:
             failure = None
             text = transcript
@@ -843,6 +873,8 @@ class Session:
                 self.conversation.keep("person", None, text, audio=audio_identity(pcm))
                 await self.stop()
                 return
+            # Words the person said before this, in a line they paused in, come first (audio/line_join.py).
+            text, pcm = self.line_join.join(text, pcm)
             # A fixed command ("scroll down", "next tab") that names no agent runs with no model, before any agent is
             # woken (voice plan V5.2). addressee() returns (listener, name said in the text) or (listener, None) for
             # the most recent listener, so only a name in the text counts as naming one. The talk mode's named-only
@@ -861,6 +893,11 @@ class Session:
                     log("push to talk: a fixed command, run with no model")
                     await self.start(text, user=True)  # the one entry for a user's task: start() runs the command
                     return
+            if not finished:
+                # Not called finished: the person may say more, so the line is held (released by release_held).
+                self.line_join.hold(text, pcm, time.monotonic())
+                self.schedule_release()
+                return
             heard = self.hearing.deliver(text, self.addressed_only) if self.hearing is not None else None
             clock.mark("handoff_done")
             self.conversation.keep("person", heard["to"] if heard else None, text, audio=audio_identity(pcm))
