@@ -222,7 +222,7 @@ http.createServer(async (request, response) => {
     if (route === 'GET /health') return reply(response, 200, { status: 'ok' });
     if (route === 'GET /v1/audio/voices') {
       const list = await currentRows();
-      return reply(response, 200, { voices: list.map(row => ({ id: row.id, name: row.label, engine: engineFor(row, settings).id, paid: false, default: row.agents === 'default' })) });
+      return reply(response, 200, { voices: list.map(row => ({ id: row.id, name: row.label, engine: engineFor(row, settings).id, paid: false, default: row.agents === 'default', sex: row.sex ?? null })) });
     }
     if (route === 'POST /v1/audio/stop') { stop(); return reply(response, 200, { stopped: true }); }
     if (route === 'POST /v1/audio/say') {
