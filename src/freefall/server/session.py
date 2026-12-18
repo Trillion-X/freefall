@@ -331,6 +331,11 @@ class Session:
         # and anything else said is neither sent to an agent nor planned.
         self.addressed_only = False
         self.job = None
+        # Lines said while the one turn was busy, in the order said: (sequence, kind, args). release_held runs each once
+        # the turn is free: a spoken task ("start") or a Live act ("act"). Nothing said is refused or dropped.
+        self.waiting_lines: list[tuple[int, str, dict]] = []
+        self.waiting_seq = 0
+        self.waiting_tasks: set[asyncio.Task] = set()
         # A Live `act` or `draw` batch holds the turn (live_turn). idle()
         # watches this as well as `job`: Live does not use `job`, and a second
         # turn would share one cmd_id. acting_owner is the Live tool task that
@@ -1395,6 +1400,39 @@ class Session:
         if self.turn_busy():
             raise ValueError("busy, stop the active task first")
 
+    def own_job(self, coro):
+        """The session job. Its end lets the next held line run (release_held)."""
+        job = asyncio.create_task(coro)
+        job.add_done_callback(lambda _: self.release_held())
+        return job
+
+    def hold(self, kind, args):
+        """A line said while the one turn is busy: kept with its sequence number, in the order said, and run by
+        release_held once the turn is free. Returns the sequence number the person is told."""
+        self.waiting_seq += 1
+        self.waiting_lines.append((self.waiting_seq, kind, args))
+        return self.waiting_seq
+
+    def release_held(self):
+        """Start the next held line when the turn is free (a job, a live act or a stop has just ended)."""
+        if not self.waiting_lines or self.turn_busy():
+            return
+        _, kind, args = self.waiting_lines.pop(0)
+        task = asyncio.get_running_loop().create_task(self._run_held(kind, args))
+        self.waiting_tasks.add(task)
+        task.add_done_callback(self.waiting_tasks.discard)
+
+    async def _run_held(self, kind, args):
+        try:
+            if kind == "start":
+                await self.start(**args)
+            else:
+                await self.live_act(args["lines"])
+        except Exception as exc:  # a held line that cannot run says why; the next one still runs
+            await self.emit("error", code="held", message=str(exc))
+        finally:
+            self.release_held()
+
     def require_key(self, spec):
         """Raise MissingKey when `spec` needs an API key that is not set."""
         from ..cli import _key_vendor
@@ -1408,9 +1446,13 @@ class Session:
         """user=True only for tasks the user started in the app (typed, spoken,
         re-activated user task): their origin is "user" and the app may
         remember them. Live delegation, MCP clients and model-added tasks are not."""
-        self.idle()
         if not text.strip():
             raise ValueError("empty task")
+        if user and self.turn_busy():
+            # The person's own line while a task or an act runs: kept in order and run when the turn is free.
+            seq = self.hold("start", dict(text=text, mode=mode, provider=provider, decider=decider, key=key, user=user))
+            return dict(held=seq)
+        self.idle()
         if user:
             self.voice = self.agent_voice(PLANNER_NAME)  # the planner's own lines
             self.said_by = PLANNER_NAME
@@ -1464,7 +1506,7 @@ class Session:
         self.current = t.id
         if not routine and user and self.private_capture and "routines" in self.capabilities and not b.cfg.guide:
             b.recording = Recording(t.title, self.target_app)
-        self.job = asyncio.create_task(self.plan(b, t, routine))
+        self.job = self.own_job(self.plan(b, t, routine))
         return self.describe(t)
 
     def note_frames_held(self, reason):
@@ -1652,7 +1694,7 @@ class Session:
         self.stopped.discard(t.id)
         self.asked.discard(t.id)
         self.current = t.id
-        self.job = asyncio.create_task(self.run_instant(t, intent, decider))
+        self.job = self.own_job(self.run_instant(t, intent, decider))
         return self.describe(t)
 
     def pointer_px(self, frame):
@@ -1900,6 +1942,7 @@ class Session:
             yield True
         finally:
             self.acting, self.acting_owner = False, None
+            self.release_held()
 
     async def live_act(self, lines):
         """Live tool `act`: the same path as MCP act (safety gate, modes).
@@ -1911,7 +1954,9 @@ class Session:
         """
         with self.live_turn() as held:
             if not held:
-                return ["busy: another action is running (task stop to cancel it)"]
+                # Another action runs: these lines wait in order and run when the turn is free (release_held).
+                seq = self.hold("act", dict(lines=lines))
+                return [f"held as line {seq}: another action is running; these lines run after it ends"]
             self.validate_mode(self.mode)
             if self.live is not None and scripted(self.live.backend.name) and not self.scripted_ok(self.mode):
                 return ["denied: " + DryRunOnly.MESSAGE]
@@ -1962,7 +2007,7 @@ class Session:
                     await self.emit("error", code="insert", message="Insert did not run")
                 await self.label("Listening")
 
-        self.job = asyncio.create_task(run())
+        self.job = self.own_job(run())
         return self.job
 
     def set_voices(self, agents):
@@ -2017,6 +2062,7 @@ class Session:
             # Never leave the session busy for good, even when the caller is
             # cancelled while waiting.
             self.stopping = False
+            self.release_held()
         if notify:
             await self.label("Paused")
             await self.publish_tasks()
@@ -2127,7 +2173,7 @@ class Session:
                     await self.fresh()
                     return await self.brain().raw(args["lines"])
 
-                self.job = asyncio.create_task(act())
+                self.job = self.own_job(act())
                 try:
                     return await self.job
                 except asyncio.CancelledError:
