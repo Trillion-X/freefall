@@ -24,6 +24,7 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "read-data"))
 
+import print_files  # noqa: E402
 import who_is_in  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,10 +55,13 @@ def bounded_seconds(value):
 
 
 def enrol(request, enrol_script, sample_path):
-    """Hands the sample to tool:enrol-a-voice-or-face (enrol-a-print.py) and returns its answer."""
+    """Hands the sample to tool:enrol-a-voice-or-face (enrol-a-print.py) and returns its answer. The person's earlier
+    prints come from the people-prints folder unless the request brings them."""
+    kind = request["kind"]
     body = {key: request[key] for key in ("kind", "name", "consent", "me", "voice_prints", "face_prints",
                                           "voice_sessions", "models", "listening", "heard_voice") if key in request}
     body["file"] = sample_path
+    body.setdefault(f"{kind}_prints", print_files.load(kind, request.get("prints_dir")))
     done = subprocess.run([sys.executable, "-I", enrol_script], input=json.dumps(body), capture_output=True, text=True,
                           timeout=TIMEOUT_SECONDS)
     lines = [line for line in done.stdout.splitlines() if line.strip()]
@@ -90,7 +94,11 @@ def capture_and_enrol(request, runner=run_ffmpeg, enrol_script=os.path.join(HERE
         captured = runner(capture_argv(kind, sample_path, seconds=seconds or SECONDS_DEFAULT, device=request.get("device")))
         if captured.returncode != 0:
             raise who_is_in.Refused(captured.stderr.strip() or "The capture did not finish.")
-        return enrol(request, enrol_script, sample_path)
+        answer = enrol(request, enrol_script, sample_path)
+        for record in answer.get("records", []):
+            print_files.keep(kind, {key: value for key, value in record.items() if key not in ("kind", "id")},
+                             request.get("prints_dir"))
+        return answer
     finally:
         if os.path.exists(sample_path):
             os.remove(sample_path)

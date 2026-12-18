@@ -104,6 +104,18 @@ def best_of(vector, prints, rules):
     return None, score, [{"id": p["person"], "name": p["name"]} for p in maybe]
 
 
+def judge_me(vector, prints, rules=None):
+    """Whether one line's voice is the person marked `me` in the prints: "me", "other" (a named person who is not them, or
+    no one), "unsure" (it could be more than one person, so it is named nobody), or "short" (no vector: the stretch was too
+    short to measure). Found by the `me` flag, never by a name; the thresholds are VOICE_RULES unless `rules` gives them."""
+    if vector is None:
+        return "short"
+    who, _score, unsure = best_of(vector, prints, {**VOICE_RULES, **(rules or {})})
+    if who is not None:
+        return "me" if who["me"] else "other"
+    return "unsure" if unsure else "other"
+
+
 def pooled(vectors, weights):
     total = [0.0] * len(vectors[0])
     for vector, weight in zip(vectors, weights):

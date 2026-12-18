@@ -14,6 +14,7 @@ Tells who is in a recording or a picture, from voices and faces the person enrol
 | `do-work/backfill-who-is-in-this.py` | Runs the above over every already transcribed recording, two at a time, pausing above a connection count, resumable, within a byte budget, keeping `facts.who_is_in_this` on each recording's row and each stretch's speaker. Table names come only from its request (the owner's `where_each_kind_lives` rows). |
 | `do-work/enrol-a-print.py` | `tool:enrol-a-voice-or-face`. Refuses without consent words or a known kind before it measures anything. |
 | `do-work/capture-an-enrolment-sample.py` | `tool:capture-an-enrolment-sample`. Captures one voice clip (microphone, 3-60 s, 16 kHz mono WAV) or one face still (camera) live with ffmpeg through AVFoundation, enrols it through `enrol-a-print.py`, and removes the captured file whatever the answer. Refuses without consent words, a name, a bounded length or an out folder before anything is captured. Tests: `test/test_capture_enrolment_sample.py`. |
+| `read-data/print_files.py` | The people-prints folder on this computer: `voice-print.json` and `face-print.json` (a map of person id to print record), folder 0700, files 0600, a lock per write. `tool:capture-an-enrolment-sample` loads a person's earlier prints from it and keeps the returned record in it; only that person's record is replaced. Tests: `test/test_print_files.py`. |
 | `do-work/who-is-in-this.py` | `tool:who-is-in-this`. A recording and optional timed transcript in, who said each turn out, plus the listening's listening-voices record. Explicit invalid transcripts refuse before model loading; empty hearing creates no voice or record. |
 | `do-work/find-faces.py` | `tool:find-faces`. Faces of a picture or video with their place and who they are. Changes no file. |
 | `what-this-tool-does-and-how-to-run-it.json` | Three `container` rows, the retained native `tool:enroll-someone` contract, and  The recording row declares the existing generic file input screen. |
@@ -48,7 +49,7 @@ One model for each job, so a print has one source. Voice: wespeaker ResNet34 aga
 
 ## Where prints live
 
-Prints live only in ~/.local/share/people-prints (folder 0700, files 0600) on the computer that made them, and never leave it. A request may name another private folder with prints_dir; without it that folder is used. The person rows in the owner database (kind person) hold the name, consent words and source clips, never the numbers, and point to the computer and folder.
+Prints live only in ~/.local/share/people-prints (written by `read-data/print_files.py` from a capture; the readers `who-in-recording.py` and `backfill-who-is-in-this.py` read it) (folder 0700, files 0600) on the computer that made them, and never leave it. A request may name another private folder with prints_dir; without it that folder is used. The person rows in the owner database (kind person) hold the name, consent words and source clips, never the numbers, and point to the computer and folder.
 
 ## Turned faces are nobody
 

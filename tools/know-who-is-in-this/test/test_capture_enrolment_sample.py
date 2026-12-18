@@ -57,6 +57,7 @@ def stand_in_enrol(directory, answer):
 class Refusals(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
+        self.prints = os.path.join(self.dir, "prints")
         self.recorder = Recorder()
 
     def run_request(self, request):
@@ -65,18 +66,18 @@ class Refusals(unittest.TestCase):
     def test_no_capture_without_consent_words(self):
         for consent in ("", "   ", None):
             with self.assertRaises(who_is_in.Refused):
-                self.run_request({"kind": "voice", "name": "Ann", "consent": consent, "out_dir": self.dir})
+                self.run_request({"kind": "voice", "name": "Ann", "consent": consent, "out_dir": self.dir, "prints_dir": self.prints})
         self.assertEqual(self.recorder.calls, [])
 
     def test_no_capture_for_an_unknown_kind(self):
         with self.assertRaises(who_is_in.Refused):
-            self.run_request({"kind": "smell", "name": "Ann", "consent": CONSENT, "out_dir": self.dir})
+            self.run_request({"kind": "smell", "name": "Ann", "consent": CONSENT, "out_dir": self.dir, "prints_dir": self.prints})
         self.assertEqual(self.recorder.calls, [])
 
     def test_seconds_are_bounded_before_capture(self):
         for seconds in (0, 2, 61, 9999):
             with self.assertRaises(who_is_in.Refused):
-                self.run_request({"kind": "voice", "name": "Ann", "consent": CONSENT, "out_dir": self.dir, "seconds": seconds})
+                self.run_request({"kind": "voice", "name": "Ann", "consent": CONSENT, "out_dir": self.dir, "prints_dir": self.prints, "seconds": seconds})
         self.assertEqual(self.recorder.calls, [])
 
     def test_out_dir_is_required(self):
@@ -111,20 +112,32 @@ class EndToEnd(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.out = os.path.join(self.dir, "samples")
+        self.prints = os.path.join(self.dir, "prints")
 
     def test_a_voice_sample_is_enrolled_and_the_capture_is_removed(self):
         recorder = Recorder()
         enrol, log = stand_in_enrol(self.dir, {"person": "ann", "kind": "voice", "samples": 1, "records": []})
-        answer = cap.capture_and_enrol({"kind": "voice", "name": "Ann", "consent": CONSENT, "out_dir": self.out, "seconds": 6},
+        answer = cap.capture_and_enrol({"kind": "voice", "name": "Ann", "consent": CONSENT, "out_dir": self.out, "prints_dir": self.prints, "seconds": 6},
                                        runner=recorder, enrol_script=enrol)
         self.assertEqual(answer["samples"], 1)
         with open(log) as f:
             sent = json.load(f)
         self.assertEqual(sent["kind"], "voice")
+        self.assertEqual(sent["voice_prints"], [])
         self.assertEqual(sent["consent"], CONSENT)
         self.assertTrue(sent["file"].startswith(self.out))
         self.assertFalse(os.path.exists(sent["file"]), "the captured sound is removed after enrolment")
         self.assertEqual(oct(stat.S_IMODE(os.stat(self.out).st_mode)), "0o700")
+
+    def test_the_returned_record_is_kept_in_the_people_prints_folder(self):
+        enrol, _ = stand_in_enrol(self.dir, {"person": "ann", "kind": "voice", "samples": 1,
+                                             "records": [{"kind": "voice-print", "id": "x", "person": "ann", "samples": [[0.1]]}]})
+        cap.capture_and_enrol({"kind": "voice", "name": "Ann", "consent": CONSENT, "out_dir": self.out, "prints_dir": self.prints},
+                              runner=Recorder(), enrol_script=enrol)
+        with open(os.path.join(self.prints, "voice-print.json")) as f:
+            kept = json.load(f)
+        self.assertEqual(kept, {"ann": {"person": "ann", "samples": [[0.1]]}})
+        self.assertEqual(oct(stat.S_IMODE(os.stat(os.path.join(self.prints, "voice-print.json")).st_mode)), "0o600")
 
     def test_the_capture_is_removed_even_when_enrolment_refuses(self):
         recorder = Recorder()
@@ -132,7 +145,7 @@ class EndToEnd(unittest.TestCase):
         with open(enrol, "w") as f:
             f.write("import sys\nsys.stdin.read()\nprint('{\"error\": \"No face was found in that picture.\"}')\nsys.exit(3)\n")
         with self.assertRaises(who_is_in.Refused):
-            cap.capture_and_enrol({"kind": "face", "name": "Ann", "consent": CONSENT, "out_dir": self.out},
+            cap.capture_and_enrol({"kind": "face", "name": "Ann", "consent": CONSENT, "out_dir": self.out, "prints_dir": self.prints},
                                   runner=recorder, enrol_script=enrol)
         self.assertEqual(os.listdir(self.out), [])
 
@@ -141,7 +154,7 @@ class EndToEnd(unittest.TestCase):
         with open(enrol, "w") as f:
             f.write("raise SystemExit('must not run')\n")
         with self.assertRaises(who_is_in.Refused) as caught:
-            cap.capture_and_enrol({"kind": "voice", "name": "Ann", "consent": CONSENT, "out_dir": self.out},
+            cap.capture_and_enrol({"kind": "voice", "name": "Ann", "consent": CONSENT, "out_dir": self.out, "prints_dir": self.prints},
                                   runner=Recorder(fail=True), enrol_script=enrol)
         self.assertIn("device busy", str(caught.exception))
 
