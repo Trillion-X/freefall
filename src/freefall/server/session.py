@@ -495,7 +495,7 @@ class Session:
         silence = data.get("end_on_silence_ms")
         if silence is not None and not (type(silence) is int and 200 <= silence <= 10000):
             raise ValueError("invalid end_on_silence_ms")
-        self.silence_vad = EnergyVAD(rate=24000, hangover_ms=silence, turn=self.turn_model()) if silence else None
+        self.silence_vad = EnergyVAD(rate=24000, hangover_ms=silence, turn=self.turn_model(), silero=self.silero_model()) if silence else None
         addressed_only = data.get("addressed_only", False)
         if type(addressed_only) is not bool:
             raise ValueError("invalid addressed_only")
@@ -800,6 +800,10 @@ class Session:
                 failure or _transcription_error(self.cfg.stt, exc), f"{type(exc).__name__}: {exc}"[:300]
             )
 
+    def silero_model(self):
+        from ..audio.vad import silero_from_row
+        return silero_from_row(answer.read_row(self.cfg.answer_routes))
+
     def turn_model(self):
         """The end-of-turn model the answer route row names (audio/turn.py), or None: then quiet alone ends a line."""
         row = answer.read_row(self.cfg.answer_routes)
@@ -901,7 +905,10 @@ class Session:
                     # The talk key closed the mic mid-utterance: what the VAD holds is the request.
                     await self.hear_utterance(self.silence_vad.utterance())
                     self.silence_vad = EnergyVAD(
-                        rate=24000, hangover_ms=self.silence_vad.hangover_ms, turn=self.silence_vad.turn
+                        rate=24000,
+                        hangover_ms=self.silence_vad.hangover_ms,
+                        turn=self.silence_vad.turn,
+                        silero=self.silence_vad.silero,
                     )
                     return
                 early, self.early = self.early, None

@@ -71,7 +71,7 @@ def stt_is_local(spec: str, cfg: Config) -> bool:
     from ..audio.stt import LOCAL_VENDOR
 
     vendor, _ = split_spec(spec)
-    if vendor in OFFLINE_STT or vendor == LOCAL_VENDOR or local_speech.is_local(spec):
+    if vendor in OFFLINE_STT or vendor in (LOCAL_VENDOR, "local") or local_speech.is_local(spec):
         # whisper-local only ever talks to a loopback server (stt.loopback_url).
         return True
     return vendor == "openai-compatible" and _loopback_server(cfg, vendor)
