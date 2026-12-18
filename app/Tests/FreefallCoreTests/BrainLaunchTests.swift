@@ -119,7 +119,7 @@ import Testing
         #expect(BrainLaunch.localEndpoint("not a url") == nil)
     }
 
-    let app = "/src/freefall/app/build/Freefall.app"
+    let app = "/src/freefall/app/build/xdive.app"
 
     func command(_ install: BrainLaunch.Install?, files: Set<String>) throws -> BrainLaunch.Command {
         try BrainLaunch.command(install: install, bundlePath: app, uvCandidates: ["/u/.local/bin/uv", "/opt/homebrew/bin/uv"],
@@ -137,7 +137,7 @@ import Testing
 
     @Test func prefersTheBrainBundledInTheApp() throws {
         let bundled = BrainLaunch.bundledPython(bundlePath: app)
-        #expect(bundled == "/src/freefall/app/build/Freefall.app/Contents/Resources/brain/python/bin/python3")
+        #expect(bundled == "/src/freefall/app/build/xdive.app/Contents/Resources/brain/python/bin/python3")
         // Even with a recorded venv and a repo next to the app, the DMG build uses its own brain.
         let cmd = try command(.init(python: "/x/.venv/bin/python", root: "/x"),
                               files: [bundled, "/x/.venv/bin/python", "/x/pyproject.toml", "/src/freefall/pyproject.toml"])
@@ -187,12 +187,12 @@ import Testing
     }
 
     @Test func theAnswerRoutesFileIsTheOneStagedInTheBundle() {
-        let bundle = "/Applications/Freefall.app"
+        let bundle = "/Applications/xdive.app"
         let routes = bundle + "/Contents/Resources/brain/tools/route-model-calls/src/model-routes.json"
         #expect(BrainLaunch.bundledAnswerRoutesFile(bundlePath: bundle, exists: { $0 == routes }) == routes)
         // No staged row, or a relative bundle path: nil, and the Whisper server stays.
         #expect(BrainLaunch.bundledAnswerRoutesFile(bundlePath: bundle, exists: { _ in false }) == nil)
-        #expect(BrainLaunch.bundledAnswerRoutesFile(bundlePath: "relative/Freefall.app", exists: { _ in true }) == nil)
+        #expect(BrainLaunch.bundledAnswerRoutesFile(bundlePath: "relative/xdive.app", exists: { _ in true }) == nil)
     }
 
     @Test func voiceLanguagesStillReachTheCommand() throws {
