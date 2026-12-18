@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-from freefall.audio.line_timing import ClockOffset, LineClock, keep_row
+from freefall.clock import ClockOffset, LineClock, keep_row
 
 
 def test_marks_are_set_once_and_derive_ms():
