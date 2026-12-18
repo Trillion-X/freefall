@@ -8,11 +8,13 @@ and insightface's ArcFace w600k_r50 face model with its SCRFD detector (512 numb
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import wave
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -58,23 +60,40 @@ def transcript_segments(path: str, seconds: int) -> list[dict]:
 
 
 _voice_model = None
+MODEL_ROW = Path(__file__).resolve().parents[1] / "read-data" / "voice-model.json"
+sys.path.insert(1, str(MODEL_ROW.parent))
+from kaldi_fbank import fbank  # noqa: E402  the WeSpeaker input features, in numpy (the onnx runner)
 
 
-def voice_model():
-    """The wespeaker voice model, loaded once."""
+def voice_model(path: str | None = None):
+    """The voice model the data row names as `runner`, loaded once: ("onnx", session) reads the installed file at `path`
+    (the brain checks its bytes first); ("torch", Inference) loads pyannote's copy through torch."""
     global _voice_model
     if _voice_model is None:
-        from pyannote.audio import Inference, Model
-        _voice_model = Inference(Model.from_pretrained("pyannote/wespeaker-voxceleb-resnet34-LM"), window="whole")
+        row = json.loads(MODEL_ROW.read_text(encoding="utf-8"))
+        if row["runner"] == "onnx":
+            import onnxruntime as ort
+            if not path:
+                raise ValueError("The onnx voice model needs the path of its installed file.")
+            _voice_model = ("onnx", ort.InferenceSession(path, providers=["CPUExecutionProvider"]))
+        elif row["runner"] == "torch":
+            from pyannote.audio import Inference, Model
+            _voice_model = ("torch", Inference(Model.from_pretrained(row["rows"]["torch"]["repo"]), window="whole"))
+        else:
+            raise ValueError(f"Unknown voice model runner: {row['runner']}")
     return _voice_model
 
 
-def embed(samples: np.ndarray):
+def embed(samples: np.ndarray, path: str | None = None):
     """The 256-number voice print of float32 samples (16 kHz), unit length, or None when under one second."""
     if len(samples) < RATE:
         return None
-    import torch
-    vector = np.asarray(voice_model()({"waveform": torch.from_numpy(samples.astype(np.float32))[None], "sample_rate": RATE}), dtype=np.float64)
+    runner, model = voice_model(path)
+    if runner == "onnx":
+        vector = np.asarray(model.run(None, {"feats": fbank(samples).astype(np.float32)[None]})[0][0], dtype=np.float64)
+    else:
+        import torch
+        vector = np.asarray(model({"waveform": torch.from_numpy(samples.astype(np.float32))[None], "sample_rate": RATE}), dtype=np.float64)
     return vector / np.linalg.norm(vector)
 
 
@@ -84,7 +103,7 @@ def voice_vectors(path: str, spans: list[dict], seconds: int, model_path: str | 
     out = []
     for span in spans:
         piece = audio[int(float(span["start"]) * RATE):int(float(span["end"]) * RATE)]
-        vector = embed(piece.astype(np.float32) / 32768.0) if len(piece) else None
+        vector = embed(piece.astype(np.float32) / 32768.0, model_path) if len(piece) else None
         out.append(None if vector is None else vector.tolist())
     return out
 
@@ -99,7 +118,7 @@ def speech_windows(audio: np.ndarray, window: float = 4.0, loud: float = 0.01) -
 def speech_vectors(path: str, seconds: int, model_path: str | None = None) -> list[list[float]]:
     """One vector per window of speech in a recording that holds one person talking, for enrolling that voice."""
     audio = audio_from(path, seconds)
-    vectors = (embed(audio[first:last].astype(np.float32) / 32768.0) for first, last in speech_windows(audio))
+    vectors = (embed(audio[first:last].astype(np.float32) / 32768.0, model_path) for first, last in speech_windows(audio))
     return [vector.tolist() for vector in vectors if vector is not None]
 
 

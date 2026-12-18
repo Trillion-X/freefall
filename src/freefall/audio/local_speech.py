@@ -223,11 +223,12 @@ def problem(spec: str) -> str | None:
 
 
 def installed(spec: str) -> bool:
+    return present(MODELS[spec], model_dir(spec))
+
+
+def present(model: LocalModel, folder: Path) -> bool:
     """Sizes only: the hashes were checked when the files were written."""
-    folder = model_dir(spec)
-    return all(
-        (folder / n).is_file() and (folder / n).stat().st_size == size for n, (_, size, _) in MODELS[spec].files.items()
-    )
+    return all((folder / n).is_file() and (folder / n).stat().st_size == size for n, (_, size, _) in model.files.items())
 
 
 def install(
@@ -237,10 +238,19 @@ def install(
     copies: Iterable[Path] | None = None,
     http: httpx.Client | None = None,
 ) -> Path:
-    """Copy or download the model. A file appears under its name only after
+    return fetch(MODELS[spec], model_dir(spec), progress, copies=copies, http=http)
+
+
+def fetch(
+    model: LocalModel,
+    folder: Path,
+    progress: Callable[[float], None] = lambda _: None,
+    *,
+    copies: Iterable[Path] | None = None,
+    http: httpx.Client | None = None,
+) -> Path:
+    """Copy or download a model's files into `folder`. A file appears under its name only after
     its hash matched, so a stopped download never looks installed."""
-    model = MODELS[spec]
-    folder = model_dir(spec)
     try:
         folder.mkdir(parents=True, exist_ok=True)
     except OSError as exc:

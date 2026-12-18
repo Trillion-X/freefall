@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from ..audio.sources import resample
+from . import voice_model
 
 RATE = 16000  # the voice model's sample rate
 BRAIN_RATE = 24000  # the rate of the line the brain holds (session.listen's pcm)
@@ -53,7 +54,11 @@ class VoiceGate:
                 prints = list(json.loads(PRINTS.read_text(encoding="utf-8")).values())
                 if sum(1 for p in prints if p.get("me")) != 1:
                     raise ValueError("exactly one voice print must be marked me")
-                measure.voice_model()  # loads the model once; ImportError when pyannote is not in this brain
+                if not voice_model.installed():
+                    raise FileNotFoundError(
+                        f"the voice model is not downloaded ({voice_model.file()}); run: freefall voice-model install"
+                    )
+                measure.voice_model(str(voice_model.file()))  # the onnx session, loaded once
                 self._ready = (who_is_in, measure, prints)
             except Exception as exc:  # the gate is off until the model loads; the reason is logged once
                 self._ready = f"{type(exc).__name__}: {exc}"
@@ -63,7 +68,7 @@ class VoiceGate:
         import numpy as np
 
         samples = np.frombuffer(resample(pcm, BRAIN_RATE, RATE), dtype="<i2").astype(np.float32) / 32768.0
-        vector = measure.embed(samples)
+        vector = measure.embed(samples, str(voice_model.file()))
         return None if vector is None else vector.tolist()
 
     def start(self, pcm: bytes):
