@@ -48,6 +48,8 @@ public enum EventType {
     public static let inputAudioEnded = "input.audio.ended"
     /// The brain's mic state, once per change (answers mic.set, or a pause the voice or a control row made).
     public static let micState = "mic.state"
+    /// A person's mouse or key input is in use, so an act line was refused and nothing was posted (hands win).
+    public static let pointerTaken = "pointer.taken"
     public static let commands = "computer.commands"
     public static let safetyStarted = "computer.safety.started"
     public static let safetyFinished = "computer.safety.finished"
@@ -719,6 +721,11 @@ public struct MicState: Codable, Equatable, Sendable {
     public init(state: String, how: String?, resume_phrases: [String]? = nil) {
         self.state = state; self.how = how; self.resume_phrases = resume_phrases
     }
+}
+
+/// pointer.taken (in): a person's mouse or key input refused an act line; nothing was posted.
+public struct PointerTaken: Codable, Equatable, Sendable {
+    public var idle_s: Double
 }
 
 public struct RoutineStep: Codable, Equatable, Sendable {

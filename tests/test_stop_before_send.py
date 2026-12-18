@@ -479,6 +479,7 @@ class LabelSession:
         self.posted: list[dict] = []
         self.acted: list = []
         self.action_times: list = []
+        self.state: dict = {}  # client.state as Session holds it (hands_free reads human_idle_s)
 
     def validate_mode(self, mode):
         pass

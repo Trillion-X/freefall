@@ -54,6 +54,7 @@ class EnergyVAD:
     max_utterance_s: float = 20.0
     noise_db: float = -60.0
     turn: Any = None  # audio/turn.Turn: asked at its ask_after_ms quiet points whether the line is finished
+    silero: Any = None  # SileroGate (silero_from_row): a chunk is speech only when this one also hears speech
     _asked: int = 0  # how many of the turn model's quiet points this pause has passed
     _voiced_samples: int = 0
     _silent_samples: int = 0
@@ -79,6 +80,10 @@ class EnergyVAD:
         self._total_samples += samples
         db = rms_dbfs(pcm)
         voiced = db > max(self.min_db, self.noise_db + self.margin_db)
+        if self.silero is not None:
+            # Silero is fed every chunk (its state follows the sound); a chunk is speech only when the energy gate
+            # and Silero both hear it. The energy gate stays in front (its noise floor is unchanged).
+            voiced = self.silero.update(pcm) and voiced
         if not voiced and not self._active:
             self.noise_db = 0.95 * self.noise_db + 0.05 * db
         out: list[VADEvent] = []
@@ -162,3 +167,86 @@ class EnergyVAD:
             pcm, self._buf = bytes(self._buf), bytearray()
             return [VADEvent("end", pcm, self._t)]
         return []
+
+
+# ---- Silero VAD behind the energy gate ------------------------------------------------------------------------------
+# The state machine is snakers4/silero-vad's VADIterator (src/silero_vad/utils_vad.py lines 594-695, MIT, Copyright (c)
+# 2020-present Silero Team; licence snakers4__silero-vad/LICENSE). Its numbers are kept: threshold 0.5 (line 597),
+# neg_threshold threshold-0.15 (lines 630-631), min silence 100 ms (line 600), 512-sample windows at 16 kHz (line 381).
+# Changed: the model runs on onnxruntime (speech_check.py lines 56-57 already run it so) because torch is not in the
+# local-stt extra; timestamps are not kept, only the speaking state.
+
+SILERO_RATE = 16_000
+SILERO_WINDOW = 512
+SILERO_CONTEXT = 64
+_SILERO_SESSION = None
+
+
+class SileroGate:
+    def __init__(self, session, rate: int = 24_000, threshold: float = 0.5):
+        self.session = session
+        self.rate = rate
+        self.threshold = threshold
+        self.neg_threshold = max(threshold - 0.15, 0.01)
+        self.min_silence = SILERO_RATE * 100 // 1000  # samples at 16 kHz
+        self.reset()
+
+    def reset(self) -> None:
+        import numpy as np
+
+        self.np = np
+        self.state = np.zeros((2, 1, 128), np.float32)
+        self.context = np.zeros((1, SILERO_CONTEXT), np.float32)
+        self.pending = np.zeros(0, np.float32)
+        self.triggered = False
+        self.temp_end = 0
+        self.current = 0
+
+    def update(self, pcm: bytes) -> bool:
+        """Feed one PCM16 chunk at `self.rate`; returns whether the model is in speech now (VADIterator's `triggered`)."""
+        np = self.np
+        x = np.frombuffer(pcm[: len(pcm) - len(pcm) % 2], dtype="<i2").astype(np.float32) / 32768.0
+        if self.rate != SILERO_RATE and len(x):
+            n = int(len(x) * SILERO_RATE / self.rate)
+            x = np.interp(np.linspace(0, len(x) - 1, n), np.arange(len(x)), x).astype(np.float32)
+        self.pending = np.concatenate([self.pending, x])
+        while len(self.pending) >= SILERO_WINDOW:
+            frame, self.pending = self.pending[:SILERO_WINDOW], self.pending[SILERO_WINDOW:]
+            self._window(frame)
+        return self.triggered
+
+    def _window(self, frame) -> None:
+        np = self.np
+        out, self.state = self.session.run(
+            ["output", "stateN"],
+            {"input": np.concatenate([self.context, frame[None]], 1), "state": self.state, "sr": np.array(SILERO_RATE, dtype=np.int64)},
+        )
+        self.context = frame[None, -SILERO_CONTEXT:]
+        self.current += SILERO_WINDOW
+        p = float(out[0][0])
+        if p >= self.threshold and self.temp_end:
+            self.temp_end = 0  # VADIterator line 674-675
+        if p >= self.threshold and not self.triggered:
+            self.triggered = True  # line 677-681
+        if p < self.neg_threshold and self.triggered:  # lines 683-693
+            if not self.temp_end:
+                self.temp_end = self.current
+            if self.current - self.temp_end >= self.min_silence:
+                self.temp_end = 0
+                self.triggered = False
+
+
+def silero_from_row(row: dict | None, rate: int = 24_000) -> SileroGate | None:
+    """The gate for the row's `vad` entry, or None when the row names none. The model is read from the local cache."""
+    global _SILERO_SESSION
+    entry = (row or {}).get("vad")
+    if not isinstance(entry, dict):
+        return None
+    if _SILERO_SESSION is None:
+        import onnxruntime as ort
+
+        from .turn import _cached
+
+        path = _cached(entry["model"], entry["file"], entry["revision"])
+        _SILERO_SESSION = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    return SileroGate(_SILERO_SESSION, rate=rate, threshold=float(entry.get("threshold", 0.5)))

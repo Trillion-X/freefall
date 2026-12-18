@@ -544,7 +544,7 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
     async def sentences(row, text, name):
         assert row["answerer"]["model"] == "answerer-y" and name == "Clive"
         yield "Yes, I hear you."
-        yield "On it."
+        yield "It is ten past three."
 
     async def transcribe(pcm, rate):
         return "Clive, can you hear me"
@@ -562,13 +562,7 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
         with socket_dir() as tmp:
             async with app_session(h, tmp, "app") as (ws, s):
                 said = []
-                s.speaker = SimpleNamespace(
-                    say=lambda text, voice=None, clock=None: said.append(text),
-                    speaking=False,
-                    own_voice=lambda text: False,
-                    busy=False,
-                    stop=_no_stop,
-                )
+                s.speaker = fake_speaker(said)
                 started = []
 
                 async def start(*a, **k):
@@ -579,7 +573,7 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
                 assert await control(h, op="listen", client="mcp_1", name="Clive", timeout_s=0.01) == {"value": None}
                 await s.listen(b"\x00\x20" * 4800)
                 await until(ws, "computer.label.updated", detail="Heard, Clive is answering")
-                assert said == ["Yes, I hear you.", "On it."]
+                assert said == (["Yes, I hear you.", "It is ten past three."] if choice == "answer now" else [])
                 assert woke == (["Clive, can you hear me"] if woken else [])
                 assert not started
 
