@@ -193,6 +193,16 @@ public enum LivingSignalMath {
         )
     }
 
+    /// Deterministic uint32 hash in [0, 1) keyed by strand index and salt (bit-identical across Swift and TS).
+    static func strandRand(_ strandIndex: Int, salt: Int) -> Double {
+        let a = UInt32(truncatingIfNeeded: strandIndex &+ 1) &* 0x9E37_79B1
+        let b = UInt32(truncatingIfNeeded: salt &+ 1) &* 0x85EB_CA77
+        var h = a ^ b
+        h = (h ^ (h >> 13)) &* 0xC2B2_AE3D
+        h = h ^ (h >> 16)
+        return Double(h) / 4_294_967_296.0
+    }
+
     /// Polar harmonic radius solver: r(theta, t) = R_0 + sum_k A_k * sin(k * theta + phase_k + speed_k * t).
     public static func polarHarmonicRadius(
         theta: Double,
@@ -207,7 +217,10 @@ public enum LivingSignalMath {
         return max(0.0, radius)
     }
 
-    /// Computes one closed braided polar-harmonic liquid strand around a hollow core (never a solid disk).
+    /// Computes one closed organic multi-directional fluid-wave liquid strand around a hollow core (never concentric circles).
+    /// Each strand receives independent pseudo-random harmonic phases & opposing drift directions (k = 2, 3, 4, 5, 7),
+    /// asymmetric elliptical lobe stretching (tilt_i, eccentricity 1.12..1.34), large fluid radial wave excursions
+    /// (12%..22% at rest, 18%..36% when active), and tangential swirl offset while strictly preserving a hollow core (>25% R).
     public static func liquidStrand(
         center: CGPoint,
         baseRadius: Double,
@@ -224,60 +237,123 @@ public enum LivingSignalMath {
         let signed = fraction * 2.0 - 1.0
         let triad = extractSignalTriad(bands: bands, fallbackLevel: level)
         let ampScale = max(0.0, strength)
+        let energy = clamp01(max(clamp01(level), triad.low * 0.45 + triad.mid * 0.35 + triad.high * 0.20))
+        let tau = Double.pi * 2.0
 
-        let ribbonHalfWidth = baseRadius * (0.14 + 0.06 * triad.low * ampScale)
+        // Scatter mean strand radii organically instead of concentric shells so threads weave & cross freely.
+        let ribbonHalfWidth = baseRadius * (0.09 + 0.04 * triad.low * ampScale)
         let radialOffset = signed * ribbonHalfWidth
-        let effectiveBase = baseRadius * (1.0 + 0.08 * triad.low * ampScale) + radialOffset
+        let radialJitter = (strandRand(strandIndex, salt: 0) - 0.5) * 0.30 * baseRadius
+        let effectiveBase = baseRadius * (0.96 + 0.07 * triad.low * ampScale) + radialOffset * 0.30 + radialJitter
 
+        // Per-strand harmonic frequencies k = 2, 3, 4, 5, 7 with distinct wave archetypes, uncorrelated phases,
+        // and opposing angular drift directions so every thread flows along its own fluid trajectory.
         let values = triad.values
-        let b2 = values[0 % values.count]
-        let b3 = values[1 % values.count]
-        let b4 = values[2 % values.count]
-        let b5 = values[3 % values.count]
+        let b0 = values[0 % values.count]
+        let b1 = values[1 % values.count]
+        let b2 = values[2 % values.count]
+        let b3 = values[3 % values.count]
+        let b4 = values[4 % values.count]
 
-        let harmonics: [HarmonicTerm] = [
-            HarmonicTerm(
-                k: 2,
-                amplitude: baseRadius * (0.032 + 0.078 * (triad.low * 0.55 + b2 * 0.45) * ampScale),
-                speed: 0.75 + 0.35 * signed,
-                phase: Double(strandIndex) * 0.41
-            ),
-            HarmonicTerm(
-                k: 3,
-                amplitude: baseRadius * (0.024 + 0.068 * (triad.mid * 0.6 + b3 * 0.4) * ampScale),
-                speed: -(1.05 + 0.45 * (fraction - 0.5)),
-                phase: Double(strandIndex) * 0.73 + 1.1
-            ),
-            HarmonicTerm(
-                k: 4,
-                amplitude: baseRadius * (0.014 + 0.046 * (triad.high * 0.6 + b4 * 0.4) * ampScale),
-                speed: 1.45 + 0.6 * triad.high * ampScale + 0.25 * signed,
-                phase: Double(strandIndex) * 1.17 + 2.3
-            ),
-            HarmonicTerm(
-                k: 5,
-                amplitude: baseRadius * (0.008 + 0.032 * (triad.high * 0.7 + b5 * 0.3) * ampScale),
-                speed: -(1.85 + 0.75 * triad.high * ampScale),
-                phase: Double(strandIndex) * 1.53 + 0.6
-            ),
+        let waveGain = 0.84 + 0.58 * strandRand(strandIndex, salt: 4)
+        let ks = [2, 3, 4, 5, 7]
+        let restFracs = [0.115, 0.094, 0.062, 0.042, 0.022]
+        let activeFracs = [0.142, 0.118, 0.088, 0.064, 0.042]
+        let bandDrivers = [
+            triad.low * 0.50 + b0 * 0.50,
+            triad.mid * 0.55 + b1 * 0.45,
+            triad.mid * 0.45 + b2 * 0.55,
+            triad.high * 0.55 + b3 * 0.45,
+            triad.high * 0.65 + b4 * 0.35,
         ]
 
-        let minHollowRadius = max(0.0, baseRadius * 0.48)
+        let primaryMode = Int(floor(strandRand(strandIndex, salt: 6) * 3.0))
+        let secondaryMode = 2 + Int(floor(strandRand(strandIndex, salt: 7) * 3.0))
+
+        var harmonics: [HarmonicTerm] = []
+        harmonics.reserveCapacity(ks.count)
+        for m in 0..<ks.count {
+            let dir = strandRand(strandIndex, salt: 20 + m) > 0.5 ? 1.0 : -1.0
+            let baseSpeed = 0.55 + 1.45 * strandRand(strandIndex, salt: 30 + m)
+            let modeWeight: Double
+            if m == primaryMode {
+                modeWeight = 1.45
+            } else if m == secondaryMode {
+                modeWeight = 1.15
+            } else {
+                modeWeight = 0.42 + 0.45 * strandRand(strandIndex, salt: 80 + m)
+            }
+            harmonics.append(HarmonicTerm(
+                k: ks[m],
+                amplitude: baseRadius * (restFracs[m] + activeFracs[m] * bandDrivers[m] * ampScale) * waveGain * modeWeight,
+                speed: dir * baseSpeed * (1.0 + 0.45 * bandDrivers[m] * ampScale),
+                phase: strandRand(strandIndex, salt: 10 + m) * tau
+            ))
+        }
+
+        // Asymmetric elliptical / organic lobe stretching tilted independently per strand (eccentricity 1.14..1.36).
+        let tilt = strandRand(strandIndex, salt: 40) * tau + (strandRand(strandIndex, salt: 41) - 0.5) * 0.52 * time
+        let cosTilt = cos(tilt)
+        let sinTilt = sin(tilt)
+        let eccentricity = 1.14 + 0.22 * strandRand(strandIndex, salt: 42)
+        let scaleMajor = sqrt(eccentricity)
+        let scaleMinor = 1.0 / scaleMajor
+
+        // Sweeping one-sided billowing lobe envelope + gentle independent strand center drift.
+        let lobePhase = strandRand(strandIndex, salt: 45) * tau
+        let lobeSpeed = (strandRand(strandIndex, salt: 46) > 0.5 ? 1.0 : -1.0) * (0.42 + 0.58 * strandRand(strandIndex, salt: 47))
+        let lobeDepth = 0.20 + 0.14 * strandRand(strandIndex, salt: 48) + 0.09 * energy * ampScale
+
+        let swirlPhase1 = strandRand(strandIndex, salt: 50) * tau
+        let swirlPhase2 = strandRand(strandIndex, salt: 51) * tau
+        let swirlSpeed = (strandRand(strandIndex, salt: 52) > 0.5 ? 1.0 : -1.0) * (0.68 + 0.92 * strandRand(strandIndex, salt: 53))
+
+        let driftAngle = strandRand(strandIndex, salt: 54) * tau + (strandRand(strandIndex, salt: 55) - 0.5) * 0.46 * time
+        let driftMag = baseRadius * (0.065 + 0.085 * strandRand(strandIndex, salt: 56)) * (0.72 + 0.28 * energy * ampScale)
+        let driftX = cos(driftAngle) * driftMag
+        let driftY = sin(driftAngle) * driftMag
+
+        // Smooth C-infinity hollow core protection (>0.25 * baseRadius strictly everywhere) & generous soft outer ceiling.
+        let floorR = max(0.0, baseRadius * 0.29)
+        let maxOuterR = max(floorR + 1.0, baseRadius * 1.64)
+        let softEps = max(1e-4, baseRadius * 0.08)
+
         let steps = max(16, sampleCount)
-        let tau = Double.pi * 2.0
         var points: [StrandPoint] = []
         points.reserveCapacity(steps)
         for step in 0..<steps {
             let theta = (Double(step) / Double(steps)) * tau
-            let r = max(minHollowRadius, polarHarmonicRadius(theta: theta, time: time, baseRadius: effectiveBase, harmonics: harmonics))
-            let x = Double(center.x) + cos(theta) * r
-            let y = Double(center.y) + sin(theta) * r
-            points.append(StrandPoint(x: x, y: y, r: r, theta: theta))
+            let harmonicR = polarHarmonicRadius(theta: theta, time: time, baseRadius: effectiveBase, harmonics: harmonics)
+            let lobeScale = 1.0 + lobeDepth * sin(theta + lobePhase + lobeSpeed * time)
+            let rawR = max(0.0, harmonicR * lobeScale)
+
+            // Rich tangential swirl bends waves into sweeping liquid-silk eddies & diagonal currents.
+            let swirl = (0.20 + 0.24 * energy * ampScale) * sin(2.0 * theta + swirlPhase1 + swirlSpeed * time)
+                + (0.10 + 0.14 * triad.high * ampScale) * cos(3.0 * theta + swirlPhase2 - swirlSpeed * 1.35 * time)
+            let swirledTheta = theta + swirl
+
+            let u = cos(swirledTheta) * rawR * scaleMajor
+            let v = sin(swirledTheta) * rawR * scaleMinor
+            let dxRaw = u * cosTilt - v * sinTilt + driftX
+            let dyRaw = u * sinTilt + v * cosTilt + driftY
+            let dist = hypot(dxRaw, dyRaw)
+
+            let aboveFloor = floorR + 0.5 * ((dist - floorR) + hypot(dist - floorR, softEps))
+            let safeR = maxOuterR - 0.5 * ((maxOuterR - aboveFloor) + hypot(maxOuterR - aboveFloor, softEps))
+            let ratio = dist > 1e-6 ? safeR / dist : 0.0
+            let dx = dist > 1e-6 ? dxRaw * ratio : cos(theta) * safeR
+            let dy = dist > 1e-6 ? dyRaw * ratio : sin(theta) * safeR
+            points.append(StrandPoint(
+                x: Double(center.x) + dx,
+                y: Double(center.y) + dy,
+                r: safeR,
+                theta: atan2(dy, dx)
+            ))
         }
 
-        let centerFocus = 1.0 - abs(signed)
-        let strokeWidth = 0.8 + 1.0 * (0.35 + 0.65 * centerFocus)
-        let opacity = 0.25 + 0.60 * (0.25 + 0.75 * centerFocus)
+        let centerFocus = 0.25 + 0.75 * strandRand(strandIndex, salt: 60)
+        let strokeWidth = 0.8 + 1.0 * (0.25 + 0.75 * centerFocus)
+        let opacity = 0.25 + 0.60 * (0.20 + 0.80 * centerFocus)
         return LiquidStrand(points: points, radialOffset: radialOffset, strokeWidth: strokeWidth, opacity: opacity)
     }
 
@@ -802,23 +878,28 @@ public struct LivingOrbView: View {
             reduceMotion: reduceMotion
         )
         let effectiveTime = reduceMotion ? time * 0.08 : time
-        let effectiveStrength = reduceMotion ? strength * 0.28 : strength
+        let effectiveStrength = reduceMotion ? strength * 0.35 : strength
         let samples = reduceMotion ? 64 : 96
         let isDark = colorScheme == .dark
         let blend: BlendMode = isDark ? .plusLighter : .normal
         let lv = smoothed.level
         let activeBands = smoothed.bands
+        let tau = Double.pi * 2.0
 
         ZStack {
-            // Layer 1: Wide outer atmospheric chromatic Gaussian aura — center stays strictly hollow.
+            // Layer 1: Wide outer atmospheric chromatic Gaussian prism bloom along 6 diverging fluid currents.
             Canvas { ctx, size in
                 let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
                 let unit = Double(min(size.width, size.height))
-                let baseRadius = unit * 0.30
+                let baseRadius = unit * 0.245
                 let gradient = Gradient(colors: palette + [palette[0]])
                 let passes: [(idx: Int, widthRatio: Double, alpha: Double, speedSign: Double, phase: Double)] = [
-                    (strandCount / 3, 0.52, isDark ? 0.28 : 0.24, 0.30, 0.0),
-                    ((strandCount * 2) / 3, 0.34, isDark ? 0.22 : 0.19, -0.22, 1.35),
+                    (0, 0.48, isDark ? 0.20 : 0.17, 0.28, 0.0),
+                    (strandCount / 5, 0.40, isDark ? 0.17 : 0.14, -0.24, 1.05),
+                    ((strandCount * 2) / 5, 0.36, isDark ? 0.16 : 0.13, 0.22, 2.10),
+                    ((strandCount * 3) / 5, 0.34, isDark ? 0.16 : 0.13, -0.20, 3.15),
+                    ((strandCount * 4) / 5, 0.30, isDark ? 0.15 : 0.12, 0.19, 4.20),
+                    (max(0, strandCount - 1), 0.28, isDark ? 0.14 : 0.11, -0.17, 5.25),
                 ]
                 for pass in passes {
                     let haloStrand = LivingSignalMath.liquidStrand(
@@ -828,7 +909,7 @@ public struct LivingOrbView: View {
                         strandIndex: pass.idx,
                         strandCount: strandCount,
                         bands: activeBands,
-                        strength: effectiveStrength * 0.90,
+                        strength: effectiveStrength * 0.94,
                         sampleCount: 72,
                         level: lv
                     )
@@ -839,22 +920,22 @@ public struct LivingOrbView: View {
                         angle: .radians(effectiveTime * pass.speedSign + pass.phase)
                     )
                     var layerCtx = ctx
-                    layerCtx.opacity = pass.alpha * (0.52 + 0.48 * strength) * (0.65 + 0.35 * lv)
+                    layerCtx.opacity = pass.alpha * (0.55 + 0.45 * strength) * (0.68 + 0.32 * lv)
                     layerCtx.stroke(path, with: shading, lineWidth: CGFloat(baseRadius * pass.widthRatio))
                 }
             }
             .blur(radius: LivingSignalTokens.outerHazeBlurRadius)
             .blendMode(blend)
 
-            // Layer 2: Mid iridescent silk mist (3–6 pt soft blurred ribbons fusing around the hollow ring).
+            // Layer 2: Mid iridescent silk mist (blur 6) glowing along all independently tilted organic wave streams.
             Canvas { ctx, size in
                 let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
                 let unit = Double(min(size.width, size.height))
-                let baseRadius = unit * 0.30
-                let sizeScale = min(1.0, max(0.55, unit / 88.0))
+                let baseRadius = unit * 0.245
+                let sizeScale = min(1.0, max(0.55, unit / 96.0))
                 let gradient = Gradient(colors: palette + [palette[0]])
 
-                for index in stride(from: 0, to: strandCount, by: 2) {
+                for index in 0..<strandCount {
                     let strand = LivingSignalMath.liquidStrand(
                         center: center,
                         baseRadius: baseRadius,
@@ -867,12 +948,13 @@ public struct LivingOrbView: View {
                         level: lv
                     )
                     let path = Self.closedPath(from: strand.points)
-                    let angle = effectiveTime * 0.32 + (Double(index) / Double(strandCount)) * Double.pi * 1.15
+                    let dir = LivingSignalMath.strandRand(index, salt: 70) > 0.5 ? 1.0 : -1.0
+                    let angle = effectiveTime * 0.34 * dir + LivingSignalMath.strandRand(index, salt: 71) * tau
                     let focus = LivingSignalMath.clamp01((strand.opacity - 0.25) / 0.60)
-                    let mistWidth = (3.0 + 2.6 * focus) * sizeScale
-                    let mistAlpha = (isDark ? 0.16 : 0.15) + (isDark ? 0.14 : 0.11) * focus
+                    let mistWidth = (2.6 + 2.6 * focus) * sizeScale
+                    let mistAlpha = (isDark ? 0.13 : 0.12) + (isDark ? 0.13 : 0.10) * focus
                     var strandCtx = ctx
-                    strandCtx.opacity = LivingSignalMath.clamp01(mistAlpha * (0.55 + 0.45 * (0.35 + 0.65 * lv * strength)))
+                    strandCtx.opacity = LivingSignalMath.clamp01(mistAlpha * (0.62 + 0.38 * (0.35 + 0.65 * lv * strength)))
                     strandCtx.stroke(
                         path,
                         with: .conicGradient(gradient, center: center, angle: .radians(angle)),
@@ -883,14 +965,13 @@ public struct LivingOrbView: View {
             .blur(radius: LivingSignalTokens.midMistBlurRadius)
             .blendMode(blend)
 
-            // Layer 3: Almost-imperceptible delicate inner silk wisps (0.7–1.2 pt, 0.14–0.34 soft opacity)
-            // gently diffused so no wire-like edges break the dreamy prism haze.
+            // Layer 3: Whisper-thin translucent aurora silk strands (0.16..0.38 opacity, gently diffused)
+            // weaving, cresting, billowing, and crossing organically in independent wave directions around the hollow core.
             Canvas { ctx, size in
                 let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
                 let unit = Double(min(size.width, size.height))
-                let baseRadius = unit * 0.30
+                let baseRadius = unit * 0.245
                 let gradient = Gradient(colors: palette + [palette[0]])
-                let opacitySpan = LivingSignalTokens.wispCoreOpacityMax - LivingSignalTokens.wispCoreOpacityMin
                 let widthSpan = Double(LivingSignalTokens.wispStrokeWidthMax - LivingSignalTokens.wispStrokeWidthMin)
 
                 for index in 0..<strandCount {
@@ -906,14 +987,15 @@ public struct LivingOrbView: View {
                         level: lv
                     )
                     let path = Self.closedPath(from: strand.points)
-                    let angle = effectiveTime * 0.35 + (Double(index) / Double(strandCount)) * Double.pi * 0.9
+                    let dir = LivingSignalMath.strandRand(index, salt: 70) > 0.5 ? 1.0 : -1.0
+                    let angle = effectiveTime * 0.38 * dir + LivingSignalMath.strandRand(index, salt: 71) * tau
                     let opacityNorm = LivingSignalMath.clamp01((strand.opacity - 0.25) / 0.60)
                     let widthNorm = LivingSignalMath.clamp01((strand.strokeWidth - 0.8) / 1.0)
-                    let baseWispAlpha = LivingSignalTokens.wispCoreOpacityMin + opacitySpan * opacityNorm
+                    let baseWispAlpha = 0.16 + 0.22 * opacityNorm
                     let wispWidth = Double(LivingSignalTokens.wispStrokeWidthMin) + widthSpan * widthNorm
                     var strandCtx = ctx
                     strandCtx.opacity = LivingSignalMath.clamp01(
-                        baseWispAlpha * (isDark ? 1.0 : 0.88) * (0.58 + 0.42 * (0.35 + 0.65 * lv * strength))
+                        baseWispAlpha * (isDark ? 0.96 : 0.78) * (0.68 + 0.32 * (0.35 + 0.65 * lv * strength))
                     )
                     strandCtx.stroke(
                         path,
@@ -922,18 +1004,18 @@ public struct LivingOrbView: View {
                     )
                 }
             }
-            .blur(radius: 1.0)
+            .blur(radius: 1.7)
             .blendMode(blend)
 
-            // Layer 4: Subtle atmospheric fine film grain strictly along the hollow ring annulus.
+            // Layer 4: Subtle atmospheric fine film grain strictly along the hollow aurora annulus.
             Canvas { ctx, size in
                 let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
                 let unit = Double(min(size.width, size.height))
-                let baseRadius = unit * 0.30
+                let baseRadius = unit * 0.245
                 let seed: UInt32 = reduceMotion ? 17 : UInt32(truncatingIfNeeded: max(0, Int(effectiveTime * 18))) &+ 17
                 let dots = LivingSignalMath.deterministicGrainPoints(seed: seed, count: 72, size: size)
-                let innerR = baseRadius * 0.60
-                let outerR = baseRadius * 1.50
+                let innerR = baseRadius * 0.48
+                let outerR = baseRadius * 1.62
                 for dot in dots {
                     let dist = hypot(dot.x - Double(center.x), dot.y - Double(center.y))
                     guard dist >= innerR && dist <= outerR else { continue }

@@ -79,6 +79,7 @@ import Testing
 
         let center = CGPoint(x: 160, y: 160)
         var radialOffsets: [Double] = []
+        var strands: [LivingSignalMath.LiquidStrand] = []
         for idx in 0..<LivingSignalTokens.defaultStrandCount {
             let strand = LivingSignalMath.liquidStrand(
                 center: center,
@@ -91,20 +92,54 @@ import Testing
                 sampleCount: 64,
                 level: 0.6
             )
+            strands.append(strand)
             #expect(strand.points.count == 64)
             #expect(strand.strokeWidth >= 0.8 && strand.strokeWidth <= 1.8)
             #expect(strand.opacity >= 0.25 && strand.opacity <= 0.85)
             radialOffsets.append(strand.radialOffset)
             for pt in strand.points {
-                #expect(pt.r >= baseRadius * 0.48)
+                #expect(pt.r > baseRadius * 0.25, "hollow core invariant (>25% R) broken: \(pt.r)")
             }
             if idx == 10 {
                 let radii = strand.points.map(\.r)
-                let spread = (radii.max() ?? 0) - (radii.min() ?? 0)
-                #expect(spread > 6.0)
+                let activeExcursion = ((radii.max() ?? 0) - (radii.min() ?? 0)) / (2.0 * baseRadius)
+                #expect(activeExcursion >= 0.18, "active fluid strand must weave organically (>=18% R), got \(activeExcursion)")
             }
         }
         #expect((radialOffsets.first ?? 0) < 0 && (radialOffsets.last ?? 0) > 0)
+
+        // Even at rest (zero bands / level), strands hold organic multi-directional waves (>=12% R) and stay deterministic.
+        let restA = LivingSignalMath.liquidStrand(
+            center: center,
+            baseRadius: baseRadius,
+            time: 0.0,
+            strandIndex: 10,
+            strandCount: LivingSignalTokens.defaultStrandCount,
+            bands: [0, 0, 0],
+            strength: 0.80,
+            sampleCount: 64,
+            level: 0
+        )
+        let restB = LivingSignalMath.liquidStrand(
+            center: center,
+            baseRadius: baseRadius,
+            time: 0.0,
+            strandIndex: 10,
+            strandCount: LivingSignalTokens.defaultStrandCount,
+            bands: [0, 0, 0],
+            strength: 0.80,
+            sampleCount: 64,
+            level: 0
+        )
+        #expect(restA == restB)
+        let restRadii = restA.points.map(\.r)
+        let restExcursion = ((restRadii.max() ?? 0) - (restRadii.min() ?? 0)) / (2.0 * baseRadius)
+        #expect(restExcursion >= 0.12, "resting fluid strand must still weave organically (>=12% R), got \(restExcursion)")
+
+        // Adjacent strands diverge independently rather than stacking as concentric rings.
+        let meanSep = zip(strands[0].points, strands[1].points)
+            .reduce(0.0) { $0 + hypot($1.0.x - $1.1.x, $1.0.y - $1.1.y) } / Double(strands[0].points.count)
+        #expect(meanSep > baseRadius * 0.15)
     }
 
     @Test func voiceSignatureLocksSmoothlyAndDeterministically() {

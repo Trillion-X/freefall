@@ -23,6 +23,7 @@ struct OnboardingView: View {
     @ViewState var keyDraft = KeychainDraft()
     @ViewState var keyCheck: KeyCheckPhase = .idle
     @ViewState var manualOpen: Bool?
+    @ViewState var showSpeechModels = false
     @ViewState var apps: [String] = []
     @ViewState var guide: GuidePhase
     @ViewState var guideTask: Task<Void, Never>?
@@ -212,23 +213,24 @@ struct OnboardingView: View {
     }
 
     var stepPage: some View {
-        VStack(spacing: 0) {
-            topBar.padding(.horizontal, 32).padding(.top, 22).padding(.bottom, 12)
+        let isVoice = flow.step == .voice
+        return VStack(spacing: 0) {
+            topBar.padding(.horizontal, 36).padding(.top, 24).padding(.bottom, 12)
             if heroHeight > 0 {
                 hero.frame(height: heroHeight).frame(maxWidth: .infinity).clipped().accessibilityHidden(true)
             }
             scrolling {
                 VStack(alignment: .leading, spacing: 0) {
                     header
-                    stepBody.padding(.top, 14)
+                    stepBody.padding(.top, isVoice ? 14 : 18)
                 }
-                .padding(.horizontal, 36)
-                .padding(.top, 10)
-                .padding(.bottom, 14)
+                .padding(.horizontal, 38)
+                .padding(.top, isVoice ? 8 : 12)
+                .padding(.bottom, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             Rectangle().fill(P.hairline).frame(height: 1).accessibilityHidden(true)
-            footer.padding(.horizontal, 36).padding(.vertical, 14)
+            footer.padding(.horizontal, 36).padding(.vertical, 16)
         }
     }
 
@@ -298,9 +300,9 @@ struct OnboardingView: View {
     }
 
     var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 7) {
             Text(copy.title)
-                .font(.system(size: titleSize, weight: .bold)).tracking(-0.5)
+                .font(.system(size: titleSize, weight: .bold)).tracking(-0.55)
                 .foregroundStyle(OB.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .obLabel(copy.title)
@@ -308,6 +310,7 @@ struct OnboardingView: View {
             Text(copy.subtitle)
                 .font(.system(size: subtitleSize))
                 .foregroundStyle(OB.ink2)
+                .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -364,7 +367,7 @@ struct OnboardingView: View {
             return grantedCount == 3
                 ? Copy(title: "All allowed", subtitle: "xdive can see, hear and act. Nothing more to do here.")
                 : Copy(title: "Let xdive see, hear and act", subtitle: "Allowed ones fold away. Each button opens the right page in System Settings.")
-        case .voice: return Copy(title: "Talk to it", subtitle: "Pick a speech model to keep your voice on this Mac. Answers appear written on screen.")
+        case .voice: return Copy(title: "Talk to it", subtitle: "Private on this Mac, or instant in the cloud.")
         case .practice: return Copy(title: "Try it safely", subtitle: "Optional. A practice app, right here; nothing on your Mac is touched.")
         }
     }
