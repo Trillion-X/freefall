@@ -1,5 +1,5 @@
 {
-  "about": "Each vendor's facts, read once at start by src/freefall/vendors.py. `module`: the planner module in src/freefall/providers that serves this alias. `label`: the name a message shows (MissingKey, MissingSTTKey). `warm`: start the planner before the first request (Codex's app-server, session.py warm_provider). `model_optional`: the spec may name no model. `keyless`: speech for this vendor needs no key (a local OpenAI-compatible server). `cli_key`: the one env var the app and CLI name for its key. `ping_model`: the model a doctor ping uses. `app_names`: names the Freefall app uses for it. `key_vendor`: the vendor whose key this alias uses (null: none needed). `key_env`: env var names tried in order for its key. `base_url`: the default endpoint (loopback for local servers). A new vendor or planner is a new row; code never names one; names live in data rows.",
+  "about": "Each vendor's facts, read once at start by src/freefall/vendors.py. `module`: the planner module in src/freefall/providers that serves this alias. `label`: the name a message shows (MissingKey, MissingSTTKey). `warm`: start the planner before the first request (Codex's app-server, session.py warm_provider). `model_optional`: the spec may name no model. `keyless`: speech for this vendor needs no key (a local OpenAI-compatible server). `live`: the live (speech-to-speech) backend module in src/freefall/live that serves this alias. `cli_key`: the one env var the app and CLI name for its key. `ping_model`: the model a doctor ping uses. `app_names`: names the Freefall app uses for it. `key_vendor`: the vendor whose key this alias uses (null: none needed). `key_env`: env var names tried in order for its key. `base_url`: the default endpoint (loopback for local servers). A new vendor or planner is a new row; code never names one; names live in data rows.",
   "vendors": {
     "openai": {
       "label": "OpenAI",
@@ -12,7 +12,8 @@
       "ping_model": "openai:gpt-6-luna",
       "app_names": [
         "openai"
-      ]
+      ],
+      "live": "openai"
     },
     "openai-responses": {
       "module": "openai_responses",
@@ -20,11 +21,13 @@
     },
     "openai-realtime": {
       "module": "openai_realtime",
-      "key_vendor": "openai"
+      "key_vendor": "openai",
+      "live": "openai"
     },
     "realtime": {
       "module": "openai_realtime",
-      "key_vendor": "openai"
+      "key_vendor": "openai",
+      "live": "openai"
     },
     "anthropic": {
       "label": "Anthropic",
@@ -56,7 +59,8 @@
       "ping_model": "gemini:gemini-3.1-flash-lite",
       "app_names": [
         "gemini"
-      ]
+      ],
+      "live": "gemini"
     },
     "google": {
       "module": "gemini",
@@ -64,7 +68,8 @@
     },
     "gemini-live": {
       "module": "gemini_live",
-      "key_vendor": "gemini"
+      "key_vendor": "gemini",
+      "live": "gemini"
     },
     "gemini-computer-use": {
       "module": "gemini_computer_use",
@@ -163,7 +168,8 @@
       "app_names": [
         "demo"
       ],
-      "key_vendor": null
+      "key_vendor": null,
+      "live": "fake"
     },
     "deepgram": {
       "key_env": [
@@ -173,7 +179,8 @@
     "dashscope": {
       "key_env": [
         "DASHSCOPE_API_KEY"
-      ]
+      ],
+      "live": "qwen"
     },
     "dexter": {
       "key_env": [
@@ -200,10 +207,12 @@
       "key_vendor": "typesafe"
     },
     "qwen": {
-      "key_vendor": "dashscope"
+      "key_vendor": "dashscope",
+      "live": "qwen"
     },
     "qwen-omni": {
-      "key_vendor": "dashscope"
+      "key_vendor": "dashscope",
+      "live": "qwen"
     },
     "local": {
       "key_vendor": null
