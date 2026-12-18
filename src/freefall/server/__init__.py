@@ -118,6 +118,7 @@ class Hub:
         if self.hearing.seats is not None:
             self.hearing.on_new_seat = lambda seat, listener: seats_greet(voice_base, seat["name"], seat["voice"])
         self.actors: list[dict] = []  # the actor rows last given to set_actors
+        self.fan_rows: list[dict] = []  # the same rows with their routes, for the fan-out (V23, V32)
         self.hearing.on_change = self.agents_changed
         self.hearing.on_unanswered = self.wake_chat
         self.hearing.can_wake = lambda listener: wake.command(listener.where) is not None
@@ -126,13 +127,14 @@ class Hub:
     async def refresh_actors_forever(self) -> None:
         """Every refresh_seconds, read the actor rows (freefall/actors.py, the one data function) and give them to
         set_actors, so the apps' panels show the rows as they are now. A failed read is named and tried again."""
-        from ..actors import load_settings, read_producer, to_actor_shape
+        from ..actors import load_settings, read_brain_rows, shape_rows
 
         settings = load_settings()
         while True:
             try:
-                rows = await asyncio.to_thread(read_producer, settings)
-                self.set_actors(to_actor_shape(rows, settings, self.seat_of_session))
+                rows = await asyncio.to_thread(read_brain_rows, settings, seat_of=self.seat_of_session)
+                self.fan_rows = rows
+                self.set_actors(shape_rows(rows))
             except (RuntimeError, OSError, ValueError) as exc:
                 print(f"actors: the actor rows could not be read: {exc}", file=sys.stderr, flush=True)
             await asyncio.sleep(settings["refresh_seconds"])
@@ -236,6 +238,7 @@ class Hub:
             await ws.close(1008, "expected /v1/session")
             return
         s = Session(self.cfg, ws, task_ids=self.task_ids, hearing=self.hearing)
+        s.fan_rows = lambda: self.fan_rows  # the actor rows the fan-out reaches (V23, V32)
         try:
             async with asyncio.timeout(10):
                 raw = await ws.recv()

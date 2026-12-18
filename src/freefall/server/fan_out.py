@@ -16,6 +16,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import shutil
 import signal
 import time
@@ -23,9 +24,14 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from . import wake
 from .hearing import name_pattern
 
 WAIT_S = 30.0
+# A line that asks for every AI, in any of the words the person uses for them (data: none; the words are the person's).
+EVERY = re.compile(r"\b(every|all)\b(\s+of)?(\s+the)?\s+(ai|ais|agent|agents|assistant|assistants)\b|\beveryone\b", re.I)
+# A typed hand-out: `hand out: one task | another task | a third`, one task for each live actor, in order.
+HAND_OUT = re.compile(r"^\s*hand\s+out\s*:\s*(.*)$", re.I | re.S)
 
 Sink = Callable[[dict], dict]
 
@@ -48,6 +54,32 @@ def matched(line: str, rows: list[dict]) -> list[dict]:
     return [row for _, row in sorted(found, key=lambda f: f[0])]
 
 
+def every(text: str) -> bool:
+    """True when the line asks for every AI."""
+    return EVERY.search(text) is not None
+
+
+def hand_out_tasks(text: str) -> list[str] | None:
+    """The tasks of a typed hand-out line, or None when the line is not a hand-out."""
+    hit = HAND_OUT.match(text)
+    if hit is None:
+        return None
+    return [task.strip() for task in hit.group(1).split("|") if task.strip()]
+
+
+def live_routes(rows: list[dict]) -> list[dict]:
+    """Each actor row with the route that reaches its chat on this computer. A row that names its own route keeps it.
+    Otherwise its route_where (the chat's own id in the environment its session route needs, from actors.json) is
+    matched against the wake rules (wake.json). A chat no rule reaches has no route: it is named unreachable, never
+    guessed."""
+    out = []
+    for row in rows:
+        if row.get("route") is None and isinstance(row.get("route_where"), dict):
+            row = {**row, "route": wake.command(wake.clean_where(row["route_where"]))}
+        out.append(row)
+    return out
+
+
 def route_of(row: dict) -> list[str] | None:
     """The program argv that reaches this actor on this computer, or None when it is not on this computer."""
     argv = row.get("route")
@@ -68,6 +100,7 @@ def file_sink(path: str | Path) -> Sink:
 
     def write(row: dict) -> dict:
         stamped = {**row, "at": datetime.now().astimezone().isoformat(timespec="seconds")}
+        target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("a", encoding="utf-8") as out:
             out.write(json.dumps(stamped, ensure_ascii=False) + "\n")
         return stamped
@@ -135,10 +168,10 @@ async def _track(row: dict, text: str, wait_s: float, kind: str, sink: Sink) -> 
                 del _in_flight[chat]
 
 
-async def fan_out(line: str, rows: list[dict], sink: Sink, wait_s: float = WAIT_S) -> list[dict]:
-    """Every actor the line names is reached at once; each writes its own answer row. Returns the rows written
-    (a run that was stopped writes its row and is left out of the list)."""
-    targets = matched(line, rows)
+async def fan_out(line: str, rows: list[dict], sink: Sink, wait_s: float = WAIT_S, all_ais: bool = False) -> list[dict]:
+    """Every actor the line names (every actor when `all_ais`) is reached at once; each writes its own answer row.
+    Returns the rows written (a run that was stopped writes its row and is left out of the list)."""
+    targets = rows if all_ais else matched(line, rows)
     if not targets:
         return [sink({"kind": "none", "words": "No actor was named, so nothing was sent."})]
     results = await asyncio.gather(
@@ -167,6 +200,11 @@ def stop(chat: str, sink: Sink) -> dict:
     for run in runs:
         run.cancel()
     return sink({"kind": "stop", "chat": chat, "runs_stopped": len(runs)})
+
+
+def stop_all(sink: Sink) -> list[dict]:
+    """End every run in flight, for every chat, with one stop row per chat (the person said stop)."""
+    return [stop(chat, sink) for chat in list(_in_flight)]
 
 
 async def _ask(line: str, rows: list[dict], sink: Sink, wait_s: float, stop_chat: str | None, stop_after: float):

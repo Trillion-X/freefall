@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import subprocess
 import tempfile
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -50,31 +51,61 @@ def _local_time(stamp: str | None) -> str | None:
     return datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone().strftime("%b %d, %I:%M %p %Z")
 
 
+def _route_where(session: str, provider: str, settings: dict) -> dict | None:
+    """The chat's own id in the environment name its provider's session route needs (actors.json session_env), so
+    the wake rules (wake.json) find the route. None when the provider has no such name here."""
+    env = settings.get("session_env", {}).get(provider)
+    return {env: session} if env and session else None
+
+
 def actor_rows(producer_rows: list[dict], settings: dict | None = None, seat_of=None) -> list[dict]:
     """Each producer row as one actor row. A missing fact is the plain word from `words.not_recorded`.
-    `seat_of(session_id)` gives the seat's {name, voice} when the session has one: the row takes both."""
-    missing = (settings or load_settings())["words"]["not_recorded"]
+    `seat_of(session_id)` gives the seat's {name, voice} when the session has one: the row takes both. `route` is set
+    only when the row names its own route (a fixture or a producer that gives one); `route_where` is the id a wake
+    route needs."""
+    settings = settings or load_settings()
+    missing = settings["words"]["not_recorded"]
     rows = []
     for row in producer_rows:
         seat = seat_of(row.get("session_id")) if seat_of and row.get("session_id") else None
-        rows.append({
-            "name": (seat or {}).get("name") or row.get("name") or missing,
-            "chat": row.get("id") or missing,
-            "session": row.get("session_id") or missing,
-            "computer": row.get("computer") or missing,
-            "model": row.get("model") or missing,
-            "provider": row.get("provider") or missing,
-            "voice": (seat or {}).get("voice") or row.get("voice"),
-            "working_on": row.get("working_on"),
-            "last_active": _local_time(row.get("last_active_at")),
-        })
+        session = row.get("session_id") or missing
+        provider = row.get("provider") or missing
+        rows.append(
+            {
+                "name": (seat or {}).get("name") or row.get("name") or missing,
+                "chat": row.get("id") or missing,
+                "session": session,
+                "computer": row.get("computer") or missing,
+                "model": row.get("model") or missing,
+                "provider": provider,
+                "voice": (seat or {}).get("voice") or row.get("voice"),
+                "working_on": row.get("working_on"),
+                "last_active": _local_time(row.get("last_active_at")),
+                "route": row.get("route"),
+                "route_where": _route_where(session, provider, settings),
+            }
+        )
     return rows
 
 
-def to_actor_shape(producer_rows: list[dict], settings: dict | None = None, seat_of=None) -> list[dict]:
-    """The rows as the protocol's Actor (protocol/freefall-protocol.v1.json: id, name, voice, working_on, speaking).
+def read_brain_rows(settings: dict | None = None, runner: Runner = subprocess.run, seat_of=None) -> list[dict]:
+    """The actor rows the brain uses. FREEFALL_ACTORS_FILE (a JSON array of actor rows, the shape actor_rows gives)
+    replaces the producer: the proofs start the brain with fixture actors this way, never with the sessions on this
+    computer. Otherwise the producer's rows."""
+    path = os.environ.get("FREEFALL_ACTORS_FILE")
+    if path:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    return actor_rows(read_producer(settings, runner), settings, seat_of)
+
+
+def shape_rows(rows: list[dict]) -> list[dict]:
+    """Actor rows as the protocol's Actor (protocol/freefall-protocol.v1.json: id, name, voice, working_on, speaking).
     The producer does not say when a voice is playing, so speaking is false until a voice reports it."""
     return [
         {"id": row["chat"], "name": row["name"], "voice": row["voice"], "working_on": row["working_on"], "speaking": False}
-        for row in actor_rows(producer_rows, settings, seat_of)
+        for row in rows
     ]
+
+
+def to_actor_shape(producer_rows: list[dict], settings: dict | None = None, seat_of=None) -> list[dict]:
+    return shape_rows(actor_rows(producer_rows, settings, seat_of))

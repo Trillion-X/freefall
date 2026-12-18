@@ -5,6 +5,9 @@
     "timeout_seconds": 110
   },
   "refresh_seconds": 30,
+  "session_env": {
+    "anthropic": "CLAUDE_CODE_SESSION_ID"
+  },
   "words": {
     "not_recorded": "not recorded"
   }
