@@ -11,6 +11,7 @@ from ..clock import SessionClock
 from ..commands import ELEMENT_VERBS, Command
 from ..safety.killswitch import KillSwitch
 from ..types import Frame
+from .agent_cursor import DEFAULT_AGENT, AgentCursor
 from .events import HeldState, OSEvent, plan_events, release_all
 from .mapping import Mapping
 
@@ -42,11 +43,21 @@ class ExecResult:
 
 
 class Executor:
-    def __init__(self, backend, clock: SessionClock, killswitch: KillSwitch | None = None, live: bool = False):
+    def __init__(
+        self,
+        backend,
+        clock: SessionClock,
+        killswitch: KillSwitch | None = None,
+        live: bool = False,
+        cursor: AgentCursor | None = None,
+    ):
         self.backend = backend
         self.clock = clock
         self.killswitch = killswitch or KillSwitch()
         self.live = live
+        # The visible pointer of the AI acting here: it moves to each act's point before the act.
+        self.cursor = cursor
+        self.agent = DEFAULT_AGENT
         self.user_event_count: Callable[[], int] | None = None
         self.held = HeldState()
         # Where the last posted pointer event went, and where the held mouse
@@ -85,6 +96,12 @@ class Executor:
         except Exception as exc:
             res.error = str(exc)
             return res
+        target = next(((e.x, e.y) for e in res.events if e.x is not None and e.y is not None), None)
+        cursor_error = await self.show_cursor(cmd, target)
+        if cursor_error:
+            res.error = cursor_error
+            self.release_all()
+            return res
         try:
             await self._post_events(res)
         except BaseException:
@@ -95,6 +112,23 @@ class Executor:
         res.posted_t = self.clock.now()
         res.injected = self.live and res.error is None
         return res
+
+    async def show_cursor(self, cmd: Command, point: tuple[float, float] | None) -> str | None:
+        """Move the acting AI's visible pointer to `point` (screen points) and show the line in its bubble.
+        Without a point (typing) the bubble changes where the pointer already is. Returns an error text
+        when the overlay is missing: the act is then refused, never done without its visible cursor."""
+        if self.cursor is None:
+            return None
+        if point is None:
+            point = self.pointer
+        try:
+            if point is None:
+                self.cursor.say(self.agent, cmd.summary())
+            else:
+                await self.cursor.point(self.agent, point[0], point[1], cmd.summary())
+        except Exception as exc:
+            return f"agent cursor: {exc}"
+        return None
 
     async def _post_events(self, res: ExecResult) -> None:
         prev: OSEvent | None = None

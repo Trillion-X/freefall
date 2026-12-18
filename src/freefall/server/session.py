@@ -16,6 +16,7 @@ from io import BytesIO
 from PIL import Image
 
 from .. import draw, instant, vendors
+from ..act.agent_cursor import AgentCursor
 from ..app_notes import AppNotes
 from ..audio import local_speech
 from ..audio.local_speech import LocalSpeechError, is_local
@@ -1301,6 +1302,9 @@ class Session:
                 decision = None  # no key yet: the gate's offline checker answers
         sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
+        if not sink.scripted:
+            # The acting AI's visible pointer on this Mac (tools/agent-cursor); a scripted run acts on nothing.
+            sink.cursor = AgentCursor()
         guide = self.mode == "guide"
         b = SessionBrain(
             provider=model or get_provider(provider or cfg.provider, cfg),
