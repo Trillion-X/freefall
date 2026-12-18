@@ -10,7 +10,8 @@
     "judge-a-shell-command-before-it-runs": {
       "files": [
         "do-work/shell_text.py",
-        "do-work/terminal_input.py"
+        "do-work/terminal_input.py",
+        "read-data/patterns.json"
       ]
     },
     "stop-everything-an-ai-is-doing": {
