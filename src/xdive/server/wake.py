@@ -64,19 +64,35 @@ def command(where: dict[str, str]) -> list[str] | None:
     return None
 
 
-def spawn_command(project: str | None = None, title: str = "Parallel task") -> list[str] | None:
-    """Command to start a fresh parallel agent thread (DATA in wake.json `spawn`)."""
-    spec = RULES.get("spawn")
-    if not isinstance(spec, dict) or not spec.get("run"):
+def spawn_command(
+    project: str | None = None,
+    title: str = "Parallel task",
+    harness: str | None = None,
+) -> list[str] | None:
+    """Command to start a fresh parallel agent worker from DATA `spawn_routes` (no single-harness lock-in)."""
+    routes = RULES.get("spawn_routes")
+    if not isinstance(routes, list) or not routes:
+        legacy = RULES.get("spawn")
+        routes = [legacy] if isinstance(legacy, dict) else []
+    if not routes:
         return None
+    wanted = (harness or os.environ.get("FREEFALL_SPAWN_HARNESS") or "").strip().lower()
+    ordered = [r for r in routes if isinstance(r, dict) and r.get("run")]
+    if wanted:
+        exact = [r for r in ordered if str(r.get("id") or "").strip().lower() == wanted]
+        if not exact:
+            return None
+        ordered = exact
     path = os.pathsep.join([os.environ.get("PATH", ""), *(os.path.expanduser(p) for p in RULES["search_path"])])
-    program = shutil.which(spec["run"][0], path=path)
-    if program is None:
-        return None
-    proj = os.environ.get("FREEFALL_SPAWN_PROJECT") or project or spec.get("project_default") or str(PROJECT_ROOT)
     safe_title = re.sub(r"\s+", " ", (title or "Parallel task").strip())[:80] or "Parallel task"
-    vals = {"project": proj, "title": safe_title}
-    return [program, *(re.sub(r"\{(\w+)\}", lambda m: vals.get(m.group(1), ""), a) for a in spec["run"][1:])]
+    for spec in ordered:
+        program = shutil.which(spec["run"][0], path=path)
+        if program is None:
+            continue
+        proj = os.environ.get("FREEFALL_SPAWN_PROJECT") or project or spec.get("project_default") or str(PROJECT_ROOT)
+        vals = {"project": proj, "title": safe_title}
+        return [program, *(re.sub(r"\{(\w+)\}", lambda m: vals.get(m.group(1), ""), a) for a in spec["run"][1:])]
+    return None
 
 
 def is_busy(chat: str) -> bool:
@@ -86,7 +102,7 @@ def is_busy(chat: str) -> bool:
 
 
 async def spawn(argv: list[str], words: str) -> tuple[str | None, str | None]:
-    """Launch a fresh parallel agent thread via `spawn_command`; returns (thread_id, error)."""
+    """Launch a fresh parallel agent worker via `spawn_command`; returns (session_or_thread_id, error)."""
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv,
@@ -111,7 +127,13 @@ async def spawn(argv: list[str], words: str) -> tuple[str | None, str | None]:
         try:
             parsed = json.loads(raw[raw.find("{"):] if "{" in raw else raw)
             if isinstance(parsed, dict):
-                thread_id = parsed.get("threadId") or parsed.get("id") or parsed.get("thread_id")
+                thread_id = (
+                    parsed.get("threadId")
+                    or parsed.get("thread_id")
+                    or parsed.get("session_id")
+                    or parsed.get("conversation_id")
+                    or parsed.get("id")
+                )
             elif isinstance(parsed, str):
                 thread_id = parsed
         except ValueError:

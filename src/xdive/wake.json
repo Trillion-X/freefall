@@ -25,6 +25,34 @@
         "{CLAUDE_CODE_SESSION_ID}",
         "--print"
       ]
+    },
+    {
+      "id": "codex-session",
+      "needs": [
+        "CODEX_SESSION_ID"
+      ],
+      "run": [
+        "codex",
+        "exec",
+        "resume",
+        "{CODEX_SESSION_ID}",
+        "-"
+      ]
+    },
+    {
+      "id": "agy-conversation",
+      "needs": [
+        "AGY_CONVERSATION_ID"
+      ],
+      "run": [
+        "agy",
+        "--conversation",
+        "{AGY_CONVERSATION_ID}",
+        "--input-format",
+        "text",
+        "--output-format",
+        "json"
+      ]
     }
   ],
   "search_path": [
@@ -32,20 +60,61 @@
     "/opt/homebrew/bin",
     "/usr/local/bin"
   ],
-  "spawn": {
-    "what_this_is": "Command that starts a fresh parallel chat thread when canonical harness/dispatch-or-spawn.mjs decides to auto-spawn (busy active session, parallel trigger, or multi-intent flow).",
-    "project_default": ".",
-    "run": [
-      "t3",
-      "thread",
-      "start",
-      "{project}",
-      "-",
-      "--title",
-      "{title}",
-      "--json"
-    ]
-  },
+  "spawn_routes": [
+    {
+      "id": "t3",
+      "what_this_is": "Spawn a new parallel thread in T3 Code.",
+      "project_default": ".",
+      "run": [
+        "t3",
+        "thread",
+        "start",
+        "{project}",
+        "-",
+        "--title",
+        "{title}",
+        "--json"
+      ]
+    },
+    {
+      "id": "claude",
+      "what_this_is": "Spawn a standalone headless Claude Code worker (zero T3 dependency).",
+      "project_default": ".",
+      "run": [
+        "claude",
+        "--print",
+        "--output-format",
+        "json"
+      ]
+    },
+    {
+      "id": "codex",
+      "what_this_is": "Spawn a standalone headless Codex CLI worker (zero T3 dependency).",
+      "project_default": ".",
+      "run": [
+        "codex",
+        "exec",
+        "--cd",
+        "{project}",
+        "--json",
+        "-"
+      ]
+    },
+    {
+      "id": "agy",
+      "what_this_is": "Spawn a standalone headless Antigravity CLI worker (zero T3 dependency).",
+      "project_default": ".",
+      "run": [
+        "agy",
+        "--add-dir",
+        "{project}",
+        "--input-format",
+        "text",
+        "--output-format",
+        "json"
+      ]
+    }
+  ],
   "run_limit_s": 600,
   "message": "The person just said this to you out loud through Freefall ({heard_at}): \"{text}\"\n{seeds}\nAnswer them out loud now: call freefall_act with one say line of one or two short sentences, and keep your turn short. Do not call freefall_listen: their next spoken line reaches this chat the same way, and they may also type here at any time.",
   "seeds": {
