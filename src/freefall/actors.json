@@ -1,0 +1,13 @@
+{
+  "_what": "The actor rows the list command prints (src/freefall/actors.py). The listing is read from the trillion command's JSON (`--all --json`), each argv element is a plain word. `words` are the plain words the list shows for a stage and for a fact the listing does not hold. The listing's owner is the trillion command. The intended registry home of the list command is the tool-registry tools folder, under the tool id list-the-ais-in-a-shared-space-for-its-members-and-hand (not present there yet; the Workshop is cold storage, L236).",
+  "listing": {
+    "argv": ["trillion", "list-your-ais-and-what-each-is-doing", "--all", "--json"],
+    "timeout_seconds": 120
+  },
+  "words": {
+    "stage_in_progress": "in progress",
+    "stage_ready": "ready",
+    "stage_away": "away",
+    "not_recorded": "not recorded"
+  }
+}
