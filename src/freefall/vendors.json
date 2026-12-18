@@ -1,5 +1,5 @@
 {
-  "about": "Each vendor's facts, read once at start by src/freefall/vendors.py. `module`: the planner module in src/freefall/providers that serves this alias. `label`: the name a message shows (MissingKey, MissingSTTKey). `warm`: start the planner before the first request (Codex's app-server, session.py warm_provider). `model_optional`: the spec may name no model. `keyless`: speech for this vendor needs no key (a local OpenAI-compatible server). `catalog`: this vendor publishes a public model list (catalog.py fetches it). `live`: the live (speech-to-speech) backend module in src/freefall/live that serves this alias. `cli_key`: the one env var the app and CLI name for its key. `ping_model`: the model a doctor ping uses. `app_names`: names the Freefall app uses for it. `key_vendor`: the vendor whose key this alias uses (null: none needed). `key_env`: env var names tried in order for its key. `base_url`: the default endpoint (loopback for local servers). A new vendor or planner is a new row; code never names one; names live in data rows.",
+  "about": "Each vendor's facts, read once at start by src/freefall/vendors.py. `module`: the planner module in src/freefall/providers that serves this alias. `label`: the name a message shows (MissingKey, MissingSTTKey). `warm`: start the planner before the first request (Codex's app-server, session.py warm_provider). `model_optional`: the spec may name no model. `keyless`: speech for this vendor needs no key (a local OpenAI-compatible server). `agent_clis` (top level): the sign-in status checks of the agent CLIs Freefall reads (accounts.py). `classify`: a named parser, or the words a CLI prints for signed out, signed in and API key. `finder`: how its binary is found. `catalog`: this vendor publishes a public model list (catalog.py fetches it). `live`: the live (speech-to-speech) backend module in src/freefall/live that serves this alias. `cli_key`: the one env var the app and CLI name for its key. `ping_model`: the model a doctor ping uses. `app_names`: names the Freefall app uses for it. `key_vendor`: the vendor whose key this alias uses (null: none needed). `key_env`: env var names tried in order for its key. `base_url`: the default endpoint (loopback for local servers). A new vendor or planner is a new row; code never names one; names live in data rows.",
   "vendors": {
     "openai": {
       "label": "OpenAI",
@@ -237,5 +237,45 @@
     "whisper": {
       "key_vendor": null
     }
-  }
+  },
+  "agent_clis": [
+    {
+      "id": "codex",
+      "binary": "codex",
+      "status_args": [
+        "login",
+        "status"
+      ],
+      "account": "ChatGPT",
+      "route": "provider chatgpt: (no API key)",
+      "classify": {
+        "signed_out": "not logged in",
+        "signed_in": "chatgpt",
+        "api_key": "api key"
+      },
+      "finder": "codex_home"
+    },
+    {
+      "id": "claude",
+      "binary": "claude",
+      "status_args": [
+        "auth",
+        "status"
+      ],
+      "account": "Claude",
+      "route": "an Anthropic API key (other apps may not use a Claude plan)",
+      "classify": "claude_auth"
+    },
+    {
+      "id": "antigravity",
+      "binary": "agy",
+      "status_args": [
+        "login",
+        "--status"
+      ],
+      "account": "Antigravity",
+      "route": "a Gemini API key (no Antigravity route yet)",
+      "classify": "exit"
+    }
+  ]
 }
