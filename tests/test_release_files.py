@@ -46,7 +46,7 @@ def test_one_installer_is_enough(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "extra", ["freefall-logo-light.png", "freefall-hook-talk-small.gif", "build.log", "Freefall.dmg"]
+    "extra", ["freefall-logo-light.png", "freefall-hook-talk-small.gif", "build.log", "xdive.dmg"]
 )
 def test_any_other_file_fails(tmp_path, extra):
     dist = make(tmp_path / "dist", RELEASE + [extra])

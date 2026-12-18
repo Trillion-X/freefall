@@ -9,9 +9,10 @@ meter, the silence level, the speech-to-text choice) stays in turn.py, early.py 
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
-_DO_WORK = Path(__file__).resolve().parents[3] / "tools" / "decide-when-a-person-finished-talking" / "do-work"
+from ..tools_root import root
+
+_DO_WORK = root() / "decide-when-a-person-finished-talking" / "do-work"
 if str(_DO_WORK) not in sys.path:
     sys.path.insert(0, str(_DO_WORK))
 

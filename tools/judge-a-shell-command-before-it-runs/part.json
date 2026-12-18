@@ -1,0 +1,6 @@
+{
+  "public": [
+    "do-work/shell_text.py",
+    "do-work/terminal_input.py"
+  ]
+}
