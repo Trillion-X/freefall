@@ -95,7 +95,7 @@ enum OnboardingRender {
         s.privateApp = ""
         s.mode = .background
         s.voiceOn = false
-        s.voiceEngine = .system
+        s.voiceEngine = .voiceServer
         s.voiceLocal = false
         s.confirmRisky = true
         s.demo = .idle

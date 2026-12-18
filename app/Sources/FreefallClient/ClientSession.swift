@@ -286,6 +286,9 @@ public final class ClientSession {
         if let cloud = speaker as? OpenAISpeech {
             cloud.onError = { [weak self] m in DispatchQueue.main.async { self?.events.log(m) } }
         }
+        if let server = speaker as? VoiceServerSpeech {
+            server.onError = { [weak self] m in DispatchQueue.main.async { self?.events.log(m) } }
+        }
     }
 
     /// Silence now (talk shortcut, Esc). Queued lines are dropped too.
