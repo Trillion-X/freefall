@@ -22,7 +22,7 @@ import numpy as np
 
 ROW = "answer-a-persons-message"
 RATE = 16_000
-RUNNERS = ("parakeet-mlx",)
+RUNNERS = ("parakeet-mlx", "neural-engine")
 # MLX arrays belong to the thread that made them and the GPU takes one job at a time (serve.py lines 34-36).
 WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hearing")
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -51,6 +51,8 @@ def cache_dir(h: dict) -> Path:
 
 def problem(h: dict) -> str | None:
     """Why the row's model cannot run here, or None. Checked once per process (the caller keeps the answer)."""
+    if h["runner"] == "neural-engine":
+        return None if h.get("url") else "the neural-engine hearing entry names no url"
     root = cache_dir(h)
     try:
         if (root / "refs" / "main").read_text(encoding="utf-8").strip() != h["revision"]:
@@ -86,8 +88,34 @@ class _Hearer:
 _hearer: _Hearer | None = None
 
 
+def _neural_engine(h: dict, samples: np.ndarray) -> str:
+    """POST one line as a 16 kHz mono WAV to the row's hearing server (tools/audio-transcription's
+    hear-on-the-neural-engine answers POST /v1/audio/transcriptions with {"text": ...})."""
+    import io
+    import wave
+
+    import httpx
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes((np.clip(samples, -1.0, 1.0) * 32767).astype(np.int16).tobytes())
+    try:
+        got = httpx.post(h["url"], files={"file": ("line.wav", buf.getvalue(), "audio/wav")}, timeout=h.get("wait_ms", 5000) / 1000)
+        if got.status_code == 500 and got.json().get("error") == "invalidAudioData":
+            return ""  # the server has no speech to hear (silence or a clip too short to read): no words, as the local runner
+        got.raise_for_status()
+        return got.json()["text"].strip()
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        raise HearingError(f"the neural-engine hearing server did not answer ({type(exc).__name__})") from exc
+
+
 def _hear(h: dict, samples: np.ndarray) -> str:
     global _hearer
+    if h["runner"] == "neural-engine":
+        return _neural_engine(h, samples)
     if _hearer is None:
         _hearer = _Hearer(h)
     return _hearer.hear(samples)
