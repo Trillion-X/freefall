@@ -7,7 +7,7 @@ from contextlib import suppress
 from io import BytesIO
 
 from PIL import Image
-from .. import draw
+from .. import draw, vendors
 from ..act.quartz import DryRunBackend
 from ..act.executor import Executor, ExecResult
 from ..brain.loop import STOPPED_BEFORE_SEND, Brain
@@ -19,6 +19,7 @@ from ..platforms import resolve_platform
 from ..act.keys import normalize_key
 from ..safety.gate import MODIFIER_KEYS, SafetyGate, _unside
 from ..tasks.routines import Recording
+from .hands import hands_free
 
 
 def target(cmd, frame):
@@ -214,18 +215,6 @@ class DryRunOnly(ValueError):
         super().__init__(message)
 
 
-# How the apps name each keyed vendor (Settings > Models).
-VENDOR_NAMES = {
-    "openrouter": "OpenRouter",
-    "openai": "OpenAI",
-    "anthropic": "Anthropic",
-    "gemini": "Gemini",
-    "deepseek": "DeepSeek",
-    "vercel": "Vercel AI Gateway",
-    "typesafe": "Typesafe",
-}
-
-
 class MissingKey(ValueError):
     """The chosen model needs an API key that is not set (code `missing_key`).
 
@@ -234,7 +223,7 @@ class MissingKey(ValueError):
 
     def __init__(self, vendor: str, env: str):
         self.vendor, self.env = vendor, env
-        name = VENDOR_NAMES.get(vendor, vendor)
+        name = vendors.label(vendor)
         super().__init__(f"No key for {name}. Add it in Settings > Models, or set {env}.")
 
 
@@ -317,6 +306,8 @@ class WireSink(Executor):
             # A hold can arrive during the gate, confirmation or label. Even
             # after recovery this line still belongs to its pre-hold frame.
             return ExecResult(cmd, error=s.held_message())
+        if cmd.verb != "release" and not await hands_free(s):
+            return ExecResult(cmd, error="user_hands_on: the person is using the mouse or keyboard; nothing was posted")
         s.sent_cmd_id = s.cmd_id
         reply = await s.request(s.cmd_id, "computer.commands", 30, cmds=[item])
         if not reply or reply.get("ok") is not True:
@@ -368,6 +359,8 @@ RECOVERY_HINTS = {
     "background_focus": "focusing that element would bring its app to the front, which Background mode never "
     "does. Click it by its position, or type into it with type #N; if it really needs focus, say so with say "
     "and ask the user to switch to Drive mode.",
+    "user_hands_on": "the person is using the mouse or keyboard right now. Nothing was posted. Look at the "
+    "screen again before the next line.",
 }
 MAX_RECOVERIES = 2  # refusals in a row before the task stops
 FOCUS_REPORT_LAG_S = 1.2  # a client.state this long after a focus move reflects it
@@ -382,6 +375,8 @@ def _cmd_serial(cmd_id) -> int:
 
 def recoverable(error, mode):
     """The planner hint for a client refusal it may recover from, else None."""
+    if isinstance(error, str) and error.startswith("user_hands_on:"):
+        return RECOVERY_HINTS["user_hands_on"]  # the person's hands win in every mode; nothing was posted
     if not isinstance(error, str) or mode not in ("background", "dry-run"):
         return None
     return RECOVERY_HINTS.get(error.split(":")[0].strip())

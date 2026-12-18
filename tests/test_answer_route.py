@@ -17,7 +17,7 @@ def test_the_router_choice_is_logged_beside_the_answer(monkeypatch):
     said, logged = [], []
     row = {"answerer": {"model": "m", "url": "http://127.0.0.1:1/a", "system": "You are {name}."}}
     asyncio.run(answer.answer(row, "Clive, can you hear me", "Freefall", said.append, logged.append))
-    assert said == ["Yes, I hear you."]
+    assert said == []  # real work speaks nothing (R147, V1b): only an answer-now choice is spoken
     assert any(x.startswith("answer: routed 'real work'") for x in logged)
 
 

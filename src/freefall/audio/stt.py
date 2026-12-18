@@ -30,11 +30,14 @@ from typing import Protocol
 
 import httpx
 
+from .. import vendors
 from ..config import Config, split_spec
 from ..providers._http import _safe_error_text, client
+from .hearing_row import HearingTranscription
 from .local_speech import LocalSpeechError, LocalTranscription, is_local
 
-LOCAL_VENDOR = "whisper-local"
+LOCAL_VENDOR = "whisper-local"  # retired with its server in V3.5
+HEARING_VENDOR = "local"  # the answer row's hearing model on this Mac (audio/hearing_row.py)
 LOCAL_RATE = 16000  # what Whisper models take; resampling here keeps the server simple
 LOCAL_DEFAULT_MODEL = "whisper-1"  # whisper.cpp ignores the name; faster-whisper servers want a real one
 
@@ -79,16 +82,13 @@ def language_name(code: str | None) -> str:
     return LANGUAGES.get(base, base)
 
 
-VENDOR_LABELS = {"openai": "OpenAI", "groq": "Groq", "deepseek": "DeepSeek", "gemini": "Gemini"}
-
-
 class MissingSTTKey(RuntimeError):
     """The configured speech-to-text vendor has no key."""
 
     def __init__(self, name: str):
         super().__init__(f"no API key for STT {name}")
         vendor = split_spec(name)[0]
-        self.vendor_label = VENDOR_LABELS.get(vendor, vendor)
+        self.vendor_label = vendors.label(vendor)
 
 
 def missing_key(stt: object) -> bool:
@@ -115,11 +115,6 @@ def pcm_to_wav(pcm: bytes, rate: int) -> bytes:
     return buf.getvalue()
 
 
-# Local OpenAI-compatible servers (LiteLLM, vLLM, faster-whisper-server, ...)
-# often run without a key, like the openai-compatible planner provider.
-KEYLESS_VENDORS = {"openai-compatible"}
-
-
 class OpenAITranscription:
     def __init__(self, model: str, api_key: str | None, base_url: str, vendor: str = "openai", language: str = ""):
         self.model = model
@@ -139,7 +134,7 @@ class OpenAITranscription:
 
     @property
     def key_missing(self) -> bool:
-        return not self._key and self.vendor not in KEYLESS_VENDORS
+        return not self._key and not vendors.keyless(self.vendor)
 
     async def transcribe(self, pcm: bytes, rate: int) -> str:
         if self.key_missing:
@@ -413,7 +408,7 @@ def voice_stays_local(config: Config) -> bool:
     """True when speech-to-text is the loopback Whisper server or a speech
     model the brain runs itself ("Voice stays on this Mac"). Live mode, which
     streams the mic to its model, is refused then."""
-    return split_spec(config.stt)[0] == LOCAL_VENDOR or is_local(config.stt)
+    return split_spec(config.stt)[0] in (LOCAL_VENDOR, HEARING_VENDOR) or is_local(config.stt)
 
 
 def make_stt(spec: str, config: Config) -> STT:
@@ -423,6 +418,8 @@ def make_stt(spec: str, config: Config) -> STT:
         return FakeSTT(model)
     if vendor == "off":
         return OffSTT()
+    if vendor == HEARING_VENDOR:
+        return HearingTranscription(config.answer_routes)
     if vendor == LOCAL_VENDOR:
         return LocalWhisper(model, config.base_url_unchecked(LOCAL_VENDOR), language)
     if vendor in {"openai", "groq", "openai-compatible"}:

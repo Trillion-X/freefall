@@ -76,7 +76,7 @@
           "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set", "voices.set", "agent.name",
           "session.created", "computer.label.updated", "input.audio.ended", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
-          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated", "actors.updated", "mic.state"
+          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated", "actors.updated", "mic.state", "pointer.taken"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
         "session": {"type": ["string", "null"], "maxLength": 128},
@@ -107,6 +107,7 @@
         {"if": {"properties": {"type": {"const": "session.created"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SessionCreated"}}}},
         {"if": {"properties": {"type": {"const": "computer.label.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LabelUpdated"}}}},
         {"if": {"properties": {"type": {"const": "mic.state"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/MicState"}}}},
+        {"if": {"properties": {"type": {"const": "pointer.taken"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/PointerTaken"}}}},
         {"if": {"properties": {"type": {"const": "input.audio.ended"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AudioEnded"}}}},
         {"if": {"properties": {"type": {"const": "computer.commands"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/Commands"}}}},
         {"if": {"properties": {"type": {"enum": ["computer.safety.started", "computer.safety.finished"]}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SafetyEvent"}}}},
@@ -461,15 +462,22 @@
       "x-events": ["mic.set"], "x-direction": "client-to-brain",
       "description": "The app closes the mic (state paused) or opens it (state open). While paused no audio frame is sent (R146); how names who wrote it.",
       "type": "object", "additionalProperties": false, "required": ["state"],
-      "properties": {"state": {"enum": ["open", "paused"]}, "how": {"type": "string", "maxLength": 40}},
+      "properties": {"state": {"enum": ["open", "paused"]}, "how": {"type": "string", "maxLength": 40}, "resume_phrases": {"type": "array", "items": {"type": "string", "maxLength": 60}}},
       "examples": [{"state": "paused", "how": "app"}]
     },
     "MicState": {
       "x-events": ["mic.state"], "x-direction": "brain-to-client",
       "description": "The brain's mic state after each change (a pause phrase, the app, or the control socket). how names who wrote it.",
       "type": "object", "additionalProperties": false, "required": ["state"],
-      "properties": {"state": {"enum": ["open", "paused"]}, "how": {"type": "string", "maxLength": 40}},
+      "properties": {"state": {"enum": ["open", "paused"]}, "how": {"type": "string", "maxLength": 40}, "resume_phrases": {"type": "array", "items": {"type": "string", "maxLength": 60}}},
       "examples": [{"state": "paused", "how": "app"}]
+    },
+    "PointerTaken": {
+      "x-events": ["pointer.taken"], "x-direction": "brain-to-client",
+      "description": "A person's mouse or key input is in use, so an act line was refused and nothing was posted (hands win, V12-2). idle_s is the seconds since that input, as the client reported it.",
+      "type": "object", "additionalProperties": false, "required": ["idle_s"],
+      "properties": {"idle_s": {"type": "number", "minimum": 0}},
+      "examples": [{"idle_s": 0.2}]
     },
     "AudioEnded": {
       "x-events": ["input.audio.ended"], "x-direction": "brain-to-client",

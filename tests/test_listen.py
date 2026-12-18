@@ -26,6 +26,19 @@ async def _no_stop():
     return None
 
 
+def fake_speaker(said=None):
+    """A stand-in for audio/speak.py Speaker with every attribute the brain reads: busy, own_voice, say, stop.
+    `said` collects each line spoken, in order."""
+    spoken = said if said is not None else []
+    return SimpleNamespace(
+        say=lambda text, voice=None: spoken.append(text),
+        own_voice=lambda text: False,
+        busy=False,
+        speaking=False,
+        stop=_no_stop,
+    )
+
+
 async def held_open(hub, **req):
     """A control request whose caller keeps its end open while it waits,
     as the MCP bridge does (control() hangs up right after sending)."""
@@ -429,10 +442,10 @@ def test_one_name_never_answers_for_two_agents_and_the_conversation_keeps_its_li
 
 
 @pytest.mark.parametrize("answers", [False, True])
-def test_speech_for_an_agent_not_listening_wakes_its_chat_and_a_holding_line_follows(monkeypatch, tmp_path, answers):
+def test_speech_for_an_agent_not_listening_wakes_its_chat_and_nothing_is_spoken_for_it(monkeypatch, tmp_path, answers):
     """Jibran, Dec 16 2026 8:58 PM CST: "i say stuff outliud and no one is repsonding to me". A line for an agent that
     is not inside freefall_listen goes into its chat as a new turn (the chat's own command, here a stand-in for
-    `t3 thread send <thread> -`), and after hold_after_s with no call from it Freefall says who is taking it."""
+    `t3 thread send <thread> -`), and nothing is spoken for it: no holding line (R147)."""
     import sys
 
     from freefall.server import wake
@@ -443,7 +456,7 @@ def test_speech_for_an_agent_not_listening_wakes_its_chat_and_a_holding_line_fol
         "-c",
         "import sys,pathlib; pathlib.Path(sys.argv[1]).write_text(sys.argv[2] + '|' + sys.stdin.read())",
     ]
-    rules = dict(wake.RULES, hold_after_s=0.3)
+    rules = dict(wake.RULES)
     rules["routes"] = [
         {"id": "stand-in", "needs": ["T3CODE_THREAD_ID"], "run": [*route, str(got), "{T3CODE_THREAD_ID}"]}
     ]
@@ -460,12 +473,7 @@ def test_speech_for_an_agent_not_listening_wakes_its_chat_and_a_holding_line_fol
         with socket_dir() as tmp:
             async with app_session(h, tmp, "app") as (ws, s):
                 said = []
-                s.speaker = SimpleNamespace(
-                    say=lambda text, voice=None: said.append(text),
-                    own_voice=lambda text: False,
-                    busy=False,
-                    stop=_no_stop,
-                )
+                s.speaker = fake_speaker(said)
                 await control(
                     h,
                     op="tasks",
@@ -486,7 +494,7 @@ def test_speech_for_an_agent_not_listening_wakes_its_chat_and_a_holding_line_fol
                 if answers:
                     await control(h, op="tasks", client="mcp_1")  # the woken chat calls back in time
                 await asyncio.sleep(0.5)
-                assert said == ([] if answers else ["Clive is on it."])
+                assert said == []
 
     asyncio.run(run())
 
@@ -514,6 +522,7 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
             {
                 "answer-a-persons-message": {
                     "answerer": {"model": "answerer-y", "url": "http://127.0.0.1:1/a", "system": "You are {name}."},
+                    "router": {"url": "http://127.0.0.1:1/r", "question": "Is it an answer?", "options": ["answer now", "real work"], "answers_now_when": "answer now"},
                 }
             }
         )
@@ -522,12 +531,16 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
     async def sentences(row, text, name):
         assert row["answerer"]["model"] == "answerer-y" and name == "Freefall"
         yield "Yes, I hear you."
-        yield "Clive is on it."
+        yield "It is ten past three."
 
     async def transcribe(pcm, rate):
         return "Clive, can you hear me"
 
+    async def route(row, text):
+        return "answer now"
+
     monkeypatch.setattr(answer, "sentences", sentences)
+    monkeypatch.setattr(answer, "route", route)
     monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
     monkeypatch.setattr("freefall.server.session.heard_speech", lambda *_: True)
 
@@ -540,13 +553,7 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
             async with app_session(h, tmp, "app") as (ws, s):
                 s.conversation.folder = tmp_path / "conversation"
                 said = []
-                s.speaker = SimpleNamespace(
-                    say=lambda text, voice=None: said.append(text),
-                    speaking=False,
-                    own_voice=lambda text: False,
-                    busy=False,
-                    stop=_no_stop,
-                )
+                s.speaker = fake_speaker(said)
                 started = []
 
                 async def start(*a, **k):
@@ -559,7 +566,7 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
                 assert woke == ["Clive, can you hear me"]  # the agent it is for has it, whatever the fast words say
                 await until(ws, "computer.label.updated", detail="Sent to Clive")
                 await asyncio.gather(*s.fast_words)
-                assert said == ["Yes, I hear you.", "Clive is on it."]
+                assert said == ["Yes, I hear you.", "It is ten past three."]
                 assert not started
                 await control(h, op="act", client="mcp_1", lines=['say "Here is the real answer."'])
                 rows = [
@@ -570,7 +577,7 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
                 assert [(r["speaker"], r["name"], r["text"]) for r in rows] == [
                     ("person", "Clive", "Clive, can you hear me"),
                     ("ai", "Freefall", "Yes, I hear you."),
-                    ("ai", "Freefall", "Clive is on it."),
+                    ("ai", "Freefall", "It is ten past three."),
                     ("ai", "Clive", "Here is the real answer."),
                 ]
                 assert len({r["session"] for r in rows}) == 1 and all(r["at"][-6] in "+-" for r in rows)
@@ -608,7 +615,7 @@ def test_a_held_present_connection_wakes_the_chat_after_the_ttl(monkeypatch, tmp
     from freefall.server import wake
 
     got = tmp_path / "turn.txt"
-    rules = dict(wake.RULES, hold_after_s=0.1)
+    rules = dict(wake.RULES)
     rules["routes"] = [
         {
             "id": "stand-in",
@@ -634,12 +641,7 @@ def test_a_held_present_connection_wakes_the_chat_after_the_ttl(monkeypatch, tmp
         h = hub()
         with socket_dir() as tmp:
             async with app_session(h, tmp, "app") as (ws, s):
-                s.speaker = SimpleNamespace(
-                    say=lambda text, voice=None: None,
-                    own_voice=lambda text: False,
-                    busy=False,
-                    stop=_no_stop,
-                )
+                s.speaker = fake_speaker()
                 reader = asyncio.StreamReader()
                 req = dict(
                     op="present",

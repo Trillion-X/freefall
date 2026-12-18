@@ -146,14 +146,6 @@ class Hub:
         task.add_done_callback(self._telling.discard)
         return True
 
-    def answered_since(self, listener, t: float) -> bool:
-        """The agent (any listener of its connection) called the brain after `t`."""
-        connection = listener.client.split("#", 1)[0]
-        return any(
-            x.active > t and (x.client == connection or x.client.startswith(connection + "#"))
-            for x in self.hearing.listeners.values()
-        )
-
     async def _wake_chat(self, listener, argv, heard: dict, name: str) -> None:
         t0 = self.hearing.clock()
         failed = await wake.run(argv, wake.message(heard, name), listener.client)
@@ -163,14 +155,6 @@ class Hub:
             listener.wake.set()
             return
         log(f"push to talk: woke {redact(name)}'s chat")
-        await asyncio.sleep(max(0.0, wake.RULES["hold_after_s"] - (self.hearing.clock() - t0)))
-        if self.answered_since(listener, t0):
-            return
-        log(f"push to talk: {redact(name)} has not answered in {wake.RULES['hold_after_s']} s: said who is taking it")
-        for s in list(self.sessions):  # nobody answered yet: say who is taking it
-            s.conversation.keep("ai", PLANNER_NAME, wake.holding_line(name))
-            if s.speaker is not None:
-                s.speaker.say(wake.holding_line(name), s.agent_voice(PLANNER_NAME))
 
     @staticmethod
     async def _tell_agents(s, agents: list[dict]) -> None:

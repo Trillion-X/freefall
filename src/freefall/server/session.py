@@ -15,14 +15,14 @@ from io import BytesIO
 
 from PIL import Image
 
-from .. import draw, instant
+from .. import draw, instant, vendors
 from ..app_notes import AppNotes
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.speak import Speaker
 from . import answer
 from .conversation import PLANNER_NAME, Conversation
-from .mic import Mic
+from .mic import RESUME_PHRASES, Mic
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
@@ -46,6 +46,7 @@ from ..safety.gate import TypedLine
 from ..tasks import TaskStore
 from ..tasks.routines import Recording
 from ..elements import ElementStore
+from .known_click import known_element
 from ..types import Frame
 from .dispatch import DryRunOnly, MissingKey, SessionBrain, WireGate, WireSink, scripted
 from . import routines
@@ -55,9 +56,6 @@ OVERLAY_CHARS = 40  # the app's overlay label (CompanionNotice.limit)
 ACTION_TIMES_KEPT = 200
 MODES = {"dry-run", "background", "drive", "guide"}
 GUIDE_HISTORY = 6  # earlier question/answer pairs a Guide follow-up sees
-# Planners with a local process to start before the first request (Codex's
-# app-server). HTTP providers already reuse one pooled connection.
-WARM_VENDORS = {"chatgpt", "codex"}
 TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that game", "under that")
 HISTORY_TTL_S = 30 * 60  # an earlier task is context for half an hour
 MAX_MEMORY_CHARS = 2000
@@ -499,7 +497,7 @@ class Session:
         silence = data.get("end_on_silence_ms")
         if silence is not None and not (type(silence) is int and 200 <= silence <= 10000):
             raise ValueError("invalid end_on_silence_ms")
-        self.silence_vad = EnergyVAD(rate=24000, hangover_ms=silence, turn=self.turn_model()) if silence else None
+        self.silence_vad = EnergyVAD(rate=24000, hangover_ms=silence, turn=self.turn_model(), silero=self.silero_model()) if silence else None
         addressed_only = data.get("addressed_only", False)
         if type(addressed_only) is not bool:
             raise ValueError("invalid addressed_only")
@@ -521,7 +519,7 @@ class Session:
             **({"owner_proof": self.owner_proof} if self.owner_proof else {}),
         )
         await self.emit("computer.label.updated", label=self.status)
-        if self.warming is None and split_spec(self.cfg.provider)[0] in WARM_VENDORS:
+        if self.warming is None and vendors.warm(split_spec(self.cfg.provider)[0]):
             self.warming = asyncio.create_task(self.warm_provider())
 
     async def warm_provider(self):
@@ -705,7 +703,7 @@ class Session:
             else:
                 await self.speaker.hold()
         log(f"mic: {state} by {how} in {(time.perf_counter() - t0) * 1000:.1f} ms")
-        await self.emit("mic.state", state=state, how=how)
+        await self.emit("mic.state", state=state, how=how, resume_phrases=RESUME_PHRASES)
 
     async def listen(self, pcm, early=None):
         try:
@@ -799,6 +797,10 @@ class Session:
             await self.audio_error(
                 failure or _transcription_error(self.cfg.stt, exc), f"{type(exc).__name__}: {exc}"[:300]
             )
+
+    def silero_model(self):
+        from ..audio.vad import silero_from_row
+        return silero_from_row(answer.read_row(self.cfg.answer_routes))
 
     def turn_model(self):
         """The end-of-turn model the answer route row names (audio/turn.py), or None: then quiet alone ends a line."""
@@ -900,7 +902,10 @@ class Session:
                     # The talk key closed the mic mid-utterance: what the VAD holds is the request.
                     await self.hear_utterance(self.silence_vad.utterance())
                     self.silence_vad = EnergyVAD(
-                        rate=24000, hangover_ms=self.silence_vad.hangover_ms, turn=self.silence_vad.turn
+                        rate=24000,
+                        hangover_ms=self.silence_vad.hangover_ms,
+                        turn=self.silence_vad.turn,
+                        silero=self.silence_vad.silero,
                     )
                     return
                 early, self.early = self.early, None
@@ -1217,6 +1222,13 @@ class Session:
             intent = instant.match(
                 text, last_scroll=self.last_scroll, now=self.clock.now(), platform=self.platform, app=app
             )
+            newest = self.ring.newest()
+            # A label the screen shows once: click it with no model. The brain gets the element table only
+            # for a target app that is not local (the same condition as the brain() call in run_instant).
+            if intent is None and newest is not None and self.target_app and not self.local:
+                n = known_element(text, self.elements.for_frame(newest.width, newest.height))
+                if n is not None:
+                    intent = instant.Intent(kind="element", text=str(n))
             if intent is not None:
                 return self.start_instant(text, intent, mode, decider, user=user)
         self.require_key(provider or self.cfg.provider)
@@ -1439,14 +1451,17 @@ class Session:
         try:
             async with asyncio.timeout(self.cfg.max_seconds):
                 await self.fresh(allow_held=True)
-                b = self.brain(decider=decider, model=NoModel())
+                b = self.brain(decider=decider, model=NoModel())  # brain() wires the element table itself (line 1078)
                 # Frames held by the app: the newest is from before the hold.
                 if (why := await b._wait_frames()) is not None:
                     raise instant.InstantError(f"Nothing was done: the app stopped sending the screen ({why}).")
                 frame = self.ring.newest() or await self.ring.wait_first()
                 if frame is None:
                     raise instant.InstantError("No screen frame yet: Freefall needs Screen Recording to act.")
-                lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame))
+                if intent.kind == "element":
+                    lines = [f"click #{intent.text}"]
+                else:
+                    lines = instant.plan(intent, frame.width, frame.height, self.pointer_px(frame))
                 await self.publish_tasks()
                 await b.raw(lines)
             failed = [m for m in b.timings if m.extra.get("error") or m.extra.get("verdict") == "deny"]

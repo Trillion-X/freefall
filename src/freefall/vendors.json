@@ -1,0 +1,143 @@
+{
+  "about": "Each vendor's facts, read once at start by src/freefall/vendors.py. `module`: the planner module in src/freefall/providers that serves this alias. `label`: the name a message shows (MissingKey, MissingSTTKey). `warm`: start the planner before the first request (Codex's app-server, session.py warm_provider). `model_optional`: the spec may name no model. `keyless`: speech for this vendor needs no key (a local OpenAI-compatible server). `key_env`: env var names tried in order for its key. `base_url`: the default endpoint (loopback for local servers). A new vendor or planner is a new row; code never names one; names live in data rows.",
+  "vendors": {
+    "openai": {
+      "label": "OpenAI",
+      "module": "openai_responses",
+      "key_env": [
+        "OPENAI_API_KEY"
+      ],
+      "base_url": "https://api.openai.com/v1"
+    },
+    "openai-responses": {
+      "module": "openai_responses"
+    },
+    "openai-realtime": {
+      "module": "openai_realtime"
+    },
+    "realtime": {
+      "module": "openai_realtime"
+    },
+    "anthropic": {
+      "label": "Anthropic",
+      "module": "anthropic",
+      "key_env": [
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_API_KEY"
+      ],
+      "base_url": "https://api.anthropic.com/v1"
+    },
+    "claude": {
+      "module": "anthropic"
+    },
+    "gemini": {
+      "label": "Gemini",
+      "module": "gemini",
+      "key_env": [
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY"
+      ],
+      "base_url": "https://generativelanguage.googleapis.com/v1beta"
+    },
+    "google": {
+      "module": "gemini"
+    },
+    "gemini-live": {
+      "module": "gemini_live"
+    },
+    "gemini-computer-use": {
+      "module": "gemini_computer_use"
+    },
+    "openrouter": {
+      "label": "OpenRouter",
+      "module": "openrouter",
+      "key_env": [
+        "OPENROUTER_API_KEY"
+      ],
+      "base_url": "https://openrouter.ai/api/v1"
+    },
+    "deepseek": {
+      "label": "DeepSeek",
+      "module": "deepseek",
+      "key_env": [
+        "DEEPSEEK_API_KEY"
+      ],
+      "base_url": "https://api.deepseek.com"
+    },
+    "vercel": {
+      "label": "Vercel AI Gateway",
+      "module": "vercel",
+      "key_env": [
+        "AI_GATEWAY_API_KEY"
+      ],
+      "base_url": "https://ai-gateway.vercel.sh/v1"
+    },
+    "typesafe": {
+      "label": "Typesafe",
+      "key_env": [
+        "TYPESAFE_API_KEY"
+      ]
+    },
+    "groq": {
+      "label": "Groq"
+    },
+    "openai-compatible": {
+      "module": "openai_compatible",
+      "keyless": true,
+      "key_env": [
+        "OPENAI_COMPATIBLE_API_KEY"
+      ],
+      "base_url": "http://localhost:8000/v1"
+    },
+    "ollama": {
+      "module": "openai_compatible",
+      "base_url": "http://localhost:11434/v1"
+    },
+    "lmstudio": {
+      "module": "openai_compatible",
+      "base_url": "http://localhost:1234/v1"
+    },
+    "vllm": {
+      "module": "openai_compatible",
+      "base_url": "http://localhost:8000/v1"
+    },
+    "chatgpt": {
+      "module": "chatgpt",
+      "warm": true,
+      "model_optional": true
+    },
+    "codex": {
+      "module": "chatgpt",
+      "warm": true,
+      "model_optional": true
+    },
+    "fake": {
+      "module": "fake",
+      "model_optional": true
+    },
+    "deepgram": {
+      "key_env": [
+        "DEEPGRAM_API_KEY"
+      ]
+    },
+    "dashscope": {
+      "key_env": [
+        "DASHSCOPE_API_KEY"
+      ]
+    },
+    "dexter": {
+      "key_env": [
+        "FREEFALL_DEXTER_KEY"
+      ],
+      "note": "Bearer key of a dexter-server started with DEXTER_SERVER_KEY (optional)."
+    },
+    "whisper-local": {
+      "base_url": "http://127.0.0.1:8178/v1",
+      "note": "Local Whisper server for speech-to-text (README: Voice that stays on your Mac). Loopback only: audio/stt.py refuses any other host."
+    },
+    "voice-local": {
+      "base_url": "http://127.0.0.1:8179/v1",
+      "note": "Local voice server that speaks `say` lines on this Mac (tools/voice-local-server). Loopback only: audio/speak.py refuses any other host."
+    }
+  }
+}
