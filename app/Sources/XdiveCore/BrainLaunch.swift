@@ -390,6 +390,9 @@ public enum BrainLaunch {
             var out: [String] = []
             if let m = LocalSpeechModel.named(model) {
                 out += ["--stt", m.id]  // a speech model the brain runs itself
+                if answerRoutes.hasPrefix("/") {
+                    out += ["--answer-routes", answerRoutes]  // fast local answerer, Silero VAD, end-of-turn model
+                }
             } else if local {
                 if answerRoutes.hasPrefix("/") {
                     out += ["--stt", Self.hearingSTT, "--answer-routes", answerRoutes]  // the answer row's hearing model

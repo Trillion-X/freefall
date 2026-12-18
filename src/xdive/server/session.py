@@ -370,6 +370,8 @@ class Session:
         self.fresh_after = None
         self.capture = None
         self.transcription = None
+        self._utterance_queue: list[tuple] = []  # ordered hands-free chunks waiting for current transcription
+        self._last_me_at: float | None = None  # monotonic time of last verified enrolled-speaker chunk
         self.voice_gate = VoiceGate(log)
         # Transcribes push to talk in the pause before the keys are released
         # (audio/early.py); one per recording, handed to listen() at the end.
@@ -743,18 +745,30 @@ class Session:
                 self.emit("live.transcript", role="user", text=text[-400:], final=False)
             )
 
-    async def hear_utterance(self, pcm, early=None, clock=None, finished=True):
-        """One utterance ended (talk keys or silence): transcribe it, unless the last one is still being transcribed.
+    async def hear_utterance(self, pcm, early=None, clock=None, finished=True, queue_if_busy: bool = False):
+        """One utterance ended (talk keys or silence): transcribe it, or queue it in order for hands-free speech
+        so long multi-clause sentences never drop clauses while the previous chunk is still transcribing.
         `finished` False holds the line for the person's next words (line_join); talk keys are always finished."""
+        if not pcm:
+            await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
+            return
         if self.transcription and not self.transcription.done():
+            if queue_if_busy and len(self._utterance_queue) < 16:
+                self._utterance_queue.append((pcm, early, clock, finished))
+                log(f"push to talk: queued continuation chunk ({len(self._utterance_queue)} waiting)")
+                return
             if early is not None:
                 early.cancel()  # never prepend it to the next utterance
             await self.emit("error", code="audio_busy", message="Still transcribing, try again")
             return
-        if not pcm:
-            await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
-            return
-        self.transcription = asyncio.create_task(self.listen(pcm, early, clock, finished=finished))
+        self.transcription = asyncio.create_task(self._run_utterances(pcm, early, clock, finished))
+
+    async def _run_utterances(self, pcm, early=None, clock=None, finished=True):
+        """Transcribe the current utterance, then drain any hands-free continuation chunks in strict order."""
+        await self.listen(pcm, early, clock, finished=finished)
+        while self._utterance_queue:
+            q_pcm, q_early, q_clock, q_finished = self._utterance_queue.pop(0)
+            await self.listen(q_pcm, q_early, q_clock, finished=q_finished)
 
     async def confirm_onset(self, pcm: bytes) -> None:
         """Stop the line when the sound that opened over it is speech; a breath or a chair never stops it."""
@@ -769,7 +783,7 @@ class Session:
         """The VAD heard the end of an utterance: the client's talk mode closes or keeps its mic (input.audio.ended)."""
         self.request_pointer = None
         self._ends_pending -= 1
-        await self.hear_utterance(pcm, clock=clock, finished=finished)
+        await self.hear_utterance(pcm, clock=clock, finished=finished, queue_if_busy=True)
         await self.emit("input.audio.ended")
 
     def schedule_release(self) -> None:
@@ -934,10 +948,19 @@ class Session:
                 return
             if measured is not None:
                 # Only the enrolled person's own voice goes on (audio/voice_gate.py, the copied know-who-is-in-this tool).
-                # Any other voice, an unsure one and a line too short to judge are logged and dropped here, before any AI,
-                # pause or talk-over stop: they reach nothing.
+                # While a verified 'me' sentence is actively continuing (line_join holding or within 6 s of verified 'me'),
+                # short/unsure mid-sentence clauses are kept instead of dropped; definite 'other' voices are still dropped.
                 kind = await self.voice_gate.judge(measured)
-                if not voice_gate.lets_through(kind, is_stop(text) or self.mic.heard_pause(text)):
+                now_mono = time.monotonic()
+                if kind == "me":
+                    self._last_me_at = now_mono
+                continuing = self.line_join.wait_s(now_mono) is not None or (
+                    self._last_me_at is not None and (now_mono - self._last_me_at) <= 6.0
+                )
+                if continuing and kind in ("unsure", "short"):
+                    log(f"voice gate: continued active sentence as me (was {kind})")
+                    self._last_me_at = now_mono
+                elif not voice_gate.lets_through(kind, is_stop(text) or self.mic.heard_pause(text)):
                     log({"other": "push to talk: heard another voice, dropped",
                          "unsure": "push to talk: unsure voice, dropped",
                          "short": "push to talk: too short to judge the voice and not a stop or pause phrase, dropped"}[kind])
@@ -1000,10 +1023,12 @@ class Session:
                     return
             if not finished:
                 # Not called finished: the person may say more, so the line is held (released by release_held).
+                log("push to talk: held unfinished line for continuation (line_join)")
                 self.line_join.hold(text, pcm, time.monotonic())
                 self.schedule_release()
                 return
             if await self.fan_line(text, spoken=True):
+                log("push to talk: routed via fan_line")
                 return  # a line for several AIs went through the fan-out (V23, V32)
             heard = self.hearing.deliver(text, self.addressed_only) if self.hearing is not None else None
             clock.mark("handoff_done")
