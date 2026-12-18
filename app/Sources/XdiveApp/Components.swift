@@ -75,67 +75,52 @@ struct Keycap: View {
     }
 }
 
-/// Plain-English mode selector on a translucent Liquid Glass track.
-/// 2×2 grid eliminates truncation and internal jargon ("Keep my mouse", "Guide me",
-/// "Use my screen", "Preview"). Concentric geometry: 12pt track − 3pt padding = 9pt tiles.
+/// Single-row balanced mode selector on a translucent Liquid Glass track.
+/// Zero dead whitespace, zero internal jargon ("Keep mouse", "Guide", "Take over").
+/// Concentric geometry: 12pt track − 3pt padding = 9pt segments.
 struct ModeSegments: View {
     @Binding var mode: InputMode
     var driveAllowed: Bool
     @State private var hovered: InputMode?
 
-    private let rows: [[InputMode]] = [
-        [.background, .guide],
-        [.drive, .dryRun],
-    ]
+    private let modes: [InputMode] = [.background, .guide, .drive]
 
     var body: some View {
-        VStack(spacing: 3) {
-            ForEach(rows, id: \.self) { pair in
-                HStack(spacing: 3) {
-                    ForEach(pair, id: \.self) { m in
-                        let selected = mode == m
-                        let disabled = m == .drive && !driveAllowed
-                        Button { if !disabled { mode = m } } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: m.symbol)
-                                    .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
-                                Text(m.plainLabel)
-                                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
-                                    .lineLimit(1)
-                            }
-                            .foregroundStyle(disabled ? P.ink3.opacity(0.65) : (selected ? P.ink : P.ink2))
-                            .padding(.horizontal, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(height: 28)
-                            .background {
-                                if selected {
-                                    RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
-                                        .fill(P.glassElevated)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
-                                                .stroke(P.glassRim, lineWidth: 0.5)
-                                        )
-                                        .shadow(color: P.buttonContact, radius: 1.5, y: 1)
-                                } else if hovered == m && !disabled {
-                                    RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
-                                        .fill(P.glassHover)
-                                }
-                            }
-                            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous))
-                        }
-                        .buttonStyle(TactilePressStyle())
-                        .disabled(disabled)
-                        .onHover { isOver in hovered = isOver ? m : (hovered == m ? nil : hovered) }
-                        .help(disabled ? "Enable Use my screen in Settings first" : m.note)
-                        .accessibilityLabel(m.plainLabel)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
+        HStack(spacing: 3) {
+            ForEach(modes, id: \.self) { m in
+                let selected = mode == m
+                let disabled = m == .drive && !driveAllowed
+                Button { if !disabled { mode = m } } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: m.symbol)
+                            .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
+                        Text(m.plainLabel)
+                            .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                            .lineLimit(1)
                     }
+                    .foregroundStyle(disabled ? P.ink3.opacity(0.6) : (selected ? P.ink : P.ink2))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 28)
+                    .background {
+                        if selected {
+                            GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.segment)
+                        } else if hovered == m && !disabled {
+                            RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
+                                .fill(P.glassHover)
+                        }
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous))
                 }
+                .buttonStyle(TactilePressStyle())
+                .disabled(disabled)
+                .onHover { isOver in hovered = isOver ? m : (hovered == m ? nil : hovered) }
+                .help(disabled ? "Enable Take over in Settings first" : m.note)
+                .accessibilityLabel(m.plainLabel)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(3)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.field, style: .continuous).fill(P.glassWell))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.field, style: .continuous).stroke(P.glassBorder, lineWidth: 0.5))
+        .glassControlFace(elevated: false, cornerRadius: Theme.Radius.field)
         .animation(Theme.Motion.snappy, value: mode)
     }
 }
@@ -161,9 +146,9 @@ extension InputMode {
     /// Plain human wording shown in the popover drawer (zero internal jargon).
     var plainLabel: String {
         switch self {
-        case .background: return "Keep my mouse"
-        case .guide: return "Guide me"
-        case .drive: return "Use my screen"
+        case .background: return "Keep mouse"
+        case .guide: return "Guide"
+        case .drive: return "Take over"
         case .dryRun: return "Preview"
         }
     }
@@ -224,8 +209,9 @@ struct GlassActionButton: View {
     }
 }
 
-/// 16 pt status glyph for a step or task (`screen-look/show/step-mark.css`:
-/// done wears `--color-success`, active wears `--accent-primary`, waiting wears `--color-warning`).
+/// 16 pt disciplined monochrome status glyph for a step or task:
+/// done = quiet monochrome check, active = single accent pulse dot,
+/// waiting = crisp monochrome ring + dot, todo = hairline outline, failed = error cross.
 struct StepGlyph: View {
     let status: Step.Status
     var time: Double = 0
@@ -233,20 +219,23 @@ struct StepGlyph: View {
         ZStack {
             switch status {
             case .done:
-                Circle().fill(P.landedSoft)
-                Image(systemName: "checkmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(P.landed)
+                Circle().fill(P.glassElevated)
+                Circle().stroke(P.glassBorder, lineWidth: 0.75)
+                Image(systemName: "checkmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(P.ink2)
             case .active:
-                Circle().fill(P.canopySoft)
-                Circle().fill(P.canopy).frame(width: 6, height: 6)
+                Circle().fill(P.glassElevated)
+                Circle().stroke(P.hairlineStrong, lineWidth: 1.25).padding(0.75)
+                Circle().fill(P.canopy).frame(width: 5.5, height: 5.5)
                     .opacity(Theme.Motion.reduce ? 1 : 0.5 + 0.5 * cos(time * 4))
             case .waiting:
-                Circle().fill(P.hold.opacity(0.14))
-                Circle().stroke(P.hold, lineWidth: 1.75).padding(1.5)
-                Circle().fill(P.hold).frame(width: 4.5, height: 4.5)
+                Circle().fill(P.glassElevated)
+                Circle().stroke(P.ink, lineWidth: 1.5).padding(1)
+                Circle().fill(P.ink).frame(width: 4.5, height: 4.5)
             case .todo:
-                Circle().stroke(P.hairlineStrong, lineWidth: 1.1).padding(1.5)
+                Circle().stroke(P.hairlineStrong, lineWidth: 1.1).padding(1.25)
             case .failed:
-                Circle().fill(P.cutaway.opacity(0.14))
+                Circle().fill(P.glassElevated)
+                Circle().stroke(P.cutaway.opacity(0.65), lineWidth: 1.0).padding(0.75)
                 Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundStyle(P.cutaway)
             }
         }
@@ -267,10 +256,44 @@ struct SectionHeader: View {
     }
 }
 
+/// ONE canonical Liquid Glass surface primitive: tonal depth first, zero double borders.
+/// Quiet controls rely on clean tonal separation alone; elevated/selected controls add
+/// a whisper-soft top-only specular catchlight (fading to clear by 35% height) + contact shadow.
+struct GlassSurfaceBackground: View {
+    var elevated: Bool = false
+    var hovered: Bool = false
+    var cornerRadius: CGFloat = Theme.Radius.button
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        ZStack {
+            shape.fill(elevated ? P.glassElevated : (hovered ? P.glassHover : P.glassWell))
+                .shadow(color: elevated ? P.buttonContact : .clear, radius: elevated ? 2 : 0, y: elevated ? 1 : 0)
+            if elevated {
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [P.glassRim.opacity(0.65), P.glassRim.opacity(0.14), Color.clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.75
+                )
+            }
+        }
+    }
+}
+
 /// Shared Trillion `screen-look` button face (`ButtonFace.swift` / `resolveScreenLookButton`):
 /// continuous rounded rectangle (never a capsule), fill, top-to-bottom sheen, 1pt border,
 /// top inside highlight line, and contact + soft drop shadow.
 extension View {
+    func glassControlFace(elevated: Bool = false, hovered: Bool = false, cornerRadius: CGFloat = Theme.Radius.button) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return self
+            .background(GlassSurfaceBackground(elevated: elevated, hovered: hovered, cornerRadius: cornerRadius))
+            .contentShape(shape)
+    }
+
     func buttonFace(primary: Bool, pressed: Bool, cornerRadius: CGFloat = Theme.Radius.button) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return self
@@ -287,11 +310,7 @@ extension View {
                         shape.strokeBorder(P.buttonEdge, lineWidth: 1)
                     }
                 } else {
-                    ZStack {
-                        shape.fill(P.glassElevated)
-                            .shadow(color: P.buttonContact, radius: 0.5, y: 1)
-                        shape.strokeBorder(P.glassBorder, lineWidth: 0.5)
-                    }
+                    GlassSurfaceBackground(elevated: true, cornerRadius: cornerRadius)
                 }
             }
             .contentShape(shape)

@@ -260,7 +260,7 @@ struct PopoverView: View {
     var statusText: (word: String, color: Color, pulsing: Bool) {
         switch state.status {
         case .off: return ("Offline", P.ink3, false)
-        case .connecting: return ("Connecting", P.hold, true)
+        case .connecting: return ("Connecting", P.ink2, true)
         case .unreachable: return ("Offline", P.cutaway, false)
         case .connected:
             let s = state.menuBarActivity.displayLabel
@@ -269,8 +269,8 @@ struct PopoverView: View {
             case .listening: return ("Listening", P.canopy, true)
             case .thinking: return ("Thinking", P.canopy, true)
             case .working: return ("Working", P.canopy, true)
-            case .waiting: return ("Waiting", P.hold, true)
-            case .paused: return ("Paused", P.hold, false)
+            case .waiting: return ("Waiting", P.ink, true)
+            case .paused: return ("Paused", P.ink3, false)
             case .error: return ("Error", P.cutaway, false)
             case .done: return ("Ready", P.landed, false)
             }
@@ -324,7 +324,7 @@ struct PopoverView: View {
     }
 
     /// Plain-human Trillion X attention glance ("Needs you 0" / "Needs you 1") —
-    /// tells you in 0.5s whether anything awaits a press without duplicating status words.
+    /// consistent monochrome glass badge with top specular inset rim (zero brown/orange mud).
     private var needsYouIndicator: some View {
         let count = needsYouCount
         let hasItems = count > 0
@@ -334,13 +334,10 @@ struct PopoverView: View {
                 .foregroundStyle(hasItems ? P.ink : P.ink2)
             Text("\(count)")
                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(hasItems ? P.hold : P.ink2)
+                .foregroundStyle(hasItems ? P.ink : P.ink2)
                 .padding(.horizontal, 6)
-                .frame(height: 19)
-                .background(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(hasItems ? P.hold.opacity(0.16) : P.glassWell)
-                )
+                .frame(height: 20)
+                .glassControlFace(elevated: hasItems, cornerRadius: Theme.Radius.chip)
         }
         .help(hasItems ? "\(count) item waiting for your press" : "Nothing needs you")
         .accessibilityElement(children: .combine)
@@ -361,7 +358,7 @@ struct PopoverView: View {
                         innerShape.fill(LinearGradient(colors: [P.buttonSheenTop, P.buttonSheenBottom], startPoint: .top, endPoint: .bottom))
                         innerShape.strokeBorder(P.buttonEdge, lineWidth: 0.75)
                     } else {
-                        innerShape.strokeBorder(P.glassBorder, lineWidth: 0.5)
+                        GlassSurfaceBackground(elevated: true, hovered: micHovered, cornerRadius: Theme.Radius.innerControl)
                     }
                     Image(systemName: isActiveMic ? "waveform" : "mic.fill")
                         .font(.system(size: 12, weight: .semibold))
@@ -422,75 +419,49 @@ struct PopoverView: View {
         .frame(height: 44)
         .background(wellShape.fill(P.glassWell))
         .overlay(
-            wellShape.inset(by: 0.5)
-                .stroke(P.glassRim.opacity(0.55), lineWidth: 0.5)
-                .offset(y: 0.5)
-                .mask(wellShape)
-        )
-        .overlay(
-            wellShape.stroke(askFocused ? P.focusBorder : P.glassBorder, lineWidth: askFocused ? 1.25 : 0.5)
+            wellShape.strokeBorder(
+                askFocused ? P.focusBorder : P.glassBorder.opacity(0.65),
+                lineWidth: askFocused ? 1.25 : 0.5
+            )
         )
         .animation(.easeOut(duration: 0.16), value: hasDraft)
     }
 
-    // MARK: - Progressive Disclosure Power Drawer (1 click from resting footer)
+    // MARK: - Progressive Disclosure Power Drawer (calm 2-row rhythm, unified glass surface)
 
     var powerDrawer: some View {
         VStack(alignment: .leading, spacing: 8) {
             mode
 
-            if !liveAgents.visible.isEmpty {
-                TeammatesView(actors: state.actors, connectedNames: connectedActorNames)
+            HStack(spacing: 6) {
+                if !liveAgents.visible.isEmpty {
+                    TeammatesView(actors: state.actors, connectedNames: connectedActorNames)
+                } else {
+                    Spacer(minLength: 0)
+                }
+                DrawerCapabilityButton(
+                    icon: "waveform",
+                    label: isLiveOn ? "Live" : "Talk",
+                    active: isLiveOn,
+                    tooltip: isLiveOn ? (state.liveDetail ?? "Live voice is on — click to stop") : "Talk while xdive watches and acts"
+                ) {
+                    state.setLive(!isLiveOn)
+                }
+                DrawerCapabilityButton(
+                    icon: "sparkles",
+                    label: "Tour",
+                    active: false,
+                    tooltip: "Open interactive guided tour"
+                ) {
+                    openGuide()
+                }
             }
-
-            quickCapabilities
 
             if state.voiceOn {
                 SpeechSpeedView()
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(P.glassWell))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).stroke(P.glassBorder, lineWidth: 0.5))
-            }
-        }
-    }
-
-    /// Three real plain-English capabilities inside the progressive-disclosure drawer:
-    /// Talk (hands-free live voice), Guided tour, and Pause/Resume.
-    private var quickCapabilities: some View {
-        let paused = isMicPaused
-        return HStack(spacing: 6) {
-            DrawerCapabilityButton(
-                icon: "waveform",
-                label: isLiveOn ? "Listening" : "Talk",
-                active: isLiveOn,
-                tooltip: isLiveOn ? (state.liveDetail ?? "Live voice is on — click to stop") : "Talk while xdive watches and acts"
-            ) {
-                state.setLive(!isLiveOn)
-            }
-
-            DrawerCapabilityButton(
-                icon: "sparkles",
-                label: "Guided tour",
-                active: false,
-                tooltip: "Open interactive guided tour"
-            ) {
-                openGuide()
-            }
-
-            DrawerCapabilityButton(
-                icon: paused ? "play.circle" : "pause.circle",
-                label: paused ? "Resume" : "Pause",
-                active: paused,
-                tooltip: paused ? "Resume listening" : "Pause listening"
-            ) {
-                if let session = state.session {
-                    session.setMicPaused(!paused)
-                } else if state.current != nil {
-                    state.stop()
-                } else {
-                    state.voiceOn.toggle()
-                }
+                    .glassControlFace(elevated: false, cornerRadius: Theme.Radius.button)
             }
         }
     }
@@ -636,19 +607,17 @@ struct PopoverView: View {
                         .foregroundStyle(P.ink2)
                         .fixedSize()
                     Button { state.stop() } label: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 5) {
                             RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                                .fill(P.cutaway)
-                                .frame(width: 6.5, height: 6.5)
+                                .fill(P.canopy)
+                                .frame(width: 6, height: 6)
                             Text("Stop")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(P.cutaway)
+                                .foregroundStyle(P.ink)
                         }
                         .padding(.horizontal, 8)
                         .frame(height: 22)
-                        .background(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).fill(P.glassElevated))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).stroke(P.cutaway.opacity(0.35), lineWidth: 0.5))
-                        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+                        .glassControlFace(elevated: true, cornerRadius: Theme.Radius.chip)
                     }
                     .buttonStyle(TactilePressStyle())
                     .accessibilityLabel("Stop task")
@@ -666,21 +635,22 @@ struct PopoverView: View {
                 }
             }
             .padding(13)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(P.glassWell))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(P.glassBorder, lineWidth: 0.5))
+            .glassControlFace(elevated: false, cornerRadius: Theme.Radius.card)
             .animation(Theme.Motion.soft, value: t.steps)
         }
     }
 
     func stepRow(_ s: Step, time: Double, hasNext: Bool) -> some View {
         HStack(spacing: 9) {
+            // 25pt row + 3pt spacing = 28pt center-to-center; 16pt glyph leaves 12pt edge-to-edge gap.
+            // A 6pt connector offset by +9pt from bottom sits with an exact 3pt gap above and below.
             StepGlyph(status: s.status, time: time)
                 .overlay(alignment: .bottom) {
                     if hasNext {
                         Rectangle()
                             .fill(P.hairlineStrong)
-                            .frame(width: 1, height: 8)
-                            .offset(y: 8)
+                            .frame(width: 1, height: 6)
+                            .offset(y: 9)
                     }
                 }
             Text(s.text)
@@ -691,10 +661,10 @@ struct PopoverView: View {
             if s.status == .waiting {
                 Text("in \(state.countdown) s")
                     .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(P.hold)
+                    .foregroundStyle(P.ink)
                     .padding(.horizontal, 6)
                     .frame(height: 18)
-                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(P.hold.opacity(0.12)))
+                    .glassControlFace(elevated: true, cornerRadius: Theme.Radius.chip)
             } else if s.totalMs > 0 {
                 Text(String(format: "%.1f s", s.totalMs / 1000))
                     .font(T.mono.monospacedDigit())
@@ -718,7 +688,7 @@ struct PopoverView: View {
         let summaryLabel: String = working > 0
             ? "\(working) working"
             : (needsYouCount == 0 ? "Nothing needs you" : "Ready to listen")
-        let dotPalette: [Color] = [P.sky, P.canopy, P.landed]
+        let dotPalette: [Color] = [P.ink, P.ink2, P.ink3]
         let dotCount = min(max(working, liveAgentCount > 0 ? 1 : 0), 3)
 
         return HStack(spacing: 4) {
@@ -739,7 +709,7 @@ struct PopoverView: View {
                     } else {
                         Image(systemName: "checkmark")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(P.landed)
+                            .foregroundStyle(P.ink2)
                             .accessibilityHidden(true)
                     }
                     Text(summaryLabel)
@@ -752,8 +722,13 @@ struct PopoverView: View {
                 }
                 .padding(.horizontal, 8)
                 .frame(height: 28)
-                .background(shape.fill(controlsOpen ? P.glassWell : (controlsHovered ? P.glassHover : Color.clear)))
-                .overlay(shape.stroke(controlsOpen ? P.glassBorder : Color.clear, lineWidth: 0.5))
+                .background {
+                    if controlsOpen {
+                        GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.button)
+                    } else if controlsHovered {
+                        RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(P.glassHover)
+                    }
+                }
                 .contentShape(shape)
             }
             .buttonStyle(TactilePressStyle())
@@ -776,6 +751,7 @@ struct PopoverView: View {
 }
 
 /// Compact 1-tap capability control inside the progressive-disclosure drawer.
+/// Uses the exact same canonical `glassControlFace` primitive as every other control.
 private struct DrawerCapabilityButton: View {
     let icon: String
     let label: String
@@ -785,22 +761,19 @@ private struct DrawerCapabilityButton: View {
     @State private var hovered = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: icon)
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(active ? P.canopy : P.ink2)
                 Text(label)
-                    .font(.system(size: 11, weight: active ? .semibold : .medium))
+                    .font(.system(size: 11.5, weight: active ? .semibold : .medium))
                     .foregroundStyle(active ? P.ink : P.ink2)
                     .lineLimit(1)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 28)
-            .background(shape.fill(active ? P.canopySoft : (hovered ? P.glassHover : P.glassWell)))
-            .overlay(shape.stroke(active ? P.canopy.opacity(0.36) : P.glassBorder, lineWidth: 0.5))
-            .contentShape(shape)
+            .padding(.horizontal, 9)
+            .frame(height: 26)
+            .glassControlFace(elevated: active, hovered: hovered, cornerRadius: Theme.Radius.button)
         }
         .buttonStyle(TactilePressStyle())
         .onHover { hovered = $0 }
