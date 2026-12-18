@@ -195,7 +195,8 @@ class Hub:
 
     async def _wake_chat(self, listener, argv, heard: dict, name: str) -> None:
         t0 = self.hearing.clock()
-        failed = await wake.run(argv, wake.message(heard, name), listener.client)
+        words = await asyncio.to_thread(wake.message, heard, name)
+        failed = await wake.run(argv, words, listener.client)
         if failed is not None:
             log(f"push to talk: could not wake {redact(name)}'s chat ({failed}): kept for its next listen")
             listener.heard.append(heard)

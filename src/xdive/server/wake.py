@@ -20,8 +20,11 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from importlib.resources import files
 from pathlib import Path
+
+from .. import tools_root
 
 # The person's own routes (FREEFALL_WAKE_RULES: a file of the same shape) replace the shipped ones.
 RULES = json.loads(
@@ -65,7 +68,15 @@ def seeds_block(text: str) -> str:
     """The newest shared seeds about the person's words, from the seeds reader (V27); a failure is said, never silent."""
     seeds = RULES["seeds"]
     run = [os.path.expanduser(part) for part in seeds["run"]]
-    run[-1] = os.environ.get("FREEFALL_SEEDS_READER") or str(PROJECT_ROOT / run[-1])
+    if run and run[0] == "python3":
+        run[0] = sys.executable
+    rel = run[-1]
+    if os.environ.get("FREEFALL_SEEDS_READER"):
+        run[-1] = os.environ["FREEFALL_SEEDS_READER"]
+    else:
+        rel_tool = rel[len("tools/"):] if rel.startswith("tools/") else rel
+        bundled = tools_root.root() / rel_tool
+        run[-1] = str(bundled if bundled.exists() else (PROJECT_ROOT / rel))
     try:
         done = subprocess.run([*run, "brief", text, "--limit", str(seeds["limit"])], capture_output=True, text=True,
                               timeout=seeds["timeout_s"], check=True)
