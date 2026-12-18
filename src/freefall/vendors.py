@@ -42,6 +42,27 @@ def base_url_table() -> dict[str, str]:
     return {name: r["base_url"] for name, r in TABLE.items() if "base_url" in r}
 
 
+def key_vendor_of(vendor: str) -> str | None:
+    """The vendor whose key this alias uses; None when it needs none. No row: the alias is its own key vendor."""
+    r = row(vendor)
+    return r["key_vendor"] if "key_vendor" in r else vendor
+
+
+def cli_key_env_table() -> dict[str, str]:
+    """vendor -> the one env var the app and CLI name for its key (the old KEY_ENV_FOR)."""
+    return {name: r["key_env"][0] for name, r in TABLE.items() if r.get("cli_key") and "key_env" in r}
+
+
+def ping_table() -> dict[str, str]:
+    """vendor -> the model spec a doctor ping uses (the old DEFAULT_PING_MODELS)."""
+    return {name: r["ping_model"] for name, r in TABLE.items() if "ping_model" in r}
+
+
+def app_name_table() -> dict[str, str]:
+    """name the Freefall app uses -> vendor (the old APP_PROVIDERS)."""
+    return {name: vendor for vendor, r in TABLE.items() for name in r.get("app_names", [])}
+
+
 def planner_modules() -> dict[str, str]:
     """alias -> module name in freefall.providers, for every row that has one (the old VENDORS dict)."""
     return {name: r["module"] for name, r in TABLE.items() if "module" in r}
