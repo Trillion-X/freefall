@@ -74,7 +74,7 @@ class Executor:
         res = await self._execute(cmd, frame)
         if self.steps is not None:
             outcome = "refused" if res.error else "done"
-            self.steps.keep(self.agent, cmd.summary(), res.point, outcome, res.error or "")
+            self.steps.keep(self.agent, cmd.summary(), res.point, outcome, res.error or "", cmd.reason)
         return res
 
     async def _execute(self, cmd: Command, frame: Frame | None) -> ExecResult:

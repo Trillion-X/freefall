@@ -1,7 +1,8 @@
-"""The live edit room page: one HTML file, written from the step rows and the comment rows of the day.
+"""The live edit room page: one HTML document, built from the step rows and the comment rows of the day.
 
-Two tabs. Live shows the newest step with its outcome and its refusal text, and the newest comments. History shows
-every step of the day, newest first, and every comment. Nothing here writes rows: comments are kept by keep_comment.
+Two tabs. Live shows the newest step with its outcome, its reason and its refusal text, and the newest comments.
+History shows every step of the day, newest first, and every comment. The comment box posts to serve.py, which
+keeps the comment with keep_comment; a page written to disk (render) has no box, because nothing serves it.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ STYLE = """
 body { margin: 0; font: 15px/1.45 -apple-system, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
 main { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
 h1 { font-size: 20px; margin: 0 0 16px; }
+h2 { font-size: 16px; margin: 20px 0 8px; }
 nav { display: flex; gap: 8px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
 nav button { font: inherit; background: none; border: 0; padding: 8px 12px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
 nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
@@ -30,6 +32,8 @@ th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 .refused { color: #c0392b; }
 .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
 .comment { border-left: 3px solid var(--accent); padding: 4px 10px; margin: 8px 0; }
+form textarea { width: 100%; min-height: 72px; font: inherit; box-sizing: border-box; padding: 8px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+form button { margin-top: 8px; font: inherit; padding: 8px 14px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
 """
 
 SCRIPT = """
@@ -53,16 +57,21 @@ def _esc(value) -> str:
     return html.escape("" if value is None else str(value))
 
 
+def _point(point) -> str:
+    return "" if point is None else f"{point[0]:g}, {point[1]:g}"
+
+
 def _step_card(row: dict | None) -> str:
     if row is None:
         return '<div class="card">No step has run yet today.</div>'
-    point = "no point (typing)" if row["point"] is None else f"{row['point'][0]:g}, {row['point'][1]:g}"
+    point = _point(row["point"]) or "no point (typing)"
     refused = f'<p class="refused">Refused: {_esc(row["error"])}</p>' if row["outcome"] == "refused" else ""
+    reason = f"<p>Reason: {_esc(row['reason'])}</p>" if row.get("reason") else "<p>Reason: none was written with this step.</p>"
     return (
         '<div class="card">'
         f"<strong>{_esc(row['step'])}</strong>"
         f"<p>{_esc(row['agent'])} at {_esc(_when(row['at']))}, point {_esc(point)}, outcome {_esc(row['outcome'])}</p>"
-        f"{refused}</div>"
+        f"{reason}{refused}</div>"
     )
 
 
@@ -77,23 +86,35 @@ def _history_table(rows: list[dict]) -> str:
         return "<p>No steps today.</p>"
     body = []
     for row in reversed(rows):
-        point = "" if row["point"] is None else f"{row['point'][0]:g}, {row['point'][1]:g}"
         cls = ' class="refused"' if row["outcome"] == "refused" else ""
         body.append(
             f"<tr><td>{_esc(_when(row['at']))}</td><td>{_esc(row['agent'])}</td><td>{_esc(row['step'])}</td>"
-            f"<td>{_esc(point)}</td><td{cls}>{_esc(row['outcome'])}</td><td>{_esc(row['error'])}</td></tr>"
+            f"<td>{_esc(_point(row['point']))}</td><td>{_esc(row.get('reason'))}</td>"
+            f"<td{cls}>{_esc(row['outcome'])}</td><td>{_esc(row['error'])}</td></tr>"
         )
     return (
-        "<table><thead><tr><th>Time</th><th>AI</th><th>Step</th><th>Point</th><th>Outcome</th><th>Refusal</th></tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table>"
+        "<table><thead><tr><th>Time</th><th>AI</th><th>Step</th><th>Point</th><th>Reason</th><th>Outcome</th>"
+        f"<th>Refusal</th></tr></thead><tbody>{''.join(body)}</tbody></table>"
     )
 
 
-def render(data_dir: str | Path) -> Path:
+def _comment_box(token: str | None) -> str:
+    if token is None:
+        return "<p>Start the room with python3 -m freefall.room serve to leave a comment here.</p>"
+    return (
+        '<form method="post" action="/comment">'
+        f'<input type="hidden" name="token" value="{_esc(token)}">'
+        '<label for="comment-text">Comment on the live edit</label>'
+        '<textarea id="comment-text" name="text" required maxlength="2000"></textarea>'
+        '<button type="submit">Keep comment</button></form>'
+    )
+
+
+def build(data_dir: str | Path, token: str | None = None) -> str:
     steps = StepLog(data_dir).read()
     comments = read_comments(data_dir)
     day = datetime.now().astimezone().strftime("%A %d %B %Y")
-    page = f"""<!doctype html>
+    return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live edit room</title><style>{STYLE}</style></head>
 <body><main>
@@ -103,21 +124,27 @@ def render(data_dir: str | Path) -> Path:
 <button role="tab" type="button" data-tab="history" aria-selected="false" aria-controls="history">History</button>
 </nav>
 <section id="live" data-tab="live" role="tabpanel">
-<div class="card"><strong>Newest step</strong></div>
+<h2>Newest step</h2>
 {_step_card(steps[-1] if steps else None)}
-<h2 style="font-size:16px">Newest comments</h2>
+<h2>Newest comments</h2>
 {_comments(comments[-LIVE_COMMENTS:])}
+<h2>Your comment</h2>
+{_comment_box(token)}
 </section>
 <section id="history" data-tab="history" role="tabpanel" hidden>
-<h2 style="font-size:16px">Every step today ({len(steps)})</h2>
+<h2>Every step today ({len(steps)})</h2>
 {_history_table(steps)}
-<h2 style="font-size:16px">Every comment today ({len(comments)})</h2>
+<h2>Every comment today ({len(comments)})</h2>
 {_comments(comments)}
 </section>
 </main><script>{SCRIPT}</script></body></html>
 """
+
+
+def render(data_dir: str | Path) -> Path:
+    """Write the page without the comment box to data_dir/room/index.html and return its path."""
     folder = Path(data_dir).expanduser() / "room"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = folder / "index.html"
-    target.write_text(page, encoding="utf-8")
+    target.write_text(build(data_dir), encoding="utf-8")
     return target

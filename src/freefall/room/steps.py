@@ -18,7 +18,15 @@ class StepLog:
     def __init__(self, data_dir: str | Path):
         self.folder = Path(data_dir).expanduser() / "room"
 
-    def keep(self, agent: str, step: str, point: tuple[float, float] | None, outcome: str, error: str = "") -> None:
+    def keep(
+        self,
+        agent: str,
+        step: str,
+        point: tuple[float, float] | None,
+        outcome: str,
+        error: str = "",
+        reason: str = "",
+    ) -> None:
         """Append one row; a failed write is reported on stdout and never stops the act."""
         now = datetime.now().astimezone()
         row = dict(
@@ -28,6 +36,7 @@ class StepLog:
             point=None if point is None else [float(point[0]), float(point[1])],
             outcome=outcome,
             error=error or "",
+            reason=reason or "",
         )
         try:
             self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)

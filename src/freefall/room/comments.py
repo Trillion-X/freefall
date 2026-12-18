@@ -12,11 +12,15 @@ from pathlib import Path
 
 from ..server.conversation import PLANNER_NAME, Conversation
 
+MAX_COMMENT = 2000
+
 
 def keep_comment(data_dir: str | Path, text: str) -> None:
     words = text.strip()
     if not words:
         raise ValueError("a comment needs words")
+    if len(words) > MAX_COMMENT:
+        raise ValueError(f"a comment is at most {MAX_COMMENT} characters; this one is {len(words)}")
     Conversation(data_dir).keep("person", PLANNER_NAME, words, how="comment")
 
 
