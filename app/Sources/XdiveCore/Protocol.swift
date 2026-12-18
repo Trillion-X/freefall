@@ -43,6 +43,8 @@ public enum EventType {
     public static let agentsUpdated = "agents.updated"
     /// Every actor row as it is now: name, voice, what it works on, whether it speaks (the Teammates list).
     public static let actorsUpdated = "actors.updated"
+    /// Canonical screen-layer placed items (tools/drive-the-screen put-item.mjs): persistent on-screen text, badges, cards.
+    public static let placedUpdated = "placed.updated"
     public static let sessionCreated = "session.created"
     public static let labelUpdated = "computer.label.updated"
     /// The brain ended an utterance on silence (session.create end_on_silence_ms).
@@ -608,6 +610,67 @@ public struct ActorSeen: Codable, Equatable, Identifiable, Sendable {
 public struct ActorsUpdated: Codable, Equatable, Sendable {
     public var actors: [ActorSeen]
     public init(actors: [ActorSeen]) { self.actors = actors }
+}
+
+public struct PlacedPoint: Codable, Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+    public init(x: Double, y: Double) { self.x = x; self.y = y }
+}
+
+public struct PlacedItem: Codable, Equatable, Identifiable, Sendable {
+    public var item_id: String
+    public var space: String
+    public var kind: String
+    public var layer: String
+    public var persistence: String
+    public var made_by: String
+    public var at: PlacedPoint?
+    public var payload: [String: JSONValue]
+    public var placed_at: String
+
+    public var id: String { item_id }
+
+    public var displayText: String {
+        if case let .string(t) = payload["text"], !t.isEmpty { return t }
+        if case let .string(t) = payload["title"], !t.isEmpty { return t }
+        if case let .string(t) = payload["body"], !t.isEmpty { return t }
+        return kind
+    }
+
+    public var displayTitle: String? {
+        if case let .string(t) = payload["title"], !t.isEmpty, payload["text"] != nil || payload["body"] != nil {
+            return t
+        }
+        return nil
+    }
+
+    public init(
+        item_id: String,
+        space: String,
+        kind: String,
+        layer: String = "overlay",
+        persistence: String = "persistent",
+        made_by: String,
+        at: PlacedPoint? = nil,
+        payload: [String: JSONValue] = [:],
+        placed_at: String = ""
+    ) {
+        self.item_id = item_id
+        self.space = space
+        self.kind = kind
+        self.layer = layer
+        self.persistence = persistence
+        self.made_by = made_by
+        self.at = at
+        self.payload = payload
+        self.placed_at = placed_at
+    }
+}
+
+public struct PlacedUpdated: Codable, Equatable, Sendable {
+    public var items: [PlacedItem]
+    public init(items: [PlacedItem]) { self.items = items }
 }
 
 public struct AgentsUpdated: Codable, Equatable, Sendable {

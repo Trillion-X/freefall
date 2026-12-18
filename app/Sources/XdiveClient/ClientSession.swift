@@ -107,6 +107,8 @@ public struct SessionEvents {
     public var agents: ([AgentSeen]) -> Void = { _ in }
     /// The actor rows as they are now (sent on connect and whenever one changes).
     public var actors: ([ActorSeen]) -> Void = { _ in }
+    /// Canonical screen-layer placed items (persistent on-screen text, badges, cards).
+    public var placed: ([PlacedItem]) -> Void = { _ in }
     public var task: (TaskUpdated) -> Void = { _ in }
     public var watchLink: (WatchLink) -> Void = { _ in }
     public var clock: (ClockReport) -> Void = { _ in }
@@ -993,6 +995,11 @@ public final class ClientSession {
             if let a = try? env.payload(AgentsUpdated.self) { events.agents(a.agents) }
         case EventType.actorsUpdated:
             if let a = try? env.payload(ActorsUpdated.self) { events.actors(a.actors) }
+        case EventType.placedUpdated:
+            if let p = try? env.payload(PlacedUpdated.self) {
+                overlay?.model.setPlacedItems(p.items)
+                events.placed(p.items)
+            }
         case EventType.commands:
             guard !takeoverPending else { return }  // old commands may still be in flight
             if let c = try? env.payload(CommandsEvent.self) {

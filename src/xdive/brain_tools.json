@@ -52,6 +52,22 @@
         "src/model-routes.json"
       ]
     },
+    "drive-the-screen": {
+      "from": "registry",
+      "files": [
+        "read-data/put-item.json",
+        "read-data/put-item.mjs"
+      ]
+    },
+    "keep-and-wake-ai-sessions-on-this-computer": {
+      "from": "registry",
+      "files": [
+        "harness/line-routing.json",
+        "harness/line-routing.mjs",
+        "harness/dispatch-or-spawn.json",
+        "harness/dispatch-or-spawn.mjs"
+      ]
+    },
     "capture-the-screen": {
       "files": [
         "do-work/capture_the_screen/*.py"
