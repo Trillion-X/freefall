@@ -1,32 +1,6 @@
 {
   "_what": "Where each copied tool folder of this project lives (at), where it came from and the exact files it started from, so sync can merge three ways. Written only by tool:add-a-tool-to-a-project and tool:offer-changes-between-a-copied-tool-and-its-source.",
   "tools": {
-    "actor-rows-from-ai-sessions": {
-      "at": "tools/actor-rows-from-ai-sessions",
-      "from": {
-        "repo": "https://github.com/Trillion-X/tool-registry.git",
-        "path": "tools/actor-rows-from-ai-sessions",
-        "commit": "1f9f46c74230a5844b7876fc50a22a85cfa253ba"
-      },
-      "synced": true,
-      "copied_at_commit": "1f9f46c74230a5844b7876fc50a22a85cfa253ba",
-      "copied_at_files_blake3": "67a5a9cc0479a4db945405545a17e0307d25a081d7b716375828f5b24cf36f5b",
-      "closure_blake3": "44cd1bc9b9c95ed7319c2092e6e6112ff48cac46381f9e5c3a61cedd273f1650",
-      "needs_tools": [],
-      "files": {
-        "README.md": "501b8c164a0ac29f6f43fbd1108f17059c7e0dea41ed3579dbfbc33c1fe57642",
-        "part.json": "31570a14d02f044add202930f98d4376d9a611f96936eef28d34a8d1c2b53e02",
-        "produce_actor_rows.py": "4211f7f4c0957ef0b6b7f2d4a15cbbad4b83b3f747d9c42c0d436e233893e431",
-        "sources.json": "9ec75739d0c9c9f465fee0a4c942557b17985b84ca8cb0ffbb38a905d8045fe5",
-        "what-this-tool-does-and-how-to-run-it.json": "7ca5344a9ff3a98152abc6c09b422f60b8ce32f8d67cfec7ef9797d5d9081c9e"
-      },
-      "source": {
-        "repo": "https://github.com/Trillion-X/tool-registry.git",
-        "path": "tools/actor-rows-from-ai-sessions"
-      },
-      "executable_files": [],
-      "module_requests": "relative"
-    },
     "capture-the-screen": {
       "at": "tools/capture-the-screen",
       "from": {
@@ -131,6 +105,56 @@
       "source": {
         "repo": "https://github.com/Trillion-X/tool-registry.git",
         "path": "tools/decide-when-a-person-finished-talking"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
+    "give-each-ai-a-name-and-voice": {
+      "at": "tools/give-each-ai-a-name-and-voice",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/give-each-ai-a-name-and-voice",
+        "commit": "61cb28a3d1baa38a806abaecf642fba04710d38e"
+      },
+      "synced": true,
+      "copied_at_commit": "61cb28a3d1baa38a806abaecf642fba04710d38e",
+      "copied_at_files_blake3": "30ad68706547d02e9c346c97833e5ddbe4cfaa38c7077b06bfbc1af5a34cdbf9",
+      "closure_blake3": "9868631d48a8dfefdac2bbeac4f21a3e0e5b750ec424e5aeca3572f3536198a6",
+      "needs_tools": [],
+      "files": {
+        "README.md": "9c2e2da7022287f9fe203067f3673cbd031bd66e91d8c9d9249bb5e2c3c4be06",
+        "do-work/seats.py": "c899ef0b36a2e847a9d7e56e1a46a6181b2b1be42d451d21c532540ca08032e5",
+        "what-this-tool-does-and-how-to-run-it.json": "a9449ab57d940285996858cca6c73543252e39409c9d0576592475f71aaf9506"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/give-each-ai-a-name-and-voice"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
+    "keep-a-step-log": {
+      "at": "tools/keep-a-step-log",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/keep-a-step-log",
+        "commit": "61cb28a3d1baa38a806abaecf642fba04710d38e"
+      },
+      "synced": true,
+      "copied_at_commit": "61cb28a3d1baa38a806abaecf642fba04710d38e",
+      "copied_at_files_blake3": "04475ccf8778eee0db3f6b9c7f523335abe35a64eb6351c565b0cc59bac8afe1",
+      "closure_blake3": "ef2152a97f25eb843d0f17598b7f0e1b98dafd2cbe48decec707e0d2a43adeb5",
+      "needs_tools": [],
+      "files": {
+        "README.md": "db5ab5e0014ef59f2efa39fce4d39fd227c288d343deed507740afa6612261f7",
+        "do-work/step_log.py": "86284d83f0d623fbf96709a4e6e7b0a1180f6230ff836a9ca83f21e0436cd8f1",
+        "migrations/001-room-steps.sql": "b5a0ba4815a4af6f3740e74cee2c8cb1ba28e54b0d36153292c43105ca2583cd",
+        "read-data/step-log.json": "d734621daf9ce65a85ac46cca4f5db6938334dd5ec9eb7a4ec5e01e2a3a480d6",
+        "what-this-tool-does-and-how-to-run-it.json": "b2a6f16f085d63ba84f5a61f5d12950cbef873f6b3c20e9327fc64ff93a37a87"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/keep-a-step-log"
       },
       "executable_files": [],
       "module_requests": "relative"
@@ -257,6 +281,30 @@
       "executable_files": [],
       "module_requests": "relative"
     },
+    "serve-a-page-on-this-computer-with-a-token": {
+      "at": "tools/serve-a-page-on-this-computer-with-a-token",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/serve-a-page-on-this-computer-with-a-token",
+        "commit": "61cb28a3d1baa38a806abaecf642fba04710d38e"
+      },
+      "synced": true,
+      "copied_at_commit": "61cb28a3d1baa38a806abaecf642fba04710d38e",
+      "copied_at_files_blake3": "d6d6a6061c94740beff579ee0e182b241c9c463000d31d6e47fef7aa1cd2f4ea",
+      "closure_blake3": "7acfbd6e5947d350bbca33a691a916835afb12ab7162d848c1235fe09bf46066",
+      "needs_tools": [],
+      "files": {
+        "README.md": "24721b7c042afb952acfba1522059479dfebe9d784694dfabaf20eb6546fbcc9",
+        "do-work/serve_page.py": "185d0be4e976bda3b0e8f181aafecf419a9c11b0bc46d88af9924e404e34efd1",
+        "what-this-tool-does-and-how-to-run-it.json": "f929032504dd3faba79665d8ba72ec489c65699196d8896c1a7412ff5fc23db6"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/serve-a-page-on-this-computer-with-a-token"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
     "stop-everything-an-ai-is-doing": {
       "at": "tools/stop-everything-an-ai-is-doing",
       "from": {
@@ -310,32 +358,6 @@
       "source": {
         "repo": "https://github.com/Trillion-X/tool-registry.git",
         "path": "tools/voice-local-server"
-      },
-      "executable_files": [],
-      "module_requests": "relative"
-    },
-    "whisper-local-server": {
-      "at": "tools/whisper-local-server",
-      "from": {
-        "repo": "https://github.com/Trillion-X/tool-registry.git",
-        "path": "tools/whisper-local-server",
-        "commit": "1f9f46c74230a5844b7876fc50a22a85cfa253ba"
-      },
-      "synced": true,
-      "copied_at_commit": "1f9f46c74230a5844b7876fc50a22a85cfa253ba",
-      "copied_at_files_blake3": "2c3d8a74337c5bd0c0662927e6b9edd71611edd0407aaea3fa7ebace837d3f9e",
-      "closure_blake3": "1f37ce4b2ff19280304297e664c6268adb95960785f758801b97647895180e9f",
-      "needs_tools": [],
-      "files": {
-        "README.md": "0343804a639a275490e506bc46d356eedee67b1d1e75522de57b21bc82101a75",
-        "part.json": "401124084ccf6e8cc1e2e42fb3b9ce808d08fc8a8c9f99ed911fc9f556f87f62",
-        "serve.py": "2aae2dc94b1fbcc7411405693141b840310616f3d992c290630db4104e0dcbf6",
-        "test_serve.py": "53a4d58f29e5f1c8eb21e197eedfe496c9d2fd319d5049b8e40c3164dadf178d",
-        "what-this-tool-does-and-how-to-run-it.json": "991e5c0bd106e7227e2740a91fc000d9518debf7f5eda628429d59de938152a7"
-      },
-      "source": {
-        "repo": "https://github.com/Trillion-X/tool-registry.git",
-        "path": "tools/whisper-local-server"
       },
       "executable_files": [],
       "module_requests": "relative"

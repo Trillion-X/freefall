@@ -1,6 +1,6 @@
 # whisper-local-server
 
-Local OpenAI-compatible speech-to-text for a caller's speech-to-text setting (127.0.0.1:8178).
+Local OpenAI-compatible speech-to-text for Freefall's `stt = "whisper-local"` (127.0.0.1:8178).
 `POST /v1/audio/transcriptions` with multipart `file`, `model`, optional `language`; answers `{"text": ...}`.
 
 The model is not named here: it is the `hearing` entry (`runner`, `model`) of the `answer-a-persons-message` row in the

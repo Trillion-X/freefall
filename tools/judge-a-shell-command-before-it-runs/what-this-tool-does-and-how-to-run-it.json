@@ -1,5 +1,0 @@
-{
-  "tool": "tool:judge-a-shell-command-before-it-runs",
-  "job": "Refuse a dangerous shell line before an AI runs it, let a safe one pass, and read a terminal answer without stale keys.",
-  "run": "from do_work.shell_text import DENY_TEXT, normalize_for_deny, windows_deny; DENY_TEXT.search(normalize_for_deny(line)) is a match on a dangerous line. From do_work.terminal_input import ask_line; ask_line(prompt) reads one line after discarding typeahead."
-}

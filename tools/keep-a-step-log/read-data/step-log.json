@@ -1,0 +1,6 @@
+{
+  "_what": "Where the step log's rows live: the person's own database and table. The program reads these names and writes no other place.",
+  "database": "trillion_x_pursuits_for_who_runs_it",
+  "table": "room_steps",
+  "migration": "migrations/001-room-steps.sql"
+}

@@ -1,4 +1,4 @@
-"""OpenAI-compatible speech-to-text on 127.0.0.1:8178 for a caller's speech-to-text setting.
+"""OpenAI-compatible speech-to-text on 127.0.0.1:8178 for Freefall's `stt = "whisper-local"`.
 
 POST /v1/audio/transcriptions, multipart: file, model (ignored: the one loaded
 model answers), optional language, response_format. Answers {"text": ...}.

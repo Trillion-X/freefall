@@ -853,7 +853,7 @@ async def _run_async(args, cfg: Config) -> int:
     from .decide import get_decider
     from .providers import get_provider
     from .providers._http import aclose_all
-    from .room.steps import StepLog
+    from .room.step_log import StepLog
     from .safety import KillSwitch, SafetyGate, terminal_confirm
     from .tasks import TaskStore
     from .telemetry import Telemetry
@@ -1226,7 +1226,7 @@ def cmd_run(args) -> int:
         cfg.dry_run = False
         if not args.yes_live:
             print("LIVE mode moves your mouse and types on this computer. Esc twice stops it.")
-            from .safety.gate import ask_line
+            from .safety.terminal import ask_line
 
             try:
                 answer = ask_line("Type 'live' to continue: ")

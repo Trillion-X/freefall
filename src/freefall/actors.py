@@ -16,8 +16,6 @@ import tempfile
 import os
 from datetime import datetime
 from pathlib import Path
-
-from . import tools_root
 from typing import Any, Callable
 
 SETTINGS = Path(__file__).with_name("actors.json")
@@ -32,7 +30,7 @@ def load_settings(path: Path = SETTINGS) -> dict:
 def read_producer(settings: dict | None = None, runner: Runner = subprocess.run) -> list[dict]:
     """The producer's rows, as its program writes them (JSON). Raises on a non-zero exit."""
     s = settings or load_settings()
-    program = (tools_root.root() / s["producer"]["path"]).resolve()
+    program = (SETTINGS.parents[2] / s["producer"]["path"]).resolve()
     with tempfile.TemporaryDirectory() as scratch:
         rows_file = Path(scratch) / "rows.json"
         done = runner(

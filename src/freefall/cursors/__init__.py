@@ -6,10 +6,9 @@ modules, so the act path and the hands-win check keep their imports (`from ..cur
 """
 
 import sys
+from pathlib import Path
 
-from ..tools_root import root
-
-_DO_WORK = root() / "share-cursors-between-people-and-computers" / "do-work"
+_DO_WORK = Path(__file__).resolve().parents[3] / "tools" / "share-cursors-between-people-and-computers" / "do-work"
 if str(_DO_WORK) not in sys.path:
     sys.path.insert(0, str(_DO_WORK))
 

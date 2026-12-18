@@ -9,7 +9,7 @@ from typing import Callable
 
 from ..clock import SessionClock
 from ..commands import ELEMENT_VERBS, Command
-from ..room.steps import StepLog
+from ..room.step_log import StepLog
 from ..safety import KillSwitch
 from ..types import Frame
 from .agent_cursor import DEFAULT_AGENT, AgentCursor
