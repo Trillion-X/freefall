@@ -50,6 +50,7 @@ from ..safety import egress
 from ..safety.gate import TypedLine
 from ..tasks import TaskStore
 from ..tasks.routines import Recording
+from ..watch import Watch
 from ..elements import ElementStore
 from .known_click import known_element
 from ..types import Frame
@@ -441,6 +442,8 @@ class Session:
         self.last_scroll = None  # (brain clock, dx, dy) of the last scroll that ran: "again"
         self.request_pointer = None  # {x, y} global points sent with the current request
         self.conversation = Conversation(cfg.data_dir)  # every line heard and said, one row each
+        # Live watch (watch/): words on screen, progress speech and each job's live-watch link, from real events only.
+        self.watch = Watch(cfg.data_dir, say=lambda line: self.speaker is not None and self.speaker.say(line, self.agent_voice(PLANNER_NAME)))
         self.fast_words = set()  # fast-first-words answers being spoken now (held so none is collected mid-line)
         self.telemetry = None  # also set by the bench for planner runs
         if getattr(cfg, "log_sessions", False):
@@ -449,6 +452,8 @@ class Session:
             self.telemetry = Telemetry(cfg.runs_dir, self.clock, session_id=self.id)
 
     async def emit(self, kind, **data):
+        if kind == "task.updated":
+            await self.watch.task(data, self.emit)
         if self.ws is not None:
             await self.ws.send(
                 json.dumps(
@@ -859,6 +864,8 @@ class Session:
                     return
             if self.speaker is not None and await self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
+                return
+            if self.watch.heard(text):  # the words are kept on screen; "stop progress" / "progress on" are taken here
                 return
             if self.mic.heard_pause(text):
                 # The pause phrase is judged before the talk-over stop below, so a pause holds the lines, never cancels them.
