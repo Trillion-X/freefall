@@ -1,3 +1,4 @@
+import CaptureTheScreen
 import Testing
 @testable import FreefallClient
 

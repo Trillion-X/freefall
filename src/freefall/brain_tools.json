@@ -30,6 +30,11 @@
       "files": [
         "src/model-routes.json"
       ]
+    },
+    "capture-the-screen": {
+      "files": [
+        "do-work/capture_the_screen/*.py"
+      ]
     }
   }
 }

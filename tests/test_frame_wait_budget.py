@@ -1,7 +1,7 @@
 import asyncio
 from types import SimpleNamespace
 
-from freefall.capture import ring as ring_module
+from freefall.screen import ring as ring_module
 from freefall.types import Frame
 
 

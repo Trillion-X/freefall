@@ -10,7 +10,7 @@ from freefall import platforms
 from freefall.act import keys, windows
 from freefall.act.events import HeldState, plan_events
 from freefall.brain import prompt
-from freefall.capture import backends
+from freefall.screen import backends
 from freefall.commands import parse_line
 from freefall.decide.fake import FakeDecider
 from freefall.safety import gate
@@ -122,7 +122,7 @@ def test_cli_dry_run_on_secondary_monitor(monkeypatch, tmp_path, capsys):
     import mss
     from freefall import cli
     from freefall.act import backend
-    from freefall.capture import displays
+    from freefall.screen import displays
     from freefall.types import DisplayGeometry
 
     display = DisplayGeometry(2, -1280, -80, 1280, 720, 1, False)

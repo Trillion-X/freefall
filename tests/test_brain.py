@@ -5,7 +5,7 @@ from freefall.act.ax import AXElement
 from freefall.act.executor import Executor
 from freefall.act.quartz import DryRunBackend
 from freefall.brain import Brain, BrainConfig, timing_table
-from freefall.capture.ring import FrameRing
+from freefall.screen import FrameRing
 from freefall.clock import SessionClock
 from freefall.decide.fake import FakeDecider
 from freefall.providers.fake import FakeProvider

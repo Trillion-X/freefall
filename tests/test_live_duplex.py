@@ -422,7 +422,7 @@ def _duplex_agent(model="gemini-live-duplex-1"):
     from contextlib import contextmanager
     from types import SimpleNamespace
 
-    from freefall.capture.ring import FrameRing
+    from freefall.screen import FrameRing
     from freefall.clock import SessionClock
     from freefall.live.agent import LiveAgent
 

@@ -24,7 +24,7 @@ from freefall.commands import (
 from freefall.clock import SessionClock
 from freefall.act.executor import ExecResult
 from freefall.act.events import HeldState
-from freefall.capture.ring import FrameRing
+from freefall.screen import FrameRing
 from freefall.providers.fake import FakeProvider
 from freefall.safety.gate import SafetyGate
 from freefall.safety.killswitch import KillSwitch

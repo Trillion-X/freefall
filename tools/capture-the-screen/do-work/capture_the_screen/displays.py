@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 
-from ..types import DisplayGeometry
+from .types import DisplayGeometry
 
 
 def _quartz():

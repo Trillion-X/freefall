@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from freefall.capture.ring import FrameRing
+from freefall.screen import FrameRing
 from freefall.clock import SessionClock
 from freefall.live.agent import ACT_LINE_LIMIT, TOOLS, LiveAgent
 from freefall.live.base import LiveEvent

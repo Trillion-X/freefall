@@ -1,3 +1,4 @@
+import CaptureTheScreen
 import ApplicationServices
 import AVFoundation
 import CoreGraphics

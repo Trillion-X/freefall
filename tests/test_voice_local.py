@@ -515,9 +515,9 @@ def _fake_capture(monkeypatch):
             return Image.new("RGB", (320, 200), "white")
 
     display = DisplayGeometry(1, 0, 0, 320, 200, 1.0)
-    monkeypatch.setattr("freefall.capture.backends.make_backend", lambda *a, **k: Backend())
-    monkeypatch.setattr("freefall.capture.displays.pick_display", lambda *a, **k: display)
-    monkeypatch.setattr("freefall.capture.displays.cursor_position", lambda: (10.0, 10.0))
+    monkeypatch.setattr("freefall.screen.make_backend", lambda *a, **k: Backend())
+    monkeypatch.setattr("freefall.screen.pick_display", lambda *a, **k: display)
+    monkeypatch.setattr("freefall.screen.cursor_position", lambda: (10.0, 10.0))
 
 
 def test_voice_file_with_whisper_local_runs_offline(offline, whisper, tmp_path, monkeypatch, capsys):

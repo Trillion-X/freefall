@@ -18,7 +18,7 @@ from PIL import Image
 
 from brain_host import as_brain_host
 from freefall.act.executor import ExecResult
-from freefall.capture.ring import META_GRACE_S, FrameRing, shows_after
+from freefall.screen import META_GRACE_S, FrameRing, shows_after
 from freefall.decide.fake import FakeDecider
 from freefall.providers.fake import FakeProvider
 from freefall.server.session import HEADER

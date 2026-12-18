@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, Mock
 
 from PIL import Image
 
-from freefall.capture.ring import FrameRing
+from freefall.screen import FrameRing
 from freefall.live import Resolver
 from freefall.live.agent import LiveAgent
 from freefall.live.fake import FakeLiveBackend

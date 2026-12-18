@@ -6,7 +6,7 @@ import asyncio
 import threading
 from collections import deque
 
-from ..types import Frame
+from .types import Frame
 
 
 # How long _settle waits for a frame's metadata (and its `captured`) after the JPEG.

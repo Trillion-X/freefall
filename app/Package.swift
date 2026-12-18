@@ -46,13 +46,17 @@ let package = Package(
         .executable(name: "freefall-client", targets: ["freefall-client"]),
         .executable(name: "FixtureApp", targets: ["FixtureApp"]),
     ],
+    dependencies: [
+        // The generic change gate of the capture-the-screen tool (tools/capture-the-screen/do-work/swift).
+        .package(name: "CaptureTheScreen", path: "../tools/capture-the-screen/do-work/swift"),
+    ],
     targets: [
         // Pure Foundation: protocol, parser, mapping, event planning, kill switch.
         .target(name: "FreefallCore", swiftSettings: v5),
         // macOS frameworks: capture, audio, executor, input tap, overlay, session.
         .target(
             name: "FreefallClient",
-            dependencies: ["FreefallCore"],
+            dependencies: ["FreefallCore", .product(name: "CaptureTheScreen", package: "CaptureTheScreen")],
             swiftSettings: v5,
             linkerSettings: [
                 .linkedFramework("ScreenCaptureKit"),
@@ -77,7 +81,7 @@ let package = Package(
         .testTarget(name: "FreefallAppTests", dependencies: ["FreefallApp"], swiftSettings: testSwift, linkerSettings: testLink),
         .testTarget(name: "FreefallCoreTests", dependencies: ["FreefallCore"], swiftSettings: testSwift, linkerSettings: testLink),
         .testTarget(
-            name: "FreefallClientTests", dependencies: ["FreefallCore", "FreefallClient"],
+            name: "FreefallClientTests", dependencies: ["FreefallCore", "FreefallClient", .product(name: "CaptureTheScreen", package: "CaptureTheScreen")],
             swiftSettings: testSwift, linkerSettings: testLink),
     ]
 )

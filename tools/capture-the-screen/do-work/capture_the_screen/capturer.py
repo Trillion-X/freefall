@@ -8,8 +8,7 @@ from typing import Callable
 
 from PIL import Image
 
-from ..clock import SessionClock
-from ..types import DisplayGeometry, Frame
+from .types import Clock, DisplayGeometry, Frame
 from .gate import ChangeGate, encode_jpeg
 from .ring import FrameRing
 
@@ -22,7 +21,7 @@ class Capturer:
         self,
         backend,
         display: DisplayGeometry,
-        clock: SessionClock,
+        clock: Clock,
         ring: FrameRing | None = None,
         *,
         fps: float = 4.0,

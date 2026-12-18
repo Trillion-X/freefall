@@ -15,7 +15,7 @@ from ws_test_server import socket_dir, ws_connection, ws_endpoint
 from freefall.act.executor import Executor
 from freefall.act.quartz import DryRunBackend
 from freefall.brain import Brain, BrainConfig
-from freefall.capture.ring import FrameRing
+from freefall.screen import FrameRing
 from freefall.cli import pointer_check
 from freefall.clock import SessionClock
 from freefall.commands import Command, Rejected, parse_line

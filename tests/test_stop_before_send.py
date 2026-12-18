@@ -23,7 +23,7 @@ from freefall.act.executor import Executor, ExecResult
 from freefall.act.quartz import DryRunBackend
 from freefall.brain import Brain, BrainConfig
 from freefall.brain.loop import ANSWER_GRACE_S, RETURN_KEYCODES, ActionTiming
-from freefall.capture.ring import FrameRing
+from freefall.screen import FrameRing
 from freefall.clock import SessionClock
 from freefall.commands import parse_line
 from freefall.decide.fake import FakeDecider
