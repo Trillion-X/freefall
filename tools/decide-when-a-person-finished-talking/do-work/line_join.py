@@ -1,6 +1,6 @@
 """A line the person paused in is held, and their next words join it.
 
-A line the end-of-turn model did not call finished (audio/turn.py) is held here; the words said again
+A line the end-of-turn model did not call finished (decide-when-a-person-finished-talking do-work/end_of_turn.py) is held here; the words said again
 before the hold is due are joined to it, so one sentence said in pieces goes to the agent once. The hold
 is released by the caller once the person is quiet and nothing is being transcribed (session.py
 release_held). This class holds no audio clock and no delivery: it only keeps what is held and when it is due.
