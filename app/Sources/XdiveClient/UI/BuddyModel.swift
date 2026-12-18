@@ -105,7 +105,7 @@ public final class BuddyModel: ObservableObject {
         didSet {}
     }
 
-    public var followPointer = true
+    public var followPointer = false
     /// Global frame of the visible pill (for click routing), set by the view.
     public var pillRect: CGRect?
     public var onStop: (() -> Void)?
