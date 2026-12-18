@@ -307,7 +307,7 @@ struct PillContent: View {
                             onApprove: { model.answerConfirm(true, source: $0) }, onCancel: { model.answerConfirm(false) })
                     .onHover { model.hoverConfirm($0) }
             } else if model.state != .idle && !model.labelText.isEmpty {
-                LabelPill(state: model.state, text: model.labelText, time: time, onStop: { model.onStop?() })
+                LabelPill(state: model.state, text: model.labelText, time: time, micLevel: model.micLevel, onStop: { model.onStop?() })
             } else if !model.seatLabel.isEmpty {
                 // The names of the AIs connected now: each AI's own name, never a state word.
                 Text(model.seatLabel).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink)
