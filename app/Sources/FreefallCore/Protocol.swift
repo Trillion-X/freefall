@@ -6,6 +6,8 @@ public enum EventType {
     public static let sessionCreate = "session.create"
     public static let inputTextAppend = "input.text.append"
     public static let inputAudioEnd = "input.audio.end"
+    /// The mic closes (paused) or opens: {"state": "paused" | "open", "how": who wrote it} (R146).
+    public static let micSet = "mic.set"
     public static let commandResults = "computer.command.results"
     public static let inputNack = "computer.input.nack"
     public static let taskActivate = "task.activate"
@@ -42,6 +44,8 @@ public enum EventType {
     public static let labelUpdated = "computer.label.updated"
     /// The brain ended an utterance on silence (session.create end_on_silence_ms).
     public static let inputAudioEnded = "input.audio.ended"
+    /// The brain's mic state, once per change (answers mic.set, or a pause the voice or a control row made).
+    public static let micState = "mic.state"
     public static let commands = "computer.commands"
     public static let safetyStarted = "computer.safety.started"
     public static let safetyFinished = "computer.safety.finished"
@@ -701,6 +705,13 @@ public struct InkDraw: Codable, Equatable, Sendable {
 }
 
 public struct SayEvent: Codable, Equatable, Sendable { public var text: String }
+
+/// mic.set (out) and mic.state (in): "paused" closes the mic, "open" opens it (mic.py on the brain).
+public struct MicState: Codable, Equatable, Sendable {
+    public var state: String
+    public var how: String?
+    public init(state: String, how: String?) { self.state = state; self.how = how }
+}
 
 public struct RoutineStep: Codable, Equatable, Sendable {
     public var action: String
