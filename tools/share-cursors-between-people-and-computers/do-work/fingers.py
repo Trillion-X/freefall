@@ -1,18 +1,17 @@
 """Finger cursors from the Mac camera: each tracked fingertip is its own cursor row.
 
-Per camera frame (MediaPipe gesture recognizer, the model the Workshop's act-on-what-any-device-sees kept by
-BLAKE3 in the person's cache folder, see settings.json):
-- every fingertip of every tracked hand is a row `<person>:<hand>-<finger>` (source finger, actor the person);
+Per camera frame (MediaPipe gesture recognizer; the model file is kept once in the person's cache folder by its
+BLAKE3 name, read-data/settings.json `model`):
+- every fingertip of every tracked hand is a row `<name>:<hand>-<finger>` (source finger, actor the person);
 - a finger touching the thumb is a pinch, and a pinch is a click (each rising edge adds one to the row's clicks);
 - a pinch over a live AI cursor row grabs it: the AI cursor follows the pinched finger until the pinch is let go,
-  and every AI act refuses while it is held (server/hands.py, the person's hand wins);
+  and every AI act refuses while it is held (the person's hand wins);
 - the camera picture is mapped onto the main screen, mirrored (the camera faces the person), in top-left points.
-Mode `virtual` draws the pointers in the overlay (tools/agent-cursor) only. Mode `system` also posts the real
-pointer with Quartz from the index finger of the right hand.
+The pointers are drawn by an overlay the caller passes in (any object with move(agent, x, y, text) and hide(agent));
+without one, rows are written and nothing is drawn. Mode `system` also posts the real pointer with Quartz from the
+index finger of the right hand.
 
-Run (the person in front of the camera; the name comes from settings.json, no argument):
-  python3 -I -m freefall.cursors.fingers --seconds 20
-  python3 -I -m freefall.cursors.fingers --seconds 12 --screenshot OUT.png --at 8
+Run: python3 -I fingers.py --seconds 20 [--screenshot OUT.png --at 8] [--video FILE] [--no-overlay]
 """
 
 from __future__ import annotations
@@ -32,22 +31,21 @@ import mediapipe as mp
 from mediapipe.tasks import python as mp_tasks
 from mediapipe.tasks.python import vision
 
-from ..act.agent_cursor import AgentCursor
-from . import rows
+import rows
 
-SETTINGS = json.loads(Path(__file__).with_name("settings.json").read_text(encoding="utf-8"))
+SETTINGS = json.loads((Path(__file__).resolve().parents[1] / "read-data" / "settings.json").read_text(encoding="utf-8"))
 FINGERS = SETTINGS["fingertips"]  # name -> landmark index
 THUMB = FINGERS["thumb"]
 
 
 def self_name() -> str:
-    """The signed-in person's name for the cursor label, from data. settings.json `person.name` holds it once a
-    person row supplies it; while it is null the label reads `person.name_missing_label` (finding for V26)."""
+    """The signed-in person's name for the cursor label, from data. read-data/settings.json `person.name` holds it
+    once a person row supplies it; while it is null the label reads `person.name_missing_label`."""
     return SETTINGS["person"]["name"] or SETTINGS["person"]["name_missing_label"]
 
 
 def model_path() -> Path:
-    """The gesture model kept once in the cache folder by its BLAKE3 name. Refused when the file is not that model."""
+    """The gesture model in the cache folder by its BLAKE3 name. Refused when the file is not that model."""
     m = SETTINGS["model"]
     folder = Path(os.environ.get("MODEL_CACHE") or Path.home() / "Library" / "Caches" / m["cache_name"])
     path = folder / m["blake3"] / m["file"]
@@ -85,7 +83,7 @@ def _post_system(kind: str, x: float, y: float) -> None:
 
 
 class FingerTracker:
-    def __init__(self, person: str, mode: str, overlay: AgentCursor | None, db_path: str | None):
+    def __init__(self, person: str, mode: str, overlay, db_path: str | None):
         self.person = person
         self.mode = mode
         self.overlay = overlay
@@ -127,8 +125,7 @@ class FingerTracker:
                 found.append((d, r))
         return [r for _, r in sorted(found, key=lambda t: t[0])]
 
-    def step(self, result, width: int, height: int, now: float) -> None:
-        aspect = width / height
+    def step(self, result, aspect: float, now: float) -> None:
         batch: list[dict] = []
         seen_ids: set[str] = set()
         for hi, lms in enumerate(result.hand_landmarks):
@@ -228,7 +225,7 @@ class FingerTracker:
 
 
 def run(person: str, seconds: float, mode: str, screenshot: str | None, at: float, db_path: str | None,
-        virtual_overlay: bool, camera: int | None, video: str | None = None,
+        overlay, camera: int | None, video: str | None = None,
         ai_pins: list[tuple[str, float, float]] | None = None) -> dict:
     model = model_path()
     options = vision.GestureRecognizerOptions(
@@ -242,7 +239,7 @@ def run(person: str, seconds: float, mode: str, screenshot: str | None, at: floa
     recognizer = vision.GestureRecognizer.create_from_options(options)
     cam = SETTINGS["camera"]
     if video is not None:
-        # A recording stands in for the camera (the person was not in front of it): its frames are read in order.
+        # A recording stands in for the camera (nobody in front of it): its frames are read in order, at their pace.
         cap = cv2.VideoCapture(video)
     else:
         cap = cv2.VideoCapture(cam["index"] if camera is None else camera, cv2.CAP_AVFOUNDATION)
@@ -251,10 +248,6 @@ def run(person: str, seconds: float, mode: str, screenshot: str | None, at: floa
     if not cap.isOpened():
         raise SystemExit("the camera did not open; nothing was started")
     fps = (cap.get(cv2.CAP_PROP_FPS) or 30.0) if video is not None else 30.0
-    overlay = None
-    if virtual_overlay:
-        overlay = AgentCursor()
-        overlay.start()
     tracker = FingerTracker(person, mode, overlay, db_path)
     t0 = time.monotonic()
     shot_done = screenshot is None
@@ -273,20 +266,18 @@ def run(person: str, seconds: float, mode: str, screenshot: str | None, at: floa
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
             result = recognizer.recognize_for_video(image, int(now * 1000))
-            tracker.step(result, w, h, now)
+            tracker.step(result, w / h, now)
             for name, px, py in ai_pins or []:
-                # An AI pointer held in place for the run: with the overlay, overlay.move also writes its row.
+                # An AI pointer held in place for the run: its row is kept live here, and the overlay is drawn.
+                tracker.keep_ai_row(name, px, py)
                 if overlay is not None:
                     overlay.move(name, px, py, "AI pointer")
-                else:
-                    tracker.keep_ai_row(name, px, py)
             tracker.frames += 1
+            tracker.frame_ms.append((time.perf_counter() - t_frame) * 1000)
             if video is not None:
-                # A recording plays at its own pace, so a screenshot time means the same moment as in the clip.
                 wait = tracker.frames / fps - (time.monotonic() - t0)
                 if wait > 0:
                     time.sleep(wait)
-            tracker.frame_ms.append((time.perf_counter() - t_frame) * 1000)
             if not shot_done and now >= at:
                 subprocess.run(["screencapture", "-x", screenshot], check=True)
                 shot_done = True
@@ -303,15 +294,14 @@ def run(person: str, seconds: float, mode: str, screenshot: str | None, at: floa
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="freefall.cursors.fingers", description=__doc__.split("\n")[0])
+    p = argparse.ArgumentParser(prog="fingers", description=__doc__.split("\n")[0])
     p.add_argument("--seconds", type=float, default=20.0)
     p.add_argument("--mode", choices=["virtual", "system"], default=SETTINGS["mode"])
-    p.add_argument("--no-overlay", action="store_true", help="write rows only, draw nothing")
     p.add_argument("--screenshot", help="save the screen to this PNG once")
     p.add_argument("--at", type=float, default=0.0, help="seconds into the run when the screenshot is taken")
-    p.add_argument("--db", help="cursor store path (default: FREEFALL_DATA_DIR/cursors.sqlite)")
-    p.add_argument("--camera", type=int, help="camera index (default: settings.json camera.index)")
-    p.add_argument("--video", help="a recording to read as the camera (used when nobody is in front of the camera)")
+    p.add_argument("--db", help="cursor store path (default: CURSOR_ROWS_FILE)")
+    p.add_argument("--camera", type=int, help="camera index (default: read-data/settings.json camera.index)")
+    p.add_argument("--video", help="a recording to read as the camera")
     p.add_argument("--ai", action="append", default=[], metavar="NAME@X,Y",
                    help="hold an AI pointer named NAME at screen point X,Y for the run (repeatable)")
     args = p.parse_args(argv)
@@ -320,8 +310,9 @@ def main(argv: list[str] | None = None) -> int:
         name, _, xy = spec.partition("@")
         x, _, y = xy.partition(",")
         pins.append((name, float(x), float(y)))
+    # Standalone: no overlay, so the rows are written and nothing is drawn. Freefall's glue passes its overlay to run().
     result = run(self_name(), args.seconds, args.mode, args.screenshot, args.at, args.db,
-                 not args.no_overlay, args.camera, args.video, pins)
+                 None, args.camera, args.video, pins)
     print(json.dumps(result, indent=1))
     return 0
 

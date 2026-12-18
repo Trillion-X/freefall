@@ -1,13 +1,11 @@
-"""Cursor rows: one row per pointer, owned by an actor.
+"""Cursor rows: one row per pointer, owned by an actor (a person or an AI: the same kind of actor).
 
-An actor is a person or an AI, the same kind of actor (no AI-only design). A row says whose pointer it
-is, where it came from (source), which computer it is on, its mode (virtual overlay or the real system
-pointer), where it is now (top-left screen points), its colour and label, whether it is pinched (a click
-is pinching), its click count and which person's cursor holds it (a grab).
+A row says whose pointer it is, where it came from (source), which computer it is on, its mode (virtual overlay or
+the real system pointer), where it is now (top-left screen points), its colour and label, whether it is pinched (a
+click is pinching), its click count and which person's cursor holds it (a grab).
 
-Rows live in one SQLite file, <data_dir>/cursors.sqlite (data_dir: FREEFALL_DATA_DIR, else ~/.freefall).
-Writers are the finger tracker (cursors/fingers.py) and the AI act path (act/agent_cursor.py); readers
-are `python3 -I -m freefall.cursors read` and hands_free (server/hands.py).
+Rows live in one SQLite file: CURSOR_ROWS_FILE, else ~/.freefall/cursors.sqlite. Writers are the finger tracker
+(fingers.py) and the AI act path; readers are the cli (read, target) and the sync (sync.py).
 """
 
 from __future__ import annotations
@@ -42,18 +40,25 @@ CREATE TABLE IF NOT EXISTS cursor_rows (
 )
 """
 
+COLUMNS = ["id", "actor", "actor_kind", "source", "computer", "mode", "x", "y", "colour", "label",
+           "pinched", "clicks", "held_by"]
+UPSERT = (
+    f"INSERT INTO cursor_rows ({', '.join(COLUMNS)}, updated_at) VALUES ({', '.join('?' * (len(COLUMNS) + 1))}) "
+    "ON CONFLICT(id) DO UPDATE SET "
+    + ", ".join(f"{c}=excluded.{c}" for c in COLUMNS[1:])
+    + ", updated_at=excluded.updated_at"
+)
+
+# One colour per pointer, the same on every computer: the key (actor and finger) picks it by a fixed hash.
+PALETTE = ["#E8590C", "#1971C2", "#2F9E44", "#9C36B5", "#C2255C", "#0B7285", "#F08C00", "#5F3DC4"]
+
 
 def default_path() -> Path:
-    folder = os.environ.get("FREEFALL_DATA_DIR") or str(Path.home() / ".freefall")
-    return Path(folder) / FILE_NAME
+    return Path(os.environ.get("CURSOR_ROWS_FILE") or Path.home() / ".freefall" / FILE_NAME)
 
 
 def this_computer() -> str:
-    return platform.node() or "unknown-computer"
-
-
-# One colour per pointer, the same for every computer: the key (actor and finger) picks it by a fixed hash.
-PALETTE = ["#E8590C", "#1971C2", "#2F9E44", "#9C36B5", "#C2255C", "#0B7285", "#F08C00", "#5F3DC4"]
+    return os.environ.get("CURSOR_COMPUTER") or platform.node() or "unknown-computer"
 
 
 def colour_for(key: str) -> str:
@@ -78,16 +83,6 @@ def open_store(path: str | os.PathLike | None = None) -> sqlite3.Connection:
     return conn
 
 
-COLUMNS = ["id", "actor", "actor_kind", "source", "computer", "mode", "x", "y", "colour", "label",
-           "pinched", "clicks", "held_by"]
-UPSERT = (
-    f"INSERT INTO cursor_rows ({', '.join(COLUMNS)}, updated_at) VALUES ({', '.join('?' * (len(COLUMNS) + 1))}) "
-    "ON CONFLICT(id) DO UPDATE SET "
-    + ", ".join(f"{c}=excluded.{c}" for c in COLUMNS[1:])
-    + ", updated_at=excluded.updated_at"
-)
-
-
 def put_many(conn: sqlite3.Connection, rows: list[dict]) -> None:
     """Insert or replace cursor rows in one transaction. Each row holds the COLUMNS; updated_at is stamped here."""
     now = time.time()
@@ -107,16 +102,16 @@ def put(conn: sqlite3.Connection, row: dict) -> None:
 
 def move_held(conn: sqlite3.Connection, ai_id: str, x: float, y: float, holder: str | None) -> None:
     """Set where a held AI cursor is, and which person's cursor holds it (None releases it)."""
-    conn.execute(
-        "UPDATE cursor_rows SET x=?, y=?, held_by=?, updated_at=? WHERE id=?",
-        (x, y, holder, time.time(), ai_id),
-    )
-    conn.commit()
+    with conn:
+        conn.execute(
+            "UPDATE cursor_rows SET x=?, y=?, held_by=?, updated_at=? WHERE id=?",
+            (x, y, holder, time.time(), ai_id),
+        )
 
 
 def read(conn: sqlite3.Connection, actor: str | None = None, live_only: bool = False) -> list[dict]:
-    """Every cursor row (of one actor when `actor` is given), with age_s and live. `live_only` keeps
-    rows whose writer is still updating them."""
+    """Every cursor row (of one actor when `actor` is given), with age_s and live. `live_only` keeps rows whose
+    writer is still updating them."""
     sql = "SELECT * FROM cursor_rows"
     args: list = []
     if actor is not None:
@@ -139,10 +134,12 @@ def read(conn: sqlite3.Connection, actor: str | None = None, live_only: bool = F
 def newest_person_row(conn: sqlite3.Connection) -> dict | None:
     """The person's newest live cursor row: where "my cursor" or "where I'm pointing" is for an AI act.
     None when no person cursor is live (the act must then refuse, not guess a point)."""
+    # Only this computer's own rows: a remote row's point is in another computer's screen coordinates, so an act
+    # here must never aim at it.
     row = conn.execute(
-        "SELECT * FROM cursor_rows WHERE actor_kind='person' AND x IS NOT NULL AND updated_at >= ? "
+        "SELECT * FROM cursor_rows WHERE actor_kind='person' AND x IS NOT NULL AND updated_at >= ? AND computer = ? "
         "ORDER BY updated_at DESC LIMIT 1",
-        (time.time() - LIVE_S,),
+        (time.time() - LIVE_S, this_computer()),
     ).fetchone()
     if row is None:
         return None
