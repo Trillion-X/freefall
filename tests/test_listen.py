@@ -31,7 +31,7 @@ def fake_speaker(said=None):
     `said` collects each line spoken, in order."""
     spoken = said if said is not None else []
     return SimpleNamespace(
-        say=lambda text, voice=None: spoken.append(text),
+        say=lambda text, voice=None, clock=None: spoken.append(text),
         own_voice=lambda text: False,
         busy=False,
         speaking=False,
@@ -563,7 +563,7 @@ def test_the_route_rows_models_answer_out_loud_at_once_and_real_work_wakes_the_a
             async with app_session(h, tmp, "app") as (ws, s):
                 said = []
                 s.speaker = SimpleNamespace(
-                    say=lambda text, voice=None: said.append(text),
+                    say=lambda text, voice=None, clock=None: said.append(text),
                     speaking=False,
                     own_voice=lambda text: False,
                     busy=False,
