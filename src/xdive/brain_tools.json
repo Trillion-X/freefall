@@ -68,6 +68,20 @@
         "harness/dispatch-or-spawn.mjs"
       ]
     },
+    "guided-tours": {
+      "from": "registry",
+      "files": [
+        "do-work/tour.mjs",
+        "do-work/tours.mjs"
+      ]
+    },
+    "proactive-next-step": {
+      "from": "registry",
+      "files": [
+        "do-work/proactive-next-step.mjs",
+        "read-data/proactive-next-step.json"
+      ]
+    },
     "capture-the-screen": {
       "files": [
         "do-work/capture_the_screen/*.py"
