@@ -66,19 +66,32 @@ struct OverlayRootView: View {
 
     func local(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - origin.x, y: p.y - origin.y) }
 
+    /// Listening presents ONE unified, serene hazy silk-wave capsule on screen (never stacking a duplicate
+    /// floating orb above the listening wave). Other active/resting states show the single companion.
+    static func showsBuddyOrb(state: BuddyState, hasConfirm: Bool) -> Bool {
+        !(state == .listening && !hasConfirm)
+    }
+
     var body: some View {
         let pose = model.pose
         let tip = local(pose.tip)
         let center = CGPoint(x: tip.x + Theme.Buddy.tipToCenter.width, y: tip.y + Theme.Buddy.tipToCenter.height)
         let onThisScreen = CGRect(origin: .zero, size: size).insetBy(dx: -60, dy: -60).contains(tip)
+        let livingActive = model.state == .listening || model.state == .thinking || model.state == .working
+        let showOrb = Self.showsBuddyOrb(state: model.state, hasConfirm: model.confirm != nil)
+        let timelinePaused = Theme.Motion.reduce || !livingActive
+
         ZStack(alignment: .topLeading) {
             Color.clear
-            LivingPerimeterAuraView(
-                level: model.micLevel,
-                time: pose.time,
-                active: model.state == .listening,
-                hideForCapture: model.hideForCapture
-            )
+            TimelineView(.animation(paused: timelinePaused)) { _ in
+                let liveTime = Theme.Motion.reduce ? pose.time : BuddyModel.now
+                LivingPerimeterAuraView(
+                    level: model.micLevel,
+                    time: liveTime,
+                    active: model.state == .listening,
+                    hideForCapture: model.hideForCapture
+                )
+            }
             if !model.ink.isEmpty { InkLayer(inks: model.ink, origin: origin, time: pose.time) }
             if !model.visiblePlacedItems.isEmpty {
                 PlacedItemsLayer(items: model.visiblePlacedItems, origin: origin, size: size)
@@ -103,33 +116,40 @@ struct OverlayRootView: View {
                     .allowsHitTesting(false)
             }
             if model.visible && onThisScreen {
-                let livingActive = model.state == .listening || model.state == .thinking || model.state == .working
-                BuddyView(state: model.state, micLevel: model.micLevel, time: pose.time, breath: pose.breath,
-                          burst: model.burstStart.map { pose.time - $0 })
-                    .scaleEffect(pose.scale, anchor: UnitPoint(x: 16 / 28, y: 16 / 28))
-                    .rotationEffect(.degrees(pose.tilt), anchor: UnitPoint(x: 16 / 28, y: 16 / 28))
-                    .livingMaterialize(visible: model.visible, active: false)
-                    .position(x: tip.x - 3 + 14 + pose.shake, y: tip.y - 3 + 14)
-                    .allowsHitTesting(false)
-                if let b = model.bubble {
-                    let flip = center.x + 24 + 240 > size.width
-                    let w: CGFloat = 264, h: CGFloat = 140
-                    // Tail tip sits 16 pt from the body centre (bubble edge 24 pt).
-                    let x = flip ? center.x - 16 - w / 2 : center.x + 16 + w / 2
-                    SpeechBubble(bubble: b, time: pose.time, tailOnLeft: !flip)
-                        .livingMaterialize(visible: model.visible, active: livingActive)
-                        .frame(width: w, height: h, alignment: flip ? .trailing : .leading)
-                        .position(x: x, y: center.y)
-                        .allowsHitTesting(false)
+                TimelineView(.animation(paused: timelinePaused)) { _ in
+                    let liveTime = (Theme.Motion.reduce || timelinePaused) ? pose.time : BuddyModel.now
+                    ZStack(alignment: .topLeading) {
+                        Color.clear
+                        if showOrb {
+                            BuddyView(state: model.state, micLevel: model.micLevel, time: liveTime, breath: 0,
+                                      burst: model.burstStart.map { pose.time - $0 })
+                                .scaleEffect(pose.scale, anchor: UnitPoint(x: 16 / 28, y: 16 / 28))
+                                .rotationEffect(.degrees(pose.tilt), anchor: UnitPoint(x: 16 / 28, y: 16 / 28))
+                                .livingMaterialize(visible: model.visible, active: false)
+                                .position(x: tip.x - 3 + 14 + pose.shake, y: tip.y - 3 + 14)
+                                .allowsHitTesting(false)
+                        }
+                        if let b = model.bubble {
+                            let flip = center.x + 24 + 240 > size.width
+                            let w: CGFloat = 264, h: CGFloat = 140
+                            // Tail tip sits 16 pt from the body centre (bubble edge 24 pt).
+                            let x = flip ? center.x - 16 - w / 2 : center.x + 16 + w / 2
+                            SpeechBubble(bubble: b, time: pose.time, tailOnLeft: !flip)
+                                .livingMaterialize(visible: model.visible, active: livingActive)
+                                .frame(width: w, height: h, alignment: flip ? .trailing : .leading)
+                                .position(x: x, y: center.y)
+                                .allowsHitTesting(false)
+                        }
+                        // Unified listening pill floats directly at center; companion states position cleanly below orb.
+                        PillContent(model: model, time: model.confirm != nil ? pose.time : liveTime)
+                            .livingMaterialize(visible: model.visible, active: false)
+                            .background(GeometryReader { g in
+                                Color.clear.preference(key: PillFrameKey.self, value: g.frame(in: .named("overlay")))
+                            })
+                            .frame(width: 600, height: 60)
+                            .position(x: center.x, y: showOrb ? (center.y + Theme.Buddy.pillGap + 15) : center.y)
+                    }
                 }
-                // Pill: centred on the body centre, its centre 22 pt + half height below it.
-                PillContent(model: model, time: pose.time)
-                    .livingMaterialize(visible: model.visible, active: false)
-                    .background(GeometryReader { g in
-                        Color.clear.preference(key: PillFrameKey.self, value: g.frame(in: .named("overlay")))
-                    })
-                    .frame(width: 600, height: 60)
-                    .position(x: center.x, y: center.y + Theme.Buddy.pillGap + 15)
             }
         }
         .coordinateSpace(name: "overlay")
@@ -306,7 +326,7 @@ struct PillContent: View {
                 ConfirmPill(summary: c.summary, remaining: c.remaining(at: time), total: c.total, hovering: c.hoverStart != nil,
                             onApprove: { model.answerConfirm(true, source: $0) }, onCancel: { model.answerConfirm(false) })
                     .onHover { model.hoverConfirm($0) }
-            } else if model.state != .idle && !model.labelText.isEmpty {
+            } else if model.state == .listening || (model.state != .idle && !model.labelText.isEmpty) {
                 LabelPill(state: model.state, text: model.labelText, time: time, micLevel: model.micLevel, onStop: { model.onStop?() })
             } else if !model.seatLabel.isEmpty {
                 // The names of the AIs connected now: each AI's own name, never a state word.

@@ -43,7 +43,7 @@ extension OnboardingView {
     private var voiceOrbStage: some View {
         let paused = reduceMotion || isStatic
         return HStack(spacing: 18) {
-            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { ctx in
+            TimelineView(.animation(paused: paused)) { ctx in
                 let t = reduceMotion ? 0.0 : (isStatic ? 1.55 : ctx.date.timeIntervalSinceReferenceDate)
                 let rawMic = max(0.0, min(1.0, state.overlay.model.micLevel))
                 let ambient = reduceMotion ? 0.28 : (0.28 + 0.14 * (0.5 + 0.5 * sin(t * 1.65)))

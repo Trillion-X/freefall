@@ -123,9 +123,6 @@ public struct BuddyView: View {
             BuddyGlyph(state: state)
         }
         .frame(width: 32, height: 32)
-        .scaleEffect(1 + 0.03 * breath)
-        .offset(y: -1.2 * breath)
-        .animation(.easeInOut(duration: Theme.Duration.fast), value: state)
         .accessibilityHidden(true)
     }
 }
@@ -200,7 +197,7 @@ public struct LabelPill: View {
                     time: time,
                     reduceMotion: reduce
                 )
-                .frame(width: 72, height: 18)
+                .frame(width: 84, height: 22)
             } else {
                 Circle()
                     .fill(state.dot)
@@ -221,8 +218,8 @@ public struct LabelPill: View {
         }
         .padding(.leading, 10)
         .padding(.trailing, 5)
-        .frame(height: 28)
-        .modifier(LiquidOverlaySurface(shape: Capsule(), material: .ultraThinMaterial, radius: 14))
+        .frame(height: state == .listening ? 30 : 28)
+        .modifier(LiquidOverlaySurface(shape: Capsule(), material: .ultraThinMaterial, radius: state == .listening ? 15 : 14))
         .fixedSize()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("xdive, \(text)")

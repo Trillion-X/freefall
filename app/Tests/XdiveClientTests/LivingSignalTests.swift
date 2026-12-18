@@ -294,4 +294,57 @@ import Testing
         let silkWave = CenterWaveView(signal: [0.6, 0.4, 0.2], active: true, time: 1.2, ribbonCount: 14)
         #expect(silkWave.ribbonCount == 14)
     }
+
+    @Test func hazyBloomTokensAndDisplayRateSmootherEliminateStepJumps() {
+        #expect(LivingSignalTokens.outerHazeBlurRadius == 14.0)
+        #expect(LivingSignalTokens.midMistBlurRadius == 6.0)
+        #expect(LivingSignalTokens.wispCoreOpacityMin == 0.14)
+        #expect(LivingSignalTokens.wispCoreOpacityMax == 0.34)
+        #expect(LivingSignalTokens.wispStrokeWidthMin == 0.7)
+        #expect(LivingSignalTokens.wispStrokeWidthMax == 1.2)
+
+        let smoother = LivingSignalSmoother()
+        // First sample initializes immediately so static PNG shots are exact.
+        let s0 = smoother.sample(level: 0.12, bands: [0.1, 0.1, 0.1], active: false, now: 10.0, reduceMotion: false)
+        #expect(abs(s0.level - 0.12) < 1e-9)
+        #expect(s0.activeWeight == 0.0)
+
+        // Sudden spike to 1.0 + active == true must glide smoothly across 60fps frames (never snap in 1 frame).
+        var prev = s0
+        var maxStep = 0.0
+        for step in 1...24 {
+            let now = 10.0 + Double(step) * (1.0 / 60.0)
+            let cur = smoother.sample(level: 1.0, bands: [1.0, 0.9, 0.8], active: true, now: now, reduceMotion: false)
+            #expect(cur.level >= prev.level)
+            #expect(cur.activeWeight > prev.activeWeight)
+            maxStep = max(maxStep, cur.level - prev.level)
+            prev = cur
+        }
+        #expect(maxStep < 0.25, "60fps smoothed level must glide without jarring single-frame jump, got \(maxStep)")
+        #expect(prev.level > 0.85, "smoothed level should converge smoothly within ~400ms")
+        #expect(prev.activeWeight > 0.85, "activeWeight should bloom smoothly within ~400ms")
+
+        // Reduce motion bypasses smoothing drift deterministically.
+        let reduced = smoother.sample(level: 0.42, bands: [0.4, 0.3, 0.2], active: true, now: 20.0, reduceMotion: true)
+        #expect(abs(reduced.level - 0.42) < 1e-9)
+        #expect(reduced.activeWeight == 1.0)
+    }
+
+    @Test func listeningHidesDuplicateBuddyOrbAndMicEnvelopeGlidesWithoutDeadband() {
+        #expect(OverlayRootView.showsBuddyOrb(state: .listening, hasConfirm: false) == false)
+        #expect(OverlayRootView.showsBuddyOrb(state: .working, hasConfirm: false) == true)
+        #expect(OverlayRootView.showsBuddyOrb(state: .thinking, hasConfirm: false) == true)
+        #expect(OverlayRootView.showsBuddyOrb(state: .waiting, hasConfirm: true) == true)
+        #expect(OverlayRootView.showsBuddyOrb(state: .idle, hasConfirm: false) == true)
+
+        let model = BuddyModel()
+        model.setMicLevel(0.8)
+        var prev = model.micLevel
+        for i in 1...15 {
+            model.advance(pointer: .zero, now: 100.0 + Double(i) * (1.0 / 60.0))
+            #expect(model.micLevel > prev)
+            prev = model.micLevel
+        }
+        #expect(prev > 0.5 && prev < 0.8)
+    }
 }
