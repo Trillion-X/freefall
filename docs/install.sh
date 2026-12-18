@@ -5,7 +5,7 @@
 #
 # macOS 14+: downloads Freefall-macOS.dmg from the latest release of
 # https://github.com/walidboulanouar/freefall, checks it against SHA256SUMS from the same release, copies
-# Freefall.app to /Applications (or ~/Applications when /Applications is not
+# xdive.app to /Applications (or ~/Applications when /Applications is not
 # writable), clears the download quarantine flag on that app only, and opens it.
 # Linux: puts the AppImage in ~/.local/bin/freefall after the same check.
 # Windows: prints the MSI link.
@@ -14,7 +14,7 @@
 # anything is mounted or installed. It never uses sudo.
 #
 # Optional settings (environment):
-#   FREEFALL_INSTALL_DIR   where Freefall.app (macOS) or freefall (Linux) goes
+#   FREEFALL_INSTALL_DIR   where xdive.app (macOS) or freefall (Linux) goes
 #   FREEFALL_NO_OPEN=1     do not open the app when done
 #   FREEFALL_RELEASE_URL   fetch release files from here instead (mirrors, tests)
 #   FREEFALL_OS, FREEFALL_ARCH   override uname (tests)
@@ -114,30 +114,30 @@ install_macos() {
   mkdir "$MNT"
   hdiutil attach -nobrowse -readonly -noautoopen -quiet -mountpoint "$MNT" "$TMP/$DMG_NAME" \
     || fail "could not open $DMG_NAME"
-  [ -d "$MNT/Freefall.app" ] || fail "Freefall.app is not in $DMG_NAME"
+  [ -d "$MNT/xdive.app" ] || fail "xdive.app is not in $DMG_NAME"
 
   mkdir -p "$DEST" || fail "cannot create $DEST"
   [ -w "$DEST" ] || fail "cannot write to $DEST"
-  STAGE="$DEST/.Freefall.app.installing"
+  STAGE="$DEST/.xdive.app.installing"
   rm -rf "$STAGE"
-  ditto "$MNT/Freefall.app" "$STAGE" || fail "could not copy Freefall.app to $DEST"
+  ditto "$MNT/xdive.app" "$STAGE" || fail "could not copy xdive.app to $DEST"
   hdiutil detach -quiet "$MNT" >/dev/null 2>&1 || hdiutil detach -force -quiet "$MNT" >/dev/null 2>&1 || true
   MNT=""
 
-  if [ -e "$DEST/Freefall.app" ]; then
-    rm -rf "$DEST/Freefall.app" || fail "could not replace $DEST/Freefall.app"
+  if [ -e "$DEST/xdive.app" ]; then
+    rm -rf "$DEST/xdive.app" || fail "could not replace $DEST/xdive.app"
   fi
-  mv "$STAGE" "$DEST/Freefall.app" || fail "could not move Freefall.app into $DEST"
+  mv "$STAGE" "$DEST/xdive.app" || fail "could not move xdive.app into $DEST"
   STAGE=""
   # Only this app, and only after its checksum matched.
-  xattr -dr com.apple.quarantine "$DEST/Freefall.app" 2>/dev/null || true
-  say "Installed $DEST/Freefall.app"
+  xattr -dr com.apple.quarantine "$DEST/xdive.app" 2>/dev/null || true
+  say "Installed $DEST/xdive.app"
 
   if pgrep -x Freefall >/dev/null 2>&1; then
     say "xdive is running: quit it from the menu bar and open it again to use this version."
   fi
   if [ "${FREEFALL_NO_OPEN:-0}" != 1 ]; then
-    open "$DEST/Freefall.app" || say "Open it from $DEST."
+    open "$DEST/xdive.app" || say "Open it from $DEST."
   fi
 }
 

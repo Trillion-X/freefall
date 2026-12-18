@@ -142,12 +142,12 @@ def _say_lines_never_reach_this_computers_speakers(monkeypatch: pytest.MonkeyPat
 
 @pytest.fixture(autouse=True)
 def _no_installed_freefall_app(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
-    """`freefall doctor` looks for Freefall.app and its readiness.json: each test
+    """`freefall doctor` looks for xdive.app and its readiness.json: each test
     sees an empty home and no /Applications copy, never this computer's."""
     from freefall import app_status
 
     home = tmp_path_factory.mktemp("app-home")
-    monkeypatch.setattr(app_status, "APP_PLACES", (home / "Applications/Freefall.app",))
+    monkeypatch.setattr(app_status, "APP_PLACES", (home / "Applications/xdive.app",))
     real_check = app_status.check
     monkeypatch.setattr(app_status, "check", lambda home_=None, now=None: real_check(home_ or home, now))
 
