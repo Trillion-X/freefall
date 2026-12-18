@@ -6,10 +6,12 @@
   clean_transcript(text)    drops the non-speech tags speech-to-text writes for
                             noise ("[BLANK_AUDIO]", "(coughing)", "[gunshot]", "♪")
   is_stop(text)             True when the whole utterance is a stop word
-                            ("stop", "arrête", "توقف" ...): the session stops
-                            the running task instead of starting a new one
+                            ("stop", "arrête", "توقف" ...), or a short line
+                            (at most 6 words) ends in one ("Okay, that's stop
+                            now"): the session stops the running task instead
+                            of starting a new one
 
-Stop words are whole utterances only, so "stop the timer" stays a task.
+"stop the timer" stays a task: the stop word is not at the end.
 """
 
 from __future__ import annotations
@@ -66,6 +68,31 @@ _LEAD = re.compile(rf"^(?:(?:{_POLITE})\s+)+")
 _TRAIL = re.compile(rf"(?:\s+(?:{_POLITE}))+$")
 
 
+# A short line whose last words are a stop phrase is a stop command ("Okay, that's stop now"). Longer lines, questions
+# and negated or descriptive uses are not: "how do I stop the leak", "don't stop", "the timer should stop".
+_TAIL_MAX_WORDS = 6
+_QUESTION_START = {"how", "why", "what", "when", "where", "which", "who", "should", "tell"}
+_BEFORE_NOT_A_COMMAND = {
+    "don't", "dont", "not", "never", "no", "won't", "wont", "can't", "cant", "cannot", "shouldn't", "shouldnt",
+    "didn't", "didnt", "isn't", "isnt", "aren't", "arent", "should", "would", "could", "might", "may",
+}
+_STOP_PHRASES = sorted({tuple(p.split()) for p in _STOP_WORDS if p}, key=len, reverse=True)
+
+
+def _ends_with_stop(words: list[str]) -> bool:
+    if not words or len(words) > _TAIL_MAX_WORDS or words[0] in _QUESTION_START:
+        return False
+    for phrase in _STOP_PHRASES:
+        n = len(phrase)
+        if n > len(words) or tuple(words[-n:]) != phrase:
+            continue
+        before = words[:-n]
+        if before and (before[-1] in _BEFORE_NOT_A_COMMAND or before[-2:] == ["do", "not"]):
+            continue
+        return True
+    return False
+
+
 def is_stop(text: str) -> bool:
     s = _norm(clean_transcript(text))
     s = _TRAIL.sub("", _LEAD.sub("", s)).strip()
@@ -73,4 +100,7 @@ def is_stop(text: str) -> bool:
         return True
     # "stop, stop" / "arrête arrête"
     parts = s.split()
-    return len(parts) in (2, 3) and len(set(parts)) == 1 and parts[0] in _STOP_WORDS
+    if len(parts) in (2, 3) and len(set(parts)) == 1 and parts[0] in _STOP_WORDS:
+        return True
+    # a short line ending in a stop phrase: "Okay, that's stop now"
+    return _ends_with_stop(parts)
