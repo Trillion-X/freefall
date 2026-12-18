@@ -38,7 +38,7 @@
 //      (speedAt below): a seat's own row, its groups' rows, then everyone's row, then its voice row, then 1. A line is
 //      stretched with the pitch kept (ffmpeg atempo), never resampled, so 0.5x and 2.75x sound like the same voice.
 import { execFile, spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -73,7 +73,17 @@ const SPEECH = JSON.parse(readFileSync(new URL('../../src/freefall/hearing.json'
 const homeFile = file => file.replace(/^~(?=$|\/)/, os.homedir());
 const readJson = (file, fallback) => { try { return JSON.parse(readFileSync(homeFile(file), 'utf8')); } catch { return fallback; } };
 const seatPath = name => `speech.seat.${name}`;
+// The one writer of the speed rows (menu bar, spoken commands and the GET reads all use these routes).
+const readSpeedRows = () => readJson(SPEECH.rows_file, {}).rows ?? {};
+function writeRows(rows) {
+  const file = homeFile(SPEECH.rows_file);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(`${file}.tmp`, `${JSON.stringify({ rows }, null, 2)}\n`);
+  renameSync(`${file}.tmp`, file);
+}
 const seatOf = voiceId => Object.values(readJson(SPEECH.seats_file, {})).find(seat => seat?.voice === voiceId) ?? null;
+// The speed of a voice's own row (the lowest level of speedAt); null when the row is not offered.
+const voiceSpeedOf = async voiceId => (voiceId ? Number((await currentRows()).find(row => row.id === voiceId)?.speed) || null : null);
 const voiceOfSeat = name => Object.values(readJson(SPEECH.seats_file, {})).find(seat => seat?.name === name)?.voice ?? null;
 // A group path and every group it sits in, nearest first: speech.group.a.b gives speech.group.a.b, then speech.group.a.
 const groupPaths = group => {
@@ -94,6 +104,25 @@ export function speedAt(p, voiceSpeed = null) {
     if (s !== null) return s;
   }
   return voiceSpeed ?? 1;
+}
+// The made length at a native speed, as a ratio of its length at speed 1 (speech_speed.native.duration_ratio, measured;
+// linear between the measured points).
+export function durationRatioAt(native) {
+  const points = SPEECH.native?.duration_ratio ?? [];
+  if (native === null || points.length === 0) return 1;
+  for (let i = 1; i < points.length; i += 1) {
+    const [x0, y0] = points[i - 1], [x1, y1] = points[i];
+    if (native <= x1) return y0 + (y1 - y0) * (native - x0) / (x1 - x0);
+  }
+  return points[points.length - 1][1];
+}
+// The model's own speed (Kokoro's speed argument) for a speed inside its natural range; outside it, the range's edge, and the
+// pitch-kept stretch takes the rest. null when the model's own speed is not used (speed 1, or no native range).
+export function nativeFor(speed) {
+  const range = SPEECH.native;
+  if (!range || speed === 1 || settings.native_speed?.supported !== true) return null; // the speech program must read it
+  const value = Math.min(range.max, Math.max(range.min, speed));
+  return value === 1 ? null : value;
 }
 // ffmpeg atempo takes any stage from 0.5 to 100; each stage here is 0.5 to 2, the range that keeps speech clean, and
 // stages are chained until the whole factor is reached, so any positive speed is one call.
@@ -187,25 +216,29 @@ async function makeSound(text, asked) {
   keepWarm = WARM.has(engineFor(row, settings)?.id);
   const out = path.join(SOUNDS, `line-${process.pid}-${++made}.wav`);
   const person = { chosen: row.id, voices: list, speed: null };
+  // The seat's speed (speedAt). The model's own speed takes the part inside its natural range (speech_speed.native, data);
+  // the rest is the pitch-kept stretch. The made line is then `speed / rest` long.
+  const seat = seatOf(row.id)?.name ?? null;
+  const speed = speedAt(seat ? seatPath(seat) : 'speech', Number(row.speed) || null);
+  const native = nativeFor(speed);
   let answer;
   try {
-    answer = await sayHere({ text, voice: row.id, out }, { settings, ask: request => speaker().ask(request), person, allowFallback: false });
+    answer = await sayHere({ text, voice: row.id, out, native_speed: native }, { settings, ask: request => speaker().ask(request), person, allowFallback: false });
   } catch (error) {
     warm?.close(); warm = null; // a program that failed a line is not reused
     rmSync(out, { force: true });
     throw error;
   }
-  // The line is made at its natural pace, then stretched with the pitch kept to its seat's speed (speedAt).
-  const seat = seatOf(row.id)?.name ?? null;
-  const speed = speedAt(seat ? seatPath(seat) : 'speech', Number(row.speed) || null);
+  // The stretch takes what the model's native speed did not: speed times the made length's ratio for that native speed.
+  const rest = native === null ? speed : speed * durationRatioAt(native);
   let played = out;
   try {
-    if (speed !== 1) { played = await stretch(out, speed); rmSync(out, { force: true }); }
+    if (rest !== 1) { played = await stretch(out, rest); rmSync(out, { force: true }); }
   } catch (error) {
     rmSync(out, { force: true });
     throw error;
   }
-  return { out: played, voice: answer.voice, seconds: answer.seconds == null ? undefined : answer.seconds / speed, took_seconds: answer.took_seconds, speed };
+  return { out: played, voice: answer.voice, seconds: answer.seconds == null ? undefined : answer.seconds / rest, took_seconds: answer.took_seconds, speed };
 }
 
 // Lines play in the order they were asked; `stop` ends the one playing and drops the rest.
@@ -292,9 +325,45 @@ http.createServer(async (request, response) => {
     if (request.method === 'GET' && request.url.startsWith('/v1/audio/speed?')) {
       const p = new URL(request.url, 'http://127.0.0.1').searchParams.get('path') ?? 'speech';
       if (p !== 'speech' && !p.startsWith('speech.')) throw Object.assign(new Error(`path ${p} is not a speech path`), { status: 400 });
-      const voice = p.startsWith('speech.seat.') ? voiceOfSeat(p.slice('speech.seat.'.length)) : null;
-      const voiceSpeed = voice ? Number((await currentRows()).find(row => row.id === voice)?.speed) || null : null;
-      return reply(response, 200, { path: p, speed: speedAt(p, voiceSpeed) });
+      const seatName = p.startsWith('speech.seat.') ? p.slice('speech.seat.'.length) : null;
+      return reply(response, 200, { path: p, speed: speedAt(p, seatName ? await voiceSpeedOf(voiceOfSeat(seatName)) : null) });
+    }
+    // GET /v1/audio/speech-rows -> every seat and group with the speed it has now (the menu bar reads this).
+    if (route === 'GET /v1/audio/speech-rows') {
+      const rows = readSpeedRows();
+      const named = Object.values(readJson(SPEECH.seats_file, {})).filter(seat => seat?.name);
+      const seats = await Promise.all(named.map(async seat => {
+        const path_ = seatPath(seat.name);
+        return { name: seat.name, path: path_, speed: speedAt(path_, await voiceSpeedOf(seat.voice)), group: rows[path_]?.group ?? null };
+      }));
+      const groups = [...new Set([...Object.keys(rows).filter(key => key.startsWith('speech.group.')), ...seats.map(seat => seat.group).filter(Boolean)])];
+      return reply(response, 200, { everyone: speedAt('speech'), step: SPEECH.step, seats, groups: groups.map(group => ({ path: group, speed: speedAt(group) })) });
+    }
+    // POST /v1/audio/speed/set {path, op: faster|slower|set|reset|join|leave, value?, group?} -> {path, speed, group}: writes the row.
+    if (route === 'POST /v1/audio/speed/set') {
+      const input = await body(request);
+      const target = String(input.path ?? '');
+      if (!(target === 'speech' || target.startsWith('speech.seat.') || target.startsWith('speech.group.'))) throw Object.assign(new Error(`path ${target} is not a speech path`), { status: 400 });
+      const rows = readSpeedRows();
+      if (input.op === 'join') {
+        if (!target.startsWith('speech.seat.') || !String(input.group ?? '').startsWith('speech.group.')) throw Object.assign(new Error('join names a seat and a group path'), { status: 400 });
+        rows[target] = { ...(rows[target] ?? {}), group: input.group };
+      } else if (input.op === 'leave') {
+        const { group: _left, ...kept } = rows[target] ?? {};
+        rows[target] = kept;
+      } else if (input.op === 'reset') {
+        const { speed: _dropped, ...kept } = rows[target] ?? {};
+        rows[target] = kept;
+      } else {
+        const seatName = target.startsWith('speech.seat.') ? target.slice('speech.seat.'.length) : null;
+        const current = speedAt(target, seatName ? await voiceSpeedOf(voiceOfSeat(seatName)) : null);
+        const next = input.op === 'set' ? Number(input.value) : input.op === 'faster' ? current * SPEECH.step : input.op === 'slower' ? current / SPEECH.step : NaN;
+        if (!(Number.isFinite(next) && next > 0)) throw Object.assign(new Error(`a speed must be a positive number; ${input.value ?? input.op} is not one`), { status: 400 });
+        rows[target] = { ...(rows[target] ?? {}), speed: Math.round(next * 1e6) / 1e6 };
+      }
+      writeRows(rows);
+      const seatName = target.startsWith('speech.seat.') ? target.slice('speech.seat.'.length) : null;
+      return reply(response, 200, { path: target, speed: speedAt(target, seatName ? await voiceSpeedOf(voiceOfSeat(seatName)) : null), group: rows[target]?.group ?? null });
     }
     if (route === 'GET /v1/audio/voices') {
       const list = await currentRows();

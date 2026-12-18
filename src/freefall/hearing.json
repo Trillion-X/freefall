@@ -6,6 +6,7 @@
   "speech_speed": {
     "about": "Speaking speed for each seat, group or everyone (V51, the owner's request of Dec 17 2026 11:58 PM CST and rule of Dec 18 12:05 AM CST: no ceiling or floor, any positive speed). The rows are the file rows_file (keyed by path: speech.seat.NAME, speech.group.A.B, speech); a seat's speed is its nearest explicit row (tools/voice-local-server/serve.mjs speedAt). A spoken command changes a row by `step` (faster multiplies, slower divides; each value is a number, never a range). Words here are matched in src/freefall/audio/speech_speed.py; reply_* are said back in the seat's own voice.",
     "step": 1.25,
+    "native": {"about": "The range of speed the speech model makes natively (Kokoro's own speed argument, pitch natural); a speed outside it takes its nearest edge natively and the pitch-kept stretch for the rest. Measured in the V51 proof (Calendar row record:calendar-task:voice-plan:v51-speaking-speed-is-data-at-every-level).", "min": 0.5, "max": 2.0, "duration_ratio": [[0.5, 2.035], [0.75, 1.379], [1, 1], [1.25, 0.875], [1.5, 0.754], [2, 0.631]], "duration_ratio_about": "Made length divided by the length at speed 1, for the same sentence, measured Dec 18 2026 00:49 CST on the registry speech tool: the native speed alone is not proportional (native 2 shortens 4.91 s to 3.10 s), so the stretch takes speed times this ratio and the total is exact."},
     "rows_file": "~/.config/freefall/speech-speed.json",
     "seats_file": "~/.config/freefall/seats.json",
     "seat_names_file": "~/.config/freefall/seat-names.json",
