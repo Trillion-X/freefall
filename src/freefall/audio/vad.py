@@ -246,7 +246,7 @@ def silero_from_row(row: dict | None, rate: int = 24_000) -> SileroGate | None:
     if _SILERO_SESSION is None:
         import onnxruntime as ort
 
-        from .turn import _cached
+        from .turn_tools import _cached
 
         path = _cached(entry["model"], entry["file"], entry["revision"])
         _SILERO_SESSION = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])

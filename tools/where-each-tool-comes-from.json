@@ -44,6 +44,34 @@
       ],
       "module_requests": "relative"
     },
+    "decide-when-a-person-finished-talking": {
+      "at": "tools/decide-when-a-person-finished-talking",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/decide-when-a-person-finished-talking",
+        "commit": "c57e874e5ddf84701ca469fb38ba6ec6d7c5e705"
+      },
+      "synced": true,
+      "copied_at_commit": "c57e874e5ddf84701ca469fb38ba6ec6d7c5e705",
+      "copied_at_files_blake3": "42e5f40fe96a055c7c92c6e182a81308339f538745fe25fad14e52b5fe260cfb",
+      "closure_blake3": "42842537a612bb1d978c57270f305a0973c973bae19fb444d2476d6473152aee",
+      "needs_tools": [],
+      "files": {
+        "README.md": "86a3fd27f26bde17d32013620c1876c25147d8de908cbfdbd7c776a091a5949a",
+        "do-work/__pycache__/early_transcript.cpython-310.pyc": "88b3cb9b2ec86b37be793f7bd0eba63e985d370d327287072bd0c67826001eda",
+        "do-work/__pycache__/end_of_turn.cpython-310.pyc": "d6f7bcc14926dab6af9d1aeb478f59f0bcffd76f57f3044e8e86029b5aa812ee",
+        "do-work/__pycache__/line_join.cpython-310.pyc": "c4d71235ad0dd516da42a591cd5cc62c766f235cee2079ce495e15b0a4d59af3",
+        "do-work/early_transcript.py": "5e938360ac9fc3d18fbd9543bfce2468e6baf66b7132246bf6d1d6fe57ae5820",
+        "do-work/end_of_turn.py": "329779fed47ada326c19b5b79c16a7da982207ce8f8bca63262100843d37a909",
+        "do-work/line_join.py": "a69017d676fffa0684377768b7cfecb946509123d073a49758b8d808b528f4bf"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/decide-when-a-person-finished-talking"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
     "know-who-is-in-this": {
       "at": "tools/know-who-is-in-this",
       "from": {

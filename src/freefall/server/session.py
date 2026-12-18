@@ -30,7 +30,7 @@ from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_
 from ..audio import speech_speed
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
-from ..audio.line_join import LineJoin
+from ..audio.turn_tools import LineJoin
 from ..audio.output_device import output_transport
 from ..audio.speech_check import speech_share
 from ..audio import voice_gate
