@@ -139,6 +139,32 @@
       },
       "executable_files": [],
       "module_requests": "relative"
+    },
+    "read-the-newest-seeds-about-a-subject": {
+      "at": "tools/read-the-newest-seeds-about-a-subject",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/read-the-newest-seeds-about-a-subject",
+        "commit": "45c73fa7e82d77767343cf7faad5c393f60f5854"
+      },
+      "synced": true,
+      "copied_at_commit": "45c73fa7e82d77767343cf7faad5c393f60f5854",
+      "copied_at_files_blake3": "775f392ce2f4f0e2b26bab6653c9786936856cb62442cb8ac7cb4f273f67b06a",
+      "closure_blake3": "da3d6256969c788a1309a0c2f9312c5e159d40e57478924bcf6171a87312fe10",
+      "needs_tools": [],
+      "files": {
+        "README.md": "62f8bf5f7b662c078aa2ead5478c25b23babf4c8e658ab088f1aa476fe65825e",
+        "do-work/read-seeds.py": "754d794607f6dc18e10ad8b82ae14072ab5b47ad62f3c67949a39f0f8ec44ffe",
+        "read-data/seed_citations.py": "08505aae1d26f4ef1859b704d662716720813a76bd3bd666244e3dc9ba06fb25",
+        "test/test_seed_citations.py": "ee613607fa4a8f3c9b3f84d38b56c29fb53dbb6fa13bd893bec511c69aeda439",
+        "what-this-tool-does-and-how-to-run-it.json": "7831083aacfb62e65fcb32308332581cbad051684f4bdb5b928d36b737cf6a1e"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/read-the-newest-seeds-about-a-subject"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
     }
   },
   "module_requests": "relative",
