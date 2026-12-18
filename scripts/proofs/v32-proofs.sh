@@ -38,7 +38,7 @@ WAIT=${V32_WAIT_S:-180}
 stamp() { date '+%H:%M:%S %Z'; }
 
 usage() {
-    echo "usage: sh scripts/proofs/v32-proofs.sh p1|p2|p3|p4|dry|g1|g2|g3|g4|u1"
+    echo "usage: sh scripts/proofs/v32-proofs.sh p1|p2|p3|p4|p5|dry|g1|g2|g3|g4|u1"
     echo "  p1-p4 and dry run on this Mac with fixture actors; g1-g4 and u1 need the installed build and the person."
     exit 2
 }
@@ -64,10 +64,10 @@ fresh_work() {
         ACTORS="$WORK/actors.json"
         cat > "$ACTORS" <<EOF
 [
- {"name": "Ada", "chat": "chat-a", "computer": "this Mac", "route": ["sh", "$ROUTE", "Ada"]},
- {"name": "Bo", "chat": "chat-b", "computer": "this Mac", "route": ["sh", "$ROUTE", "Bo"]},
- {"name": "Cy", "chat": "chat-c", "computer": "this Mac", "route": ["sh", "$ROUTE", "Cy"]},
- {"name": "Dee", "chat": "chat-d", "computer": "this Mac", "route": ["freefall-v32-no-such-route"]}
+ {"name": "Ada", "chat": "chat-a", "computer": "this Mac", "working_on": "editing the Premiere Pro timeline for the launch video", "route": ["sh", "$ROUTE", "Ada"]},
+ {"name": "Bo", "chat": "chat-b", "computer": "this Mac", "working_on": "writing release notes", "route": ["sh", "$ROUTE", "Bo"]},
+ {"name": "Cy", "chat": "chat-c", "computer": "this Mac", "working_on": "building title animations in motion graphics", "route": ["sh", "$ROUTE", "Cy"]},
+ {"name": "Dee", "chat": "chat-d", "computer": "this Mac", "working_on": "reviewing the billing code", "route": ["freefall-v32-no-such-route"]}
 ]
 EOF
     fi
@@ -155,44 +155,96 @@ p2() {
     fi
 }
 
-p3() {
+# The real brain (freefall serve) on the fixture actors: its own data folder, its fan-out rows in it. The brain reads its
+# actor rows from FREEFALL_ACTORS_FILE (the fixtures), never from the AI sessions on this computer.
+BRAIN_PORT=${V32_BRAIN_PORT:-8797}
+
+brain_up() {
     fresh_work
-    echo "P3 a hand-out to every live AI ($(stamp))"
-    printf '%s\n' '["task for Ada", "task for Bo", "task for Cy"]' > "$WORK/tasks.json"
-    fan hand-out "$WORK/tasks.json" > "$WORK/hand.out" 2>&1
-    rc=$?
+    DATAD="$WORK/data"
+    ANS="$DATAD/fan-out/answers.jsonl"
+    mkdir -p "$DATAD"
+    # A port something else already answers on would be a different server: refuse it rather than talk to it.
+    if nc -z 127.0.0.1 "$BRAIN_PORT" 2>/dev/null; then
+        echo "port $BRAIN_PORT already answers on this computer (another process); set V32_BRAIN_PORT to a free port"
+        return 1
+    fi
+    FREEFALL_ACTORS_FILE="$ACTORS" FREEFALL_DATA_DIR="$DATAD" \
+        uv run --quiet --project "$REPO" --extra local-stt freefall serve --port "$BRAIN_PORT" > "$WORK/brain.log" 2>&1 &
+    BRAIN=$!
+    end=$(($(date +%s) + 90))
+    until nc -z 127.0.0.1 "$BRAIN_PORT" 2>/dev/null; do
+        if [ "$(date +%s)" -ge "$end" ] || ! kill -0 "$BRAIN" 2>/dev/null; then
+            echo "the brain did not start: $(tail -3 "$WORK/brain.log")"
+            return 1
+        fi
+        sleep 1
+    done
+    echo "brain up on port $BRAIN_PORT (pid $BRAIN), data folder $DATAD, fixture actor rows $ACTORS"
+}
+
+brain_down() {
+    kill "$BRAIN" 2>/dev/null
+    wait "$BRAIN" 2>/dev/null
+}
+
+# brain_say WAIT LINE...: types each line to the brain and prints its error events, then waits WAIT seconds.
+brain_say() {
+    uv run --quiet --with websockets==15.0.1 python -I "$HERE/brain_client.py" "ws://127.0.0.1:$BRAIN_PORT/v1/session" "$@"
+}
+
+p3() {
+    echo "P3 a hand-out to every live AI, through the real brain ($(stamp))"
+    if ! brain_up; then verdict 1 p3 "the brain did not start"; return 1; fi
+    brain_say 6 "hand out: task for Ada | task for Bo | task for Cy" > "$WORK/hand.out" 2>&1
     readback
     tasks=$(count_kind task)
     names=$(actors_of task | sort | tr '\n' ' ')
     dee=$(grep -c '"actor": "Dee"' "$ANS" || true)
-    echo "P3 facts: exit $rc; task rows $tasks; actors $names; rows for Dee (no route on this Mac): $dee"
     before=$(wc -l < "$ANS" | tr -d ' ')
-    printf '%s\n' '["a", "b", "c", "d"]' > "$WORK/bad.json"
-    fan hand-out "$WORK/bad.json" > "$WORK/refuse.out" 2>&1
-    refuse_rc=$?
+    brain_say 3 "hand out: task a | task b | task c | task d" > "$WORK/refuse.out" 2>&1
     after=$(wc -l < "$ANS" | tr -d ' ')
-    echo "P3 refusal, four tasks for three live AIs: exit $refuse_rc; rows before $before, after $after; message: $(tail -1 "$WORK/refuse.out")"
-    if [ "$rc" -eq 0 ] && [ "$tasks" -eq 3 ] && [ "$names" = "Ada Bo Cy " ] && [ "$dee" -eq 0 ] \
-        && [ "$refuse_rc" -ne 0 ] && [ "$before" -eq "$after" ]; then
-        verdict 0 p3 "three task rows, one per live AI; the four-task hand-out was refused and wrote nothing"
+    refused=$(grep -c '"code": "hand_out_refused"' "$WORK/refuse.out" || true)
+    brain_down
+    echo "P3 facts: task rows $tasks; actors $names; rows for Dee (no route on this Mac): $dee"
+    echo "P3 refusal, four tasks for three live AIs: refusal events $refused; rows before $before, after $after; message: $(grep -o '"message": "[^"]*"' "$WORK/refuse.out" | head -1)"
+    if [ "$tasks" -eq 3 ] && [ "$names" = "Ada Bo Cy " ] && [ "$dee" -eq 0 ] \
+        && [ "$refused" -ge 1 ] && [ "$before" -eq "$after" ]; then
+        verdict 0 p3 "the real brain made three task rows, one per live AI; the four-task hand-out was refused and wrote nothing"
     else
         verdict 1 p3 "the rows read above do not show one task per live AI with a refused mismatch"
     fi
 }
 
 p4() {
-    fresh_work
-    echo "P4 milliseconds per actor ($(stamp))"
-    fan ask "Ada, Bo, Cy, SLOW check" > "$WORK/ms.out" 2>&1
+    echo "P4 milliseconds per actor, through the real brain ($(stamp))"
+    if ! brain_up; then verdict 1 p4 "the brain did not start"; return 1; fi
+    brain_say 12 "Ada, Bo, Cy, SLOW check" > "$WORK/ms.out" 2>&1
+    brain_down
     readback
     per=$(grep '"kind": "answer"' "$ANS" | sed -n 's/.*"actor": "\([^"]*\)".*"ms": \([0-9]*\).*/\1=\2 ms/p' | tr '\n' ' ')
     echo "P4 facts: per actor: $per"
     n=$(answered_of answer)
     numeric=$(grep '"kind": "answer"' "$ANS" | grep -c '"ms": [0-9]' || true)
     if [ "$n" -eq 3 ] && [ "$numeric" -eq 3 ]; then
-        verdict 0 p4 "three actors, each with its own ms: $per"
+        verdict 0 p4 "the real brain answered three actors, each with its own ms: $per"
     else
         verdict 1 p4 "the rows read above do not give a numeric ms for each of the three actors"
+    fi
+}
+
+p5() {
+    echo "P5 one unaddressed spoken line reaches the AIs whose work it fits, through the real brain ($(stamp))"
+    if ! brain_up; then verdict 1 p5 "the brain did not start"; return 1; fi
+    brain_say 8 "spoken:hey I want you to add a title card to the Premiere timeline" > "$WORK/say.out" 2>&1
+    brain_down
+    readback
+    got=$(actors_of answer | sort | tr '\n' ' ')
+    echo "P5 facts: answer rows for: $got (Ada works on the Premiere timeline, Cy on title animations, Bo and Dee do not fit)"
+    if [ "$got" = "Ada Cy " ]; then
+        verdict 0 p5 "the line reached Ada and Cy, the two AIs whose work it fits, and no other"
+    else
+        verdict 1 p5 "the rows read above do not show the line reaching exactly the fitting AIs"
     fi
 }
 
@@ -340,6 +392,7 @@ case "${1:-}" in
     p2) p2 ;;
     p3) p3 ;;
     p4) p4 ;;
+    p5) p5 ;;
     dry) dry ;;
     g1) g1 ;;
     g2) g2 ;;

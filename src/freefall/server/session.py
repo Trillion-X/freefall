@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+import os
 import struct
 import sys
 import time
@@ -22,7 +23,7 @@ from ..audio import local_speech
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.speak import Speaker
-from . import answer, first_response
+from . import answer, fan_out, first_response
 from .conversation import PLANNER_NAME, Conversation, audio_identity
 from .mic import RESUME_PHRASES, Mic
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
@@ -286,6 +287,9 @@ class Session:
         self.hearing = hearing
         self.local = ws is None
         self.cfg = cfg
+        # The actor rows the fan-out reaches (the Hub sets this); its answer, task and stop rows go to the data folder.
+        self.fan_rows = lambda: []
+        self.fan_sink = fan_out.file_sink(os.path.join(os.path.expanduser(cfg.data_dir), "fan-out", "answers.jsonl"))
         self.id = "s_" + uuid.uuid4().hex
         self.clock = SessionClock()
         self.ring = FrameRing(cfg.ring_size)
@@ -823,6 +827,73 @@ class Session:
             except Exception:
                 raise exc from None
 
+    def listener_for(self, row: dict):
+        """The listening AI this actor row is, matched by its name; None when it is not listening here."""
+        if self.hearing is None or not isinstance(row.get("name"), str):
+            return None
+        wanted = row["name"].casefold()
+        return next((x for x in self.hearing.alive() if x.name and x.name.casefold() == wanted), None)
+
+    async def fan_line(self, text: str, spoken: bool) -> bool:
+        """A line goes through the fan-out (V23, V32): a typed hand-out (`hand out: a | b`); a line that names two or
+        more AIs; a line for every AI; or an unaddressed line whose words fit the work of one or more AIs (fan_out.fit,
+        actors.json `fit`). Each target gets the line at once: a listening AI in its own queue (Hearing.hand_to), the
+        others by their route, each writing its own row with ms; Freefall says each answer in its actor's voice. A line
+        that names exactly one AI, or fits nobody, returns False and the one-listener path takes it as before."""
+        from ..actors import load_settings
+
+        rows = fan_out.live_routes(self.fan_rows())
+        tasks = fan_out.hand_out_tasks(text)
+        if tasks is not None:
+            try:
+                written = await fan_out.hand_out(tasks, rows, self.fan_sink)
+            except ValueError as exc:
+                await self.emit("error", code="hand_out_refused", message=str(exc))
+                return True
+        else:
+            named = fan_out.matched(text, rows)
+            if fan_out.every(text):
+                targets = rows
+            elif len(named) >= 2:
+                targets = named
+            elif named:
+                return False
+            elif not spoken or self.addressed_only:
+                return False  # a typed line keeps the planner; talk mode answers only a named AI
+            else:
+                targets = fan_out.fit(text, rows, load_settings())
+                if not targets:
+                    return False
+            if spoken:
+                self.conversation.keep("person", None, text)
+            written, reached = [], []
+            for row in targets:
+                listener = self.listener_for(row)
+                if listener is None:
+                    reached.append(row)
+                    continue
+                self.hearing.hand_to(listener, text)
+                written.append(
+                    self.fan_sink(
+                        {
+                            "kind": "answer",
+                            "actor": row["name"],
+                            "chat": row.get("chat"),
+                            "computer": row.get("computer"),
+                            "status": "delivered",
+                            "words": "Handed to the AI listening under this name.",
+                            "ms": 0,
+                        }
+                    )
+                )
+            if reached:
+                written += await fan_out.fan_out(text, rows, self.fan_sink, targets=reached)
+        for row in written:
+            if row.get("kind") in ("answer", "task") and row.get("status") == "answered" and row.get("words"):
+                if self.speaker is not None:
+                    self.speaker.say(row["words"], self.agent_voice(row["actor"]))
+        return True
+
     async def heard(self, text: str) -> None:
         """A transcript the app made on device after this brain could not
         transcribe the recording: the same path as this brain's own (noise
@@ -919,6 +990,8 @@ class Session:
                 self.line_join.hold(text, pcm, time.monotonic())
                 self.schedule_release()
                 return
+            if await self.fan_line(text, spoken=True):
+                return  # a line for several AIs went through the fan-out (V23, V32)
             heard = self.hearing.deliver(text, self.addressed_only) if self.hearing is not None else None
             clock.mark("handoff_done")
             self.conversation.keep("person", heard["to"] if heard else None, text, audio=audio_identity(pcm))
@@ -1130,6 +1203,8 @@ class Session:
                     # brain could not transcribe (`speech_fallback`): handled
                     # as speech, with the pointer from its input.audio.end.
                     await self.heard(d["text"])
+                elif not replay and await self.fan_line(d["text"], spoken=False):
+                    pass  # a line for several AIs, or a hand-out, went through the fan-out (V23, V32)
                 else:
                     self.request_pointer = _point(d.get("pointer"))
                     # Typed by the user, unless it is a History replay: a replayed
@@ -2067,6 +2142,7 @@ class Session:
 
     async def stop(self, notify=True):
         self.stopping = True
+        fan_out.stop_all(self.fan_sink)  # every fan-out run of every chat ends, each with its stop row (V23, V32)
         if self.speaker:
             await self.speaker.stop()
         try:
