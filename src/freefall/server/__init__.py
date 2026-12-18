@@ -118,6 +118,20 @@ class Hub:
         self.hearing.can_wake = lambda listener: wake.command(listener.where) is not None
         self._telling: set[asyncio.Task] = set()
 
+    async def refresh_actors_forever(self) -> None:
+        """Every refresh_seconds, read the actor rows (freefall/actors.py, the one data function) and give them to
+        set_actors, so the apps' panels show the rows as they are now. A failed read is named and tried again."""
+        from ..actors import load_settings, read_producer, to_actor_shape
+
+        settings = load_settings()
+        while True:
+            try:
+                rows = await asyncio.to_thread(read_producer, settings)
+                self.set_actors(to_actor_shape(rows, settings))
+            except (RuntimeError, OSError, ValueError) as exc:
+                print(f"actors: the actor rows could not be read: {exc}", file=sys.stderr, flush=True)
+            await asyncio.sleep(settings["refresh_seconds"])
+
     def set_actors(self, actors: list[dict]) -> None:
         """The actor rows as they are now (id, name, voice, working_on, speaking): kept for the apps that
         connect later and told to every app session when they differ from what was last told (actors.updated)."""
@@ -461,8 +475,10 @@ async def serve(host, port, cfg):
         else:
             control = await asyncio.start_unix_server(hub.control, path)
         async with control:
+            refresh = asyncio.create_task(hub.refresh_actors_forever())
             try:
                 await hub.sweep_agents()
             finally:
+                refresh.cancel()
                 # Before the control server closes: it would wait for them.
                 await hub.cancel_control()
