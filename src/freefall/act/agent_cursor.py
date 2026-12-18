@@ -11,6 +11,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from ..cursors import rows as cursor_rows
+
 REPO = Path(__file__).resolve().parents[3]
 DEFAULT_BINARY = REPO / "tools" / "agent-cursor" / "build" / "agent-cursor"
 TRAVEL_S = 0.32  # the overlay's move animation is 0.28 s; the act waits for it to land
@@ -47,8 +49,18 @@ class AgentCursor:
 
     async def point(self, agent: str, x: float, y: float, text: str) -> None:
         """Move `agent`'s pointer tip to (x, y) in top-left screen points, then wait until it lands."""
-        self._send({"op": "point", "agent": agent, "x": float(x), "y": float(y), "text": text})
+        self.move(agent, x, y, text)
         await asyncio.sleep(TRAVEL_S)
+
+    def move(self, agent: str, x: float, y: float, text: str) -> None:
+        """Move `agent`'s pointer without waiting (the finger tracker sends one per frame). The AI's cursor row
+        (cursors/rows.py) is written here too, so every AI pointer is a row a person or AI can read."""
+        self._send({"op": "point", "agent": agent, "x": float(x), "y": float(y), "text": text})
+        conn = cursor_rows.open_store()
+        try:
+            cursor_rows.put(conn, cursor_rows.ai_row(agent, x, y))
+        finally:
+            conn.close()
 
     def say(self, agent: str, text: str) -> None:
         """Change the bubble of `agent` without moving its pointer (typing, keys)."""

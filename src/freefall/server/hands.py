@@ -9,6 +9,8 @@ end early. Until the Mac client reports the field, human_idle_s() is None and ha
 
 import asyncio
 
+from ..cursors import rows as cursor_rows
+
 BUSY_S = 1.5
 WAIT_POLL_S = 0.05
 
@@ -24,7 +26,12 @@ def human_idle_s(state: dict) -> float | None:
 
 async def hands_free(session) -> bool:
     """True when the person has been idle BUSY_S, now or within BUSY_S of waiting.
-    False after the wait: the act line must not post. Writes one `pointer.taken` event per refusal."""
+    False after the wait: the act line must not post. Writes one `pointer.taken` event per refusal.
+    A live person's cursor holding an AI cursor (a grab, cursors/fingers.py) is the person's hand on
+    the pointer: the act line refuses at once and says so."""
+    if cursor_rows.person_holds_ai_at():
+        await session.emit("pointer.taken", holder="person-cursor")
+        return False
     idle = human_idle_s(session.state)
     if idle is None or idle >= BUSY_S:
         return True
