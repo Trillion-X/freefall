@@ -26,10 +26,6 @@ import time
 from pathlib import Path
 
 import blake3
-import cv2
-import mediapipe as mp
-from mediapipe.tasks import python as mp_tasks
-from mediapipe.tasks.python import vision
 
 import rows
 
@@ -227,6 +223,11 @@ class FingerTracker:
 def run(person: str, seconds: float, mode: str, screenshot: str | None, at: float, db_path: str | None,
         overlay, camera: int | None, video: str | None = None,
         ai_pins: list[tuple[str, float, float]] | None = None) -> dict:
+    # Heavy camera and model packages load only when the camera tracker runs, not at import (brain start).
+    import cv2
+    import mediapipe as mp
+    from mediapipe.tasks import python as mp_tasks
+    from mediapipe.tasks.python import vision
     model = model_path()
     options = vision.GestureRecognizerOptions(
         base_options=mp_tasks.BaseOptions(model_asset_path=str(model)),
