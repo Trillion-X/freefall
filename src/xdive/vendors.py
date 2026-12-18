@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from importlib.resources import files
 
-_DOC: dict = json.loads(files("freefall").joinpath("vendors.json").read_text(encoding="utf-8"))
+_DOC: dict = json.loads(files("xdive").joinpath("vendors.json").read_text(encoding="utf-8"))
 TABLE: dict[str, dict] = _DOC["vendors"]
 
 

@@ -33,9 +33,9 @@ from typing import Callable
 # older than this when a listener asks is never handed out: it was kept as a seed when it was said, and answering it
 # now would answer something the person said long ago (Dec 17 2026: lines from 10 PM the night before were handed
 # out at 12:15 PM as if new).
-FRESH_S = float(json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["fresh_s"])
+FRESH_S = float(json.loads(files("xdive").joinpath("hearing.json").read_text(encoding="utf-8"))["fresh_s"])
 # The question said when a spoken name fits two live AIs (src/xdive/hearing.json `ask_which`).
-ASK_WHICH = json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["ask_which"]
+ASK_WHICH = json.loads(files("xdive").joinpath("hearing.json").read_text(encoding="utf-8"))["ask_which"]
 
 # An agent that has not called the brain for this long is gone (its chat
 # closed): what the user says next goes to someone else, or to the planner.

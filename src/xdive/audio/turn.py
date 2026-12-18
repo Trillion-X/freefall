@@ -19,7 +19,7 @@ from .turn_tools import TurnModelMissing  # noqa: F401  (session.py catches it f
 
 # The model is first asked after this much quiet (src/xdive/hearing.json `line_join.floor_quiet_ms`): a
 # mid-sentence pause of a few hundred ms is not an end, so the route row's earlier points are never asked.
-ASK_FLOOR_MS = int(json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["line_join"]["floor_quiet_ms"])
+ASK_FLOOR_MS = int(json.loads(files("xdive").joinpath("hearing.json").read_text(encoding="utf-8"))["line_join"]["floor_quiet_ms"])
 
 
 class Turn(_Turn):

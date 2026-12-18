@@ -17,7 +17,7 @@ from . import local_speech
 
 @functools.cache
 def model() -> local_speech.LocalModel:
-    row = json.loads(files("freefall").joinpath("voice-model.json").read_text(encoding="utf-8"))["rows"]["onnx"]
+    row = json.loads(files("xdive").joinpath("voice-model.json").read_text(encoding="utf-8"))["rows"]["onnx"]
     return local_speech.LocalModel(
         folder="wespeaker-resnet34-onnx",
         repo=row["repo"],

@@ -50,3 +50,14 @@ def test_freefall_compat_shim_resolves_to_xdive():
     ff_srv = importlib.import_module("freefall.server")
     xd_srv = importlib.import_module("xdive.server")
     assert ff_srv is xd_srv
+
+
+def test_every_xdive_json_file_is_in_package_data():
+    import tomllib
+
+    root = Path(__file__).resolve().parent.parent
+    data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    listed = set(data["tool"]["setuptools"]["package-data"]["xdive"])
+    actual = {p.relative_to(root / "src/xdive").as_posix() for p in (root / "src/xdive").rglob("*.json")}
+    missing = sorted(actual - listed)
+    assert not missing, f"JSON files under src/xdive missing from pyproject.toml package-data: {missing}"

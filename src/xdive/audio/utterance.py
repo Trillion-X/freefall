@@ -61,7 +61,7 @@ def _norm(text: str) -> str:
 
 _STOP_WORDS = {
     _norm(w)
-    for w in json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["stop_phrases"]
+    for w in json.loads(files("xdive").joinpath("hearing.json").read_text(encoding="utf-8"))["stop_phrases"]
 }
 _POLITE = r"hey|ok|okay|please|freefall|s'il te plait|por favor|bitte|من فضلك"
 _LEAD = re.compile(rf"^(?:(?:{_POLITE})\s+)+")

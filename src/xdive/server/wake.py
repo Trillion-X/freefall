@@ -27,7 +27,7 @@ from pathlib import Path
 RULES = json.loads(
     Path(os.environ["FREEFALL_WAKE_RULES"]).read_text(encoding="utf-8")
     if os.environ.get("FREEFALL_WAKE_RULES")
-    else files("freefall").joinpath("wake.json").read_text(encoding="utf-8")
+    else files("xdive").joinpath("wake.json").read_text(encoding="utf-8")
 )
 # This project's root (src/xdive/server/wake.py is three folders below it): the seeds reader's copy is read from here.
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
