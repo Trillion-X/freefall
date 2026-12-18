@@ -1,0 +1,28 @@
+{
+  "_what": "Finger cursors from the Mac camera (cursors/fingers.py). The model row is the same gesture recognizer the Workshop's tool act-on-what-any-device-sees keeps: its settings row read-data/settings.json gestures.models.gesture (Workshop commit 37e100458587, Dec 17 2026), kept once in the person's cache folder by BLAKE3 and refused when the file is not that model. Pinch is the thumb-to-finger distance divided by the hand's size (wrist to middle knuckle): a finger closer than `pinch.close` is pinched, and stays pinched until it is farther than `pinch.open`.",
+  "model": {
+    "file": "gesture_recognizer.task",
+    "blake3": "e757a3d89fc4014bff7b102d72276ad085d8911bec853df2f3981691e9b385cd",
+    "cache_name": "act-on-what-any-device-sees"
+  },
+  "camera": {
+    "index": 0,
+    "width": 1280,
+    "height": 720
+  },
+  "hands": 2,
+  "fingertips": {
+    "thumb": 4,
+    "index": 8,
+    "middle": 12,
+    "ring": 16,
+    "pinky": 20
+  },
+  "pinch": {
+    "close": 0.3,
+    "open": 0.45
+  },
+  "smooth": 0.5,
+  "grab_radius_points": 90,
+  "mode": "virtual"
+}
