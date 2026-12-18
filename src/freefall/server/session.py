@@ -20,6 +20,7 @@ from ..app_notes import AppNotes
 from ..audio.local_speech import LocalSpeechError, is_local
 from ..audio.early import EarlyTranscriber, early_enabled
 from ..audio.speak import Speaker
+from ..audio.line_timing import ClockOffset, LineClock
 from . import answer
 from .conversation import PLANNER_NAME, Conversation
 from .mic import RESUME_PHRASES, Mic
@@ -262,7 +263,8 @@ class Session:
         # Speaks every `say` line on this Mac (audio/speak.py), in every mode.
         # `voice` is the voice row the client now acting asked for (MCP:
         # FREEFALL_VOICE); None = config `voice`, else the server's default.
-        self.speaker = Speaker.from_config(cfg)
+        self.clock_offset = ClockOffset()  # D11: brain clock minus app clock, from the app's clock.sync samples
+        self.speaker = Speaker.from_config(cfg, self.clock_offset)
         self.mic = Mic()  # open, or paused (mic.py; R146)
         self.voice = None
         self.said_by = None  # the name of the AI whose lines are being said now (conversation rows)
@@ -560,7 +562,10 @@ class Session:
                     if ev.kind == "end":
                         self.sounding = False
                         self.onset = None
-                        asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm))
+                        clock = LineClock()  # one clock per line (V11.1): the VAD's end minus its hangover is the last voiced sample
+                        clock.mark("last_voiced", time.monotonic() - self.silence_vad.hangover_ms / 1000)
+                        clock.mark("turn_done")
+                        asyncio.get_running_loop().create_task(self.silence_ended(ev.pcm, clock))
                 # A line that starts while the person is already talking is scored the same way as one they start
                 # talking over (Jibran, Dec 17 2026 4:08 PM CST: "You're still talking while I'm talking right now").
                 if self.sounding and self.onset is None and self.speaker is not None and self.speaker.busy:
@@ -661,7 +666,7 @@ class Session:
                 return  # a bad setting or STT: transcribe at release as before
         self.early.feed(payload, self.audio)
 
-    async def hear_utterance(self, pcm, early=None):
+    async def hear_utterance(self, pcm, early=None, clock=None):
         """One utterance ended (talk keys or silence): transcribe it, unless the last one is still being transcribed."""
         if self.transcription and not self.transcription.done():
             if early is not None:
@@ -671,7 +676,7 @@ class Session:
         if not pcm:
             await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
             return
-        self.transcription = asyncio.create_task(self.listen(pcm, early))
+        self.transcription = asyncio.create_task(self.listen(pcm, early, clock))
 
     async def confirm_onset(self, pcm: bytes) -> None:
         """Stop the line when the sound that opened over it is speech; a breath or a chair never stops it."""
@@ -682,10 +687,10 @@ class Session:
         elif share is not None:
             log(f"onset: not speech ({share:.2f}), the line goes on")
 
-    async def silence_ended(self, pcm):
+    async def silence_ended(self, pcm, clock=None):
         """The VAD heard the end of an utterance: the client's talk mode closes or keeps its mic (input.audio.ended)."""
         self.request_pointer = None
-        await self.hear_utterance(pcm)
+        await self.hear_utterance(pcm, clock=clock)
         await self.emit("input.audio.ended")
 
     async def set_mic(self, state, how: str = "app") -> None:
@@ -705,7 +710,9 @@ class Session:
         log(f"mic: {state} by {how} in {(time.perf_counter() - t0) * 1000:.1f} ms")
         await self.emit("mic.state", state=state, how=how, resume_phrases=RESUME_PHRASES)
 
-    async def listen(self, pcm, early=None):
+    async def listen(self, pcm, early=None, clock=None):
+        clock = clock if clock is not None else LineClock()
+        clock.mark("turn_done")  # a talk-key line has no VAD end: its turn ends when it is heard
         try:
             failure = None
             text = None
@@ -721,6 +728,7 @@ class Session:
             # Speech-to-text writes noise as tags ("[BLANK_AUDIO]", "(coughing)"):
             # those are not a request, so nothing is planned for them.
             text = clean_transcript(text)
+            clock.mark("words_ready")
             if not text:
                 # Logged (never the audio): an utterance that ended unheard is told apart from one that never ended.
                 log(f"push to talk: no speech heard in {len(pcm) / 48000:.1f} s of audio")
@@ -749,8 +757,9 @@ class Session:
                 await self.stop()
                 return
             heard = self.hearing.deliver(text, self.addressed_only) if self.hearing is not None else None
+            clock.mark("handoff_done")
             self.conversation.keep("person", heard["to"] if heard else None, text)
-            self.fast_first_words(text)  # beside the AI the line is for, never in its place
+            self.fast_first_words(text, clock)  # beside the AI the line is for, never in its place
             if heard is not None:
                 log(f"push to talk: heard for {redact(heard['to'])}")
                 await self.emit("computer.label.updated", label=self.status, detail=f"Sent to {heard['to']}")
@@ -820,7 +829,7 @@ class Session:
             log(f"end of turn: {exc}; a line ends after end_on_silence_ms of quiet")
             return None
 
-    def fast_first_words(self, text) -> None:
+    def fast_first_words(self, text, clock=None) -> None:
         """When the answer route row is set, its model answers `text` out loud at once as Freefall itself
         (server/answer.py), while the line goes on to the AI it is for at the same moment; the turn never waits."""
         if (row := answer.read_row(self.cfg.answer_routes)) is None or self.guard_tripped():
@@ -829,7 +838,7 @@ class Session:
         def speak(sentence):
             self.conversation.keep("ai", PLANNER_NAME, sentence)
             if self.speaker is not None:
-                self.speaker.say(sentence, self.agent_voice(PLANNER_NAME))
+                self.speaker.say(sentence, self.agent_voice(PLANNER_NAME), clock=clock)
 
         task = asyncio.get_running_loop().create_task(answer.answer(row, text, PLANNER_NAME, speak, log))
         self.fast_words.add(task)
@@ -882,6 +891,14 @@ class Session:
                 self.ring.notify()
             case "mic.set":
                 await self.set_mic(d.get("state"), how=str(d.get("how") or "app")[:40])
+            case "clock.sync":
+                # D11: the app sends its clock; the brain answers with its own and keeps the pair as one offset sample.
+                app = d.get("app")
+                if not isinstance(app, (int, float)) or isinstance(app, bool) or not math.isfinite(app):
+                    raise ValueError("invalid clock sample")
+                brain = time.monotonic()
+                self.clock_offset.observe(float(app), brain)
+                await self.emit("clock.sync.reply", app=float(app), brain=brain)
             case "input.audio.end":
                 if self.audio_overflow:
                     self.audio_overflow = False

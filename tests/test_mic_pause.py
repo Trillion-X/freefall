@@ -39,7 +39,7 @@ def test_a_pause_holds_the_lines_and_resume_says_them_again_in_order():
         speaker = Speaker("http://127.0.0.1:9")  # no voice server: the stop post is refused and ignored
         said = []
 
-        async def fake_say(text, voice):
+        async def fake_say(text, voice, clock=None):
             async with speaker._lock:  # as the real _say: FIFO, one line at a time
                 said.append(text)
                 await asyncio.sleep(0.05)
@@ -65,7 +65,7 @@ def test_stop_cancels_the_held_lines_for_good():
     async def run():
         speaker = Speaker("http://127.0.0.1:9")
 
-        async def fake_say(text, voice):
+        async def fake_say(text, voice, clock=None):
             await asyncio.sleep(0.05)
 
         speaker._say = fake_say
