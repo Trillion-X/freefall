@@ -1,8 +1,8 @@
 # voice-local-server
 
-Speaks Freefall's `say` lines aloud on this Mac, in the voice the agent chose, with a speech model on this computer
-(127.0.0.1:8179, Freefall's `speak = "voice-local"`). Every client's `say` is spoken in every mode, dry-run included
-(`src/freefall/audio/speak.py`). Freefall works the same without it: the lines are then shown and not spoken.
+Speaks the lines a caller asks for aloud on this Mac, in the voice the caller chose, with a speech model on this computer
+(127.0.0.1:8179). Every client's `say` is spoken in every mode, dry-run included
+(the caller's speak step). A caller works the same without it: the lines are then shown and not spoken.
 
 - `GET /v1/audio/voices` answers `{"voices": [{"id", "name", "engine", "paid", "default"}]}`: the voices offered to agents whose engine runs here, the default first.
 - `POST /v1/audio/speech` with `{"input", "voice"?}` answers `audio/wav` (OpenAI request shape; the `X-Voice` header names the voice used).

@@ -1,0 +1,12 @@
+{
+  "exports": {
+    "serve": "serve.mjs"
+  },
+  "public": [
+    "README.md",
+    "part.json",
+    "read-data/speech-speed.json",
+    "serve.mjs",
+    "what-this-tool-does-and-how-to-run-it.json"
+  ]
+}

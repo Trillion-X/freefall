@@ -1,0 +1,7 @@
+{
+  "kind": "tool-card",
+  "name": "actor-rows-from-ai-sessions",
+  "what_it_does": "Makes one actor row per recently active AI session on this computer, reading each session file's head and tail only. No network.",
+  "how_to_run_it": "python3 -I produce_actor_rows.py --out ROWS.json (the rows are also printed to standard output)",
+  "data": "sources.json holds the session folders, the id, title, cwd, model, provider and last words of each kind of session, and how to resume it"
+}
