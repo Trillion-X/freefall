@@ -116,8 +116,7 @@ struct TeammatesView: View {
                             .foregroundStyle(P.ink2)
                             .padding(.horizontal, 7)
                             .frame(height: 26)
-                            .background(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(P.glassWell))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).stroke(P.glassBorder, lineWidth: 0.5))
+                            .glassControlFace(elevated: false, cornerRadius: Theme.Radius.button)
                             .help("\(current.overflowCount) more active agents")
                     }
                     Spacer(minLength: 0)
@@ -168,7 +167,7 @@ private struct ActorChip: View {
 
     private var dotColor: Color {
         if actor.speaking { return P.canopy }
-        return isWorking ? P.landed : P.ink3
+        return isWorking ? P.ink : P.ink3
     }
 
     private var displayName: String { ActiveActors.shortName(for: actor.name) }
@@ -181,42 +180,33 @@ private struct ActorChip: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-        let fill: Color = selected
-            ? P.glassElevated
-            : (actor.speaking ? P.canopySoft : (hovered ? P.glassHover : P.glassWell))
-        let stroke: Color = selected
-            ? P.hairlineStrong
-            : (actor.speaking ? P.canopy.opacity(0.32) : P.glassBorder)
-
+        let isRaised = selected || actor.speaking
         return Button(action: onTap) {
             HStack(spacing: 6) {
                 ZStack {
                     if actor.speaking && !reduceMotion {
                         Circle()
-                            .fill(P.canopy.opacity(pulse ? 0.0 : 0.36))
-                            .frame(width: 6, height: 6)
+                            .fill(P.canopy.opacity(pulse ? 0.0 : 0.34))
+                            .frame(width: 5.5, height: 5.5)
                             .scaleEffect(pulse ? 2.0 : 1.0)
                             .animation(.easeOut(duration: 1.2).repeatForever(autoreverses: false), value: pulse)
                     }
                     Circle()
                         .fill(dotColor)
-                        .frame(width: 6, height: 6)
+                        .frame(width: 5.5, height: 5.5)
                 }
-                .frame(width: 8, height: 8)
+                .frame(width: 7, height: 7)
                 .accessibilityHidden(true)
 
                 Text(displayName)
-                    .font(.system(size: 11.5, weight: actor.speaking || selected ? .semibold : .medium))
-                    .foregroundStyle(actor.speaking || selected ? P.ink : P.ink2)
+                    .font(.system(size: 11.5, weight: isRaised ? .semibold : .medium))
+                    .foregroundStyle(isRaised ? P.ink : P.ink2)
                     .lineLimit(1)
             }
             .padding(.leading, 8)
             .padding(.trailing, 9)
             .frame(height: 26)
-            .background(shape.fill(fill))
-            .overlay(shape.stroke(stroke, lineWidth: 0.5))
-            .contentShape(shape)
+            .glassControlFace(elevated: isRaised, hovered: hovered, cornerRadius: Theme.Radius.button)
         }
         .buttonStyle(TactilePressStyle())
         .onHover { hovered = $0 }
