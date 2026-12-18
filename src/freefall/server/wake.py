@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 from importlib.resources import files
 from pathlib import Path
 
@@ -58,8 +59,21 @@ def command(where: dict[str, str]) -> list[str] | None:
     return None
 
 
+def seeds_block(text: str) -> str:
+    """The newest shared seeds about the person's words, from the seeds reader (V27); a failure is said, never silent."""
+    seeds = RULES["seeds"]
+    run = [os.path.expanduser(part) for part in seeds["run"]]
+    run[-1] = os.environ.get("FREEFALL_SEEDS_READER", run[-1])
+    try:
+        done = subprocess.run([*run, "brief", text, "--limit", str(seeds["limit"])], capture_output=True, text=True,
+                              timeout=seeds["timeout_s"], check=True)
+        return json.loads(done.stdout[done.stdout.find("{"):])["block"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
+        return f"The shared seeds could not be read just now ({type(exc).__name__}). Say that in your reply before you act."
+
+
 def message(heard: dict, name: str) -> str:
-    return RULES["message"].format(text=heard["text"], heard_at=heard["heard_at"], name=name)
+    return RULES["message"].format(text=heard["text"], heard_at=heard["heard_at"], name=name, seeds=seeds_block(heard["text"]))
 
 
 # One writer per chat (V7.3): a chat takes one turn at a time. Words that come while its turn runs wait in
