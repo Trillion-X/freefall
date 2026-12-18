@@ -1,12 +1,11 @@
-"""Only the enrolled person's own voice reaches an AI.
+"""Only the enrolled person's own voice reaches an AI (Freefall glue).
 
-A finished line is measured by the copied know-who-is-in-this tool (tools/know-who-is-in-this/do-work/measure.py: the
-wespeaker voice print, 256 numbers) and judged by its read-data/who_is_in.py against the people's voice prints. The person
-is the print whose `me` flag is true, never a name. Every threshold is the tool's own VOICE_RULES (data, not literals here).
-Prints stay on this device: this module only reads them and never sends them anywhere.
+The check is the copied know-who-is-in-this tool's judge_me (tools/know-who-is-in-this, copied from the tool registry): a
+finished line's voice against the voice prints, the person being the print marked me. This module loads the copied tool,
+measures the line with its measure.embed and asks judge_me. Prints stay on this device: read here, never sent.
 
 When the voice model cannot load (pyannote and torch are not in the brain's locked environment), the gate is off: the line
-goes on as it did before, and the reason is logged once. Nothing is judged without the model.
+goes on as it did before, and the reason is logged once.
 """
 
 from __future__ import annotations
@@ -34,17 +33,10 @@ def _load(path: Path, name: str):
     return loaded
 
 
-def verdict_of(who_is_in, vector, prints) -> str:
-    """'me' when the line's voice is the enrolled `me` print, 'unsure' when it could be more than one person, else 'other'.
-    Only 'me' reaches an AI. `vector` None (too short to measure) is 'short'."""
-    if vector is None:
-        return "short"
-    who, _score, _unsure = who_is_in.best_of(vector, prints, who_is_in.VOICE_RULES)
-    if who is not None:
-        return "me" if who["me"] else "other"
-    if _unsure:
-        return "unsure"
-    return "other"
+def lets_through(kind: str, stop_or_pause: bool) -> bool:
+    """Only the person's own voice goes on. A line too short to judge goes on only when it is a stop or pause phrase
+    (the hearing.json rows stop_phrases and mic.pause_phrases, read by the caller), so "stop" is never lost to length."""
+    return kind == "me" or (kind == "short" and stop_or_pause)
 
 
 class VoiceGate:
@@ -91,9 +83,9 @@ class VoiceGate:
         return vector, (time.perf_counter() - started) * 1000
 
     async def judge(self, task) -> str:
-        """Waits for a started measurement and says the line's verdict, logging its ms."""
+        """Waits for a started measurement, asks the tool's judge_me, and logs the verdict with its ms."""
         vector, ms = await task
         who_is_in, _measure, prints = self._ready
-        kind = verdict_of(who_is_in, vector, prints)
+        kind = who_is_in.judge_me(vector, prints)
         self._log(f"voice gate: {kind} in {ms:.0f} ms")
         return kind

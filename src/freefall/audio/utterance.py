@@ -14,8 +14,10 @@ Stop words are whole utterances only, so "stop the timer" stays a task.
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
+from importlib.resources import files
 
 from .vad import rms_dbfs
 
@@ -56,77 +58,9 @@ def _norm(text: str) -> str:
 
 
 _STOP_WORDS = {
-    # English
-    "stop",
-    "stop it",
-    "stop now",
-    "stop that",
-    "stop stop",
-    "cancel",
-    "cancel that",
-    "cancel it",
-    "abort",
-    "halt",
-    "never mind",
-    "nevermind",
-    "freeze",
-    # French
-    "arrête",
-    "arrete",
-    "arrêtez",
-    "arretez",
-    "arrête-toi",
-    "arrête toi",
-    "arrête ça",
-    "stoppe",
-    "annule",
-    "annuler",
-    # Spanish, Portuguese
-    "para",
-    "pare",
-    "detente",
-    "alto",
-    "cancela",
-    "basta",
-    "parar",
-    # German
-    "stopp",
-    "abbrechen",
-    "aufhören",
-    "hör auf",
-    # Arabic (with and without the article and hamza forms)
-    "توقف",
-    "وقف",
-    "قف",
-    "أوقف",
-    "اوقف",
-    "كفى",
-    "إلغاء",
-    "الغاء",
-    "ألغ",
-    "الغ",
-    # Hindi, Chinese, Japanese, Korean, Russian
-    "रुको",
-    "बंद करो",
-    "रुक जाओ",
-    "停",
-    "停止",
-    "停下",
-    "别动",
-    "取消",
-    "止めて",
-    "やめて",
-    "ストップ",
-    "止まれ",
-    "멈춰",
-    "그만",
-    "정지",
-    "стоп",
-    "остановись",
-    "хватит",
-    "отмена",
+    _norm(w)
+    for w in json.loads(files("freefall").joinpath("hearing.json").read_text(encoding="utf-8"))["stop_phrases"]
 }
-_STOP_WORDS = {_norm(w) for w in _STOP_WORDS}
 _POLITE = r"hey|ok|okay|please|freefall|s'il te plait|por favor|bitte|من فضلك"
 _LEAD = re.compile(rf"^(?:(?:{_POLITE})\s+)+")
 _TRAIL = re.compile(rf"(?:\s+(?:{_POLITE}))+$")

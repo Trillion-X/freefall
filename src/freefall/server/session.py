@@ -28,6 +28,7 @@ from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..audio.vad import EnergyVAD
 from ..audio.output_device import output_transport
 from ..audio.speech_check import speech_share
+from ..audio import voice_gate
 from ..audio.voice_gate import VoiceGate
 from importlib.resources import files as _files
 from ..brain import BrainConfig
@@ -743,10 +744,10 @@ class Session:
                 # Any other voice, an unsure one and a line too short to judge are logged and dropped here, before any AI,
                 # pause or talk-over stop: they reach nothing.
                 kind = await self.voice_gate.judge(measured)
-                if kind != "me":
+                if not voice_gate.lets_through(kind, is_stop(text) or self.mic.heard_pause(text)):
                     log({"other": "push to talk: heard another voice, dropped",
                          "unsure": "push to talk: unsure voice, dropped",
-                         "short": "push to talk: too short to judge the voice, dropped"}[kind])
+                         "short": "push to talk: too short to judge the voice and not a stop or pause phrase, dropped"}[kind])
                     return
             if self.speaker is not None and self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
