@@ -99,3 +99,54 @@ def test_log_mel_has_whispers_shape_and_range():
     assert feats.shape == (80, 800)
     assert feats.dtype == np.float32
     assert feats.max() - feats.min() <= 2.0 + 1e-6  # clipped to 8 log10 units below the peak, then divided by 4
+
+
+# ---- Silero behind the energy gate (V3.4) ----------------------------------------------------------------------------
+class _FakeSilero:
+    """onnxruntime-shaped fake: returns the next probability for each 512-sample window."""
+
+    def __init__(self, probs):
+        self.probs = list(probs)
+
+    def run(self, names, feeds):
+        import numpy as np
+
+        p = self.probs.pop(0) if self.probs else 0.0
+        return [np.array([[p]], np.float32), feeds["state"]]
+
+
+def test_silero_silent_windows_never_trigger():
+    from freefall.audio.vad import SileroGate
+
+    gate = SileroGate(_FakeSilero([0.0] * 100), rate=16000)
+    assert gate.update(b"\x00\x00" * 32000) is False  # 2 s of silence at 16 kHz
+
+
+def test_silero_speech_then_silence_ends_after_100_ms():
+    from freefall.audio.vad import SileroGate
+
+    gate = SileroGate(_FakeSilero([0.9] * 4 + [0.0] * 10), rate=16000)
+    gate.update(b"\x00\x00" * 512 * 4)
+    assert gate.triggered is True
+    gate.update(b"\x00\x00" * 512 * 5)
+    assert gate.triggered is False
+
+
+def test_energy_and_silero_must_both_hear_speech():
+    from freefall.audio.vad import SileroGate
+
+    class Deaf:
+        def update(self, pcm):
+            return False
+
+    vad = EnergyVAD(rate=24000, silero=Deaf())
+    events = vad.feed(tone(0.5))
+    assert not [e for e in events if e.kind == "start"]
+
+
+def test_no_silero_row_means_energy_only():
+    from freefall.audio.vad import silero_from_row
+
+    assert silero_from_row({}) is None
+    vad = EnergyVAD(rate=24000)
+    assert [e.kind for e in vad.feed(tone(0.5))].count("start") == 1

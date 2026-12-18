@@ -32,9 +32,11 @@ import httpx
 
 from ..config import Config, split_spec
 from ..providers._http import _safe_error_text, client
+from .hearing_row import HearingTranscription
 from .local_speech import LocalSpeechError, LocalTranscription, is_local
 
-LOCAL_VENDOR = "whisper-local"
+LOCAL_VENDOR = "whisper-local"  # retired with its server in V3.5
+HEARING_VENDOR = "local"  # the answer row's hearing model on this Mac (audio/hearing_row.py)
 LOCAL_RATE = 16000  # what Whisper models take; resampling here keeps the server simple
 LOCAL_DEFAULT_MODEL = "whisper-1"  # whisper.cpp ignores the name; faster-whisper servers want a real one
 
@@ -413,7 +415,7 @@ def voice_stays_local(config: Config) -> bool:
     """True when speech-to-text is the loopback Whisper server or a speech
     model the brain runs itself ("Voice stays on this Mac"). Live mode, which
     streams the mic to its model, is refused then."""
-    return split_spec(config.stt)[0] == LOCAL_VENDOR or is_local(config.stt)
+    return split_spec(config.stt)[0] in (LOCAL_VENDOR, HEARING_VENDOR) or is_local(config.stt)
 
 
 def make_stt(spec: str, config: Config) -> STT:
@@ -423,6 +425,8 @@ def make_stt(spec: str, config: Config) -> STT:
         return FakeSTT(model)
     if vendor == "off":
         return OffSTT()
+    if vendor == HEARING_VENDOR:
+        return HearingTranscription(config.answer_routes)
     if vendor == LOCAL_VENDOR:
         return LocalWhisper(model, config.base_url_unchecked(LOCAL_VENDOR), language)
     if vendor in {"openai", "groq", "openai-compatible"}:
