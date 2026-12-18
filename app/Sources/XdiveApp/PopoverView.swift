@@ -152,8 +152,8 @@ struct PopoverView: View {
                 }
 
                 askField
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, (hasActivity || controlsOpen) ? 10 : 8)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, hasActivity ? 10 : 6)
 
                 if let note = state.talkMovedNote ?? state.shortcutNote {
                     shortcutNotice(note, dismissable: state.talkMovedNote != nil)
@@ -164,14 +164,6 @@ struct PopoverView: View {
                     updateNotice(note)
                         .padding(.horizontal, 14)
                         .padding(.bottom, 8)
-                }
-
-                if controlsOpen {
-                    powerDrawer
-                        .padding(.horizontal, 12)
-                        .padding(.top, 2)
-                        .padding(.bottom, hasActivity ? 10 : 6)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
                 if hasActivity {
@@ -187,11 +179,19 @@ struct PopoverView: View {
                     }
                 }
 
-                // Zero bottom divider: pure spatial rhythm into the quiet status/action footer.
+                // Anchored disclosure bar stays fixed under the cursor; controls unfold cleanly BELOW it.
                 footer
                     .padding(.horizontal, 12)
-                    .padding(.top, 4)
-                    .padding(.bottom, 11)
+                    .padding(.top, 2)
+                    .padding(.bottom, controlsOpen ? 6 : 11)
+
+                if controlsOpen {
+                    powerDrawer
+                        .padding(.horizontal, 12)
+                        .padding(.top, 2)
+                        .padding(.bottom, 12)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
             }
         }
         .frame(width: 360)
@@ -277,12 +277,11 @@ struct PopoverView: View {
         }
     }
 
-    // MARK: - Header (zero redundancy: ONE calm signal + Needs you count)
+    // MARK: - Header (zero redundancy: brand + problem dot only when offline/error + Needs you count)
 
     var header: some View {
         let status = statusText
-        let showStateWord = (state.status != .connected)
-            || (state.menuBarActivity.displayLabel != .idle && state.menuBarActivity.displayLabel != .done)
+        let showProblem = (state.status != .connected) || (state.menuBarActivity.displayLabel == .error)
         return HStack(spacing: 8) {
             XdiveMark(size: 22)
             Text("xdive")
@@ -290,32 +289,20 @@ struct PopoverView: View {
                 .tracking(-0.3)
                 .foregroundStyle(P.ink)
 
-            HStack(spacing: 5) {
-                ZStack {
-                    if status.pulsing && !reduceMotion {
-                        Circle()
-                            .fill(status.color.opacity(statusPulse ? 0.0 : 0.42))
-                            .frame(width: 6, height: 6)
-                            .scaleEffect(statusPulse ? 2.1 : 1.0)
-                            .animation(.easeOut(duration: 1.2).repeatForever(autoreverses: false), value: statusPulse)
-                    }
+            if showProblem {
+                HStack(spacing: 5) {
                     Circle()
                         .fill(status.color)
                         .frame(width: 6, height: 6)
-                }
-                .frame(width: 8, height: 8)
-                .accessibilityHidden(true)
-
-                if showStateWord {
+                        .accessibilityHidden(true)
                     Text(status.word)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(P.ink2)
                 }
+                .help(state.brainNote ?? "Not connected")
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Status: \(status.word)")
             }
-            .help(state.status == .connected ? state.sendingText : (state.brainNote ?? "Not connected"))
-            .onAppear { statusPulse = true }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Status: \(status.word)")
 
             Spacer(minLength: 8)
 
@@ -345,41 +332,75 @@ struct PopoverView: View {
         .accessibilityLabel("\(count) \(verb)")
     }
 
-    // MARK: - Hero Voice Action (zero blank chatbot input box, zero redundant mic button)
+    // MARK: - Living Center-Outward Voice Wavelength (canonical V80-1 CenterWaveView — zero text redundancy, zero cryptic keycaps)
+
+    private var speakingActor: ActorSeen? {
+        liveAgents.visible.first(where: { $0.speaking })
+    }
 
     var askField: some View {
-        let isActiveMic = state.listening
-        let shortcut = state.companion.talk.display
-        let labelText = isActiveMic ? "Listening…" : "Hold to talk"
+        let isActiveMic = state.listening || isLiveOn
+        let speaker = speakingActor
+        let active = isActiveMic || speaker != nil
+        let shortcutWords = state.companion.talk.words
+        let paused = reduceMotion || shotStatic || !active
         return Button {
-            isActiveMic ? state.stopListening() : state.startListening()
+            state.listening ? state.stopListening() : state.startListening()
         } label: {
-            HStack(spacing: 10) {
-                if isActiveMic {
-                    Circle()
-                        .fill(P.canopy)
-                        .frame(width: 7, height: 7)
-                }
-                Text(labelText)
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(P.ink)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Text(shortcut)
-                    .font(T.mono.weight(.semibold))
-                    .foregroundStyle(isActiveMic ? P.ink : P.ink2)
-                    .padding(.horizontal, 8)
-                    .frame(height: 24)
-                    .glassControlFace(elevated: true, cornerRadius: Theme.Radius.innerControl)
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { ctx in
+                popoverWaveContent(at: ctx.date, active: active, speaker: speaker)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 44)
-            .glassControlFace(elevated: isActiveMic, hovered: micHovered, cornerRadius: Theme.Radius.field)
+            .frame(maxWidth: .infinity)
+            .frame(height: 36)
+            .contentShape(Rectangle())
         }
         .buttonStyle(TactilePressStyle())
         .onHover { micHovered = $0 }
-        .accessibilityLabel(isActiveMic ? "Stop listening" : "Hold \(shortcut) to talk")
-        .help(isActiveMic ? "Click or release \(shortcut) to stop" : "Click or hold \(shortcut) to talk (\(state.talkMode.name.lowercased()))")
+        .accessibilityLabel(active ? "Stop listening" : "Talk to xdive")
+        .help(active ? "Click to stop listening" : "Click or hold \(shortcutWords) to talk")
+    }
+
+    @ViewBuilder
+    private func popoverWaveContent(at date: Date, active: Bool, speaker: ActorSeen?) -> some View {
+        let t = (reduceMotion || shotStatic) ? 0.0 : date.timeIntervalSinceReferenceDate
+        let raw = max(0.0, min(1.0, state.overlay.model.micLevel))
+        let base = active ? max(0.42, raw) : (micHovered ? 0.16 : 0.06)
+        let bands: [Double] = (0..<12).map { i in
+            let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
+            let ripple = active ? (0.72 + 0.28 * sin(t * 6.4 + Double(i) * 0.7)) : 0.65
+            return max(0.0, min(1.0, base * spread * ripple))
+        }
+        let accent: Color = active ? P.canopy : P.ink2.opacity(micHovered ? 0.65 : 0.35)
+        let pulse = active && !(reduceMotion || shotStatic) ? 1.0 + 0.08 * base * (0.5 + 0.5 * sin(t * 11.0)) : 1.0
+
+        if let speaker, !speaker.name.isEmpty {
+            CenterWaveView(
+                signal: bands,
+                accent: accent,
+                active: true,
+                compact: false,
+                time: t,
+                reduceMotion: reduceMotion || shotStatic
+            ) {
+                Text(String(speaker.name.prefix(1)).uppercased())
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(P.ink)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(P.glassWell))
+                    .overlay(Circle().stroke(P.canopy.opacity(0.65), lineWidth: 1))
+                    .scaleEffect(pulse)
+                    .accessibilityLabel("\(speaker.name) speaking")
+            }
+        } else {
+            CenterWaveView(
+                signal: bands,
+                accent: accent,
+                active: active,
+                compact: false,
+                time: t,
+                reduceMotion: reduceMotion || shotStatic
+            )
+        }
     }
 
     // MARK: - Progressive Disclosure Power Drawer (calm 2-row rhythm, unified glass surface)
