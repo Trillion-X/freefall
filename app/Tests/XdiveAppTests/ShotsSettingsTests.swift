@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import XdiveClient
 @testable import XdiveApp
 
 /// Settings kept in memory, so the test touches no file in ~/Library/Preferences.
@@ -14,9 +15,14 @@ private final class MemoryDefaults: UserDefaults {
 /// Regression: `--shot onboarding-try` set the Demo model in the user's own
 /// settings, so the real install kept planning without ever acting.
 @Test func shotsNeverWriteTheUsersSettings() {
-    let before = (AppState.store, HistoryStore.enabled)
-    defer { (AppState.store, HistoryStore.enabled) = before }
+    let before = (AppState.store, AvatarStyleStore.defaults, HistoryStore.enabled)
+    defer {
+        AppState.store = before.0
+        AvatarStyleStore.setDefaults(before.1)
+        HistoryStore.enabled = before.2
+    }
     let marker = "shots-isolation-\(UUID().uuidString)"
+    let stdAvatarBefore = UserDefaults.standard.string(forKey: AvatarStylePreference.storageKey)
 
     // A shot's own store is a named throwaway suite, never the standard settings.
     #expect(Shots.suite == "ai.xdive.app.shots")
@@ -24,10 +30,27 @@ private final class MemoryDefaults: UserDefaults {
 
     Shots.isolateSettings(store: MemoryDefaults())
     #expect(AppState.store !== UserDefaults.standard)
+    #expect(AvatarStyleStore.defaults !== UserDefaults.standard)
     #expect(HistoryStore.enabled == false)
 
-    // What a shot sets (provider Demo) lands in that store only.
+    // What a shot sets (provider Demo or avatar style Globs) lands in that store only.
     AppState.store.set("Demo", forKey: marker)
+    AvatarStyleStore.shared.style = .globs
     #expect(AppState.store.string(forKey: marker) == "Demo")
+    #expect(AvatarStylePreference.load(from: AvatarStyleStore.defaults) == .globs)
     #expect(UserDefaults.standard.object(forKey: marker) == nil)
+    #expect(UserDefaults.standard.string(forKey: AvatarStylePreference.storageKey) == stdAvatarBefore)
+}
+
+@Test func settingsSidebarSearchFiltersPanesByTitleAndKeywords() {
+    #expect(SettingsView.Pane.matching("") == SettingsView.Pane.allCases)
+    #expect(SettingsView.Pane.matching("   ") == SettingsView.Pane.allCases)
+    #expect(SettingsView.Pane.matching("globs") == [.general])
+    #expect(SettingsView.Pane.matching("avatar") == [.general])
+    #expect(SettingsView.Pane.matching("voice signature") == [.profiles])
+    #expect(SettingsView.Pane.matching("whisper") == [.voice])
+    #expect(SettingsView.Pane.matching("ollama") == [.models])
+    #expect(SettingsView.Pane.matching("keychain") == [.models])
+    #expect(SettingsView.Pane.matching("hotkey") == [.shortcuts])
+    #expect(SettingsView.Pane.matching("no-such-setting-xyz").isEmpty)
 }

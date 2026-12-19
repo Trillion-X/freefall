@@ -3,12 +3,90 @@ import QuartzCore
 import SwiftUI
 
 private struct LivingAvatarStaticKey: EnvironmentKey { static let defaultValue = false }
+private struct AvatarStyleOverrideKey: EnvironmentKey { static let defaultValue: AvatarStylePreference? = nil }
+
+/// User-selected visual avatar style shared across every `LivingActorAvatar` surface in `xdive`.
+public enum AvatarStylePreference: String, CaseIterable, Identifiable, Sendable, Equatable {
+    case notion
+    case globs
+
+    public var id: String { rawValue }
+
+    /// Storage key persisted in `UserDefaults`.
+    public static let storageKey = "xdive.avatarStyle"
+
+    public var title: String {
+        switch self {
+        case .notion: return "Characters"
+        case .globs:  return "Globs"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .notion: return "Hand-drawn portraits"
+        case .globs:  return "Expressive soft blobs"
+        }
+    }
+
+    public static func load(from defaults: UserDefaults = AvatarStyleStore.defaults) -> AvatarStylePreference {
+        guard let raw = defaults.string(forKey: storageKey),
+              let parsed = AvatarStylePreference(rawValue: raw) else {
+            return .notion
+        }
+        return parsed
+    }
+
+    public func save(to defaults: UserDefaults = AvatarStyleStore.defaults) {
+        defaults.set(rawValue, forKey: Self.storageKey)
+    }
+}
+
+/// Reactive preference store so switching between Living Characters and Globs in Settings
+/// updates every live `LivingActorAvatar` across the popover, teammates strip, and approvals instantaneously.
+public final class AvatarStyleStore: ObservableObject {
+    public static let shared = AvatarStyleStore(defaults: .standard)
+
+    private var instanceDefaults: UserDefaults
+    public static var defaults: UserDefaults { shared.instanceDefaults }
+
+    @Published public var style: AvatarStylePreference {
+        didSet {
+            guard style != oldValue else { return }
+            style.save(to: instanceDefaults)
+        }
+    }
+
+    public init(defaults: UserDefaults = .standard) {
+        self.instanceDefaults = defaults
+        self.style = AvatarStylePreference.load(from: defaults)
+    }
+
+    /// Redirects persistence of the shared store to an isolated `UserDefaults` suite (used by `--shot`).
+    public static func setDefaults(_ store: UserDefaults) {
+        shared.instanceDefaults = store
+        shared.reloadFromDefaults()
+    }
+
+    public func reloadFromDefaults() {
+        let loaded = AvatarStylePreference.load(from: instanceDefaults)
+        if style != loaded {
+            style = loaded
+        }
+    }
+}
 
 public extension EnvironmentValues {
     /// True inside deterministic static PNG renders (`ImageRenderer` / `--shot`). Always false in the live app.
     var livingAvatarStatic: Bool {
         get { self[LivingAvatarStaticKey.self] }
         set { self[LivingAvatarStaticKey.self] = newValue }
+    }
+
+    /// Optional per-subtree avatar style override (used by Settings visual previews and comparison shots).
+    var avatarStyleOverride: AvatarStylePreference? {
+        get { self[AvatarStyleOverrideKey.self] }
+        set { self[AvatarStyleOverrideKey.self] = newValue }
     }
 }
 
@@ -337,12 +415,15 @@ public struct LivingActorAvatar: View {
     public let lookOverride: CGPoint?
     public let blinkOverride: Double?
     public let mouthOverride: Double?
+    public let styleOverride: AvatarStylePreference?
 
-    @State private var anchor = AvatarWindowAnchor()
-    @State private var gazeSmoother = LivingGazeSmoother()
+    @ViewState private var anchor = AvatarWindowAnchor()
+    @ViewState private var gazeSmoother = LivingGazeSmoother()
+    @ObservedObject private var styleStore = AvatarStyleStore.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.livingAvatarStatic) private var staticShot
+    @Environment(\.avatarStyleOverride) private var styleOverrideEnv
 
     public init(
         actorId: String,
@@ -354,7 +435,8 @@ public struct LivingActorAvatar: View {
         statusRing: ActorAvatarStatus? = nil,
         lookOverride: CGPoint? = nil,
         blinkOverride: Double? = nil,
-        mouthOverride: Double? = nil
+        mouthOverride: Double? = nil,
+        styleOverride: AvatarStylePreference? = nil
     ) {
         self.actorId = actorId
         self.size = size
@@ -366,10 +448,29 @@ public struct LivingActorAvatar: View {
         self.lookOverride = lookOverride
         self.blinkOverride = blinkOverride
         self.mouthOverride = mouthOverride
+        self.styleOverride = styleOverride
+    }
+
+    /// Resolved avatar style: explicit override -> environment override -> live user preference.
+    public var effectiveStyle: AvatarStylePreference {
+        styleOverride ?? styleOverrideEnv ?? styleStore.style
     }
 
     private var traits: LivingCharacterTraits {
         LivingCharacterTraits.forActor(actorId)
+    }
+
+    private var globTraits: GlobCharacterTraits {
+        GlobCharacterTraits.forActor(actorId)
+    }
+
+    private var globEmotion: GlobEmotion {
+        switch statusRing {
+        case .speaking: return .happy
+        case .needsYou: return .surprised
+        case .working:  return .neutral
+        case .idle, .none: return speaking ? .happy : .neutral
+        }
     }
 
     /// Resolves the provider brand from explicit `provider` metadata or actor identifier tokens.
@@ -385,6 +486,9 @@ public struct LivingActorAvatar: View {
     public var body: some View {
         let paused = reduceMotion || staticShot
         let tTraits = traits
+        let gTraits = globTraits
+        let activeStyle = effectiveStyle
+        let activeEmotion = globEmotion
         let badgeBrand = resolvedBrand
         let badgeSize = Self.cornerBadgeSize(for: size)
 
@@ -395,17 +499,35 @@ public struct LivingActorAvatar: View {
             let mouth = resolvedMouth(traits: tTraits, now: now, paused: paused)
 
             Canvas(opaque: false, colorMode: .linear, rendersAsynchronously: false) { context, canvasSize in
-                Self.drawCharacter(
-                    in: &context,
-                    size: canvasSize,
-                    traits: tTraits,
-                    isDark: colorScheme == .dark,
-                    look: gaze,
-                    blink: blink,
-                    mouthOpen: mouth,
-                    speaking: speaking,
-                    suppressInternalBorder: statusRing != nil
-                )
+                switch activeStyle {
+                case .notion:
+                    Self.drawCharacter(
+                        in: &context,
+                        size: canvasSize,
+                        traits: tTraits,
+                        isDark: colorScheme == .dark,
+                        look: gaze,
+                        blink: blink,
+                        mouthOpen: mouth,
+                        speaking: speaking,
+                        suppressInternalBorder: statusRing != nil
+                    )
+                case .globs:
+                    GlobsAvatarView.drawGlob(
+                        in: &context,
+                        size: canvasSize,
+                        traits: gTraits,
+                        emotion: activeEmotion,
+                        isDark: colorScheme == .dark,
+                        look: gaze,
+                        blink: blink,
+                        mouthOpen: mouth,
+                        speaking: speaking,
+                        time: paused ? 0 : now,
+                        circularFrame: true,
+                        suppressInternalBorder: statusRing != nil
+                    )
+                }
             }
         }
         .frame(width: size, height: size)

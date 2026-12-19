@@ -2,7 +2,7 @@ import XdiveClient
 import XdiveCore
 import SwiftUI
 
-/// Settings: 700 x 520, sidebar + grouped forms.
+/// Settings: Raycast-craft sidebar (Search + Active Profile + panes) + grouped forms.
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
         case general = "General", profiles = "Profiles", voice = "Voice", models = "Models", safety = "Safety", shortcuts = "Shortcuts", privacy = "Privacy", about = "About"
@@ -19,13 +19,47 @@ struct SettingsView: View {
             case .about: return ("info", .gray)
             }
         }
+
+        /// Plain-language search terms matched by the Raycast-style sidebar filter.
+        var searchKeywords: [String] {
+            switch self {
+            case .general:
+                return ["general", "appearance", "avatar", "avatars", "globs", "characters", "notion", "input mode", "speed", "buddy", "cursor", "drawing", "startup", "login", "updates", "onboarding", "tour"]
+            case .profiles:
+                return ["profiles", "profile", "voice signature", "face", "silent speech", "gestures", "biometrics", "account", "person"]
+            case .voice:
+                return ["voice", "microphone", "speech", "whisper", "language", "tts", "spoken", "replies", "rate", "local"]
+            case .models:
+                return ["models", "model", "provider", "openai", "claude", "anthropic", "gemini", "ollama", "lm studio", "mlx", "byo", "harness", "harnesses", "api key", "keychain", "chatgpt", "brain"]
+            case .safety:
+                return ["safety", "confirm", "risky", "countdown", "drive", "esc", "stop", "pointer tolerance"]
+            case .shortcuts:
+                return ["shortcuts", "keys", "hotkey", "push to talk", "command box", "stop"]
+            case .privacy:
+                return ["privacy", "private mode", "screen", "memory", "notes", "permissions", "accessibility", "recording"]
+            case .about:
+                return ["about", "version", "diagnostic", "report", "support"]
+            }
+        }
+
+        /// Returns all panes matching `query` (case-insensitive across title and keywords).
+        static func matching(_ query: String) -> [Pane] {
+            let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !trimmed.isEmpty else { return allCases }
+            let tokens = trimmed.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+            return allCases.filter { pane in
+                let haystack = ([pane.rawValue.lowercased()] + pane.searchKeywords).joined(separator: " ")
+                return tokens.allSatisfy { haystack.contains($0) }
+            }
+        }
     }
 
     @ObservedObject var state: AppState
     @ViewState var pane: Pane? = .general
+    @ViewState var sidebarSearch = ""
     @StateObject var mic = MicrophonePermission()
     @StateObject var appNotes = AppNotesModel()
-    @State private var serverVoices: [VoiceChoice] = []
+    @ViewState private var serverVoices: [VoiceChoice] = []
     @ViewState var reportNote: String?
     @ViewState var noteApp = ""
     @ViewState var noteText = ""
@@ -33,20 +67,41 @@ struct SettingsView: View {
     @ViewState var removeNotesApp: String?
     @ViewState private var showingMembershipCard = false
 
+    private var activeProfileDisplayName: String {
+        let trimmed = state.activeProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Primary Profile" : trimmed
+    }
+
+    private var sidebarProfileSummary: PersonProfileSummary {
+        PersonProfileSummary(
+            id: "human:\(activeProfileDisplayName.lowercased().replacingOccurrences(of: " ", with: "-"))",
+            name: activeProfileDisplayName,
+            actorKind: "human",
+            active: true,
+            voiceSamplesCount: 1,
+            faceSamplesCount: 1,
+            voiceSignature: .ready,
+            faceRecognition: .ready,
+            silentSpeech: .empty,
+            customGestures: ProfileSetupStatus(completed: true, summary: "Ready", count: 5),
+            gestures: PersonProfileSummary.defaultGestures(),
+            voiceBands: [0.42, 0.72, 0.88, 0.76, 0.61, 0.54, 0.68, 0.44, 0.37, 0.29, 0.24, 0.19]
+        )
+    }
+
     var body: some View {
-        NavigationSplitView {
-            List(Pane.allCases, selection: $pane) { p in
-                Label {
-                    Text(p.rawValue).font(T.body)
-                } icon: {
-                    Image(systemName: p.icon.0).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 20, height: 20)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(p.icon.1.opacity(0.85)))
-                }
-                .tag(p)
-            }
-            .navigationSplitViewColumnWidth(170)
-        } detail: {
+        HStack(spacing: 0) {
+            SettingsSidebarColumn(
+                selectedPane: $pane,
+                searchText: $sidebarSearch,
+                profile: sidebarProfileSummary
+            )
+            .frame(width: 204)
+
+            Rectangle()
+                .fill(P.hairline)
+                .frame(width: 1)
+
             Group {
                 switch pane ?? .general {
                 case .general: general
@@ -59,6 +114,7 @@ struct SettingsView: View {
                 case .about: about
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .formStyle(.grouped)
             .toggleStyle(CanopySwitch())
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -70,11 +126,14 @@ struct SettingsView: View {
             }
         }
         .tint(P.canopy)
-        .frame(width: 700, height: 520)
+        .frame(width: 720, height: 540)
     }
 
     var general: some View {
         Form {
+            Section(header: FormHeader("Appearance")) {
+                AvatarStylePickerRow()
+            }
             Section(header: FormHeader("Behaviour")) {
                 LabeledContent("Input mode") {
                     ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent).frame(width: 320)
@@ -998,6 +1057,352 @@ private struct HarnessesAndBYOModelsSection: View {
         }
         if let next = try? store.remove(id: model.id) {
             customModels = next
+        }
+    }
+}
+
+// MARK: - V80-16M Raycast-Craft Settings Sidebar & Visual Avatar Style Picker
+
+struct SettingsSidebarColumn: View {
+    @Binding var selectedPane: SettingsView.Pane?
+    @Binding var searchText: String
+    let profile: PersonProfileSummary
+
+    @ViewState private var hoveredPane: SettingsView.Pane?
+    @ViewState private var profileHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.livingAvatarStatic) private var isStatic
+
+    private var filteredPanes: [SettingsView.Pane] {
+        SettingsView.Pane.matching(searchText)
+    }
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let sidebarFill = isDark
+            ? Color(.sRGB, red: 0.11, green: 0.115, blue: 0.125, opacity: 1.0)
+            : Color(.sRGB, red: 0.96, green: 0.958, blue: 0.952, opacity: 1.0)
+
+        VStack(alignment: .leading, spacing: 0) {
+            // 1. Raycast-style top search filter
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(P.ink3)
+                if isStatic {
+                    Text(searchText.isEmpty ? "Search settings…" : searchText)
+                        .font(.system(size: 12))
+                        .foregroundStyle(searchText.isEmpty ? P.ink3 : P.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .lineLimit(1)
+                } else {
+                    TextField("Search settings…", text: $searchText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundStyle(P.ink)
+                        .onSubmit {
+                            if let first = filteredPanes.first {
+                                selectedPane = first
+                            }
+                        }
+                }
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(P.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 28)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .fill(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.045))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(P.hairline, lineWidth: 0.75)
+            )
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
+
+            // 2. Active Profile summary row (macOS System Settings / Raycast pattern -> jumps to Profiles)
+            let profileSelected = (selectedPane ?? .general) == .profiles
+            Button {
+                withAnimation(Theme.Motion.snappy) {
+                    searchText = ""
+                    selectedPane = .profiles
+                }
+            } label: {
+                HStack(spacing: 9) {
+                    PersonalSignatureOrb(profile: profile, size: 30)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(profile.name)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(P.ink)
+                            .lineLimit(1)
+                        Text("Active profile")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(P.ink2)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(P.ink3)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
+                .background(
+                    Group {
+                        if profileSelected {
+                            TactileButtonFace(primary: false, pressed: false, cornerRadius: 9)
+                        } else if profileHovered {
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(P.glassHover)
+                        }
+                    }
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .onHover { profileHovered = $0 }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
+            .accessibilityLabel("Active profile: \(profile.name). Open Profiles settings.")
+
+            Rectangle()
+                .fill(P.hairline)
+                .frame(height: 1)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+
+            // 3. Filtered settings pane list
+            if isStatic {
+                paneListContent
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    paneListContent
+                }
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(sidebarFill)
+    }
+
+    @ViewBuilder
+    private var paneListContent: some View {
+        if filteredPanes.isEmpty {
+            VStack(spacing: 6) {
+                Text("No matching settings")
+                    .font(T.callout)
+                    .foregroundStyle(P.ink3)
+                Button("Clear search") { searchText = "" }
+                    .buttonStyle(LinkButton(color: P.ink2))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 24)
+        } else {
+            VStack(spacing: 2) {
+                ForEach(filteredPanes) { p in
+                    let isSelected = (selectedPane ?? .general) == p
+                    let isHovered = hoveredPane == p
+                    Button {
+                        withAnimation(Theme.Motion.snappy) {
+                            selectedPane = p
+                        }
+                    } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: p.icon.0)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 20, height: 20)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                                        .fill(p.icon.1.opacity(0.88))
+                                )
+                            Text(p.rawValue)
+                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? P.ink : P.ink2)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(
+                            Group {
+                                if isSelected {
+                                    TactileButtonFace(primary: false, pressed: false, cornerRadius: 8)
+                                } else if isHovered {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(P.glassHover)
+                                }
+                            }
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { hovering in
+                        hoveredPane = hovering ? p : (hoveredPane == p ? nil : hoveredPane)
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 12)
+        }
+    }
+}
+
+/// Raycast-inspired 2-card visual Avatar Style picker (`Characters` vs `Globs`) using ONE unified
+/// `TactileButtonFace` lifted vs flat depth (zero red borders, zero checkmarks, zero card-in-card).
+struct AvatarStylePickerRow: View {
+    @ObservedObject private var styleStore = AvatarStyleStore.shared
+    var overrideSelection: AvatarStylePreference? = nil
+
+    private var activeStyle: AvatarStylePreference {
+        overrideSelection ?? styleStore.style
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Agent avatars")
+                    .font(T.headline)
+                    .foregroundStyle(P.ink)
+                Text("Choose how AI teammates appear across xdive.")
+                    .font(T.callout)
+                    .foregroundStyle(P.ink2)
+            }
+
+            HStack(spacing: Theme.Space.s12) {
+                AvatarStyleOptionCard(
+                    style: .notion,
+                    selected: activeStyle == .notion
+                ) {
+                    withAnimation(Theme.Motion.snappy) {
+                        styleStore.style = .notion
+                    }
+                }
+
+                AvatarStyleOptionCard(
+                    style: .globs,
+                    selected: activeStyle == .globs
+                ) {
+                    withAnimation(Theme.Motion.snappy) {
+                        styleStore.style = .globs
+                    }
+                }
+            }
+        }
+        .padding(.vertical, Theme.Space.s4)
+    }
+}
+
+private struct AvatarStyleOptionCard: View {
+    let style: AvatarStylePreference
+    let selected: Bool
+    let action: () -> Void
+
+    @ViewState private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: Theme.Space.s8) {
+                previewTrio
+                    .frame(height: 54)
+                    .frame(maxWidth: .infinity)
+
+                VStack(spacing: 2) {
+                    Text(style.title)
+                        .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? P.ink : P.ink2)
+                    Text(style.subtitle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(P.ink3)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, Theme.Space.s12)
+            .padding(.vertical, Theme.Space.s12)
+            .frame(maxWidth: .infinity)
+            .glassControlFace(elevated: selected, hovered: hovered, cornerRadius: Theme.Radius.card)
+        }
+        .buttonStyle(TactilePressStyle())
+        .onHover { hovered = $0 }
+        .accessibilityLabel("\(style.title): \(style.subtitle)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var previewTrio: some View {
+        switch style {
+        case .notion:
+            HStack(alignment: .bottom, spacing: 8) {
+                LivingActorAvatar(
+                    actorId: "Ada",
+                    size: 32,
+                    speaking: false,
+                    showCornerBadge: false,
+                    lookOverride: CGPoint(x: 0.35, y: -0.05),
+                    styleOverride: .notion
+                )
+                LivingActorAvatar(
+                    actorId: "Neon",
+                    size: 42,
+                    speaking: true,
+                    speechLevel: 0.65,
+                    showCornerBadge: false,
+                    lookOverride: CGPoint(x: 0.0, y: -0.06),
+                    mouthOverride: 0.48,
+                    styleOverride: .notion
+                )
+                LivingActorAvatar(
+                    actorId: "Theo",
+                    size: 32,
+                    speaking: false,
+                    showCornerBadge: false,
+                    lookOverride: CGPoint(x: -0.35, y: -0.05),
+                    styleOverride: .notion
+                )
+            }
+        case .globs:
+            HStack(alignment: .bottom, spacing: 6) {
+                GlobsAvatarView(
+                    actorId: "Peak",
+                    kindOverride: .peak,
+                    emotion: .neutral,
+                    size: 34,
+                    speaking: false,
+                    circularFrame: false,
+                    lookOverride: CGPoint(x: 0.42, y: -0.06)
+                )
+                GlobsAvatarView(
+                    actorId: "Nimbus",
+                    kindOverride: .nimbus,
+                    emotion: .happy,
+                    size: 44,
+                    speaking: true,
+                    speechLevel: 0.65,
+                    circularFrame: false,
+                    lookOverride: CGPoint(x: 0.0, y: -0.06),
+                    mouthOverride: 0.50
+                )
+                GlobsAvatarView(
+                    actorId: "Clover",
+                    kindOverride: .clover,
+                    emotion: .wink,
+                    size: 34,
+                    speaking: false,
+                    circularFrame: false,
+                    lookOverride: CGPoint(x: -0.42, y: -0.06)
+                )
+            }
         }
     }
 }
