@@ -57,6 +57,55 @@ struct PillFrameKey: PreferenceKey {
     }
 }
 
+/// Isolated leaf view for the full-screen listening perimeter aura.
+/// Subscribes to `AudioSignalMeter` directly and pauses its timeline whenever silent.
+private struct OverlayPerimeterAuraLeaf: View {
+    @ObservedObject var meter: AudioSignalMeter
+    let active: Bool
+    let hideForCapture: Bool
+
+    var body: some View {
+        let reduce = Theme.Motion.reduce
+        let hasVoice = active && !hideForCapture && meter.level > LivingSignalTokens.silenceThreshold
+        let paused = reduce || !hasVoice
+        TimelineView(.animation(paused: paused)) { _ in
+            let liveTime = paused ? 0.0 : BuddyModel.now
+            LivingPerimeterAuraView(
+                level: meter.level,
+                bands: meter.bands,
+                time: liveTime,
+                active: active,
+                hideForCapture: hideForCapture
+            )
+        }
+    }
+}
+
+/// Isolated leaf view for the on-screen companion orb when visible.
+private struct OverlayBuddyOrbLeaf: View {
+    @ObservedObject var meter: AudioSignalMeter
+    let state: BuddyState
+    let poseTime: Double
+    let burst: Double?
+
+    var body: some View {
+        let reduce = Theme.Motion.reduce
+        let animating = (state == .thinking || state == .working) || (state == .listening && meter.level > 0.001)
+        let paused = reduce || !animating
+        TimelineView(.animation(paused: paused)) { _ in
+            let liveTime = paused ? poseTime : BuddyModel.now
+            BuddyView(
+                state: state,
+                micLevel: meter.level,
+                micBands: meter.bands,
+                time: liveTime,
+                breath: 0,
+                burst: burst
+            )
+        }
+    }
+}
+
 /// Everything drawn on one screen: ink, trail, ripple, buddy, bubble, pill, floating actor cursors.
 struct OverlayRootView: View {
     @ObservedObject var model: BuddyModel
@@ -194,24 +243,19 @@ struct OverlayRootView: View {
             )
         let bubbleAnchor = isDraggableListeningPill ? pillPos : center
         let liveFloatingActors = model.floatingActors
+        // Only render floating on-screen actor cursor badges for agents actively working at an explicit live screen anchor.
         let anchoredActors: [(actor: ActorSeen, anchor: CGPoint)] = liveFloatingActors.compactMap { actor in
             guard let pt = model.cursorAnchor(for: actor) else { return nil }
             return (actor, pt)
         }
-        let anchoredIDs = Set(anchoredActors.map { $0.actor.id })
-        let dockedActors = liveFloatingActors.filter { !anchoredIDs.contains($0.id) }
 
         ZStack(alignment: .topLeading) {
             Color.clear
-            TimelineView(.animation(paused: timelinePaused)) { _ in
-                let liveTime = Theme.Motion.reduce ? pose.time : BuddyModel.now
-                LivingPerimeterAuraView(
-                    level: model.micLevel,
-                    time: liveTime,
-                    active: model.state == .listening,
-                    hideForCapture: model.hideForCapture
-                )
-            }
+            OverlayPerimeterAuraLeaf(
+                meter: model.audioMeter,
+                active: model.state == .listening,
+                hideForCapture: model.hideForCapture
+            )
             if !model.ink.isEmpty { InkLayer(inks: model.ink, origin: origin, time: pose.time) }
             if !model.visiblePlacedItems.isEmpty {
                 PlacedItemsLayer(items: model.visiblePlacedItems, origin: origin, size: size)
@@ -236,46 +280,46 @@ struct OverlayRootView: View {
                     .allowsHitTesting(false)
             }
             if model.visible && onThisScreen {
-                TimelineView(.animation(paused: timelinePaused)) { _ in
-                    let liveTime = (Theme.Motion.reduce || timelinePaused) ? pose.time : BuddyModel.now
-                    ZStack(alignment: .topLeading) {
-                        Color.clear
-                        if showOrb {
-                            BuddyView(state: model.state, micLevel: model.micLevel, time: liveTime, breath: 0,
-                                      burst: model.burstStart.map { pose.time - $0 })
-                                .scaleEffect(pose.scale, anchor: UnitPoint(x: 16 / 28, y: 16 / 28))
-                                .rotationEffect(.degrees(pose.tilt), anchor: UnitPoint(x: 16 / 28, y: 16 / 28))
-                                .livingMaterialize(visible: model.visible, active: false)
-                                .position(x: tip.x - 3 + 14 + pose.shake, y: tip.y - 3 + 14)
-                                .allowsHitTesting(false)
-                        }
-                        if let b = model.bubble {
-                            let bubbleWidth = SpeechBubble.maxBubbleWidth
-                            let flip = bubbleAnchor.x + 24 + bubbleWidth > size.width
-                            let w: CGFloat = bubbleWidth + 8, h: CGFloat = 160
-                            // Bubble sits 16 pt from the body centre (bubble edge 24 pt).
-                            let x = flip ? bubbleAnchor.x - 16 - w / 2 : bubbleAnchor.x + 16 + w / 2
-                            SpeechBubble(bubble: b, time: pose.time, tailOnLeft: !flip)
-                                .livingMaterialize(visible: model.visible, active: livingActive)
-                                .frame(width: w, height: h, alignment: flip ? .trailing : .leading)
-                                .position(x: x, y: bubbleAnchor.y)
-                                .allowsHitTesting(false)
-                        }
-                        // Unified listening pill floats smoothly and can be dragged anywhere inside `visibleFrame`.
-                        pillInteractiveView(
-                            time: model.confirm != nil ? pose.time : liveTime,
-                            draggable: isDraggableListeningPill,
-                            anchor: pillAnchor,
-                            dockedActors: dockedActors
+                ZStack(alignment: .topLeading) {
+                    Color.clear
+                    if showOrb {
+                        OverlayBuddyOrbLeaf(
+                            meter: model.audioMeter,
+                            state: model.state,
+                            poseTime: pose.time,
+                            burst: model.burstStart.map { pose.time - $0 }
                         )
-                        .livingMaterialize(visible: model.visible, active: false)
-                        .background(GeometryReader { g in
-                            Color.clear.preference(key: PillFrameKey.self, value: g.frame(in: .named("overlay")))
-                        })
-                        .frame(width: 720, height: 60)
-                        .position(x: pillPos.x, y: pillPos.y)
-                        .offset(x: liveDragDelta.width, y: liveDragDelta.height)
+                            .scaleEffect(pose.scale, anchor: UnitPoint(x: 16 / 28, y: 16 / 28))
+                            .rotationEffect(.degrees(pose.tilt), anchor: UnitPoint(x: 16 / 28, y: 16 / 28))
+                            .livingMaterialize(visible: model.visible, active: false)
+                            .position(x: tip.x - 3 + 14 + pose.shake, y: tip.y - 3 + 14)
+                            .allowsHitTesting(false)
                     }
+                    if let b = model.bubble {
+                        let bubbleWidth = SpeechBubble.maxBubbleWidth
+                        let flip = bubbleAnchor.x + 24 + bubbleWidth > size.width
+                        let w: CGFloat = bubbleWidth + 8, h: CGFloat = 160
+                        // Bubble sits 16 pt from the body centre (bubble edge 24 pt).
+                        let x = flip ? bubbleAnchor.x - 16 - w / 2 : bubbleAnchor.x + 16 + w / 2
+                        SpeechBubble(bubble: b, time: pose.time, tailOnLeft: !flip)
+                            .livingMaterialize(visible: model.visible, active: livingActive)
+                            .frame(width: w, height: h, alignment: flip ? .trailing : .leading)
+                            .position(x: x, y: bubbleAnchor.y)
+                            .allowsHitTesting(false)
+                    }
+                    // Unified listening pill floats smoothly and can be dragged anywhere inside `visibleFrame`.
+                    pillInteractiveView(
+                        time: pose.time,
+                        draggable: isDraggableListeningPill,
+                        anchor: pillAnchor
+                    )
+                    .livingMaterialize(visible: model.visible, active: false)
+                    .background(GeometryReader { g in
+                        Color.clear.preference(key: PillFrameKey.self, value: g.frame(in: .named("overlay")))
+                    })
+                    .frame(width: 440, height: 48)
+                    .position(x: pillPos.x, y: pillPos.y)
+                    .offset(x: liveDragDelta.width, y: liveDragDelta.height)
                 }
             }
 
@@ -357,31 +401,18 @@ struct OverlayRootView: View {
             model.setActorBadgeRects([:], for: displayID)
             releasePillInteraction()
         }
-        .accessibilityHidden(model.confirm == nil && liveFloatingActors.isEmpty)
+        .accessibilityHidden(model.confirm == nil && anchoredActors.isEmpty)
     }
 
     @ViewBuilder
     private func pillInteractiveView(
         time: Double,
         draggable: Bool,
-        anchor: CGPoint,
-        dockedActors: [ActorSeen]
+        anchor: CGPoint
     ) -> some View {
         let base = PillContent(
             model: model,
-            time: time,
-            dockedActors: dockedActors,
-            selectedActorID: actionState.actor?.id,
-            onInteractActor: { actor, expandMessage in
-                let fallbackRect = model.pillRect ?? CGRect(
-                    x: origin.x + anchor.x - 56,
-                    y: origin.y + anchor.y - 15,
-                    width: 112,
-                    height: 30
-                )
-                let rect = model.actorBadgeRects[actor.id] ?? fallbackRect
-                model.onActorBadgeInteract?(actor, rect, expandMessage)
-            }
+            time: time
         )
         if draggable {
             base
@@ -608,13 +639,10 @@ struct PlacedItemCard: View {
     }
 }
 
-/// Confirmation pill when a confirm is pending, else the label pill + clickable floating actor badges.
+/// Sleek floating status/listening/confirmation pill (never dumps a horizontal train of idle/background agents beside it).
 struct PillContent: View {
     @ObservedObject var model: BuddyModel
     let time: Double
-    var dockedActors: [ActorSeen] = []
-    var selectedActorID: String? = nil
-    var onInteractActor: ((ActorSeen, Bool) -> Void)? = nil
 
     var body: some View {
         Group {
@@ -623,36 +651,15 @@ struct PillContent: View {
                             onApprove: { model.answerConfirm(true, source: $0) }, onCancel: { model.answerConfirm(false) })
                     .onHover { model.hoverConfirm($0) }
             } else if model.state == .listening || (model.state != .idle && !model.labelText.isEmpty) {
-                HStack(spacing: 8) {
-                    LabelPill(state: model.state, text: model.labelText, time: time, micLevel: model.micLevel, onStop: { model.onStop?() })
-                    if !dockedActors.isEmpty {
-                        FloatingActorStrip(
-                            actors: dockedActors,
-                            connectedNames: model.connectedActorNames,
-                            speechLevel: model.micLevel,
-                            selectedActorID: selectedActorID
-                        ) { actor, expandMessage in
-                            onInteractActor?(actor, expandMessage)
-                        }
-                    }
-                }
-            } else if !dockedActors.isEmpty {
-                FloatingActorStrip(
-                    actors: dockedActors,
-                    connectedNames: model.connectedActorNames,
-                    speechLevel: model.micLevel,
-                    selectedActorID: selectedActorID
-                ) { actor, expandMessage in
-                    onInteractActor?(actor, expandMessage)
-                }
-            } else if !model.seatLabel.isEmpty {
-                // Fallback when no structured ActorSeen rows have arrived yet.
-                Text(model.seatLabel).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .floatingSurface(Capsule(), material: .ultraThinMaterial)
-                    .fixedSize()
-                    .accessibilityLabel("AIs: \(model.seatLabel)")
+                LabelPill(
+                    state: model.state,
+                    text: model.labelText,
+                    time: time,
+                    micLevel: model.micLevel,
+                    micBands: model.micBands,
+                    audioMeter: model.audioMeter,
+                    onStop: { model.onStop?() }
+                )
             }
         }
         .animation(Theme.Motion.snappy, value: model.state)
@@ -858,7 +865,7 @@ public final class OverlayController {
     func step() {
         let pointer = Displays.pointer
         model.advance(pointer: pointer)
-        drawing.step(pointer: pointer, now: model.pose.time)
+        drawing.step(pointer: pointer, now: model.lastAdvance > 0 ? model.lastAdvance : BuddyModel.now)
         if floatingActorActions.isPresented {
             floatingActorActions.state.speechLevel = model.micLevel
         }

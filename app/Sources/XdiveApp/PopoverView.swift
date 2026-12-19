@@ -44,7 +44,6 @@ struct PopoverView: View {
     @ViewState private var stepsExpanded: Bool
     @ViewState private var focusedActorID: String?
     @ViewState private var stepsHovered = false
-    @ViewState private var micHovered = false
     @ViewState private var inviteCopied = false
     @ViewState private var inviteHovered = false
     @ViewState private var installedHarnesses: [InstalledHarnessItem] = []
@@ -309,6 +308,7 @@ struct PopoverView: View {
                 endPoint: .bottom
             )
         )
+        .drawingGroup()
     }
 
     private var activity: some View {
@@ -414,9 +414,13 @@ struct PopoverView: View {
         let speaker = speakingActor
         let active = isActiveMic || speaker != nil
         let shortcutWords = state.companion.talk.words
-        // Always gently undulating and breathing at rest; paused only under Reduce Motion or static PNG shots.
-        let paused = reduceMotion || shotStatic
-        return Button {
+        return PopoverLiveWaveView(
+            meter: state.overlay.model.audioMeter,
+            active: active,
+            shortcutWords: shortcutWords,
+            reduceMotion: reduceMotion,
+            shotStatic: shotStatic
+        ) {
             if state.live {
                 state.setLive(false)
             } else if state.listening {
@@ -424,42 +428,7 @@ struct PopoverView: View {
             } else {
                 state.startListening()
             }
-        } label: {
-            TimelineView(.animation(paused: paused)) { ctx in
-                popoverWaveContent(at: ctx.date, active: active)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 46)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(TactilePressStyle())
-        .onHover { micHovered = $0 }
-        .accessibilityLabel(active ? "Stop listening" : "Talk to xdive")
-        .help(active ? "Click to stop listening" : "Click or hold \(shortcutWords) to talk")
-    }
-
-    @ViewBuilder
-    private func popoverWaveContent(at date: Date, active: Bool) -> some View {
-        let t = reduceMotion ? 0.0 : (shotStatic ? 1.45 : date.timeIntervalSinceReferenceDate)
-        let rawMic = LivingSignalMath.clamp01(state.overlay.model.micLevel)
-        // Live app reads pure real microphone energy (zero fake undulation when silent);
-        // static `--shot` preview renders may supply a fixture level so active screenshots stay crisp.
-        let level: Double = (shotStatic && active && rawMic < LivingSignalTokens.silenceThreshold) ? 0.45 : rawMic
-        let bands: [Double] = (0..<12).map { i in
-            let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
-            return LivingSignalMath.clamp01(level * (0.65 + 0.35 * spread))
-        }
-
-        CenterWaveView(
-            signal: bands,
-            colors: LivingSignalPalette.screenLookPrism,
-            active: active,
-            compact: false,
-            time: t,
-            ribbonCount: 14,
-            reduceMotion: reduceMotion
-        )
-        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Conditional Notices
@@ -651,7 +620,7 @@ struct PopoverView: View {
                         actorId: activeTaskActorName,
                         size: 26,
                         status: needsApproval ? .needsYou : ((activeTaskActor?.speaking ?? false) ? .speaking : .working),
-                        speechLevel: state.overlay.model.micLevel,
+                        speechLevel: 0,
                         provider: activeTaskActor.flatMap { ActiveActors.provider(for: $0, fallback: state.provider) } ?? state.provider
                     )
                     Text(activeTaskActorName)
@@ -857,7 +826,6 @@ struct PopoverView: View {
                     TeammatesView(
                         actors: state.actors,
                         connectedNames: connectedActorNames,
-                        speechLevel: state.overlay.model.micLevel,
                         attentionActorID: state.hasPendingApproval ? activeTaskActor?.id : nil,
                         focusedActorID: $focusedActorID,
                         showFocusedDetail: false,
@@ -928,6 +896,59 @@ struct PopoverView: View {
     }
 
     func elapsed(_ s: Double) -> String { String(format: "%d:%02d", Int(s) / 60, Int(s) % 60) }
+}
+
+/// Isolated leaf view owning the live voice waveform inside the menu bar popover.
+/// Subscribes directly to `AudioSignalMeter` so 60/120 Hz voice updates NEVER invalidate
+/// `PopoverView` or its horizontal `TeammatesView` scroll strip, and pauses completely
+/// during silence (0% CPU, zero fake slow oscillation).
+struct PopoverLiveWaveView: View {
+    @ObservedObject var meter: AudioSignalMeter
+    let active: Bool
+    let shortcutWords: String
+    let reduceMotion: Bool
+    let shotStatic: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        let rawMic = LivingSignalMath.clamp01(meter.level)
+        let hasLiveVoice = rawMic > 0.001
+        let paused = reduceMotion || shotStatic || !hasLiveVoice
+
+        return Button(action: onTap) {
+            TimelineView(.animation(paused: paused)) { ctx in
+                let t = reduceMotion ? 0.0 : (shotStatic ? 1.45 : (hasLiveVoice ? ctx.date.timeIntervalSinceReferenceDate : 0.0))
+                let bands: [Double] = {
+                    if shotStatic && active && rawMic < LivingSignalTokens.silenceThreshold {
+                        let fixtureLevel = 0.45
+                        return (0..<12).map { i in
+                            let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
+                            return LivingSignalMath.clamp01(fixtureLevel * (0.65 + 0.35 * spread))
+                        }
+                    }
+                    return hasLiveVoice ? meter.bands : Array(repeating: 0.0, count: AudioSignalMeter.bandCount)
+                }()
+
+                CenterWaveView(
+                    signal: bands,
+                    colors: LivingSignalPalette.screenLookPrism,
+                    active: active,
+                    compact: false,
+                    time: t,
+                    ribbonCount: 14,
+                    reduceMotion: reduceMotion,
+                    preSmoothed: !shotStatic
+                )
+                .frame(maxWidth: .infinity)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TactilePressStyle())
+        .accessibilityLabel(active ? "Stop listening" : "Talk to xdive")
+        .help(active ? "Click to stop listening" : "Click or hold \(shortcutWords) to talk")
+    }
 }
 
 /// Clean trailing Live / Talk toggle pill in the single calm footer row.

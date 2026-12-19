@@ -658,8 +658,20 @@ _TERMINAL_APPS: tuple[tuple[str, str], ...] = (
     ("ghostty", "Ghostty.app"),
     ("iterm", "iTerm.app"),
     ("warp", "Warp.app"),
+    ("wezterm", "WezTerm.app"),
+    ("kitty", "kitty.app"),
     ("terminal", "Terminal.app"),
 )
+# Installed macOS terminal apps surfaced directly in `installed_harnesses` & `actor_open_in`.
+_TERMINAL_HARNESS_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("terminal", "Terminal", ("Terminal.app",)),
+    ("iterm", "iTerm", ("iTerm.app",)),
+    ("ghostty", "Ghostty", ("Ghostty.app",)),
+    ("warp", "Warp", ("Warp.app",)),
+    ("wezterm", "WezTerm", ("WezTerm.app",)),
+    ("kitty", "Kitty", ("kitty.app", "Kitty.app")),
+)
+_TERMINAL_HARNESS_IDS = frozenset(spec[0] for spec in _TERMINAL_HARNESS_SPECS)
 _PROVIDER_FOR_HARNESS: dict[str, str] = {
     "claude-code": "claude",
     "codex": "openai",
@@ -846,7 +858,38 @@ def list_installed_harnesses(
             }
         )
 
-    installed.sort(key=lambda h: (0 if h["is_host"] else 1, 0 if h["app_path"] else 1, h["name"].lower()))
+    # Also surface installed macOS terminal apps (Terminal, iTerm, Ghostty, Warp, WezTerm, Kitty)
+    # so users can always open/resume any agent directly in their terminal of choice.
+    seen_ids = {h["id"] for h in installed}
+    for term_id, term_name, bundles in _TERMINAL_HARNESS_SPECS:
+        if term_id in seen_ids:
+            continue
+        term_app = _find_app_bundle(list(bundles), dirs)
+        if term_app is None:
+            continue
+        installed.append(
+            {
+                "id": term_id,
+                "name": term_name,
+                "provider": "local",
+                "category": "terminal",
+                "app_path": str(term_app),
+                "binary_path": None,
+                "launch_kind": "terminal",
+                "terminal": term_id,
+                "is_host": _actor_matches_harness(actor, term_id, "local"),
+            }
+        )
+        seen_ids.add(term_id)
+
+    installed.sort(
+        key=lambda h: (
+            0 if h["is_host"] else 1,
+            1 if h["category"] == "terminal" else 0,
+            0 if h["app_path"] else 1,
+            h["name"].lower(),
+        )
+    )
     return {
         "ok": True,
         "harnesses": installed,
@@ -923,7 +966,73 @@ def open_actor_in_harness(
     shell_command: str | None = None
     argv: list[str]
 
-    if launch_kind == "app" and harness.get("app_path"):
+    if harness.get("category") == "terminal" or harness["id"] in _TERMINAL_HARNESS_IDS:
+        term_id = str(harness["id"]).lower()
+        term_app_path = str(harness.get("app_path") or "")
+        cwd = str(actor.get("cwd") or "").strip()
+        valid_cwd = cwd if (cwd and Path(cwd).is_dir()) else ""
+        # If the actor comes from an installed CLI harness, resume it inside the chosen terminal;
+        # otherwise open a shell at the actor's working directory.
+        host_cli = next(
+            (
+                h
+                for h in harnesses
+                if h.get("category") != "terminal"
+                and h.get("binary_path")
+                and _actor_matches_harness(actor, str(h.get("id") or ""), str(h.get("provider") or ""))
+            ),
+            None,
+        )
+        if host_cli is not None:
+            shell_command = _build_cli_resume_command(host_cli, actor)
+        elif valid_cwd:
+            shell_command = f"cd {shlex.quote(valid_cwd)}"
+
+        if term_id == "iterm":
+            if shell_command:
+                escaped = _applescript_escape(shell_command)
+                script = (
+                    'tell application "iTerm"\n'
+                    "  activate\n"
+                    "  create window with default profile\n"
+                    f'  tell current session of current window to write text "{escaped}"\n'
+                    "end tell"
+                )
+                argv = ["osascript", "-e", script]
+            else:
+                argv = ["open", "-a", term_app_path or "iTerm"]
+        elif term_id == "ghostty":
+            if shell_command:
+                argv = ["open", "-a", term_app_path or "Ghostty", "--args", "-e", "/bin/zsh", "-lc", shell_command]
+            else:
+                argv = ["open", "-a", term_app_path or "Ghostty"]
+        elif term_id == "warp":
+            argv = ["open", "-a", term_app_path or "Warp"]
+            if valid_cwd:
+                argv.append(valid_cwd)
+        elif term_id == "wezterm":
+            if shell_command:
+                argv = ["open", "-a", term_app_path or "WezTerm", "--args", "start"]
+                if valid_cwd:
+                    argv.extend(["--cwd", valid_cwd])
+                argv.extend(["--", "/bin/zsh", "-lc", shell_command])
+            else:
+                argv = ["open", "-a", term_app_path or "WezTerm"]
+                if valid_cwd:
+                    argv.append(valid_cwd)
+        elif term_id == "kitty":
+            if shell_command:
+                argv = ["open", "-a", term_app_path or "kitty", "--args", "/bin/zsh", "-lc", shell_command]
+            else:
+                argv = ["open", "-a", term_app_path or "kitty"]
+        else:
+            if shell_command:
+                escaped = _applescript_escape(shell_command)
+                script = f'tell application "Terminal"\n  activate\n  do script "{escaped}"\nend tell'
+                argv = ["osascript", "-e", script]
+            else:
+                argv = ["open", "-a", term_app_path or "Terminal"]
+    elif launch_kind == "app" and harness.get("app_path"):
         argv = ["open", "-a", str(harness["app_path"])]
         cwd = str(actor.get("cwd") or "").strip()
         if harness["id"] in _WORKSPACE_ARG_HARNESSES and cwd and Path(cwd).is_dir():

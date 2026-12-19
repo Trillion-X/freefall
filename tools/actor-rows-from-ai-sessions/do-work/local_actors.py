@@ -234,8 +234,32 @@ _WHERE_PROVIDER_KEYS: tuple[tuple[str, str, str], ...] = (
 )
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._:-]+")
+_ANON_MCP_TRANSPORT_RE = re.compile(r"^mcp_[0-9a-f]{12,}$", re.IGNORECASE)
 _ROLE_RE = re.compile(r"(?:^|[\n.;])\s*(?:role|agent)\s*[:=]\s*([^\n.;]{2,64})", re.IGNORECASE)
 _TASK_BOLD_RE = re.compile(r"implementing\s+\*\*([^*\n]{2,80})\*\*", re.IGNORECASE)
+
+
+def is_anonymous_mcp_transport(
+    name: str | None,
+    *,
+    provider: str | None = None,
+    working_on: str | None = None,
+    label: str | None = None,
+) -> bool:
+    """True for unnamed internal `xdive.cli mcp` bridge sockets (`mcp_<hex>`) with no real agent identity."""
+    clean_name = str(name or "").strip()
+    if not _ANON_MCP_TRANSPORT_RE.match(clean_name):
+        return False
+    clean_label = str(label or "").strip()
+    if clean_label and not _ANON_MCP_TRANSPORT_RE.match(clean_label):
+        return False
+    clean_prov = str(provider or "").strip().lower()
+    if clean_prov and clean_prov != "custom":
+        return False
+    clean_work = str(working_on or "").strip()
+    if clean_work and clean_work not in ("Connected live", "Listening live"):
+        return False
+    return True
 
 
 def name_pattern(name: str) -> re.Pattern[str]:
@@ -1058,7 +1082,16 @@ def discover_socket_actors(
         provider, harness_id = _provider_from_listener(listener)
         session_id = _session_id_from_where(listener.where)
         seat = hearing._seat_shown(listener)  # read-only lookup, never creates a seat
-        display_name = listener.name or (seat or {}).get("name") or listener.kind or listener.client
+        explicit_label = listener.name or (seat or {}).get("name")
+        display_name = explicit_label or listener.kind or listener.client
+        # Hide unnamed internal `xdive.cli mcp` transport bridge sockets (`mcp_<hex>`).
+        if is_anonymous_mcp_transport(
+            display_name,
+            provider=provider,
+            working_on=getattr(listener, "working_on", None),
+            label=explicit_label,
+        ):
+            continue
         voice = hearing.voices.get(display_name) or (seat or {}).get("voice") or None
 
         held = hearing.held(listener)
@@ -1210,7 +1243,11 @@ class LiveActorRegistry:
             return True
         # Deduplicate same-name socket actor and discovered session/process of compatible provider.
         if existing.name.casefold() == candidate.name.casefold():
-            if existing.provider == candidate.provider or existing.provider == "custom" or candidate.provider == "custom":
+            if (
+                existing.provider == candidate.provider
+                or existing.provider == "custom"
+                or candidate.provider == "custom"
+            ):
                 return True
         return False
 
@@ -1493,9 +1530,7 @@ class LiveActorRegistry:
 
         # 1. Socket-connected `present` actor -> deliver directly over live Hearing socket/queue
         listener = (
-            self.hearing.listeners.get(actor.client_id)
-            if (self.hearing is not None and actor.client_id)
-            else None
+            self.hearing.listeners.get(actor.client_id) if (self.hearing is not None and actor.client_id) else None
         )
         if listener is not None and self.hearing is not None and self.hearing.present(listener):
             heard_event: dict[str, Any] = {

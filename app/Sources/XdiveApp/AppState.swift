@@ -375,8 +375,12 @@ final class AppState: ObservableObject {
 
     private func syncOverlayActors() {
         let connected = connectedActorNames
-        overlay.model.connectedActorNames = connected
-        overlay.model.activeActors = actors
+        if overlay.model.connectedActorNames != connected {
+            overlay.model.connectedActorNames = connected
+        }
+        if overlay.model.activeActors != actors {
+            overlay.model.activeActors = actors
+        }
         overlay.floatingActorActions.syncActors(actors, connectedNames: connected)
     }
     /// xdive's own planner speaks under this name (the brain's PLANNER_NAME), so it has a voice of its own too.
@@ -653,7 +657,7 @@ final class AppState: ObservableObject {
         }
         overlay.model.restingState = { [weak self] in
             guard let self else { return .idle }
-            return (self.listening || self.live) ? .listening : .idle
+            return (self.listening || self.live) && !self.audioWarningShowing ? .listening : .idle
         }
         overlay.actorActions = FloatingActorActionHandlers(
             onLoadHarnesses: { [weak self] actor in
@@ -1167,20 +1171,29 @@ final class AppState: ObservableObject {
             self?.demoSaid = text
             self?.showAnswer(text)
         }
-        s.events.label = { [weak self] l in self?.label = BuddyState(label: l.label) }
+        s.events.label = { [weak self] l in
+            let next = BuddyState(label: l.label)
+            if self?.label != next { self?.label = next }
+        }
         // The agents connected now, by the name each answers to (else what its client calls itself): the Voices menu.
         s.events.agents = { [weak self, weak s] agents in
             guard let self, let s, self.session === s else { return }
-            self.agentNames = agents.map { $0.name ?? $0.kind ?? $0.id }
+            let nextNames = agents.map { $0.name ?? $0.kind ?? $0.id }
+            if self.agentNames != nextNames { self.agentNames = nextNames }
             var seats: [String: SeatSeen] = [:]
             for agent in agents { if let seat = agent.seat { seats[agent.name ?? agent.kind ?? agent.id] = seat } }
-            self.seatsByAgent = seats
+            if self.seatsByAgent != seats { self.seatsByAgent = seats }
             // The cursor shows the names of the AIs connected now.
-            self.overlay.model.seatLabel = agents.compactMap { $0.seat?.name }.joined(separator: "  ·  ")
+            let nextSeatLabel = agents.compactMap { $0.seat?.name }.joined(separator: "  ·  ")
+            if self.overlay.model.seatLabel != nextSeatLabel {
+                self.overlay.model.seatLabel = nextSeatLabel
+            }
         }
         s.events.actors = { [weak self, weak s] actors in
             guard let self, let s, self.session === s else { return }
-            self.actors = actors
+            if self.actors != actors {
+                self.actors = actors
+            }
         }
         // The brain ended an utterance on silence: the talk mode keeps the mic open for the next one, or closes it.
         s.events.audioEnded = { [weak self, weak s] in
@@ -1433,8 +1446,27 @@ final class AppState: ObservableObject {
         audioWatchLock.unlock()
         mic.onLevel = { [weak self] lv in
             let apply = { [weak self] in
-                guard let self, self.audioGeneration == gen else { return }
+                guard let self else { return }
+                self.audioWatchLock.lock()
+                let current = self.audioGeneration
+                self.audioWatchLock.unlock()
+                guard current == gen else { return }
                 self.overlay.model.setMicLevel(lv)
+            }
+            if Thread.isMainThread {
+                apply()
+            } else {
+                DispatchQueue.main.async(execute: apply)
+            }
+        }
+        mic.onBands = { [weak self] bands in
+            let apply = { [weak self] in
+                guard let self else { return }
+                self.audioWatchLock.lock()
+                let current = self.audioGeneration
+                self.audioWatchLock.unlock()
+                guard current == gen else { return }
+                self.overlay.model.setMicBands(bands)
             }
             if Thread.isMainThread {
                 apply()
@@ -1467,6 +1499,7 @@ final class AppState: ObservableObject {
         audioWatch.stop()
         audioWatchLock.unlock()
         overlay.model.setMicLevel(0)
+        overlay.model.setMicBands([])
     }
 
     private func noteAudio(_ gen: Int, at t: TimeInterval) {
@@ -1580,15 +1613,21 @@ final class AppState: ObservableObject {
     /// Hands-free on: the first hands-free row that answers everything; off: the first row the talk key starts.
     /// Ensures the microphone actively opens (with live `mic.onLevel` metering) even when the talk mode
     /// was already set to a hands-free row (e.g. after Stop or reconnect).
+    /// Ensures the microphone actively opens (with live `mic.onLevel` + `mic.onBands` metering)
+    /// when hands-free always-listening mode is active and connected (never overriding explicit pause).
+    func ensureHandsFreeMicActive() {
+        guard handsFree, status == .connected, !listening, !live, session?.micPaused != true else { return }
+        startListening()
+    }
+
     func setHandsFree(_ on: Bool) {
         let row = on ? talkModes.first { $0.keeps_listening == true && $0.addressed_only != true }
                      : talkModes.first { $0.starts.contains(.keyDown) && $0.keeps_listening != true }
-        let changed = row != nil && companion.talkMode != row?.id
         if let row { companion.talkMode = row.id }
         if on {
-            if !changed {
+            if !listening {
                 if status == .connected {
-                    if !listening { startListening() }
+                    startListening()
                 } else if status != .connecting {
                     connect()
                 }
@@ -1606,6 +1645,7 @@ final class AppState: ObservableObject {
         endAudioCapture()
         if notify { session?.stopLive() }
         overlay.model.setMicLevel(0)
+        overlay.model.setMicBands([])
         overlay.model.set(state: .idle)
     }
 
@@ -1654,6 +1694,7 @@ final class AppState: ObservableObject {
         listening = false
         recovery.finish()
         overlay.model.setMicLevel(0)
+        overlay.model.setMicBands([])
         overlay.model.set(state: .idle)
     }
 

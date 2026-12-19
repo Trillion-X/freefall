@@ -457,7 +457,7 @@ def test_hub_group_call_ops_and_on_call_ranking(tmp_path: Path):
             assert att_res["value"]["ok"] is True
             assert att_res["value"]["attached"] == ["cursor"]
 
-            # 4. installed_harnesses op pins actor's host
+            # 4. installed_harnesses op pins actor's host and includes installed Terminal
             inst_res = await _send_control(
                 hub,
                 {
@@ -469,7 +469,7 @@ def test_hub_group_call_ops_and_on_call_ranking(tmp_path: Path):
                 },
             )
             assert inst_res["value"]["ok"] is True
-            assert [h["id"] for h in inst_res["value"]["harnesses"]] == ["antigravity"]
+            assert [h["id"] for h in inst_res["value"]["harnesses"]] == ["antigravity", "terminal"]
             assert inst_res["value"]["harnesses"][0]["is_host"] is True
 
             # 5. actor_open_in op (dry_run)
@@ -502,3 +502,140 @@ def test_hub_group_call_ops_and_on_call_ranking(tmp_path: Path):
             await task
 
     asyncio.run(run())
+
+
+def test_anonymous_mcp_hex_transport_filtered_from_actors_live(tmp_path: Path):
+    """V80-16O regression: unnamed internal `mcp_<hex>` transport sockets must NEVER pollute `actors_live`."""
+
+    async def run() -> None:
+        registry = LiveActorRegistry(
+            antigravity_roots=[tmp_path / "empty_agy"],
+            t3_roots=[tmp_path / "empty_t3"],
+            process_scanner=lambda: [],
+            inbox_dir=tmp_path / "inbox",
+            signing_key=b"test-signing-key-v80-16o-0000001",
+            probe_v80_7=False,
+        )
+        hub = Hub(cfg=None, live_actor_registry=registry)
+
+        anon_reader, anon_task, _ = await _start_present(
+            hub,
+            {
+                "op": "present",
+                "client": "mcp_43ba8601816a4c1186476f12c8fbb85f",
+            },
+        )
+        neon_reader, neon_task, _ = await _start_present(
+            hub,
+            {
+                "op": "present",
+                "client": "mcp_99aa88bb77cc66dd55ee44ff33221100",
+                "name": "Neon",
+                "provider": "antigravity",
+                "working_on": "Coordinating fixes",
+            },
+        )
+        try:
+            res = await _send_control(hub, {"op": "actors_live"})
+            val = res["value"]
+            assert val["ok"] is True
+            names = [a["name"] for a in val["actors"]]
+            assert "Neon" in names
+            assert "mcp_43ba8601816a4c1186476f12c8fbb85f" not in names
+            assert all(not n.startswith("mcp_43ba8601") for n in names)
+            assert all(not a["name"].startswith("mcp_43ba8601") for a in hub.actors)
+        finally:
+            anon_reader.feed_eof()
+            neon_reader.feed_eof()
+            await anon_task
+            await neon_task
+
+    asyncio.run(run())
+
+
+def test_installed_harnesses_includes_terminal_apps_and_actor_open_in_launches_them(tmp_path: Path):
+    """V80-16O regression: installed Terminal / Ghostty / iTerm / Warp appear in `installed_harnesses`
+    and `actor_open_in` launches them at the actor's cwd or CLI resume command."""
+    apps_dir = tmp_path / "Applications"
+    apps_dir.mkdir()
+    (apps_dir / "Terminal.app").mkdir()
+    (apps_dir / "Ghostty.app").mkdir()
+    (apps_dir / "iTerm.app").mkdir()
+    (apps_dir / "Warp.app").mkdir()
+
+    work_dir = tmp_path / "project"
+    work_dir.mkdir()
+    bin_dir = tmp_path / "bin"
+    _make_executable(bin_dir / "claude")
+
+    out = list_installed_harnesses(
+        apps_dirs=[apps_dir],
+        path_env=str(bin_dir),
+        home=tmp_path,
+    )
+    assert out["ok"] is True
+    by_id = {h["id"]: h for h in out["harnesses"]}
+    for term_id, expected_name in [
+        ("terminal", "Terminal"),
+        ("ghostty", "Ghostty"),
+        ("iterm", "iTerm"),
+        ("warp", "Warp"),
+    ]:
+        assert term_id in by_id
+        assert by_id[term_id]["name"] == expected_name
+        assert by_id[term_id]["category"] == "terminal"
+        assert by_id[term_id]["launch_kind"] == "terminal"
+    assert "wezterm" not in by_id
+    assert "kitty" not in by_id
+
+    # Actor with cwd + CLI host opens in Terminal via osascript with resume command + cwd
+    actor = {
+        "id": "proc:claude:sess-99",
+        "name": "Claude Code",
+        "provider": "claude",
+        "harness_id": "claude-code",
+        "session_id": "sess-99",
+        "cwd": str(work_dir),
+    }
+    launched: list[list[str]] = []
+    res_term = open_actor_in_harness(
+        actor,
+        "terminal",
+        installed=out["harnesses"],
+        apps_dirs=[apps_dir],
+        launcher=launched.append,
+    )
+    assert res_term["ok"] is True
+    assert res_term["harness_id"] == "terminal"
+    assert res_term["launch_kind"] == "terminal"
+    assert "--resume sess-99" in (res_term["shell_command"] or "")
+    assert str(work_dir) in (res_term["shell_command"] or "")
+    assert launched[-1][0] == "osascript"
+    assert 'tell application "Terminal"' in launched[-1][2]
+
+    # Plain actor without CLI host opens Ghostty at cwd
+    plain_actor = {"id": "present:mcp_neon", "name": "Neon", "provider": "antigravity", "cwd": str(work_dir)}
+    res_ghostty = open_actor_in_harness(
+        plain_actor,
+        "ghostty",
+        installed=out["harnesses"],
+        apps_dirs=[apps_dir],
+        launcher=launched.append,
+    )
+    assert res_ghostty["ok"] is True
+    assert res_ghostty["harness_id"] == "ghostty"
+    assert f"cd {work_dir}" in (res_ghostty["shell_command"] or "") or str(work_dir) in (
+        res_ghostty["shell_command"] or ""
+    )
+    assert launched[-1][:3] == ["open", "-a", str(apps_dir / "Ghostty.app")]
+
+    # Warp opens directly at cwd
+    res_warp = open_actor_in_harness(
+        plain_actor,
+        "warp",
+        installed=out["harnesses"],
+        apps_dirs=[apps_dir],
+        launcher=launched.append,
+    )
+    assert res_warp["ok"] is True
+    assert launched[-1] == ["open", "-a", str(apps_dir / "Warp.app"), str(work_dir)]
