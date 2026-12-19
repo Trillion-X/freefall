@@ -5,16 +5,16 @@ import XdiveClient
 import XdiveCore
 import SwiftUI
 
-// Freefall: menu-bar app. The Drop lives on screen; this shell is the quiet
+// xdive: menu-bar app. The companion lives on screen; this shell is the quiet
 // utility around it (popover, onboarding, settings, history).
 //
 //   xdive.app                      normal launch
-//   FreefallApp --shot popover|onboarding|settings|history [--theme light|dark] [--frame-file PATH]
+//   XdiveApp --shot popover|onboarding|settings|history [--theme light|dark] [--frame-file PATH]
 //                                     render one window with sample data for screenshots
 //                                     (no brain connection, no microphone, no prompts)
-//   Freefall --self-test DIR          onboarding to the Demo model and a dry run with the
+//   xdive --self-test DIR             onboarding to the Demo model and a dry run with the
 //                                     app's own brain, settings isolated (see SelfTest.swift)
-//   FreefallApp --render-onboarding DIR
+//   XdiveApp --render-onboarding DIR
 //                                     every onboarding screen to PNG (ImageRenderer, light
 //                                     and dark); needs no visible screen
 
@@ -68,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The command box as a floating window, when the menu-bar icon cannot hold the popover.
     var commandPanel: NSPanel?
     private var indicatorObserver: AnyCancellable?
-    /// Built-in updates (design: src/freefall/update.py): nothing is asked until the user clicks
+    /// Built-in updates (design: src/xdive/update.py): nothing is asked until the user clicks
     /// "Check for Updates…" or turns on the daily check.
     var updates: UpdateController?
     let updateItem = NSMenuItem(title: "Check for Updates…", action: nil, keyEquivalent: "")
@@ -113,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        // Move legacy ~/.freefall and Freefall Application Support/Logs folders once on upgrade (V58).
+        // Migrate legacy app data folders once on upgrade (V58).
         XdiveDataMove.migrateHomeDirs()
         state.appearanceMode.applyToApp()
         // Apps a crashed or killed run asked for their accessibility tree go back first.
@@ -141,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.overlay.model.followPointer = state.followCursor
         state.overlay.show()
         indicatorObserver = state.$status.combineLatest(state.$live, state.$captureMode, state.$privateApp)
-            .combineLatest(state.$label, state.$listening)
+            .combineLatest(state.$label, state.$listening, state.$voiceGateNotice)
             .sink { [weak self] _ in
                 // Published emits before the properties are set.
                 DispatchQueue.main.async { self?.refreshIndicator() }
@@ -153,6 +153,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         state.runOnboarding = { [weak self] in self?.rerunOnboarding() }
         state.openInteractiveGuide = { [weak self] in self?.openInteractiveGuide() }
+        state.openDrawingAndLayersToolbar = { [weak self] in
+            guard let self else { return }
+            self.closePopover()
+            self.state.drawingOn = true
+            self.state.overlay.show()
+        }
         state.shortcutsChanged = { [weak self] in self?.registerShortcuts() }
         registerShortcuts()
         // Hands-free opens the microphone again when the Mac wakes or its default microphone changes (AirPods in or out).
@@ -186,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         show("onboarding")
     }
 
-    /// Opening Freefall again (Dock, Finder, Spotlight) opens the command box,
+    /// Opening xdive again (Dock, Finder, Spotlight) opens the command box,
     /// so it is reachable even when the menu-bar icon hides behind the notch.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !state.onboarded { show("onboarding") } else { openCommandBox() }
@@ -279,7 +285,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func commandView(on screen: NSScreen, showArrow: Bool = true, arrowOffsetX: CGFloat? = nil) -> PopoverView {
-        PopoverView(state: state, openSettings: { [weak self] in self?.show("settings") },
+        PopoverView(state: state,
+                    openSettings: { [weak self] in self?.show("settings") },
                     openGuide: { [weak self] in self?.openInteractiveGuide() },
                     maximumHeight: CommandBox.maxHeight(visibleFrame: screen.visibleFrame),
                     showArrow: showArrow,
@@ -431,7 +438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelWatch: [NSObjectProtocol] = []
 
     /// The floating command box, on `screen` or else the screen the pointer
-    /// is on, sized for it and placed inside its visible frame. Freefall is
+    /// is on, sized for it and placed inside its visible frame. xdive is
     /// made the active app first, so typing and Esc go to the box even when
     /// it opens from a menu-bar click (or the popover fallback) while
     /// another app is in front.
@@ -548,7 +555,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         b.image = StatusIcon.image(activity: activity, status: state.status)
         let label = activity.displayLabel
         let word = label == .idle ? "" : ", \(label.word)"
-        if state.status == .connected {
+        if let notice = state.voiceGateNotice {
+            b.toolTip = notice
+            b.setAccessibilityLabel("xdive. \(notice)")
+        } else if state.status == .connected {
             b.toolTip = "\(state.sendingText). Hold \(state.companion.talk.display) to talk."
             b.setAccessibilityLabel("xdive\(word). \(state.sendingText)")
         } else {
@@ -599,6 +609,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         m.addItem(talkModeMenu())
         if !state.voices.isEmpty { m.addItem(agentVoicesMenu()) }
         m.addItem(.separator())
+        let momentTour = NSMenuItem(title: "Walk me through this…", action: #selector(startMomentTourAction), keyEquivalent: "")
+        momentTour.target = self
+        m.addItem(momentTour)
         let guide = NSMenuItem(title: "Interactive Guide…", action: #selector(openInteractiveGuide), keyEquivalent: "")
         guide.target = self
         m.addItem(guide)
@@ -610,6 +623,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openSettingsWindow() { show("settings") }
+
+    @objc func startMomentTourAction() {
+        closePopover()
+        commandPanel?.orderOut(nil)
+        Task { @MainActor [weak self] in
+            await self?.state.startMomentTour()
+        }
+    }
+
+    func showSettings(pane: SettingsView.Pane) {
+        closePopover()
+        if let existing = windows["settings"] {
+            existing.close()
+            windows["settings"] = nil
+        }
+        let w = AppWindows.make("settings", state: state, initialSettingsPane: pane)
+        w.isReleasedWhenClosed = false
+        w.center()
+        windows["settings"] = w
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     /// Active brain control socket path, reading the live bound port first,
     /// then the configured `brainURL` port, falling back to 8765 only when unset.
@@ -674,7 +709,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return item
     }
 
-    /// "Voices": each agent (Freefall itself and every agent connected or remembered), each with every voice the
+    /// "Voices": each agent (xdive itself and every agent connected or remembered), each with every voice the
     /// brain's voice server speaks in, the agent's own checked. The voices are the server's rows, never a list here.
     func agentVoicesMenu() -> NSMenuItem {
         let item = NSMenuItem(title: "Voices", action: nil, keyEquivalent: "")
@@ -768,7 +803,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 enum AppWindows {
-    static func make(_ name: String, state: AppState, onboardingDone: @escaping () -> Void = {}) -> NSWindow {
+    static func make(
+        _ name: String,
+        state: AppState,
+        initialSettingsPane: SettingsView.Pane = .general,
+        onboardingDone: @escaping () -> Void = {}
+    ) -> NSWindow {
         let view: AnyView
         var style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable]
         var title = "xdive"
@@ -783,7 +823,7 @@ enum AppWindows {
             view = AnyView(OnboardingView(state: state, flow: flow, finish: onboardingDone))
             style.insert(.fullSizeContentView)
         case "settings":
-            view = AnyView(SettingsView(state: state))
+            view = AnyView(SettingsView(state: state, initialPane: initialSettingsPane))
             title = ""
             style = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         case "history":

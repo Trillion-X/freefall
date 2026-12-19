@@ -3,7 +3,7 @@ import Foundation
 import XdiveCore
 
 public struct SessionConfig {
-    public var brainURL = URL(string: Freefall.defaultBrainURL)!
+    public var brainURL = URL(string: Xdive.defaultBrainURL)!
     /// Background (acting, pointer untouched) by default; Dry-run on request.
     public var mode: InputMode = .background
     public var driveConsent = false
@@ -36,7 +36,7 @@ public struct SessionConfig {
     public var flyToTargets = true
     /// Stop a running command when the user touches the mouse or keyboard.
     /// nil = by mode: on for drive and dry-run, off for background (the user
-    /// keeps working while Freefall acts inside another app; Esc twice still
+    /// keeps working while xdive acts inside another app; Esc twice still
     /// stops everything).
     public var interruptOnUserInput: Bool? = nil
     /// Guide never acts, so the user's own clicks (following the pointer)
@@ -123,6 +123,8 @@ public struct SessionEvents {
     public var axQuery: (AXQuery, Int, Double) -> Void = { _, _, _ in }  // (query, elements, ms)
     /// A point or ink line was shown on the overlay.
     public var guide: (GuideMark) -> Void = { _ in }
+    /// Speech was heard while `Only my voice` was on, but it did not match the enrolled voiceprint.
+    public var voiceGateRejected: (VoiceGateRejectedEvent) -> Void = { _ in }
     public init() {}
 }
 
@@ -180,8 +182,8 @@ public final class ClientSession {
     /// Input this session started and has not finished: a command queued or
     /// running, or a key or mouse button still held. Stop clears all of it.
     public var inputUnfinished: Bool { inFlight != nil || !queue.isEmpty || !executor.held.isEmpty }
-    let work = DispatchQueue(label: "freefall.exec")
-    let axWork = DispatchQueue(label: "freefall.ax")
+    let work = DispatchQueue(label: "xdive.exec")
+    let axWork = DispatchQueue(label: "xdive.ax")
     public private(set) var live: LiveState?
     /// Whether the app's microphone is capturing right now (push to talk
     /// held, or Live on). The app owns the microphone, so it answers; nil
@@ -306,7 +308,7 @@ public final class ClientSession {
 
     /// What this client tells the brain it can do.
     var capabilities: [String] {
-        var c = Freefall.capabilities
+        var c = Xdive.capabilities
         if overlay != nil {
             c.append("draw")
             if config.drawingsVisible && config.captureMode == .screen && !config.isPrivate { c.append("draw.visible") }
@@ -1059,6 +1061,9 @@ public final class ClientSession {
             }
         case EventType.clockReport:
             if let c = try? env.payload(ClockReport.self) { events.clock(c) }
+        case EventType.voiceGateRejected, "voice.gate.rejected":
+            let rejected = (try? env.payload(VoiceGateRejectedEvent.self)) ?? VoiceGateRejectedEvent()
+            events.voiceGateRejected(rejected)
         case EventType.error:
             if let e = try? env.payload(ErrorEvent.self) {
                 if e.code == "audio", e.speech_fallback == true, config.onDeviceSpeech != nil {
@@ -1428,7 +1433,7 @@ public final class ClientSession {
         lastRanCmd = cmd.cmd_id
         send(EventType.commandResults, CommandResults(results: [commandResult(cmd, out)]))
         // The local note may name another app: log and show it, never send it.
-        // While the model may see Freefall the pill can land in a frame, so
+        // While the model may see xdive the pill can land in a frame, so
         // it then shows the error without the name.
         if let note = out.localNote {
             events.log("cmd \(cmd.cmd_id): \(note)")

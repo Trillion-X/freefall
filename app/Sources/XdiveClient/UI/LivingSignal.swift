@@ -1,45 +1,214 @@
 import AppKit
+import Foundation
 import QuartzCore
 import SwiftUI
 
-/// Canonical Living Signal tokens shared with Trillion's `tools/ui/show/sound-signal`
-/// (`LIVING_SIGNAL_TOKENS`, `sound-looks.json`) and `tools/ui/show/feel/scene-motion-feels.json`.
-public enum LivingSignalTokens {
-    /// Materialize (`enter-scene`) cubic-bezier: fast settle, zero bounce.
-    public static let enterBezier: (Double, Double, Double, Double) = (0.16, 1.0, 0.3, 1.0)
-    /// Dissolve (`leave-scene`) cubic-bezier: clean acceleration out.
-    public static let exitBezier: (Double, Double, Double, Double) = (0.4, 0.0, 1.0, 1.0)
+/// Runtime DATA contract decoded from bundled `Resources/Tokens/sound-signal-tokens.json`
+/// (derived from `Trillion-X/tool-registry/tools/ui/show/sound-signal` and
+/// `tools/screen-look/show/sound-looks.json`).
+public struct LivingSignalTokenSpec: Codable, Equatable, Sendable {
+    public struct MotionSpec: Codable, Equatable, Sendable {
+        public let enterBezier: [Double]?
+        public let exitBezier: [Double]?
+        public let enterDuration: Double?
+        public let exitDuration: Double?
+        public let targetLockDuration: Double?
+        public let edgeArrivalDuration: Double?
+        public let reducedMotionDuration: Double?
 
-    public static let enterDuration: Double = 0.38
-    public static let exitDuration: Double = 0.24
-    public static let targetLockDuration: Double = 0.30
-    public static let edgeArrivalDuration: Double = 0.42
-    public static let reducedMotionDuration: Double = 0.15
+        enum CodingKeys: String, CodingKey {
+            case enterBezier = "enter_bezier"
+            case exitBezier = "exit_bezier"
+            case enterDuration = "enter_duration"
+            case exitDuration = "exit_duration"
+            case targetLockDuration = "target_lock_duration"
+            case edgeArrivalDuration = "edge_arrival_duration"
+            case reducedMotionDuration = "reduced_motion_duration"
+        }
+    }
+
+    public struct EnvelopeSpec: Codable, Equatable, Sendable {
+        public let attackMs: Double?
+        public let releaseMs: Double?
+        public let noiseGate: Double?
+        public let silenceThreshold: Double?
+        public let quietLevel: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case attackMs = "attack_ms"
+            case releaseMs = "release_ms"
+            case noiseGate = "noise_gate"
+            case silenceThreshold = "silence_threshold"
+            case quietLevel = "quiet_level"
+        }
+    }
+
+    public struct RibbonSpec: Codable, Equatable, Sendable {
+        public let blurFactor: Double?
+        public let outerHazeBlurRadius: Double?
+        public let midMistBlurRadius: Double?
+        public let wispCoreOpacityMin: Double?
+        public let wispCoreOpacityMax: Double?
+        public let wispStrokeWidthMin: Double?
+        public let wispStrokeWidthMax: Double?
+        public let defaultStrandCount: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case blurFactor = "blur_factor"
+            case outerHazeBlurRadius = "outer_haze_blur_radius"
+            case midMistBlurRadius = "mid_mist_blur_radius"
+            case wispCoreOpacityMin = "wisp_core_opacity_min"
+            case wispCoreOpacityMax = "wisp_core_opacity_max"
+            case wispStrokeWidthMin = "wisp_stroke_width_min"
+            case wispStrokeWidthMax = "wisp_stroke_width_max"
+            case defaultStrandCount = "default_strand_count"
+        }
+    }
+
+    public struct AuroraSpec: Codable, Equatable, Sendable {
+        public let currentCount: Int?
+        public let outerMistBlurRadius: Double?
+        public let midBloomBlurRadius: Double?
+        public let silkSheenBlurRadius: Double?
+        public let silkSheenOpacityMin: Double?
+        public let silkSheenOpacityMax: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case currentCount = "current_count"
+            case outerMistBlurRadius = "outer_mist_blur_radius"
+            case midBloomBlurRadius = "mid_bloom_blur_radius"
+            case silkSheenBlurRadius = "silk_sheen_blur_radius"
+            case silkSheenOpacityMin = "silk_sheen_opacity_min"
+            case silkSheenOpacityMax = "silk_sheen_opacity_max"
+        }
+    }
+
+    public struct GrainSpec: Codable, Equatable, Sendable {
+        public let opacity: Double?
+        public let scale: Double?
+    }
+
+    public struct SoundBandSpec: Codable, Equatable, Sendable {
+        public let id: String
+        public let fromHz: Double
+        public let toHz: Double
+
+        enum CodingKeys: String, CodingKey {
+            case id
+            case fromHz = "from_hz"
+            case toHz = "to_hz"
+        }
+    }
+
+    public struct SoundLookSpec: Codable, Equatable, Sendable, Identifiable {
+        public let id: String
+        public let label: String
+        public let motion: String
+        public let palette: [String]
+        public let ground: String?
+        public let strength: Double
+        public let speed: Double
+    }
+
+    public let motion: MotionSpec?
+    public let envelope: EnvelopeSpec?
+    public let ribbon: RibbonSpec?
+    public let aurora: AuroraSpec?
+    public let grain: GrainSpec?
+    public let bands: [SoundBandSpec]?
+    public let defaultLook: String?
+    public let looks: [SoundLookSpec]?
+
+    enum CodingKeys: String, CodingKey {
+        case motion, envelope, ribbon, aurora, grain, bands, looks
+        case defaultLook = "default_look"
+    }
+
+    public static let empty = LivingSignalTokenSpec(
+        motion: nil, envelope: nil, ribbon: nil, aurora: nil, grain: nil,
+        bands: nil, defaultLook: nil, looks: nil
+    )
+
+    public static func decode(from data: Data) throws -> LivingSignalTokenSpec {
+        try JSONDecoder().decode(LivingSignalTokenSpec.self, from: data)
+    }
+
+    public static func load(from bundle: Bundle? = nil) -> (spec: LivingSignalTokenSpec, loadedFromBundle: Bool) {
+        guard let data = ThemeTokens.loadBundledJSON(named: "sound-signal-tokens", from: bundle),
+              let decoded = try? decode(from: data) else {
+            return (.empty, false)
+        }
+        return (decoded, true)
+    }
+}
+
+/// Canonical Living Signal tokens loaded at runtime from bundled `sound-signal-tokens.json`
+/// (shared with Trillion's `tools/ui/show/sound-signal` and `tools/screen-look/show/sound-looks.json`),
+/// with safe compiled defaults only when a JSON key is omitted.
+public enum LivingSignalTokens {
+    private static let bootstrap = LivingSignalTokenSpec.load()
+
+    /// Decoded `sound-signal-tokens.json` loaded at startup from `Bundle.module`.
+    public static var spec: LivingSignalTokenSpec { bootstrap.spec }
+    /// True when `sound-signal-tokens.json` was loaded from the app bundle at runtime.
+    public static var loadedFromBundle: Bool { bootstrap.loadedFromBundle }
+
+    /// Resolves a 4-tuple cubic-bezier from a decoded array, falling back safely if missing/malformed.
+    public static func resolveBezier(
+        _ raw: [Double]?,
+        fallback: (Double, Double, Double, Double)
+    ) -> (Double, Double, Double, Double) {
+        guard let raw, raw.count == 4, raw.allSatisfy(\.isFinite) else { return fallback }
+        return (raw[0], raw[1], raw[2], raw[3])
+    }
+
+    /// Materialize (`enter-scene`) cubic-bezier: fast settle, zero bounce.
+    public static let enterBezier: (Double, Double, Double, Double) = resolveBezier(
+        spec.motion?.enterBezier,
+        fallback: (0.16, 1.0, 0.3, 1.0)
+    )
+    /// Dissolve (`leave-scene`) cubic-bezier: clean acceleration out.
+    public static let exitBezier: (Double, Double, Double, Double) = resolveBezier(
+        spec.motion?.exitBezier,
+        fallback: (0.4, 0.0, 1.0, 1.0)
+    )
+
+    public static let enterDuration: Double = spec.motion?.enterDuration ?? 0.38
+    public static let exitDuration: Double = spec.motion?.exitDuration ?? 0.24
+    public static let targetLockDuration: Double = spec.motion?.targetLockDuration ?? 0.30
+    public static let edgeArrivalDuration: Double = spec.motion?.edgeArrivalDuration ?? 0.42
+    public static let reducedMotionDuration: Double = spec.motion?.reducedMotionDuration ?? 0.15
 
     /// Asymmetric audio envelope constants (30 ms fast attack, 120 ms smooth release).
-    public static let attackMs: Double = 30.0
-    public static let releaseMs: Double = 120.0
-    public static let noiseGate: Double = 0.015
+    public static let attackMs: Double = spec.envelope?.attackMs ?? 30.0
+    public static let releaseMs: Double = spec.envelope?.releaseMs ?? 120.0
+    public static let noiseGate: Double = spec.envelope?.noiseGate ?? 0.015
     /// Below this level, silk waves rest as a calm, taut, softly glowing filament (zero fake flapping).
-    public static let silenceThreshold: Double = 0.025
+    public static let silenceThreshold: Double = spec.envelope?.silenceThreshold ?? 0.025
 
     /// Half-resolution bloom factor, dreamy Gaussian prism haze radii, softened inner-wisp bounds, and film grain.
-    public static let blurFactor: CGFloat = 0.5
-    public static let outerHazeBlurRadius: CGFloat = 14.0
-    public static let midMistBlurRadius: CGFloat = 6.0
-    public static let wispCoreOpacityMin: Double = 0.14
-    public static let wispCoreOpacityMax: Double = 0.34
-    public static let wispStrokeWidthMin: CGFloat = 0.7
-    public static let wispStrokeWidthMax: CGFloat = 1.2
-    public static let auroraCurrentCount: Int = 6
-    public static let auroraOuterMistBlurRadius: CGFloat = 20.0
-    public static let auroraMidBloomBlurRadius: CGFloat = 9.0
-    public static let auroraSilkSheenBlurRadius: CGFloat = 4.0
-    public static let auroraSilkSheenOpacityMin: Double = 0.10
-    public static let auroraSilkSheenOpacityMax: Double = 0.18
-    public static let grainOpacity: Double = 0.06
-    public static let grainScale: CGFloat = 1.5
-    public static let defaultStrandCount: Int = 20
+    public static let blurFactor: CGFloat = CGFloat(spec.ribbon?.blurFactor ?? 0.5)
+    public static let outerHazeBlurRadius: CGFloat = CGFloat(spec.ribbon?.outerHazeBlurRadius ?? 14.0)
+    public static let midMistBlurRadius: CGFloat = CGFloat(spec.ribbon?.midMistBlurRadius ?? 6.0)
+    public static let wispCoreOpacityMin: Double = spec.ribbon?.wispCoreOpacityMin ?? 0.14
+    public static let wispCoreOpacityMax: Double = spec.ribbon?.wispCoreOpacityMax ?? 0.34
+    public static let wispStrokeWidthMin: CGFloat = CGFloat(spec.ribbon?.wispStrokeWidthMin ?? 0.7)
+    public static let wispStrokeWidthMax: CGFloat = CGFloat(spec.ribbon?.wispStrokeWidthMax ?? 1.2)
+    public static let auroraCurrentCount: Int = spec.aurora?.currentCount ?? 6
+    public static let auroraOuterMistBlurRadius: CGFloat = CGFloat(spec.aurora?.outerMistBlurRadius ?? 20.0)
+    public static let auroraMidBloomBlurRadius: CGFloat = CGFloat(spec.aurora?.midBloomBlurRadius ?? 9.0)
+    public static let auroraSilkSheenBlurRadius: CGFloat = CGFloat(spec.aurora?.silkSheenBlurRadius ?? 4.0)
+    public static let auroraSilkSheenOpacityMin: Double = spec.aurora?.silkSheenOpacityMin ?? 0.10
+    public static let auroraSilkSheenOpacityMax: Double = spec.aurora?.silkSheenOpacityMax ?? 0.18
+    public static let grainOpacity: Double = spec.grain?.opacity ?? 0.06
+    public static let grainScale: CGFloat = CGFloat(spec.grain?.scale ?? 1.5)
+    public static let defaultStrandCount: Int = spec.ribbon?.defaultStrandCount ?? 20
+
+    /// Canonical sound frequency bands (`low`, `mid`, `high`) decoded from `sound-signal-tokens.json`.
+    public static let soundBands: [LivingSignalTokenSpec.SoundBandSpec] = spec.bands ?? []
+    /// Canonical sound looks (`popcorn`, `sparkles`, `thread`, `aurora`, `night-drive`, `paper`).
+    public static let soundLooks: [LivingSignalTokenSpec.SoundLookSpec] = spec.looks ?? []
+    public static let defaultLookID: String = spec.defaultLook ?? "thread"
 }
 
 /// Default brand-agnostic palettes derived strictly from `Theme.Palette` (`screen-look`).

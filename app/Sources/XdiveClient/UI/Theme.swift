@@ -1,11 +1,233 @@
 import AppKit
+import Foundation
 import SwiftUI
 
-/// xdive design tokens mapped strictly to Trillion's canonical `screen-look`
-/// resolved palettes (`trillion` light + `trillion-black` dark from
-/// `tools/screen-look/read-data/resolve-screen-look-palette.js`) and
-/// `look-readability.json` contrast floors.
+/// Adaptive light/dark colour row decoded from bundled `screen-look-palette.json`.
+public struct ThemeColorToken: Codable, Equatable, Sendable {
+    public let light: String
+    public let dark: String
+    public let lightAlpha: Double
+    public let darkAlpha: Double
+
+    enum CodingKeys: String, CodingKey {
+        case light
+        case dark
+        case lightAlpha = "light_alpha"
+        case darkAlpha = "dark_alpha"
+    }
+
+    public init(light: String, dark: String, lightAlpha: Double = 1.0, darkAlpha: Double = 1.0) {
+        self.light = light
+        self.dark = dark
+        self.lightAlpha = lightAlpha
+        self.darkAlpha = darkAlpha
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        light = try c.decode(String.self, forKey: .light)
+        dark = try c.decode(String.self, forKey: .dark)
+        lightAlpha = try c.decodeIfPresent(Double.self, forKey: .lightAlpha) ?? 1.0
+        darkAlpha = try c.decodeIfPresent(Double.self, forKey: .darkAlpha) ?? 1.0
+    }
+}
+
+/// Colour degradation contract decoded from canonical `colour-ladder.json`
+/// (`Trillion-X/tool-registry/tools/screen-look/colour-ladder.json`).
+public struct ColourLadderSpec: Codable, Equatable, Sendable {
+    public let ladder: [String]
+    public let neutral: String
+    public let hexLengths: [Int]
+
+    enum CodingKeys: String, CodingKey {
+        case ladder
+        case neutral
+        case hexLengths = "hex_lengths"
+    }
+
+    public static let compiledDefault = ColourLadderSpec(
+        ladder: ["authored", "default", "neutral"],
+        neutral: "#808080",
+        hexLengths: [3, 4, 6, 8]
+    )
+
+    public init(ladder: [String], neutral: String, hexLengths: [Int]) {
+        self.ladder = ladder
+        self.neutral = neutral
+        self.hexLengths = hexLengths
+    }
+}
+
+/// Spring response & damping pair decoded from bundled `screen-look-palette.json`.
+public struct ThemeSpringToken: Codable, Equatable, Sendable {
+    public let response: Double
+    public let dampingFraction: Double
+
+    enum CodingKeys: String, CodingKey {
+        case response
+        case dampingFraction = "damping_fraction"
+    }
+
+    public init(response: Double, dampingFraction: Double) {
+        self.response = response
+        self.dampingFraction = dampingFraction
+    }
+}
+
+/// Runtime visual token bundle decoded from `Resources/Tokens/screen-look-palette.json`
+/// (derived from `Trillion-X/tool-registry/tools/screen-look`).
+public struct ThemeTokens: Codable, Equatable, Sendable {
+    public struct RadiusSpec: Codable, Equatable, Sendable {
+        public let popover: Double?
+        public let bubble: Double?
+        public let window: Double?
+        public let button: Double?
+        public let chip: Double?
+        public let keycap: Double?
+    }
+
+    public struct SpaceSpec: Codable, Equatable, Sendable {
+        public let s4: Double?
+        public let s6: Double?
+        public let s8: Double?
+        public let s12: Double?
+        public let s16: Double?
+        public let s20: Double?
+        public let s24: Double?
+        public let s32: Double?
+        public let popoverPadding: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case s4, s6, s8, s12, s16, s20, s24, s32
+            case popoverPadding = "popover_padding"
+        }
+    }
+
+    public struct DurationSpec: Codable, Equatable, Sendable {
+        public let micro: Double?
+        public let fast: Double?
+        public let base: Double?
+        public let slow: Double?
+    }
+
+    public struct MotionSpec: Codable, Equatable, Sendable {
+        public let reducedDuration: Double?
+        public let snappy: ThemeSpringToken?
+        public let buddy: ThemeSpringToken?
+        public let soft: ThemeSpringToken?
+        public let pop: ThemeSpringToken?
+
+        enum CodingKeys: String, CodingKey {
+            case reducedDuration = "reduced_duration"
+            case snappy, buddy, soft, pop
+        }
+    }
+
+    public let palette: [String: ThemeColorToken]
+    public let radius: RadiusSpec?
+    public let space: SpaceSpec?
+    public let duration: DurationSpec?
+    public let motion: MotionSpec?
+
+    public static let empty = ThemeTokens(palette: [:], radius: nil, space: nil, duration: nil, motion: nil)
+
+    public init(
+        palette: [String: ThemeColorToken],
+        radius: RadiusSpec? = nil,
+        space: SpaceSpec? = nil,
+        duration: DurationSpec? = nil,
+        motion: MotionSpec? = nil
+    ) {
+        self.palette = palette
+        self.radius = radius
+        self.space = space
+        self.duration = duration
+        self.motion = motion
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        palette = try c.decodeIfPresent([String: ThemeColorToken].self, forKey: .palette) ?? [:]
+        radius = try c.decodeIfPresent(RadiusSpec.self, forKey: .radius)
+        space = try c.decodeIfPresent(SpaceSpec.self, forKey: .space)
+        duration = try c.decodeIfPresent(DurationSpec.self, forKey: .duration)
+        motion = try c.decodeIfPresent(MotionSpec.self, forKey: .motion)
+    }
+
+    public static func decode(from data: Data) throws -> ThemeTokens {
+        try JSONDecoder().decode(ThemeTokens.self, from: data)
+    }
+
+    /// Loads bundled JSON resource data by name from `Tokens/` (or bundle root).
+    public static func loadBundledJSON(named name: String, from bundle: Bundle? = nil) -> Data? {
+        let bundles: [Bundle] = bundle.map { [$0] } ?? ProviderLogoAssets.candidateBundles()
+        for resolved in bundles {
+            let candidates: [URL?] = [
+                resolved.url(forResource: name, withExtension: "json", subdirectory: "Tokens"),
+                resolved.url(forResource: name, withExtension: "json"),
+            ]
+            for url in candidates.compactMap({ $0 }) {
+                if let data = try? Data(contentsOf: url) {
+                    return data
+                }
+            }
+        }
+        return nil
+    }
+
+    public static func load(from bundle: Bundle? = nil) -> (tokens: ThemeTokens, loadedFromBundle: Bool) {
+        guard let data = loadBundledJSON(named: "screen-look-palette", from: bundle),
+              let decoded = try? decode(from: data) else {
+            return (.empty, false)
+        }
+        return (decoded, true)
+    }
+}
+
+private struct OneLookRulesHeader: Decodable {
+    struct Rule: Decodable {
+        let id: String
+    }
+    let rules: [Rule]
+}
+
+/// xdive design tokens loaded at runtime from bundled Trillion `screen-look` DATA
+/// (`screen-look-palette.json`, `colour-ladder.json`, and `one-look-rules.json`,
+/// sourced from `Trillion-X/tool-registry/tools/screen-look`), with safe compiled
+/// fallbacks only when a JSON key is absent.
 public enum Theme {
+    private static let bootstrap: (
+        tokens: ThemeTokens,
+        loadedFromBundle: Bool,
+        colourLadder: ColourLadderSpec,
+        colourLadderLoaded: Bool,
+        oneLookRuleCount: Int
+    ) = {
+        let paletteResult = ThemeTokens.load()
+        let ladderData = ThemeTokens.loadBundledJSON(named: "colour-ladder")
+        let decodedLadder = ladderData.flatMap { try? JSONDecoder().decode(ColourLadderSpec.self, from: $0) }
+        let rulesData = ThemeTokens.loadBundledJSON(named: "one-look-rules")
+        let decodedRules = rulesData.flatMap { try? JSONDecoder().decode(OneLookRulesHeader.self, from: $0) }
+        return (
+            tokens: paletteResult.tokens,
+            loadedFromBundle: paletteResult.loadedFromBundle,
+            colourLadder: decodedLadder ?? .compiledDefault,
+            colourLadderLoaded: decodedLadder != nil,
+            oneLookRuleCount: decodedRules?.rules.count ?? 0
+        )
+    }()
+
+    /// Decoded `screen-look-palette.json` loaded at startup from `Bundle.module`.
+    public static var tokens: ThemeTokens { bootstrap.tokens }
+    /// True when `screen-look-palette.json` was loaded from the app bundle at runtime.
+    public static var loadedFromBundle: Bool { bootstrap.loadedFromBundle }
+    /// Canonical `colour-ladder.json` rules loaded from the app bundle at runtime.
+    public static var colourLadder: ColourLadderSpec { bootstrap.colourLadder }
+    /// True when `colour-ladder.json` was loaded from the app bundle at runtime.
+    public static var colourLadderLoadedFromBundle: Bool { bootstrap.colourLadderLoaded }
+    /// Number of canonical rules parsed from bundled `one-look-rules.json`.
+    public static var oneLookRuleCount: Int { bootstrap.oneLookRuleCount }
+
     /// True when `app` resolves to a dark appearance. Passing only dark names to
     /// `bestMatch(from:)` always returned non-nil even in light mode, rendering
     /// white text on light Liquid Glass.
@@ -17,6 +239,44 @@ public enum Theme {
         return match == .darkAqua || match == .vibrantDark || match == .accessibilityHighContrastDarkAqua
     }
 
+    /// Parses `#rgb`, `#rrggbb`, `#rgba`, or `#rrggbbaa` according to `colour-ladder.json`,
+    /// degrading safely to `defaultHex` or the ladder's neutral grey (`#808080`) without throwing.
+    public static func parseHex(
+        _ raw: String?,
+        fallback defaultHex: UInt32? = nil,
+        ladder: ColourLadderSpec = Theme.colourLadder
+    ) -> UInt32 {
+        if let parsed = parseStrictHex(raw, allowedLengths: ladder.hexLengths) {
+            return parsed
+        }
+        if let defaultHex {
+            return defaultHex
+        }
+        return parseStrictHex(ladder.neutral, allowedLengths: [3, 6]) ?? 0x808080
+    }
+
+    private static func parseStrictHex(_ raw: String?, allowedLengths: [Int]) -> UInt32? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("#") else { return nil }
+        let digits = String(trimmed.dropFirst())
+        guard allowedLengths.contains(digits.count) else { return nil }
+        let expanded: String
+        switch digits.count {
+        case 3:
+            expanded = digits.map { "\($0)\($0)" }.joined()
+        case 4:
+            expanded = digits.prefix(3).map { "\($0)\($0)" }.joined()
+        case 6:
+            expanded = digits
+        case 8:
+            expanded = String(digits.prefix(6))
+        default:
+            return nil
+        }
+        return UInt32(expanded, radix: 16)
+    }
+
     /// Light/dark colour from two hex values (alpha optional).
     static func dynamic(_ light: UInt32, _ dark: UInt32, la: CGFloat = 1, da: CGFloat = 1) -> Color {
         Color(nsColor: NSColor(name: nil) { app in
@@ -24,49 +284,85 @@ public enum Theme {
         })
     }
 
-    /// Canonical `screen-look` palette tokens (`trillion` light / `trillion-black` dark).
+    /// Resolves a palette entry from `tokens`, falling back to compiled defaults only if a key is missing.
+    public static func resolvedColor(
+        key: String,
+        in source: ThemeTokens = Theme.tokens,
+        fallbackLight: UInt32,
+        fallbackDark: UInt32,
+        fallbackLA: CGFloat = 1,
+        fallbackDA: CGFloat = 1
+    ) -> Color {
+        guard let entry = source.palette[key] else {
+            return dynamic(fallbackLight, fallbackDark, la: fallbackLA, da: fallbackDA)
+        }
+        let lightHex = parseHex(entry.light, fallback: fallbackLight)
+        let darkHex = parseHex(entry.dark, fallback: fallbackDark)
+        let la = CGFloat(min(1.0, max(0.0, entry.lightAlpha)))
+        let da = CGFloat(min(1.0, max(0.0, entry.darkAlpha)))
+        return dynamic(lightHex, darkHex, la: la, da: da)
+    }
+
+    /// Resolves raw light/dark hex integers for a palette key (useful for verification tests).
+    public static func resolvedHexPair(
+        key: String,
+        in source: ThemeTokens = Theme.tokens,
+        fallbackLight: UInt32,
+        fallbackDark: UInt32
+    ) -> (light: UInt32, dark: UInt32) {
+        guard let entry = source.palette[key] else {
+            return (fallbackLight, fallbackDark)
+        }
+        return (
+            parseHex(entry.light, fallback: fallbackLight),
+            parseHex(entry.dark, fallback: fallbackDark)
+        )
+    }
+
+    /// Canonical `screen-look` palette tokens (`trillion` light / `trillion-black` dark),
+    /// decoded dynamically at startup from bundled `screen-look-palette.json`.
     public enum Palette {
         // Primary accent (`--accent-primary` / `--button-primary-bg`, Trillion thread red `#FF1D1D`).
-        public static let canopy = dynamic(0xFF1D1D, 0xFF1D1D)
-        public static let canopyHi = dynamic(0xFF4141, 0xFF4141)
-        public static let canopyDeep = dynamic(0xE01212, 0xE01212)
-        public static let canopySoft = dynamic(0xFF1D1D, 0xFF1D1D, la: 0.11, da: 0.18)
+        public static let canopy = resolvedColor(key: "canopy", fallbackLight: 0xFF1D1D, fallbackDark: 0xFF1D1D)
+        public static let canopyHi = resolvedColor(key: "canopy_hi", fallbackLight: 0xFF4141, fallbackDark: 0xFF4141)
+        public static let canopyDeep = resolvedColor(key: "canopy_deep", fallbackLight: 0xE01212, fallbackDark: 0xE01212)
+        public static let canopySoft = resolvedColor(key: "canopy_soft", fallbackLight: 0xFF1D1D, fallbackDark: 0xFF1D1D, fallbackLA: 0.11, fallbackDA: 0.18)
         public static let buttonPrimaryText = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1)
 
         // Semantic tones (`--color-info`, `--color-warning`, `--color-error`, `--color-success`).
         // `--color-error` stays distinct from `--accent-primary` per `one-look-rules.json`.
-        public static let sky = dynamic(0x2563EB, 0x6AA8FF)
-        public static let hold = dynamic(0xB45309, 0xF59E0B)
-        public static let holdDeep = dynamic(0x92400E, 0xD97706)
-        public static let cutaway = dynamic(0xB42318, 0xFF6B6B)
-        public static let landed = dynamic(0x16865C, 0x4FCF94)
-        public static let landedSoft = dynamic(0x16865C, 0x4FCF94, la: 0.14, da: 0.18)
+        public static let sky = resolvedColor(key: "sky", fallbackLight: 0x2563EB, fallbackDark: 0x6AA8FF)
+        public static let hold = resolvedColor(key: "hold", fallbackLight: 0xB45309, fallbackDark: 0xF59E0B)
+        public static let holdDeep = resolvedColor(key: "hold_deep", fallbackLight: 0x92400E, fallbackDark: 0xD97706)
+        public static let cutaway = resolvedColor(key: "cutaway", fallbackLight: 0xB42318, fallbackDark: 0xFF6B6B)
+        public static let landed = resolvedColor(key: "landed", fallbackLight: 0x16865C, fallbackDark: 0x4FCF94)
+        public static let landedSoft = resolvedColor(key: "landed_soft", fallbackLight: 0x16865C, fallbackDark: 0x4FCF94, fallbackLA: 0.14, fallbackDA: 0.18)
 
         // Single ink ladder (`--ink`: `#191919` light / `#FFFFFF` dark; WCAG-verified steps).
-        public static let ink = dynamic(0x191919, 0xFFFFFF)
-        public static let ink2 = dynamic(0x191919, 0xFFFFFF, la: 0.74, da: 0.80)      // `--text-secondary` (7.3:1 light / 11.4:1 dark)
-        public static let ink3 = dynamic(0x191919, 0xFFFFFF, la: 0.60, da: 0.64)      // `--text-muted` (4.6:1 light / 7.2:1 dark)
-        public static let hairline = dynamic(0x191919, 0xFFFFFF, la: 0.10, da: 0.12)  // `--border-primary` (`--ink-4`)
-        public static let hairlineStrong = dynamic(0x191919, 0xFFFFFF, la: 0.16, da: 0.18) // `--border-secondary` (`--ink-5`)
-        public static let focusBorder = dynamic(0x191919, 0xFFFFFF, la: 0.90, da: 0.90)    // `--border-focus`
+        public static let ink = resolvedColor(key: "ink", fallbackLight: 0x191919, fallbackDark: 0xFFFFFF)
+        public static let ink2 = resolvedColor(key: "ink_2", fallbackLight: 0x191919, fallbackDark: 0xFFFFFF, fallbackLA: 0.74, fallbackDA: 0.80)
+        public static let ink3 = resolvedColor(key: "ink_3", fallbackLight: 0x191919, fallbackDark: 0xFFFFFF, fallbackLA: 0.60, fallbackDA: 0.64)
+        public static let hairline = resolvedColor(key: "hairline", fallbackLight: 0x191919, fallbackDark: 0xFFFFFF, fallbackLA: 0.10, fallbackDA: 0.12)
+        public static let hairlineStrong = resolvedColor(key: "hairline_strong", fallbackLight: 0x191919, fallbackDark: 0xFFFFFF, fallbackLA: 0.16, fallbackDA: 0.18)
+        public static let focusBorder = resolvedColor(key: "focus_border", fallbackLight: 0x191919, fallbackDark: 0xFFFFFF, fallbackLA: 0.90, fallbackDA: 0.90)
 
         // Surfaces (`--surface-base`, `--surface-1..3`) & Liquid Glass translucent layers.
-        public static let surfaceBase = dynamic(0xF4F0E8, 0x000000)
-        public static let surface = dynamic(0xFFFDF8, 0x141414)
-        public static let surfaceRaised = dynamic(0xFFFEFC, 0x1C1C1C)
-        public static let surfaceSunken = dynamic(0xF4F0E8, 0x0D0D0D)
-        public static let glassWell = dynamic(0x191919, 0xFFFFFF, la: 0.045, da: 0.065)  // `--glass-bg-input` / `--ink-2..3`
-        public static let glassElevated = dynamic(0xFFFFFF, 0xFFFFFF, la: 0.95, da: 0.14) // `--surface-3` / `--ink-4..5`
-        public static let glassHover = dynamic(0x191919, 0xFFFFFF, la: 0.065, da: 0.095) // `--glass-bg-hover` / `--ink-3`
-        public static let glassBorder = dynamic(0x191919, 0xFFFFFF, la: 0.11, da: 0.14)  // `--border-primary`
-        public static let glassRim = dynamic(0xFFFFFF, 0xFFFFFF, la: 0.80, da: 0.18)     // `--surface-edge` specular rim
-        public static let materialTint = dynamic(0xFFFDF8, 0x141414, la: 0.82, da: 0.84) // Liquid Glass translucency veil
+        public static let surfaceBase = resolvedColor(key: "surface_base", fallbackLight: 0xF4F0E8, fallbackDark: 0x000000)
+        public static let surface = resolvedColor(key: "surface", fallbackLight: 0xFFFDF8, fallbackDark: 0x141414)
+        public static let surfaceRaised = resolvedColor(key: "surface_raised", fallbackLight: 0xFFFEFC, fallbackDark: 0x1C1C1C)
+        public static let surfaceSunken = resolvedColor(key: "surface_sunken", fallbackLight: 0xF4F0E8, fallbackDark: 0x0D0D0D)
+        public static let glassWell = resolvedColor(key: "glass_well", fallbackLight: 0x191919, fallbackDark: 0xFFFFFF, fallbackLA: 0.045, fallbackDA: 0.065)
+        public static let glassElevated = resolvedColor(key: "glass_elevated", fallbackLight: 0xFFFFFF, fallbackDark: 0xFFFFFF, fallbackLA: 0.95, fallbackDA: 0.14)
+        public static let glassHover = resolvedColor(key: "glass_hover", fallbackLight: 0x191919, fallbackDark: 0xFFFFFF, fallbackLA: 0.065, fallbackDA: 0.095)
+        public static let glassBorder = resolvedColor(key: "glass_border", fallbackLight: 0x191919, fallbackDark: 0xFFFFFF, fallbackLA: 0.11, fallbackDA: 0.14)
+        public static let glassRim = resolvedColor(key: "glass_rim", fallbackLight: 0xFFFFFF, fallbackDark: 0xFFFFFF, fallbackLA: 0.80, fallbackDA: 0.18)
+        public static let materialTint = resolvedColor(key: "material_tint", fallbackLight: 0xFFFDF8, fallbackDark: 0x141414, fallbackLA: 0.82, fallbackDA: 0.84)
         /// Grounded, high-contrast Liquid Glass backing for the menu-bar popover (96% opacity
         /// deep obsidian `#141416` in dark / crisp pure `#FFFFFF` in light, layered over a
         /// native macOS `.popover` blur backdrop) so text never washes out or turns see-through
         /// over bright webpages while WindowServer renders an unclipped native popover shadow.
-        public static let popoverGlassBacking = dynamic(0xFFFFFF, 0x141416, la: 0.96, da: 0.96)
-        public static let stratos = Color(nsColor: NSColor(hex: 0x0D0D0D))
+        public static let popoverGlassBacking = resolvedColor(key: "popover_glass_backing", fallbackLight: 0xFFFFFF, fallbackDark: 0x141416, fallbackLA: 0.96, fallbackDA: 0.96)
+        public static let stratos = Color(nsColor: NSColor(hex: resolvedHexPair(key: "stratos", fallbackLight: 0x0D0D0D, fallbackDark: 0x0D0D0D).dark))
 
         // Button face depth tokens (`resolveScreenLookButton` / `ButtonLook.swift`).
         public static let buttonSheenTop = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.16)
@@ -79,11 +375,11 @@ public enum Theme {
 
         // Optical Liquid Glass prism refraction spectrum (derived from screen-look
         // semantic spectrum: champagne-hold, thread-red canopy, iridescent violet, cobalt-sky).
-        public static let prismWarm = dynamic(0xF5D08A, 0xFFE4A3, la: 0.30, da: 0.34)
-        public static let prismCoral = dynamic(0xFF1D1D, 0xFF3B30, la: 0.16, da: 0.26)
-        public static let prismViolet = dynamic(0x7C4DFF, 0x8B5CF6, la: 0.14, da: 0.24)
-        public static let prismCobalt = dynamic(0x2563EB, 0x3B82F6, la: 0.16, da: 0.28)
-        public static let emblemFill = dynamic(0x191919, 0x16161A)
+        public static let prismWarm = resolvedColor(key: "prism_warm", fallbackLight: 0xF5D08A, fallbackDark: 0xFFE4A3, fallbackLA: 0.30, fallbackDA: 0.34)
+        public static let prismCoral = resolvedColor(key: "prism_coral", fallbackLight: 0xFF1D1D, fallbackDark: 0xFF3B30, fallbackLA: 0.16, fallbackDA: 0.26)
+        public static let prismViolet = resolvedColor(key: "prism_violet", fallbackLight: 0x7C4DFF, fallbackDark: 0x8B5CF6, fallbackLA: 0.14, fallbackDA: 0.24)
+        public static let prismCobalt = resolvedColor(key: "prism_cobalt", fallbackLight: 0x2563EB, fallbackDark: 0x3B82F6, fallbackLA: 0.16, fallbackDA: 0.28)
+        public static let emblemFill = resolvedColor(key: "emblem_fill", fallbackLight: 0x191919, fallbackDark: 0x16161A)
         public static let emblemInk = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1)
     }
 
@@ -118,44 +414,62 @@ public enum Theme {
     }
 
     /// Strict concentric corner ladder derived from `screen-look` (`nestedCorner(outer, gap) = max(0, outer - gap)`).
-    /// Outer popover (24pt) − 12pt padding = 12pt cards/wells;
-    /// 12pt track − 3pt padding = 9pt segments;
-    /// 12pt ask well − 6pt inset = 6pt inner controls/badges;
-    /// 8pt standalone buttons/chips (`--radius-lg`). Zero capsules or circles on buttons.
     public enum Radius {
         public static func nested(in outer: CGFloat, gap: CGFloat) -> CGFloat { max(0, outer - gap) }
 
-        public static let popover: CGFloat = 24
-        public static let bubble: CGFloat = 14
-        public static let window: CGFloat = 12
+        public static let popover: CGFloat = CGFloat(Theme.tokens.radius?.popover ?? 24)
+        public static let bubble: CGFloat = CGFloat(Theme.tokens.radius?.bubble ?? 14)
+        public static let window: CGFloat = CGFloat(Theme.tokens.radius?.window ?? 12)
         public static let card: CGFloat = nested(in: popover, gap: Space.popoverPadding) // 12
         public static let field: CGFloat = nested(in: popover, gap: Space.popoverPadding) // 12
         public static let segment: CGFloat = nested(in: field, gap: 3) // 9
-        public static let button: CGFloat = 8
+        public static let button: CGFloat = CGFloat(Theme.tokens.radius?.button ?? 8)
         public static let innerControl: CGFloat = nested(in: field, gap: 6) // 6
-        public static let chip: CGFloat = 6
-        public static let keycap: CGFloat = 6
+        public static let chip: CGFloat = CGFloat(Theme.tokens.radius?.chip ?? 6)
+        public static let keycap: CGFloat = CGFloat(Theme.tokens.radius?.keycap ?? 6)
     }
 
     public enum Space {
-        public static let s4: CGFloat = 4, s6: CGFloat = 6, s8: CGFloat = 8, s12: CGFloat = 12
-        public static let s16: CGFloat = 16, s20: CGFloat = 20, s24: CGFloat = 24, s32: CGFloat = 32
-        public static let popoverPadding: CGFloat = 12
+        public static let s4: CGFloat = CGFloat(Theme.tokens.space?.s4 ?? 4)
+        public static let s6: CGFloat = CGFloat(Theme.tokens.space?.s6 ?? 6)
+        public static let s8: CGFloat = CGFloat(Theme.tokens.space?.s8 ?? 8)
+        public static let s12: CGFloat = CGFloat(Theme.tokens.space?.s12 ?? 12)
+        public static let s16: CGFloat = CGFloat(Theme.tokens.space?.s16 ?? 16)
+        public static let s20: CGFloat = CGFloat(Theme.tokens.space?.s20 ?? 20)
+        public static let s24: CGFloat = CGFloat(Theme.tokens.space?.s24 ?? 24)
+        public static let s32: CGFloat = CGFloat(Theme.tokens.space?.s32 ?? 32)
+        public static let popoverPadding: CGFloat = CGFloat(Theme.tokens.space?.popoverPadding ?? 12)
     }
 
     public enum Motion {
         public static var reduce: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+        private static var reducedDuration: Double { Theme.tokens.motion?.reducedDuration ?? 0.2 }
         static func spring(_ r: Double, _ d: Double) -> Animation {
-            reduce ? .easeOut(duration: 0.2) : .spring(response: r, dampingFraction: d)
+            reduce ? .easeOut(duration: reducedDuration) : .spring(response: r, dampingFraction: d)
         }
-        public static var snappy: Animation { spring(0.28, 0.82) }
-        public static var buddy: Animation { spring(0.42, 0.72) }
-        public static var soft: Animation { spring(0.55, 0.90) }
-        public static var pop: Animation { spring(0.32, 0.60) }
+        public static var snappy: Animation {
+            let t = Theme.tokens.motion?.snappy ?? ThemeSpringToken(response: 0.28, dampingFraction: 0.82)
+            return spring(t.response, t.dampingFraction)
+        }
+        public static var buddy: Animation {
+            let t = Theme.tokens.motion?.buddy ?? ThemeSpringToken(response: 0.42, dampingFraction: 0.72)
+            return spring(t.response, t.dampingFraction)
+        }
+        public static var soft: Animation {
+            let t = Theme.tokens.motion?.soft ?? ThemeSpringToken(response: 0.55, dampingFraction: 0.90)
+            return spring(t.response, t.dampingFraction)
+        }
+        public static var pop: Animation {
+            let t = Theme.tokens.motion?.pop ?? ThemeSpringToken(response: 0.32, dampingFraction: 0.60)
+            return spring(t.response, t.dampingFraction)
+        }
     }
 
     public enum Duration {
-        public static let micro = 0.12, fast = 0.18, base = 0.24, slow = 0.40
+        public static let micro = Theme.tokens.duration?.micro ?? 0.12
+        public static let fast = Theme.tokens.duration?.fast ?? 0.18
+        public static let base = Theme.tokens.duration?.base ?? 0.24
+        public static let slow = Theme.tokens.duration?.slow ?? 0.40
     }
 
     public enum Buddy {
@@ -166,7 +480,7 @@ public enum Theme {
         public static let breathPeriod: Double = 3.6
         public static func flightDuration(_ d: CGFloat) -> Double { min(max(Double(d) / 900, 0.55), 1.2) / speed.factor }
 
-        /// How fast the companion glides to a target (Settings > Drawings).
+        /// How fast the companion glides to a target (Settings > General).
         public enum Speed: String, CaseIterable, Sendable {
             case slow, normal, fast
             public var factor: Double { self == .slow ? 0.65 : self == .fast ? 1.6 : 1 }
@@ -185,7 +499,7 @@ public enum Theme {
     }
 }
 
-/// What the Drop shows. One mapping from protocol labels, in one place.
+/// What the companion shows. One mapping from protocol labels, in one place.
 public enum BuddyState: String, CaseIterable, Sendable {
     case idle, listening, thinking, working, waiting, paused, error, done
 
@@ -236,7 +550,7 @@ public struct FloatingSurface<S: Shape>: ViewModifier {
     let material: Material
     public func body(content: Content) -> some View {
         let solid = Theme.Accessibility.reduceTransparency || Theme.Accessibility.increaseContrast
-            || ProcessInfo.processInfo.environment["FREEFALL_SOLID"] == "1"
+            || ProcessInfo.processInfo.environment["XDIVE_SOLID"] == "1"
         content
             .background {
                 if solid {

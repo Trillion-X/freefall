@@ -181,6 +181,16 @@ struct PopoverView: View {
 
                 askField
 
+                if let voiceNotice = state.voiceGateNotice {
+                    Text(voiceNotice)
+                        .font(T.caption)
+                        .foregroundStyle(P.ink3)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .transition(.opacity)
+                        .accessibilityLabel(voiceNotice)
+                }
+
                 if let note = state.talkMovedNote ?? state.shortcutNote {
                     shortcutNotice(note, dismissable: state.talkMovedNote != nil)
                 }
@@ -226,6 +236,7 @@ struct PopoverView: View {
         .contentShape(bubbleShape)
         .animation(.easeOut(duration: 0.18), value: stepsExpanded)
         .animation(Theme.Motion.snappy, value: focusedActorID)
+        .animation(.easeOut(duration: 0.18), value: state.voiceGateNotice)
     }
 
     /// Crisp high-contrast Liquid Glass backing spanning the entire unified
@@ -238,7 +249,9 @@ struct PopoverView: View {
                 P.surface
             } else {
                 ZStack {
-                    PopoverVisualEffectBackdrop()
+                    if !shotStatic {
+                        PopoverVisualEffectBackdrop()
+                    }
                     P.popoverGlassBacking
                     LinearGradient(
                         colors: colorScheme == .dark
