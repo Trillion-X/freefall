@@ -100,6 +100,30 @@ public final class BuddyModel: ObservableObject {
     @Published public var labelText: String = ""
     /// The seat names of the AIs connected now, shown by the cursor (a seat's own name, never a state word).
     @Published public var seatLabel: String = ""
+    /// Live actors reported by the brain (`actors.updated`), surfaced as interactive on-screen cursor/avatar badges.
+    @Published public var activeActors: [ActorSeen] = []
+    /// Names of agents currently connected to the brain session (used for live `on_call` status resolution).
+    @Published public var connectedActorNames: Set<String> = []
+    /// Optional explicit global Quartz screen coordinates for floating per-actor cursors, keyed by `actor.id`.
+    @Published public var actorCursorAnchors: [String: CGPoint] = [:]
+    /// Live active actors eligible for floating on-screen cursor/avatar badges (never historical disk transcripts).
+    public var floatingActors: [ActorSeen] {
+        ActiveActors.strip(from: activeActors, connectedNames: connectedActorNames).visible
+    }
+    /// Resolves an explicit global Quartz screen anchor for an actor (explicit cursor anchor or pinned placed item).
+    public func cursorAnchor(for actor: ActorSeen) -> CGPoint? {
+        if let direct = actorCursorAnchors[actor.id] { return direct }
+        let shortLower = ActiveActors.shortName(for: actor.name).lowercased()
+        let fullLower = actor.name.lowercased()
+        if let item = visiblePlacedItems.last(where: { item in
+            guard item.at != nil else { return false }
+            let by = item.made_by.lowercased()
+            return by == fullLower || by == shortLower || by == actor.id.lowercased()
+        }), let pt = item.at {
+            return CGPoint(x: pt.x, y: pt.y)
+        }
+        return nil
+    }
     @Published public private(set) var pose = Pose()
     @Published public var bubble: Bubble?
     @Published public var confirm: Confirm?
@@ -130,6 +154,11 @@ public final class BuddyModel: ObservableObject {
     /// Global frame of the visible pill (for click routing), set by the view.
     public var pillRect: CGRect?
     private var pillRectsByDisplay: [CGDirectDisplayID: CGRect] = [:]
+    /// Global Quartz frames of interactive floating actor cursor/avatar badges, keyed by `actor.id`.
+    public private(set) var actorBadgeRects: [String: CGRect] = [:]
+    private var actorBadgeRectsByDisplay: [CGDirectDisplayID: [String: CGRect]] = [:]
+    /// Invoked when the user clicks (`expandMessage: false`) or right-clicks (`expandMessage: true`) a floating actor badge.
+    public var onActorBadgeInteract: ((ActorSeen, CGRect, Bool) -> Void)?
 
     /// UserDefaults key for the user-dragged floating listening pill offset.
     public static let floatingPillOffsetKey = "xdive.floatingPillOffset"
@@ -260,6 +289,21 @@ public final class BuddyModel: ObservableObject {
             pillRectsByDisplay.removeValue(forKey: displayID)
         }
         pillRect = pillRectsByDisplay.values.first
+    }
+
+    /// Updates global hit-test rectangles for interactive floating actor badges on one display.
+    public func setActorBadgeRects(_ rects: [String: CGRect], for displayID: CGDirectDisplayID) {
+        let valid = rects.filter { !$0.value.isNull && !$0.value.isEmpty }
+        if valid.isEmpty {
+            actorBadgeRectsByDisplay.removeValue(forKey: displayID)
+        } else {
+            actorBadgeRectsByDisplay[displayID] = valid
+        }
+        var merged: [String: CGRect] = [:]
+        for map in actorBadgeRectsByDisplay.values {
+            for (k, v) in map { merged[k] = v }
+        }
+        actorBadgeRects = merged
     }
 
     public static var now: Double { CACurrentMediaTime() }

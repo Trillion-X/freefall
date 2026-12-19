@@ -41,10 +41,10 @@ struct PopoverView: View {
     var arrowOffsetX: CGFloat? = nil
 
     @ViewState private var activityHeight: CGFloat = 0
-    @State private var stepsExpanded: Bool
-    @State private var focusedActorID: String?
-    @State private var stepsHovered = false
-    @State private var micHovered = false
+    @ViewState private var stepsExpanded: Bool
+    @ViewState private var focusedActorID: String?
+    @ViewState private var stepsHovered = false
+    @ViewState private var micHovered = false
     @ViewState private var inviteCopied = false
     @ViewState private var inviteHovered = false
     @ViewState private var installedHarnesses: [InstalledHarnessItem] = []
@@ -73,7 +73,7 @@ struct PopoverView: View {
         self.initialStepsExpanded = initialStepsExpanded
         self.showArrow = showArrow
         self.arrowOffsetX = arrowOffsetX
-        _stepsExpanded = State(initialValue: initialStepsExpanded)
+        _stepsExpanded = ViewState(initialValue: initialStepsExpanded)
     }
 
     /// Effective vertical ceiling when hosted in the menu-bar popover or floating panel.
@@ -82,7 +82,7 @@ struct PopoverView: View {
     }
 
     private var connectedActorNames: Set<String> {
-        Set(state.agentNames).union(state.seatsByAgent.keys)
+        state.connectedActorNames
     }
 
     private var liveAgents: ActiveActors.Strip {
@@ -104,32 +104,10 @@ struct PopoverView: View {
         return liveAgents.visible.first(where: { $0.id == id })
     }
 
-    private var controlSocketPort: Int {
-        if let port = state.brain.listeningPort { return port }
-        if let port = URL(string: state.brainURL)?.port { return port }
-        return 8765
-    }
-
-    private var controlSocketPath: String {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".xdive/control-\(controlSocketPort).sock").path
-    }
-
     private func copyInviteAndAttach() {
-        let line = GroupCallInvite.line(port: controlSocketPort)
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString(line, forType: .string)
+        state.copyInviteAndAttachToCall()
         withAnimation(Theme.Motion.snappy) {
             inviteCopied = true
-        }
-        let socketPath = controlSocketPath
-        Task {
-            _ = try? await BrainControlSocketClient.send(
-                socketPath: socketPath,
-                payload: ["op": "attach_all_harnesses"],
-                timeoutSeconds: 4.0
-            )
         }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(1500))
@@ -140,81 +118,28 @@ struct PopoverView: View {
     }
 
     private func loadInstalledHarnesses(for actor: ActorSeen) {
-        let socketPath = controlSocketPath
         loadingHarnesses = true
-        var payload: [String: Any] = [
-            "op": "installed_harnesses",
-            "actor_id": actor.id,
-        ]
-        if let provider = actor.provider {
-            payload["provider"] = provider
-        }
         Task { @MainActor in
             defer { loadingHarnesses = false }
-            guard let reply = try? await BrainControlSocketClient.send(
-                socketPath: socketPath,
-                payload: payload,
-                timeoutSeconds: 4.0
-            ),
-            let rawList = reply["harnesses"],
-            let data = try? JSONSerialization.data(withJSONObject: rawList),
-            let decoded = try? JSONDecoder().decode([InstalledHarnessItem].self, from: data) else {
-                return
-            }
-            installedHarnesses = decoded
+            installedHarnesses = await state.fetchInstalledHarnesses(for: actor)
         }
     }
 
     private func openActor(_ actor: ActorSeen, in harness: InstalledHarnessItem) {
-        let socketPath = controlSocketPath
-        var payload: [String: Any] = [
-            "op": "actor_open_in",
-            "actor_id": actor.id,
-            "actor_name": actor.name,
-            "harness_id": harness.id,
-        ]
-        if let provider = actor.provider {
-            payload["provider"] = provider
-        }
-        Task {
-            _ = try? await BrainControlSocketClient.send(
-                socketPath: socketPath,
-                payload: payload,
-                timeoutSeconds: 5.0
-            )
-        }
+        state.openActor(actor, in: harness)
     }
 
     private func sendMessage(to actor: ActorSeen, text: String) async -> Bool {
-        let socketPath = controlSocketPath
-        let payload: [String: Any] = [
-            "op": "actor_steer",
-            "actor_id": actor.id,
-            "text": text,
-            "modality": "text",
-        ]
-        let reply = try? await BrainControlSocketClient.send(
-            socketPath: socketPath,
-            payload: payload,
-            timeoutSeconds: 5.0
-        )
-        return (reply?["ok"] as? Bool) ?? false
+        await state.steerActor(actor, text: text)
     }
 
     private func leaveCall(for actor: ActorSeen) {
-        let socketPath = controlSocketPath
         withAnimation(Theme.Motion.snappy) {
             focusedActorID = nil
             openInPresented = false
             messageExpanded = false
         }
-        Task {
-            _ = try? await BrainControlSocketClient.send(
-                socketPath: socketPath,
-                payload: ["op": "actor_leave", "actor_id": actor.id],
-                timeoutSeconds: 4.0
-            )
-        }
+        state.leaveCall(for: actor)
     }
 
     /// The controller for the popover or the floating window. AppKit places
@@ -1012,7 +937,7 @@ private struct FooterLiveButton: View {
     let active: Bool
     let tooltip: String
     let action: () -> Void
-    @State private var hovered = false
+    @ViewState private var hovered = false
 
     var body: some View {
         Button(action: action) {
@@ -1041,7 +966,7 @@ private struct FooterLiveButton: View {
 /// Whisper-quiet top-right dismiss control inside `answerCard`.
 private struct AnswerDismissButton: View {
     let action: () -> Void
-    @State private var hovered = false
+    @ViewState private var hovered = false
 
     var body: some View {
         Button(action: action) {
@@ -1069,7 +994,7 @@ private struct AnswerMicroActionButton: View {
     let label: String
     let tooltip: String
     let action: () -> Void
-    @State private var hovered = false
+    @ViewState private var hovered = false
 
     var body: some View {
         Button(action: action) {

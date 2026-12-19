@@ -344,11 +344,41 @@ final class AppState: ObservableObject {
     /// The voices the brain's voice server speaks in (session.created `voices`); empty when the brain speaks nothing.
     @Published var voices: [VoiceChoice] = []
     /// The agents the brain reports (agents.updated), by the name each goes by.
-    @Published var agentNames: [String] = []
+    @Published var agentNames: [String] = [] {
+        didSet { syncOverlayActors() }
+    }
     /// The seat each connected agent sits in, by the name the menu lists it under (seats.set edits it).
-    @Published var seatsByAgent: [String: SeatSeen] = [:]
+    @Published var seatsByAgent: [String: SeatSeen] = [:] {
+        didSet { syncOverlayActors() }
+    }
     /// Every actor row the brain reports (actors.updated), in the order sent: the Teammates list.
-    @Published var actors: [ActorSeen] = []
+    @Published var actors: [ActorSeen] = [] {
+        didSet { syncOverlayActors() }
+    }
+    /// Injectable local brain control socket transport (defaults to `BrainControlSocketClient.send`).
+    var controlSocketSend: (_ socketPath: String, _ payload: [String: Any], _ timeoutSeconds: Double) async throws -> [String: Any] = BrainControlSocketClient.send
+
+    var connectedActorNames: Set<String> {
+        Set(agentNames).union(seatsByAgent.keys)
+    }
+
+    var controlSocketPort: Int {
+        if let port = brain.listeningPort { return port }
+        if let port = URL(string: brainURL)?.port { return port }
+        return 8765
+    }
+
+    var controlSocketPath: String {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".xdive/control-\(controlSocketPort).sock").path
+    }
+
+    private func syncOverlayActors() {
+        let connected = connectedActorNames
+        overlay.model.connectedActorNames = connected
+        overlay.model.activeActors = actors
+        overlay.floatingActorActions.syncActors(actors, connectedNames: connected)
+    }
     /// xdive's own planner speaks under this name (the brain's PLANNER_NAME), so it has a voice of its own too.
     static let ownAgentName = "xdive"
     /// Every agent the menu offers a voice for: xdive itself, the ones there now, and any with a saved voice.
@@ -625,6 +655,28 @@ final class AppState: ObservableObject {
             guard let self else { return .idle }
             return (self.listening || self.live) ? .listening : .idle
         }
+        overlay.actorActions = FloatingActorActionHandlers(
+            onLoadHarnesses: { [weak self] actor in
+                guard let self else { return [] }
+                return await self.fetchInstalledHarnesses(for: actor)
+            },
+            onOpenIn: { [weak self] actor, harness in
+                self?.openActor(actor, in: harness)
+            },
+            onSendMessage: { [weak self] actor, text in
+                guard let self else { return false }
+                return await self.steerActor(actor, text: text)
+            },
+            onInvite: { [weak self] _ in
+                self?.copyInviteAndAttachToCall()
+            },
+            onLeave: { [weak self] actor in
+                self?.leaveCall(for: actor)
+            },
+            onRename: { [weak self] actor in
+                self?.promptRenameActor(actor)
+            }
+        )
     }
 
     func resetFloatingPillPosition() {
@@ -1778,6 +1830,81 @@ final class AppState: ObservableObject {
         tasks[i].steps[j].app = c.app
         tasks[i].steps[j].check = c.fb
         HistoryStore.save(tasks, session: brainSession)
+    }
+
+    /// Fetches locally installed harnesses for `actor` via the brain's `installed_harnesses` control op
+    /// (with the actor's live host harness pinned first).
+    func fetchInstalledHarnesses(for actor: ActorSeen) async -> [InstalledHarnessItem] {
+        let socketPath = controlSocketPath
+        var payload: [String: Any] = [
+            "op": "installed_harnesses",
+            "actor_id": actor.id,
+        ]
+        if let provider = actor.provider {
+            payload["provider"] = provider
+        }
+        guard let reply = try? await controlSocketSend(socketPath, payload, 4.0),
+              let rawList = reply["harnesses"],
+              let data = try? JSONSerialization.data(withJSONObject: rawList),
+              let decoded = try? JSONDecoder().decode([InstalledHarnessItem].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
+    /// Opens `actor` inside a specific installed harness (`actor_open_in`), non-blocking.
+    func openActor(_ actor: ActorSeen, in harness: InstalledHarnessItem) {
+        let socketPath = controlSocketPath
+        let send = controlSocketSend
+        var payload: [String: Any] = [
+            "op": "actor_open_in",
+            "actor_id": actor.id,
+            "actor_name": actor.name,
+            "harness_id": harness.id,
+        ]
+        if let provider = actor.provider {
+            payload["provider"] = provider
+        }
+        Task {
+            _ = try? await send(socketPath, payload, 5.0)
+        }
+    }
+
+    /// Sends an inline text steering message to `actor` via `actor_steer` (non-blocking).
+    func steerActor(_ actor: ActorSeen, text: String) async -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let socketPath = controlSocketPath
+        let payload: [String: Any] = [
+            "op": "actor_steer",
+            "actor_id": actor.id,
+            "text": trimmed,
+            "modality": "text",
+        ]
+        let reply = try? await controlSocketSend(socketPath, payload, 5.0)
+        return (reply?["ok"] as? Bool) ?? false
+    }
+
+    /// Copies the 1-line group call invite to the clipboard and asks the brain to auto-attach installed harnesses.
+    func copyInviteAndAttachToCall() {
+        let line = GroupCallInvite.line(port: controlSocketPort)
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(line, forType: .string)
+        let socketPath = controlSocketPath
+        let send = controlSocketSend
+        Task {
+            _ = try? await send(socketPath, ["op": "attach_all_harnesses"], 4.0)
+        }
+    }
+
+    /// Disconnects `actor` from the live call (`actor_leave`).
+    func leaveCall(for actor: ActorSeen) {
+        let socketPath = controlSocketPath
+        let send = controlSocketSend
+        Task {
+            _ = try? await send(socketPath, ["op": "actor_leave", "actor_id": actor.id], 4.0)
+        }
     }
 
     /// Renames a teammate/actor seat (1 to 40 characters), syncing to the brain (`seats.set`)

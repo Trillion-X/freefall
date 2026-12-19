@@ -57,9 +57,10 @@ struct PillFrameKey: PreferenceKey {
     }
 }
 
-/// Everything drawn on one screen: ink, trail, ripple, buddy, bubble, pill.
+/// Everything drawn on one screen: ink, trail, ripple, buddy, bubble, pill, floating actor cursors.
 struct OverlayRootView: View {
     @ObservedObject var model: BuddyModel
+    @ObservedObject var actionState: FloatingActorActionState
     let displayID: CGDirectDisplayID
     /// Quartz origin of this screen (global points, top-left).
     let origin: CGPoint
@@ -67,20 +68,22 @@ struct OverlayRootView: View {
     /// Screen-local Quartz visible frame (excluding menu bar & Dock) for clamping the draggable pill.
     let visibleFrame: CGRect
 
-    @State private var measuredPillSize: CGSize = CGSize(width: 124, height: 30)
-    @State private var dragStartOffset: CGSize?
-    @State private var liveDragDelta: CGSize = .zero
-    @State private var hoveringListeningPill = false
-    @State private var cursorPushed = false
+    @ViewState private var measuredPillSize: CGSize = CGSize(width: 124, height: 30)
+    @ViewState private var dragStartOffset: CGSize?
+    @ViewState private var liveDragDelta: CGSize = .zero
+    @ViewState private var hoveringListeningPill = false
+    @ViewState private var cursorPushed = false
 
     init(
         model: BuddyModel,
+        actionState: FloatingActorActionState = FloatingActorActionState(),
         displayID: CGDirectDisplayID = CGMainDisplayID(),
         origin: CGPoint,
         size: CGSize,
         visibleFrame: CGRect? = nil
     ) {
         self.model = model
+        self.actionState = actionState
         self.displayID = displayID
         self.origin = origin
         self.size = size
@@ -190,6 +193,13 @@ struct OverlayRootView: View {
                 margin: 8
             )
         let bubbleAnchor = isDraggableListeningPill ? pillPos : center
+        let liveFloatingActors = model.floatingActors
+        let anchoredActors: [(actor: ActorSeen, anchor: CGPoint)] = liveFloatingActors.compactMap { actor in
+            guard let pt = model.cursorAnchor(for: actor) else { return nil }
+            return (actor, pt)
+        }
+        let anchoredIDs = Set(anchoredActors.map { $0.actor.id })
+        let dockedActors = liveFloatingActors.filter { !anchoredIDs.contains($0.id) }
 
         ZStack(alignment: .topLeading) {
             Color.clear
@@ -255,15 +265,52 @@ struct OverlayRootView: View {
                         pillInteractiveView(
                             time: model.confirm != nil ? pose.time : liveTime,
                             draggable: isDraggableListeningPill,
-                            anchor: pillAnchor
+                            anchor: pillAnchor,
+                            dockedActors: dockedActors
                         )
                         .livingMaterialize(visible: model.visible, active: false)
                         .background(GeometryReader { g in
                             Color.clear.preference(key: PillFrameKey.self, value: g.frame(in: .named("overlay")))
                         })
-                        .frame(width: 600, height: 60)
+                        .frame(width: 720, height: 60)
                         .position(x: pillPos.x, y: pillPos.y)
                         .offset(x: liveDragDelta.width, y: liveDragDelta.height)
+                    }
+                }
+            }
+
+            // Floating on-screen per-actor cursors / avatars anchored at their live screen coordinates.
+            if model.visible && !anchoredActors.isEmpty {
+                ForEach(anchoredActors, id: \.actor.id) { entry in
+                    let localPt = local(entry.anchor)
+                    if CGRect(origin: .zero, size: size).insetBy(dx: -80, dy: -80).contains(localPt) {
+                        let clampedPt = CGPoint(
+                            x: min(max(visibleFrame.minX + 70, localPt.x), max(visibleFrame.minX + 70, visibleFrame.maxX - 70)),
+                            y: min(max(visibleFrame.minY + 24, localPt.y), max(visibleFrame.minY + 24, visibleFrame.maxY - 24))
+                        )
+                        FloatingActorCursorBadge(
+                            actor: entry.actor,
+                            connectedNames: model.connectedActorNames,
+                            speechLevel: model.micLevel,
+                            selected: actionState.actor?.id == entry.actor.id,
+                            showCursorArrow: true
+                        ) { expandMessage in
+                            let fallbackRect = CGRect(
+                                x: origin.x + clampedPt.x - 56,
+                                y: origin.y + clampedPt.y - 15,
+                                width: 112,
+                                height: 30
+                            )
+                            let rect = model.actorBadgeRects[entry.actor.id] ?? fallbackRect
+                            model.onActorBadgeInteract?(entry.actor, rect, expandMessage)
+                        }
+                        .background(GeometryReader { g in
+                            Color.clear.preference(
+                                key: ActorBadgeFramesKey.self,
+                                value: [entry.actor.id: g.frame(in: .named("overlay"))]
+                            )
+                        })
+                        .position(x: clampedPt.x, y: clampedPt.y)
                     }
                 }
             }
@@ -282,9 +329,21 @@ struct OverlayRootView: View {
                 model.setPillRect(nil, for: displayID)
             }
         }
+        .onPreferenceChange(ActorBadgeFramesKey.self) { localRects in
+            guard model.visible else {
+                model.setActorBadgeRects([:], for: displayID)
+                return
+            }
+            var globalRects: [String: CGRect] = [:]
+            for (actorID, r) in localRects where !r.isNull && !r.isEmpty {
+                globalRects[actorID] = r.offsetBy(dx: origin.x, dy: origin.y)
+            }
+            model.setActorBadgeRects(globalRects, for: displayID)
+        }
         .onChange(of: model.visible) { _, visible in
             if !visible {
                 model.setPillRect(nil, for: displayID)
+                model.setActorBadgeRects([:], for: displayID)
                 releasePillInteraction()
             }
         }
@@ -295,14 +354,35 @@ struct OverlayRootView: View {
         }
         .onDisappear {
             model.setPillRect(nil, for: displayID)
+            model.setActorBadgeRects([:], for: displayID)
             releasePillInteraction()
         }
-        .accessibilityHidden(model.confirm == nil)
+        .accessibilityHidden(model.confirm == nil && liveFloatingActors.isEmpty)
     }
 
     @ViewBuilder
-    private func pillInteractiveView(time: Double, draggable: Bool, anchor: CGPoint) -> some View {
-        let base = PillContent(model: model, time: time)
+    private func pillInteractiveView(
+        time: Double,
+        draggable: Bool,
+        anchor: CGPoint,
+        dockedActors: [ActorSeen]
+    ) -> some View {
+        let base = PillContent(
+            model: model,
+            time: time,
+            dockedActors: dockedActors,
+            selectedActorID: actionState.actor?.id,
+            onInteractActor: { actor, expandMessage in
+                let fallbackRect = model.pillRect ?? CGRect(
+                    x: origin.x + anchor.x - 56,
+                    y: origin.y + anchor.y - 15,
+                    width: 112,
+                    height: 30
+                )
+                let rect = model.actorBadgeRects[actor.id] ?? fallbackRect
+                model.onActorBadgeInteract?(actor, rect, expandMessage)
+            }
+        )
         if draggable {
             base
                 .onHover { inside in
@@ -528,10 +608,14 @@ struct PlacedItemCard: View {
     }
 }
 
-/// Confirmation pill when a confirm is pending, else the label pill.
+/// Confirmation pill when a confirm is pending, else the label pill + clickable floating actor badges.
 struct PillContent: View {
     @ObservedObject var model: BuddyModel
     let time: Double
+    var dockedActors: [ActorSeen] = []
+    var selectedActorID: String? = nil
+    var onInteractActor: ((ActorSeen, Bool) -> Void)? = nil
+
     var body: some View {
         Group {
             if let c = model.confirm {
@@ -539,9 +623,30 @@ struct PillContent: View {
                             onApprove: { model.answerConfirm(true, source: $0) }, onCancel: { model.answerConfirm(false) })
                     .onHover { model.hoverConfirm($0) }
             } else if model.state == .listening || (model.state != .idle && !model.labelText.isEmpty) {
-                LabelPill(state: model.state, text: model.labelText, time: time, micLevel: model.micLevel, onStop: { model.onStop?() })
+                HStack(spacing: 8) {
+                    LabelPill(state: model.state, text: model.labelText, time: time, micLevel: model.micLevel, onStop: { model.onStop?() })
+                    if !dockedActors.isEmpty {
+                        FloatingActorStrip(
+                            actors: dockedActors,
+                            connectedNames: model.connectedActorNames,
+                            speechLevel: model.micLevel,
+                            selectedActorID: selectedActorID
+                        ) { actor, expandMessage in
+                            onInteractActor?(actor, expandMessage)
+                        }
+                    }
+                }
+            } else if !dockedActors.isEmpty {
+                FloatingActorStrip(
+                    actors: dockedActors,
+                    connectedNames: model.connectedActorNames,
+                    speechLevel: model.micLevel,
+                    selectedActorID: selectedActorID
+                ) { actor, expandMessage in
+                    onInteractActor?(actor, expandMessage)
+                }
             } else if !model.seatLabel.isEmpty {
-                // The names of the AIs connected now: each AI's own name, never a state word.
+                // Fallback when no structured ActorSeen rows have arrived yet.
                 Text(model.seatLabel).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink)
                     .padding(.horizontal, 10)
                     .frame(height: 26)
@@ -559,12 +664,48 @@ public final class OverlayController {
     public let model: BuddyModel
     /// The drawing layer: shapes, ink and the answer card (DrawOverlay.swift).
     public let drawing = DrawOverlayController()
+    /// Lightweight anchored floating `NSPanel` for clicking/right-clicking on-screen actor badges.
+    public let floatingActorActions = FloatingActorActionController()
+    /// Callback bridge from floating on-screen actor badges to `AppState` (or tests).
+    public var actorActions = FloatingActorActionHandlers()
     var panels: [OverlayPanel] = []
     var timer: Timer?
     var observer: NSObjectProtocol?
 
     public init(model: BuddyModel = BuddyModel()) {
         self.model = model
+        self.model.onActorBadgeInteract = { [weak self] actor, anchorRect, expandMessage in
+            self?.presentActorActions(for: actor, anchorRect: anchorRect, expandMessage: expandMessage)
+        }
+        self.floatingActorActions.isPointInActorBadge = { [weak self] quartzPt in
+            guard let self else { return false }
+            return Self.interactiveActorBadgeHitRects(
+                visible: self.model.visible,
+                actorBadgeRects: self.model.actorBadgeRects
+            ).contains(where: { $0.contains(quartzPt) })
+        }
+    }
+
+    /// Presents the floating `ActorQuickActionCard` anchored to a clicked/right-clicked actor cursor badge.
+    public func presentActorActions(
+        for actor: ActorSeen,
+        anchorRect: CGRect,
+        expandMessage: Bool = false,
+        openPanelWindow: Bool = true
+    ) {
+        floatingActorActions.present(
+            actor: actor,
+            anchorRect: anchorRect,
+            connectedNames: model.connectedActorNames,
+            speechLevel: model.micLevel,
+            expandMessage: expandMessage,
+            handlers: actorActions,
+            openPanelWindow: openPanelWindow
+        )
+    }
+
+    public func dismissActorActions() {
+        floatingActorActions.dismiss()
     }
 
     public func show() {
@@ -587,6 +728,7 @@ public final class OverlayController {
     public func hide() {
         timer?.invalidate()
         timer = nil
+        floatingActorActions.dismiss()
         panels.forEach { $0.orderOut(nil) }
         OwnWindows.setTakingClicks([])
         drawing.hide()
@@ -597,6 +739,7 @@ public final class OverlayController {
         visibleToCapture = on
         model.hideForCapture = on
         panels.forEach { $0.sharingType = on ? .readOnly : .none }
+        floatingActorActions.setVisibleToCapture(on)
     }
 
     /// True when the user lets the model see Freefall: then anything on the
@@ -604,7 +747,13 @@ public final class OverlayController {
     public private(set) var visibleToCapture = false
 
     /// Window numbers to exclude from capture by id (belt and braces).
-    public var windowNumbers: [Int] { panels.map(\.windowNumber) }
+    public var windowNumbers: [Int] {
+        var nums = panels.map(\.windowNumber)
+        if let actionNum = floatingActorActions.windowNumber {
+            nums.append(actionNum)
+        }
+        return nums
+    }
 
     /// Screen-local Quartz visible frame (excluding menu bar & Dock) for a display.
     static func localVisibleFrame(
@@ -636,16 +785,48 @@ public final class OverlayController {
         return rect.insetBy(dx: -padding, dy: -padding)
     }
 
-    /// True when the overlay panel must accept mouse events (hovering over the interactive pill or actively dragging it).
+    /// Global hit-test rectangles covering interactive floating actor cursor/avatar pills,
+    /// or empty when hidden so every empty screen pixel remains 100% click-through.
+    public static func interactiveActorBadgeHitRects(
+        visible: Bool,
+        actorBadgeRects: [String: CGRect],
+        padding: CGFloat = 4
+    ) -> [CGRect] {
+        guard visible else { return [] }
+        return actorBadgeRects.values.compactMap { rect in
+            guard !rect.isNull, !rect.isEmpty else { return nil }
+            return rect.insetBy(dx: -padding, dy: -padding)
+        }
+    }
+
+    /// All interactive hit-test rectangles on the overlay (companion pill + floating actor cursor badges).
+    public static func interactiveHitRects(
+        visible: Bool,
+        pillRect: CGRect?,
+        actorBadgeRects: [String: CGRect] = [:],
+        padding: CGFloat = 4
+    ) -> [CGRect] {
+        var rects: [CGRect] = []
+        if let pill = interactivePillHitRect(visible: visible, pillRect: pillRect, padding: padding) {
+            rects.append(pill)
+        }
+        rects.append(contentsOf: interactiveActorBadgeHitRects(visible: visible, actorBadgeRects: actorBadgeRects, padding: padding))
+        return rects
+    }
+
+    /// True when the overlay panel must accept mouse events (hovering over the interactive pill,
+    /// hovering over a floating actor cursor/avatar badge, or actively dragging the pill).
+    /// Empty desktop space ALWAYS returns `false` so `ignoresMouseEvents` stays `true`.
     public static func shouldCaptureMouseEvents(
         pointer: CGPoint,
         visible: Bool,
         pillRect: CGRect?,
+        actorBadgeRects: [String: CGRect] = [:],
         isDraggingPill: Bool
     ) -> Bool {
         if isDraggingPill { return true }
-        guard let hitRect = interactivePillHitRect(visible: visible, pillRect: pillRect) else { return false }
-        return hitRect.contains(pointer)
+        let hitRects = interactiveHitRects(visible: visible, pillRect: pillRect, actorBadgeRects: actorBadgeRects)
+        return hitRects.contains(where: { $0.contains(pointer) })
     }
 
     func rebuild() {
@@ -661,6 +842,7 @@ public final class OverlayController {
             let localVisible = Self.localVisibleFrame(for: screen, displayBounds: b, mainDisplayHeight: mainH)
             let host = NSHostingView(rootView: OverlayRootView(
                 model: model,
+                actionState: floatingActorActions.state,
                 displayID: id,
                 origin: b.origin,
                 size: b.size,
@@ -677,19 +859,27 @@ public final class OverlayController {
         let pointer = Displays.pointer
         model.advance(pointer: pointer)
         drawing.step(pointer: pointer, now: model.pose.time)
+        if floatingActorActions.isPresented {
+            floatingActorActions.state.speechLevel = model.micLevel
+        }
         // Safety guard: if the mouse button was released outside our panel, never stay stuck in drag mode.
         if model.isDraggingPill && NSEvent.pressedMouseButtons == 0 {
             model.isDraggingPill = false
         }
-        // Clicks pass through everywhere except over the floating pill (listening, status, or confirm) or during a drag.
-        let pill = Self.interactivePillHitRect(visible: model.visible, pillRect: model.pillRect)
-        // The pill takes clicks once the pointer reaches it, so drive mode
-        // treats it as a window on top even while the panel lets clicks through.
-        OwnWindows.setTakingClicks(pill.map { [$0] } ?? [])
+        // Clicks pass through everywhere except over the floating pill, interactive floating actor badges, or during a drag.
+        let hitRects = Self.interactiveHitRects(
+            visible: model.visible,
+            pillRect: model.pillRect,
+            actorBadgeRects: model.actorBadgeRects
+        )
+        // Interactive pills take clicks once the pointer reaches them, so drive mode
+        // treats them as windows on top even while the panel lets clicks through everywhere else.
+        OwnWindows.setTakingClicks(hitRects)
         let captureMouse = Self.shouldCaptureMouseEvents(
             pointer: pointer,
             visible: model.visible,
             pillRect: model.pillRect,
+            actorBadgeRects: model.actorBadgeRects,
             isDraggingPill: model.isDraggingPill
         )
         for p in panels where p.ignoresMouseEvents == captureMouse {
