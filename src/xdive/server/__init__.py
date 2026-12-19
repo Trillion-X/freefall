@@ -28,6 +28,7 @@ from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgra
 from .dispatch import DryRunOnly, MissingKey
 from . import (
     flow_dispatch,
+    harness_attach,
     harnesses_and_byo,
     placed_items,
     proactive,
@@ -230,6 +231,7 @@ class Hub:
         self._gesture_bindings = None  # canonical GestureBindingTable (read-data/default-gestures.json)
         self._shared_surface = None  # canonical SharedSurfaceSession (share-live-screens-and-surfaces)
         self._active_wakes: set[str] = set()  # listener client ids currently running a wake turn
+        self._present_writers: dict[str, set] = {}  # client id -> held `present` stream writers (for actor_leave)
         # Unified Two-Way Live Actor Space (V80-18): ONE actor registry combining
         # socket-present actors, Antigravity subagents/sessions, T3 threads, and active CLI harnesses.
         # Canonical implementation lives in tools/actor-rows-from-ai-sessions/do-work/local_actors.py.
@@ -263,22 +265,33 @@ class Hub:
         self._telling: set[asyncio.Task] = set()
         self._control_tasks: set[asyncio.Task] = set()  # control requests in flight
 
+    @staticmethod
+    def _ensure_on_call(rows: list[dict]) -> list[dict]:
+        for row in rows:
+            if "on_call" not in row or not isinstance(row["on_call"], bool):
+                row["on_call"] = bool(
+                    row.get("source") == "socket"
+                    or row.get("transport") == "socket"
+                    or str(row.get("id") or "").startswith("present:")
+                )
+        return rows
+
     async def sync_live_actors(self, *, publish: bool = True) -> list[dict]:
         """Refresh unified live actor discovery (non-blocking) and publish to app sessions."""
         await asyncio.to_thread(self.live_actors.refresh)
-        seen = self.live_actors.to_actor_seen_rows()
+        seen = self._ensure_on_call(self.live_actors.to_actor_seen_rows())
         if publish and (seen or self._live_actors_published):
             self._live_actors_published = True
             self.fan_rows = self.live_actors.to_fan_rows()
             self.set_actors(seen)
-        return self.live_actors.to_live_dicts()
+        return self._ensure_on_call(self.live_actors.to_live_dicts())
 
     async def handle_actors_live(self, req: dict) -> dict:
         """Control socket op `actors_live`: unified real live actors with provider, ephemeral, status & transport."""
         if req.get("refresh") is not False:
             await asyncio.to_thread(self.live_actors.refresh)
         if req.get("publish", True):
-            seen = self.live_actors.to_actor_seen_rows()
+            seen = self._ensure_on_call(self.live_actors.to_actor_seen_rows())
             if seen or self._live_actors_published:
                 self._live_actors_published = True
                 self.fan_rows = self.live_actors.to_fan_rows()
@@ -286,17 +299,155 @@ class Hub:
         provider = req.get("provider") if isinstance(req.get("provider"), str) else None
         ephemeral = req.get("ephemeral") if isinstance(req.get("ephemeral"), bool) else None
         include_dissolving = req.get("include_dissolving", True) is not False
-        actors = self.live_actors.to_live_dicts(
-            provider=provider,
-            ephemeral=ephemeral,
-            include_dissolving=include_dissolving,
+        actors = self._ensure_on_call(
+            self.live_actors.to_live_dicts(
+                provider=provider,
+                ephemeral=ephemeral,
+                include_dissolving=include_dissolving,
+            )
         )
         return {
             "ok": True,
             "actors": actors,
             "count": len(actors),
+            "on_call_count": sum(1 for a in actors if a.get("on_call")),
             "providers": sorted({a["provider"] for a in actors if a.get("provider")}),
         }
+
+    async def handle_attach_all_harnesses(self, req: dict) -> dict:
+        """Control socket op `attach_all_harnesses`: idempotently register xdive MCP across local harnesses."""
+        home_raw = req.get("home")
+        home = Path(home_raw).expanduser() if isinstance(home_raw, str) and home_raw.strip() else None
+        dry_run = bool(req.get("dry_run", False))
+        harnesses = req.get("harnesses") if isinstance(req.get("harnesses"), list) else None
+        return await asyncio.to_thread(
+            harness_attach.attach_all_harnesses,
+            home=home,
+            dry_run=dry_run,
+            harnesses=harnesses,
+        )
+
+    async def handle_invite_chat_line(self, req: dict) -> dict:
+        """Control socket op `invite_chat_line`: 1-line prompt to drop into any chat to join the live call."""
+        raw_port = req.get("port")
+        if isinstance(raw_port, int) and not isinstance(raw_port, bool) and 1 <= raw_port <= 65535:
+            port = raw_port
+        else:
+            port = int(os.getenv("FREEFALL_PORT", "8765"))
+        return harness_attach.invite_chat_payload(port=port)
+
+    async def handle_actor_leave(self, req: dict) -> dict:
+        """Control socket op `actor_leave`: cleanly remove a socket-connected actor from the live call."""
+        target = str(req.get("actor_id") or req.get("client_id") or req.get("name") or "").strip()
+        if not target:
+            raise ValueError("actor_leave requires actor_id")
+
+        client_ids: set[str] = set()
+        actor = self.live_actors.resolve_actor(target)
+        if actor is not None and actor.client_id:
+            client_ids.add(actor.client_id)
+            client_ids.add(actor.client_id.split("#", 1)[0])
+        if target.startswith("present:"):
+            cid = target.removeprefix("present:")
+            client_ids.add(cid)
+            client_ids.add(cid.split("#", 1)[0])
+        if target in self.hearing.listeners:
+            client_ids.add(target)
+            client_ids.add(target.split("#", 1)[0])
+
+        removed: list[str] = []
+        for lid in list(self.hearing.listeners.keys()):
+            base = lid.split("#", 1)[0]
+            if lid in client_ids or base in client_ids:
+                listener = self.hearing.listeners.pop(lid, None)
+                if listener is not None:
+                    listener.present = 0
+                    listener.wake.set()
+                    removed.append(lid)
+        for cid in list(client_ids):
+            for w in list(self._present_writers.pop(cid, ())):
+                with suppress(Exception):
+                    w.close()
+
+        if removed:
+            self.hearing.changed()
+            await self.sync_live_actors(publish=True)
+        return {"ok": True, "removed": removed, "left": bool(removed)}
+
+    async def handle_installed_harnesses(self, req: dict) -> dict:
+        """Control socket op `installed_harnesses`: ONLY harnesses actually installed on this Mac."""
+        actor_dict: dict | None = None
+        actor_id = req.get("actor_id")
+        if isinstance(actor_id, str) and actor_id.strip():
+            resolved = self.live_actors.resolve_actor(actor_id.strip())
+            if resolved is not None:
+                actor_dict = resolved.to_live_dict()
+            else:
+                actor_dict = {
+                    "id": actor_id.strip(),
+                    "provider": req.get("provider"),
+                    "harness_id": req.get("harness_id"),
+                }
+        elif isinstance(req.get("actor"), dict):
+            actor_dict = req["actor"]
+
+        raw_apps_dirs = req.get("apps_dirs")
+        apps_dirs = [Path(d) for d in raw_apps_dirs] if isinstance(raw_apps_dirs, list) else None
+        path_env = req.get("path_env") if isinstance(req.get("path_env"), str) else None
+        home_raw = req.get("home")
+        home = Path(home_raw).expanduser() if isinstance(home_raw, str) and home_raw.strip() else None
+
+        return await asyncio.to_thread(
+            harness_attach.list_installed_harnesses,
+            apps_dirs=apps_dirs,
+            path_env=path_env,
+            home=home,
+            actor=actor_dict,
+        )
+
+    async def handle_actor_open_in(self, req: dict) -> dict:
+        """Control socket op `actor_open_in`: open/focus an actor session in an installed harness app or terminal."""
+        harness_id = str(req.get("harness_id") or "").strip()
+        if not harness_id:
+            raise ValueError("actor_open_in requires harness_id")
+        actor_id = str(req.get("actor_id") or "").strip()
+        actor_dict: dict
+        if actor_id:
+            resolved = self.live_actors.resolve_actor(actor_id)
+            if resolved is None:
+                await asyncio.to_thread(self.live_actors.refresh)
+                resolved = self.live_actors.resolve_actor(actor_id)
+            if resolved is not None:
+                actor_dict = resolved.to_live_dict()
+            else:
+                actor_dict = {
+                    "id": actor_id,
+                    "name": str(req.get("actor_name") or actor_id),
+                    "provider": req.get("provider"),
+                    "session_id": req.get("session_id"),
+                    "cwd": req.get("cwd"),
+                }
+        elif isinstance(req.get("actor"), dict):
+            actor_dict = dict(req["actor"])
+        else:
+            raise ValueError("actor_open_in requires actor_id")
+
+        raw_apps_dirs = req.get("apps_dirs")
+        apps_dirs = [Path(d) for d in raw_apps_dirs] if isinstance(raw_apps_dirs, list) else None
+        path_env = req.get("path_env") if isinstance(req.get("path_env"), str) else None
+        home_raw = req.get("home")
+        home = Path(home_raw).expanduser() if isinstance(home_raw, str) and home_raw.strip() else None
+        dry_run = bool(req.get("dry_run", False))
+
+        return await asyncio.to_thread(
+            harness_attach.open_actor_in_harness,
+            actor_dict,
+            harness_id,
+            apps_dirs=apps_dirs,
+            path_env=path_env,
+            home=home,
+            dry_run=dry_run,
+        )
 
     async def handle_actor_steer(self, req: dict, *, default_from: str = "person") -> dict:
         """Control socket op `actor_steer`: steer any unified live actor via voice, text, or gesture."""
@@ -1492,6 +1643,7 @@ class Hub:
             if isinstance(req.get("working_on"), str) and req["working_on"].strip():
                 target_listener.working_on = req["working_on"].strip()[:160]
             connection.present += 1
+            self._present_writers.setdefault(client, set()).add(writer)
             self.hearing.changed()
             try:
                 writer.write(json.dumps({"value": "present"}).encode() + b"\n")
@@ -1499,7 +1651,12 @@ class Hub:
                 while await reader.read(1024):
                     pass  # held until the MCP server exits (its chat closed)
             finally:
-                connection.present -= 1
+                writers = self._present_writers.get(client)
+                if writers is not None:
+                    writers.discard(writer)
+                    if not writers:
+                        self._present_writers.pop(client, None)
+                connection.present = max(0, connection.present - 1)
                 self.hearing.changed()
         except (ValueError, ConnectionError, OSError):
             pass
@@ -1626,6 +1783,16 @@ class Hub:
                     result = {"value": await self.handle_profile_returnable_setups(req)}
                 elif req.get("op") == "harnesses_list":
                     result = {"value": await self.handle_harnesses_list(req)}
+                elif req.get("op") == "installed_harnesses":
+                    result = {"value": await self.handle_installed_harnesses(req)}
+                elif req.get("op") == "actor_open_in":
+                    result = {"value": await self.handle_actor_open_in(req)}
+                elif req.get("op") == "attach_all_harnesses":
+                    result = {"value": await self.handle_attach_all_harnesses(req)}
+                elif req.get("op") == "invite_chat_line":
+                    result = {"value": await self.handle_invite_chat_line(req)}
+                elif req.get("op") == "actor_leave":
+                    result = {"value": await self.handle_actor_leave(req)}
                 elif req.get("op") == "actors_live":
                     result = {"value": await self.handle_actors_live(req)}
                 elif req.get("op") == "actor_steer":

@@ -564,3 +564,127 @@ private final class StubHandsFreeMic: MicrophoneStreaming {
         #expect(outsideColor.alphaComponent < 0.05, "area beside triangle caret must remain transparent in \(scheme) mode (alpha \(outsideColor.alphaComponent))")
     }
 }
+
+@Test func onCallActorsRankFirstShowEmeraldRingAndExposeExactCallStatusAndInviteLine() {
+    let diskClaude = ActorSeen(
+        id: "proc:claude:101",
+        name: "Claude Code · xdive",
+        voice: nil,
+        working_on: "Editing files on disk",
+        speaking: false,
+        provider: "claude",
+        on_call: false
+    )
+    let diskCodex = ActorSeen(
+        id: "proc:codex:102",
+        name: "Codex",
+        voice: nil,
+        working_on: "Running tests on disk",
+        speaking: false,
+        provider: "openai",
+        on_call: false
+    )
+    let onCallQuiet = ActorSeen(
+        id: "present:mcp_neon",
+        name: "Neon",
+        voice: "am_michael",
+        working_on: nil,
+        speaking: false,
+        provider: "antigravity",
+        on_call: true
+    )
+    let onCallSpeaking = ActorSeen(
+        id: "present:mcp_ada",
+        name: "Ada",
+        voice: "af_heart",
+        working_on: "Speaking live",
+        speaking: true,
+        provider: "claude",
+        on_call: true
+    )
+
+    // Ranking: speaking first, then on_call (even when quiet), then passive disk processes.
+    let strip = ActiveActors.strip(from: [diskClaude, diskCodex, onCallQuiet, onCallSpeaking])
+    #expect(strip.visible.map(\.name) == ["Ada", "Neon", "Claude Code · xdive", "Codex"])
+
+    // Unmistakable status rings: speaking -> .speaking, on_call -> .working (emerald), disk-only -> .idle
+    #expect(ActiveActors.status(for: onCallSpeaking) == .speaking)
+    #expect(ActiveActors.status(for: onCallQuiet) == .working)
+    #expect(ActiveActors.status(for: diskClaude) == .idle)
+    #expect(ActiveActors.status(for: diskCodex) == .idle)
+
+    // Unmistakable status copy
+    #expect(ActiveActors.isOnCall(onCallSpeaking) == true)
+    #expect(ActiveActors.isOnCall(onCallQuiet) == true)
+    #expect(ActiveActors.isOnCall(diskClaude) == false)
+    #expect(ActiveActors.callStatusLabel(for: onCallQuiet) == "On the call")
+    #expect(ActiveActors.callStatusLabel(for: diskClaude) == "Not on call yet")
+
+    // Exact 1-line group call invite matches Python `invite_chat_line()`
+    #expect(
+        GroupCallInvite.line()
+            == "Join my live xdive desktop call: use your xdive MCP tools (or ~/.xdive/control-8765.sock) with op \"present\" so we can see, talk, and work together live."
+    )
+    #expect(GroupCallInvite.line(port: 8766).contains("control-8766.sock"))
+}
+
+@MainActor
+@Test func focusedActorDetailStripAndOpenInPopoverRenderCleanlyWithinPopoverWidth() throws {
+    let onCallActor = ActorSeen(
+        id: "present:mcp_neon",
+        name: "Neon",
+        voice: "am_michael",
+        working_on: "Coordinating release",
+        speaking: false,
+        provider: "antigravity",
+        on_call: true
+    )
+    let diskActor = ActorSeen(
+        id: "proc:claude:42",
+        name: "Claude Code · xdive",
+        voice: nil,
+        working_on: "Active in xdive",
+        speaking: false,
+        provider: "claude",
+        on_call: false
+    )
+    let harnesses: [InstalledHarnessItem] = [
+        InstalledHarnessItem(id: "t3-code", name: "T3 Code", provider: "t3-code", category: "ide", app_path: "/Applications/T3 Code (Nightly).app", launch_kind: "app", is_host: true),
+        InstalledHarnessItem(id: "cursor", name: "Cursor", provider: "cursor", category: "ide", app_path: "/Applications/Cursor.app", launch_kind: "app", is_host: false),
+        InstalledHarnessItem(id: "claude-code", name: "Claude Code", provider: "claude", category: "cli", binary_path: "/usr/local/bin/claude", launch_kind: "terminal", is_host: false),
+    ]
+
+    for actor in [onCallActor, diskActor] {
+        for expanded in [false, true] {
+            let stripView = FocusedActorDetailStrip(
+                actor: actor,
+                installedHarnesses: harnesses,
+                openInPresented: .constant(false),
+                messageExpanded: .constant(expanded),
+                onOpenIn: { _, _ in },
+                onSendMessage: { _, _ in true },
+                onInvite: { _ in },
+                onLeave: { _ in }
+            )
+            .frame(width: 328)
+            .environment(\.colorScheme, .dark)
+            let renderer = ImageRenderer(content: stripView)
+            renderer.scale = 2
+            let cg = try #require(renderer.cgImage, "FocusedActorDetailStrip failed to render for \(actor.name)")
+            #expect(cg.width == 656)
+            #expect(cg.height > 40)
+        }
+    }
+
+    let popoverView = AgentOpenInPopover(
+        actorName: onCallActor.name,
+        harnesses: harnesses,
+        loading: false,
+        onSelect: { _ in }
+    )
+    .environment(\.colorScheme, .light)
+    let popRenderer = ImageRenderer(content: popoverView)
+    popRenderer.scale = 2
+    let popCG = try #require(popRenderer.cgImage, "AgentOpenInPopover failed to render")
+    #expect(popCG.width >= 400 && popCG.height > 100)
+}

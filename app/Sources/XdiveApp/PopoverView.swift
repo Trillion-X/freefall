@@ -45,6 +45,12 @@ struct PopoverView: View {
     @State private var focusedActorID: String?
     @State private var stepsHovered = false
     @State private var micHovered = false
+    @ViewState private var inviteCopied = false
+    @ViewState private var inviteHovered = false
+    @ViewState private var installedHarnesses: [InstalledHarnessItem] = []
+    @ViewState private var loadingHarnesses = false
+    @ViewState private var openInPresented = false
+    @ViewState private var messageExpanded = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.popoverShotStatic) private var shotStatic
@@ -96,6 +102,119 @@ struct PopoverView: View {
     private var focusedActor: ActorSeen? {
         guard let id = focusedActorID else { return nil }
         return liveAgents.visible.first(where: { $0.id == id })
+    }
+
+    private var controlSocketPort: Int {
+        if let port = state.brain.listeningPort { return port }
+        if let port = URL(string: state.brainURL)?.port { return port }
+        return 8765
+    }
+
+    private var controlSocketPath: String {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".xdive/control-\(controlSocketPort).sock").path
+    }
+
+    private func copyInviteAndAttach() {
+        let line = GroupCallInvite.line(port: controlSocketPort)
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(line, forType: .string)
+        withAnimation(Theme.Motion.snappy) {
+            inviteCopied = true
+        }
+        let socketPath = controlSocketPath
+        Task {
+            _ = try? await BrainControlSocketClient.send(
+                socketPath: socketPath,
+                payload: ["op": "attach_all_harnesses"],
+                timeoutSeconds: 4.0
+            )
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1500))
+            withAnimation(Theme.Motion.snappy) {
+                inviteCopied = false
+            }
+        }
+    }
+
+    private func loadInstalledHarnesses(for actor: ActorSeen) {
+        let socketPath = controlSocketPath
+        loadingHarnesses = true
+        var payload: [String: Any] = [
+            "op": "installed_harnesses",
+            "actor_id": actor.id,
+        ]
+        if let provider = actor.provider {
+            payload["provider"] = provider
+        }
+        Task { @MainActor in
+            defer { loadingHarnesses = false }
+            guard let reply = try? await BrainControlSocketClient.send(
+                socketPath: socketPath,
+                payload: payload,
+                timeoutSeconds: 4.0
+            ),
+            let rawList = reply["harnesses"],
+            let data = try? JSONSerialization.data(withJSONObject: rawList),
+            let decoded = try? JSONDecoder().decode([InstalledHarnessItem].self, from: data) else {
+                return
+            }
+            installedHarnesses = decoded
+        }
+    }
+
+    private func openActor(_ actor: ActorSeen, in harness: InstalledHarnessItem) {
+        let socketPath = controlSocketPath
+        var payload: [String: Any] = [
+            "op": "actor_open_in",
+            "actor_id": actor.id,
+            "actor_name": actor.name,
+            "harness_id": harness.id,
+        ]
+        if let provider = actor.provider {
+            payload["provider"] = provider
+        }
+        Task {
+            _ = try? await BrainControlSocketClient.send(
+                socketPath: socketPath,
+                payload: payload,
+                timeoutSeconds: 5.0
+            )
+        }
+    }
+
+    private func sendMessage(to actor: ActorSeen, text: String) async -> Bool {
+        let socketPath = controlSocketPath
+        let payload: [String: Any] = [
+            "op": "actor_steer",
+            "actor_id": actor.id,
+            "text": text,
+            "modality": "text",
+        ]
+        let reply = try? await BrainControlSocketClient.send(
+            socketPath: socketPath,
+            payload: payload,
+            timeoutSeconds: 5.0
+        )
+        return (reply?["ok"] as? Bool) ?? false
+    }
+
+    private func leaveCall(for actor: ActorSeen) {
+        let socketPath = controlSocketPath
+        withAnimation(Theme.Motion.snappy) {
+            focusedActorID = nil
+            openInPresented = false
+            messageExpanded = false
+        }
+        Task {
+            _ = try? await BrainControlSocketClient.send(
+                socketPath: socketPath,
+                payload: ["op": "actor_leave", "actor_id": actor.id],
+                timeoutSeconds: 4.0
+            )
+        }
     }
 
     /// The controller for the popover or the floating window. AppKit places
@@ -325,7 +444,29 @@ struct PopoverView: View {
                 .accessibilityLabel("Status: \(status.word)")
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
+
+            Button(action: copyInviteAndAttach) {
+                HStack(spacing: 4) {
+                    Image(systemName: inviteCopied ? "checkmark" : "plus")
+                        .font(.system(size: 9.5, weight: .semibold))
+                    Text(inviteCopied ? "Copied invite" : "Invite")
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(inviteCopied ? P.landed : (inviteHovered ? P.ink : P.ink2))
+                .padding(.horizontal, 7)
+                .frame(height: 24)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                        .fill(inviteCopied ? P.landedSoft : (inviteHovered ? P.glassHover : Color.clear))
+                )
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+            }
+            .buttonStyle(TactilePressStyle())
+            .onHover { inviteHovered = $0 }
+            .help("Copy 1-line invite to drop into any chat and attach installed harnesses")
+            .accessibilityLabel(inviteCopied ? "Copied invite" : "Invite chat")
 
             HStack(spacing: 2) {
                 GlassActionButton(icon: "clock.arrow.circlepath", tooltip: "History", action: openHistory)
@@ -795,7 +936,19 @@ struct PopoverView: View {
                         attentionActorID: state.hasPendingApproval ? activeTaskActor?.id : nil,
                         focusedActorID: $focusedActorID,
                         showFocusedDetail: false,
-                        onRename: { state.promptRenameActor($0) }
+                        inviteCopied: inviteCopied,
+                        onInvite: { _ in copyInviteAndAttach() },
+                        onLeave: { leaveCall(for: $0) },
+                        onRename: { state.promptRenameActor($0) },
+                        onRequestOpenIn: { actor in
+                            loadInstalledHarnesses(for: actor)
+                            openInPresented = true
+                        },
+                        onRequestMessage: { _ in
+                            withAnimation(Theme.Motion.snappy) {
+                                messageExpanded = true
+                            }
+                        }
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .layoutPriority(0)
@@ -823,35 +976,28 @@ struct PopoverView: View {
             .frame(maxWidth: .infinity)
 
             if let selected = focusedActor {
-                let work = selected.working_on?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let providerLabel = ActiveActors.provider(for: selected).flatMap { ProviderBrand.resolve($0)?.displayName }
-                HStack(spacing: 6) {
-                    Text(ActiveActors.shortName(for: selected.name))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(P.ink)
-                    if let providerLabel {
-                        Text(providerLabel)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(P.ink3)
-                    }
-                    if let work, !work.isEmpty {
-                        Text("·")
-                            .font(T.caption)
-                            .foregroundStyle(P.ink3)
-                        Text(work)
-                            .font(T.caption)
-                            .foregroundStyle(P.ink2)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    Button("Rename") { state.promptRenameActor(selected) }
-                        .buttonStyle(LinkButton(color: P.ink2))
-                        .help("Rename \(selected.name)")
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).fill(P.glassWell))
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                FocusedActorDetailStrip(
+                    actor: selected,
+                    connectedNames: connectedActorNames,
+                    installedHarnesses: installedHarnesses,
+                    loadingHarnesses: loadingHarnesses,
+                    inviteCopied: inviteCopied,
+                    openInPresented: $openInPresented,
+                    messageExpanded: $messageExpanded,
+                    onLoadHarnesses: { loadInstalledHarnesses(for: selected) },
+                    onOpenIn: { actor, harness in openActor(actor, in: harness) },
+                    onSendMessage: { actor, text in await sendMessage(to: actor, text: text) },
+                    onInvite: { _ in copyInviteAndAttach() },
+                    onLeave: { leaveCall(for: $0) },
+                    onRename: { state.promptRenameActor($0) }
+                )
+            }
+        }
+        .onChange(of: focusedActorID) { _, newValue in
+            openInPresented = false
+            messageExpanded = false
+            if let id = newValue, let actor = liveAgents.visible.first(where: { $0.id == id }) {
+                loadInstalledHarnesses(for: actor)
             }
         }
     }
