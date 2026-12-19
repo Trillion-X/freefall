@@ -66,7 +66,10 @@ def test_build_messages_injects_live_cursor_window_actors_and_recent_conversatio
     }
     msgs = answer.build_messages(row, "Why?", "xdive", ctx)
     system = msgs[0]["content"]
-    assert "(640, 420)" in system
+    assert "(640, 420)" not in system
+    assert "Cursor tracking: active" in system
+    coord_msgs = answer.build_messages(row, "What coordinates is my cursor at?", "xdive", ctx)
+    assert "(640, 420)" in coord_msgs[0]["content"]
     assert "Cursor (window: session.py — xdive)" in system
     assert "active (2560x1440)" in system
     assert "Neon, Clive" in system
@@ -102,7 +105,7 @@ def test_cursor_query_never_produces_blind_screen_denial_and_uses_live_context(m
     assert len(captured_contexts) == 1
     assert captured_contexts[0]["cursor"] == {"x": 712, "y": 384}
     assert captured_contexts[0]["frontmost_app"] == "Safari"
-    assert said == ["Yes, I see your cursor at 712, 384 in Safari."]
+    assert said == ["Yes, I see your cursor in Safari."]
     assert not any("can't see your screen" in s.lower() or "only hear what you say" in s.lower() for s in said)
 
 
