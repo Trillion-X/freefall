@@ -212,7 +212,7 @@ final class AppState: ObservableObject {
     var pickingFirstModel = false
     @Published var driveConsent: Bool { didSet { defaults.set(driveConsent, forKey: "driveConsent"); if !driveConsent && mode == .drive { mode = .background } } }
     /// Ask before sending, deleting, paying or entering credentials (default
-    /// on). Off: Freefall asks only before quitting an app or closing a window
+    /// on). Off: xdive asks only before quitting an app or closing a window
     /// or tab. Sent to the brain in session.create.
     @Published var confirmRisky: Bool { didSet { defaults.set(confirmRisky, forKey: "confirmRisky"); captureChanged(oldValue != confirmRisky) } }
     @Published var countdown: Int {
@@ -257,7 +257,7 @@ final class AppState: ObservableObject {
     /// mode, only `privateApp`'s windows.
     @Published var captureMode: CaptureMode { didSet { defaults.set(captureMode.rawValue, forKey: "captureMode"); captureChanged(oldValue != captureMode) } }
     @Published var privateApp: String { didSet { defaults.set(privateApp, forKey: "privateApp"); captureChanged(oldValue != privateApp && captureMode == .app) } }
-    /// The companies the user accepted in the disclosure (what Freefall
+    /// The companies the user accepted in the disclosure (what xdive
     /// sends, and to whom). Stored as a set, so turning Live on or switching
     /// the model to a company not in it asks again before any frame or audio
     /// goes there.
@@ -280,7 +280,7 @@ final class AppState: ObservableObject {
     @Published var autoStartBrain: Bool { didSet { defaults.set(autoStartBrain, forKey: "autoStartBrain") } }
     /// Settings > Startup: check GitHub for a signed newer release once a day.
     /// Off by default: until it is on, or the user clicks "Check for Updates...",
-    /// Freefall makes no update request. It only tells; it never downloads by itself.
+    /// xdive makes no update request. It only tells; it never downloads by itself.
     @Published var updateDaily: Bool { didSet { defaults.set(updateDaily, forKey: "updateDailyCheck") } }
     /// Set by the update controller: one line in the popover when the daily check found a release.
     @Published var updateNote: String?
@@ -344,6 +344,24 @@ final class AppState: ObservableObject {
     /// Opens the interactive guided tour (Settings > General). Set by the app delegate.
     var openInteractiveGuide: () -> Void = {}
 
+    /// Opens the Drawing & Layers toolbar (⌘⇧D). Set by the app delegate.
+    var openDrawingAndLayersToolbar: () -> Void = {}
+
+    /// Active layer selected in the Space Layers switcher (V80-2).
+    @Published var activeSpaceLayerID: String?
+
+    /// Brief, non-intrusive 2.5 s notice shown when `Only my voice` filters an unmatched utterance.
+    @Published var voiceGateNotice: String?
+    private var voiceGateNoticeTask: Task<Void, Never>?
+
+    /// Live AI-conjured moment tour launch status (V80-3).
+    @Published var isStartingMomentTour: Bool = false
+    @Published var momentTourNote: String?
+
+    /// Shared Space Layers (V80-2) and Live Screen Sharing (V80-22) controllers.
+    @MainActor lazy var spaceLayers: SpaceLayersController = SpaceLayersController(appState: self)
+    @MainActor lazy var surfaceShare: LiveSurfaceShareController = LiveSurfaceShareController(appState: self)
+
     /// Shortcuts, microphone and memory (one JSON value in UserDefaults).
     @Published var companion: CompanionSettings {
         didSet {
@@ -381,7 +399,7 @@ final class AppState: ObservableObject {
         switch TalkModes.action(event, mode: talkMode, listening: listening) {
         case .start: startListening()
         case .stop: stopListening()
-        case .none: if event == .keyDown { session?.stopSpeaking() }  // the talk shortcut still silences Freefall
+        case .none: if event == .keyDown { session?.stopSpeaking() }  // the talk shortcut still silences xdive
         }
     }
 
@@ -466,7 +484,7 @@ final class AppState: ObservableObject {
     var workingOpenShortcut: Shortcut? { openShortcutNote == nil ? companion.open : nil }
     /// Set on the launch where a saved talk shortcut was moved off a macOS clash.
     @Published var talkMovedNote: String?
-    /// The latest answer Freefall gave in words (Copy / Insert).
+    /// The latest answer xdive gave in words (Copy / Insert).
     @Published var answer: String?
     @Published var answerNote: String?
     /// The card holds what went wrong (an error, a lost connection), not an
@@ -622,7 +640,7 @@ final class AppState: ObservableObject {
             companion = CompanionSettings.load(from: d)
         }
         mode = InputMode(rawValue: d.string(forKey: "mode") ?? "") ?? .background
-        brainURL = d.string(forKey: "brainURL") ?? Freefall.defaultBrainURL
+        brainURL = d.string(forKey: "brainURL") ?? Xdive.defaultBrainURL
         if let saved = d.string(forKey: "provider") {
             provider = saved
             model = d.string(forKey: "model") ?? BrainLaunch.provider(named: saved).defaultModel
@@ -838,7 +856,7 @@ final class AppState: ObservableObject {
                              active: menuBarActivity.isActive, voiceLocal: voiceStaysLocal)
     }
 
-    /// Apps Private mode can share: running apps with a Dock icon, not Freefall.
+    /// Apps Private mode can share: running apps with a Dock icon, not xdive.
     static func shareableApps() -> [String] {
         let own = ProcessInfo.processInfo.processIdentifier
         let names = NSWorkspace.shared.runningApplications
@@ -1263,6 +1281,11 @@ final class AppState: ObservableObject {
             if n.full != n.short { self?.showProblem(n.full) }
         }
         s.events.clock = { [weak self] c in self?.clock(c) }
+        s.events.voiceGateRejected = { [weak self] event in
+            DispatchQueue.main.async {
+                self?.handleVoiceGateRejected(event)
+            }
+        }
         s.events.log = { NSLog("xdive: %@", $0) }
     }
 
@@ -1696,7 +1719,7 @@ final class AppState: ObservableObject {
 
     /// Push to talk: hold ⌃⌥ (or the user's chosen shortcut). In Live mode the mic is already open.
     func startListening() {
-        session?.stopSpeaking()  // the talk shortcut silences Freefall at once
+        session?.stopSpeaking()  // the talk shortcut silences xdive at once
         guard !listening, !live else { return }
         guard disclosureAccepted else { needsDisclosure = true; showDisclosure(); return }
         // A denied microphone records silence: say so instead of showing Listening.
@@ -2014,6 +2037,143 @@ final class AppState: ObservableObject {
         return true
     }
 
+    /// Displays a brief, borderless 2 s caption whenever `Only my voice` filters a background utterance.
+    @MainActor
+    func handleVoiceGateRejected(
+        _ event: VoiceGateRejectedEvent = VoiceGateRejectedEvent(),
+        clearAfter: Duration = .milliseconds(2000)
+    ) {
+        let custom = event.message?.trimmingCharacters(in: .whitespacesAndNewlines)
+        voiceGateNotice = (custom?.isEmpty == false) ? custom : "Ignored background voice"
+        voiceGateNoticeTask?.cancel()
+        voiceGateNoticeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: clearAfter)
+            guard !Task.isCancelled else { return }
+            self?.voiceGateNotice = nil
+        }
+    }
+
+    /// Invokes V80-3 AI-conjured live moment tour (`moment_tour_brief` → `moment_tour_publish` with `start_now: true`),
+    /// falling back cleanly to the quickstart tour if dynamic tour generation is unavailable.
+    @MainActor
+    @discardableResult
+    func startMomentTour(activeApp: String? = nil) async -> Bool {
+        guard !isStartingMomentTour else { return false }
+        isStartingMomentTour = true
+        momentTourNote = nil
+        defer { isStartingMomentTour = false }
+
+        let frontApp: String = {
+            if let activeApp, !activeApp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return activeApp.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if let front = NSWorkspace.shared.frontmostApplication?.localizedName,
+               !front.isEmpty,
+               front.lowercased() != "xdive" {
+                return front
+            }
+            return "your screen"
+        }()
+
+        let socketPath = controlSocketPath
+        let send = controlSocketSend
+
+        do {
+            let briefReply = try await send(
+                socketPath,
+                [
+                    "op": "moment_tour_brief",
+                    "current_context": [
+                        "active_app": frontApp,
+                        "goal": "Walk me through what I'm looking at right now",
+                    ],
+                    "max_demos": 3,
+                ],
+                8.0
+            )
+            let brief = briefReply["brief"] as? [String: Any]
+            let capabilities = brief?["installed_capabilities"] as? [[String: Any]] ?? []
+            let steps = Self.buildMomentTourSteps(activeApp: frontApp, capabilities: capabilities)
+            let publishPayload: [String: Any] = [
+                "op": "moment_tour_publish",
+                "authored_by": "xdive",
+                "start_now": true,
+                "demonstrate": true,
+                "spec": [
+                    "title": "Walkthrough for \(frontApp)",
+                    "summary": "Live guided steps tailored to \(frontApp).",
+                    "category": "onboarding",
+                    "steps": steps,
+                ],
+            ]
+            let pubReply = try await send(socketPath, publishPayload, 8.0)
+            if (pubReply["ok"] as? Bool) == true || pubReply["tour_id"] != nil {
+                momentTourNote = "Started walkthrough for \(frontApp)"
+                return true
+            }
+        } catch {
+            // Fall through to standard interactive tour fallback below.
+        }
+
+        if let fallback = try? await send(
+            socketPath,
+            [
+                "op": "tour",
+                "action": "start",
+                "tour_id": "xdive-quickstart",
+                "demonstrate": true,
+            ],
+            5.0
+        ), (fallback["ok"] as? Bool) == true {
+            momentTourNote = "Started guided walkthrough"
+            return true
+        }
+
+        momentTourNote = "Connect xdive first to start a live walkthrough."
+        return false
+    }
+
+    static func buildMomentTourSteps(activeApp: String, capabilities: [[String: Any]]) -> [[String: Any]] {
+        let picked = capabilities.prefix(2).compactMap { cap -> (title: String, body: String)? in
+            let name = (cap["name"] as? String ?? cap["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let summary = (cap["summary"] as? String ?? cap["description"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { return nil }
+            let cleanBody = summary.isEmpty
+                ? "Try \(name) right here in \(activeApp)."
+                : summary
+            return (title: name, body: cleanBody)
+        }
+
+        var steps: [[String: Any]] = [
+            [
+                "id": "moment-overview",
+                "title": "Look at \(activeApp) together",
+                "body": "Ask xdive about anything visible in \(activeApp), or tap Next to see what you can do right here.",
+                "advance_condition": ["op": "tap-next", "args": [:]],
+            ],
+        ]
+
+        if picked.isEmpty {
+            steps.append([
+                "id": "moment-try-voice",
+                "title": "Speak or point hands-free",
+                "body": "Hold your talk shortcut and ask xdive to highlight, explain, or help with \(activeApp).",
+                "advance_condition": ["op": "tap-next", "args": [:]],
+            ])
+        } else {
+            for (index, item) in picked.enumerated() {
+                steps.append([
+                    "id": "moment-cap-\(index + 1)",
+                    "title": item.title,
+                    "body": item.body,
+                    "advance_condition": ["op": "tap-next", "args": [:]],
+                ])
+            }
+        }
+
+        return steps
+    }
+
     /// Presents a clean macOS prompt to rename any teammate chip directly from the popover.
     func promptRenameActor(_ actor: ActorSeen) {
         let currentName = ActiveActors.shortName(for: actor.name)
@@ -2116,7 +2276,7 @@ enum HistoryStore {
 final class PermissionsModel: ObservableObject {
     @Published var screen = CGPreflightScreenCaptureAccess()
     @Published var accessibility = AXIsProcessTrusted()
-    // Microphone state lives in MicrophonePermission (FreefallClient/Audio.swift).
+    // Microphone state lives in MicrophonePermission (XdiveClient/Audio.swift).
     private var timer: Timer?
 
     func poll() {

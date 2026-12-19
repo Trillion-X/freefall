@@ -1,0 +1,120 @@
+{
+  "_provenance": {
+    "owner": "Trillion-X/tool-registry/tools/share-live-screens-and-surfaces",
+    "derived_from": [
+      "tools/share-live-screens-and-surfaces/read-data/surface-policies.json",
+      "tools/share-cursors-between-people-and-computers/do-work/space_layer.py"
+    ],
+    "note": "Open DATA schema for N x N granular screen/surface/layer sharing grants (Master Default + per-actor, per-surface, per-layer overrides). Add or edit rows here to extend capabilities or scopes without changing UI enums."
+  },
+  "capabilities": [
+    {
+      "id": "can_view_stream",
+      "label": "View screen",
+      "short_label": "View",
+      "description": "Watch the shared screen, display, app, or layer live.",
+      "default_enabled": true,
+      "requires_approval": false
+    },
+    {
+      "id": "can_draw_own_layer",
+      "label": "Draw on own layer",
+      "short_label": "Draw",
+      "description": "Sketch, circle, and highlight on their own toggleable layer.",
+      "default_enabled": true,
+      "requires_approval": false
+    },
+    {
+      "id": "can_place_items",
+      "label": "Place items",
+      "short_label": "Place items",
+      "description": "Pin notes, cards, and callouts on screen.",
+      "default_enabled": true,
+      "requires_approval": false
+    },
+    {
+      "id": "can_send_cursor",
+      "label": "See cursors",
+      "short_label": "Cursors",
+      "description": "Show their live pointer and see other active cursors.",
+      "default_enabled": true,
+      "requires_approval": false
+    },
+    {
+      "id": "can_control_host_input",
+      "label": "Control",
+      "short_label": "Control",
+      "description": "Click or type on this Mac only after your explicit approval.",
+      "default_enabled": false,
+      "requires_approval": true
+    },
+    {
+      "id": "can_use_voice",
+      "label": "Voice",
+      "short_label": "Voice",
+      "description": "Talk together while looking at the shared surface.",
+      "default_enabled": false,
+      "requires_approval": false
+    }
+  ],
+  "scopes": [
+    {
+      "id": "entire_screen",
+      "surface_kind": "display",
+      "label": "Entire screen",
+      "short_label": "Screen",
+      "needs_target": false
+    },
+    {
+      "id": "display",
+      "surface_kind": "display",
+      "label": "Specific display",
+      "short_label": "Display",
+      "needs_target": true
+    },
+    {
+      "id": "window",
+      "surface_kind": "window",
+      "label": "Specific app",
+      "short_label": "App",
+      "needs_target": true
+    },
+    {
+      "id": "layer",
+      "surface_kind": "layer",
+      "label": "Specific layer",
+      "short_label": "Layer",
+      "needs_target": true
+    }
+  ],
+  "end_rules": [
+    {
+      "id": "never",
+      "label": "Until stopped",
+      "short_label": "No end",
+      "ttl_seconds": null,
+      "unused_days": null
+    },
+    {
+      "id": "1h",
+      "label": "After 1 hour",
+      "short_label": "1 hour",
+      "ttl_seconds": 3600,
+      "unused_days": null
+    },
+    {
+      "id": "24h",
+      "label": "After 24 hours",
+      "short_label": "24 hours",
+      "ttl_seconds": 86400,
+      "unused_days": null
+    },
+    {
+      "id": "unused_7d",
+      "label": "After 7 days unused",
+      "short_label": "7d idle",
+      "ttl_seconds": null,
+      "unused_days": 7
+    }
+  ]
+}

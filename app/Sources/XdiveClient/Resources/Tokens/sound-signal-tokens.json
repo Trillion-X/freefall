@@ -1,0 +1,63 @@
+{
+  "_provenance": {
+    "owner": "Trillion-X/tool-registry/tools/ui/show/sound-signal",
+    "derived_from": [
+      "tools/ui/show/sound-signal/sound-sources.json",
+      "tools/screen-look/show/sound-looks.json",
+      "tools/ui/show/feel/scene-motion-feels.json"
+    ],
+    "note": "Canonical Living Signal motion, audio envelope, silk ribbon, aurora bloom, grain, and sound-look tokens bundled into xdive.app so Swift decodes them at runtime from DATA."
+  },
+  "motion": {
+    "enter_bezier": [0.16, 1.0, 0.3, 1.0],
+    "exit_bezier": [0.4, 0.0, 1.0, 1.0],
+    "enter_duration": 0.38,
+    "exit_duration": 0.24,
+    "target_lock_duration": 0.30,
+    "edge_arrival_duration": 0.42,
+    "reduced_motion_duration": 0.15
+  },
+  "envelope": {
+    "attack_ms": 30.0,
+    "release_ms": 120.0,
+    "noise_gate": 0.015,
+    "silence_threshold": 0.025,
+    "quiet_level": 0.02
+  },
+  "ribbon": {
+    "blur_factor": 0.5,
+    "outer_haze_blur_radius": 14.0,
+    "mid_mist_blur_radius": 6.0,
+    "wisp_core_opacity_min": 0.14,
+    "wisp_core_opacity_max": 0.34,
+    "wisp_stroke_width_min": 0.7,
+    "wisp_stroke_width_max": 1.2,
+    "default_strand_count": 20
+  },
+  "aurora": {
+    "current_count": 6,
+    "outer_mist_blur_radius": 20.0,
+    "mid_bloom_blur_radius": 9.0,
+    "silk_sheen_blur_radius": 4.0,
+    "silk_sheen_opacity_min": 0.10,
+    "silk_sheen_opacity_max": 0.18
+  },
+  "grain": {
+    "opacity": 0.06,
+    "scale": 1.5
+  },
+  "bands": [
+    { "id": "low", "from_hz": 20, "to_hz": 250 },
+    { "id": "mid", "from_hz": 250, "to_hz": 2000 },
+    { "id": "high", "from_hz": 2000, "to_hz": 12000 }
+  ],
+  "default_look": "thread",
+  "looks": [
+    { "id": "popcorn", "label": "Popcorn", "motion": "popcorn", "palette": ["#fff4d6", "#ffc94a", "#b8621b"], "ground": "#120c07", "strength": 0.8, "speed": 0.6 },
+    { "id": "sparkles", "label": "Sparkles", "motion": "sparkles", "palette": ["#ffd36b", "#ff1d1d", "#fff4d6", "#ff8a3d"], "ground": "#0d0d0d", "strength": 0.8, "speed": 0.6 },
+    { "id": "thread", "label": "Thread", "motion": "glow", "palette": ["#ff1d1d", "#ff6a4d", "#ffb4a3"], "ground": null, "strength": 0.55, "speed": 0.35 },
+    { "id": "aurora", "label": "Aurora", "motion": "glow", "palette": ["#38e1c6", "#6b7cff", "#c56bff"], "ground": "#0b0f1a", "strength": 0.75, "speed": 0.45 },
+    { "id": "night-drive", "label": "Night drive", "motion": "waves", "palette": ["#3aa0ff", "#00e0ff", "#ffffff"], "ground": "#05070d", "strength": 0.7, "speed": 0.55 },
+    { "id": "paper", "label": "Paper", "motion": "glow", "palette": ["#191919", "#ff1d1d"], "ground": null, "strength": 0.3, "speed": 0.25 }
+  ]
+}

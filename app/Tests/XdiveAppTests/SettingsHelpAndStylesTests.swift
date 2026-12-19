@@ -220,8 +220,10 @@ import XdiveCore
         #expect(SettingsMetrics.rowHorizontalPadding == 16)
         #expect(SettingsMetrics.rowMinHeight >= 40)
         #expect(SettingsMetrics.cardCornerRadius == Theme.Radius.card)
-        #expect(SettingsView.Pane.allCases.count == 9)
+        #expect(SettingsView.Pane.allCases.count == 11)
         #expect(SettingsView.Pane.allCases.contains(.history))
+        #expect(SettingsView.Pane.allCases.contains(.layers))
+        #expect(SettingsView.Pane.allCases.contains(.sharing))
 
         // Verify canonical SettingsSegmentedControl and SettingsStepperControl render crisply in Light & Dark mode
         for scheme in [ColorScheme.light, ColorScheme.dark] {
@@ -275,6 +277,8 @@ import XdiveCore
         // 2. Every Pane has a concise 1-line plain-English subtitle.
         let expectedSubtitles: [SettingsView.Pane: String] = [
             .general: "Appearance, avatars, and how xdive behaves on your Mac.",
+            .layers: "Switch, solo, and organize live layers on screen.",
+            .sharing: "Share your screen, displays, apps, or layers with granular access.",
             .history: "Recent tasks, steps, and timings from this Mac.",
             .profiles: "Voiceprint, face, silent speech, and custom gestures.",
             .voice: "Microphone, on-device speech, and spoken replies.",
@@ -579,7 +583,7 @@ private struct SettingsRaycastWindowProof: View {
                     DropMark(size: 36)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("xdive").font(.system(size: 15, weight: .semibold)).foregroundStyle(P.ink)
-                        Text("Version \(Freefall.version) · Open source, model-agnostic").font(T.callout).foregroundStyle(P.ink2)
+                        Text("Version \(Xdive.version) · Open source, model-agnostic").font(T.callout).foregroundStyle(P.ink2)
                     }
                     Spacer(minLength: 12)
                     Button("Membership Card") {}.buttonStyle(SecondaryButton())

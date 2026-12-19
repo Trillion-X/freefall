@@ -1,0 +1,79 @@
+{
+  "_provenance": {
+    "owner": "Trillion-X/tool-registry/tools/screen-look",
+    "derived_from": [
+      "tools/screen-look/read-data/resolve-screen-look-palette.js",
+      "tools/screen-look/look-readability.json",
+      "tools/screen-look/one-look-rules.json",
+      "tools/screen-look/colour-ladder.json"
+    ],
+    "note": "Canonical resolved trillion (light) and trillion-black (dark) visual tokens bundled into xdive.app so Swift loads palette, radius, spacing, duration, and spring motion at runtime from DATA."
+  },
+  "palette": {
+    "canopy": { "light": "#FF1D1D", "dark": "#FF1D1D", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "canopy_hi": { "light": "#FF4141", "dark": "#FF4141", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "canopy_deep": { "light": "#E01212", "dark": "#E01212", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "canopy_soft": { "light": "#FF1D1D", "dark": "#FF1D1D", "light_alpha": 0.11, "dark_alpha": 0.18 },
+    "sky": { "light": "#2563EB", "dark": "#6AA8FF", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "hold": { "light": "#B45309", "dark": "#F59E0B", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "hold_deep": { "light": "#92400E", "dark": "#D97706", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "cutaway": { "light": "#B42318", "dark": "#FF6B6B", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "landed": { "light": "#16865C", "dark": "#4FCF94", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "landed_soft": { "light": "#16865C", "dark": "#4FCF94", "light_alpha": 0.14, "dark_alpha": 0.18 },
+    "ink": { "light": "#191919", "dark": "#FFFFFF", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "ink_2": { "light": "#191919", "dark": "#FFFFFF", "light_alpha": 0.74, "dark_alpha": 0.80 },
+    "ink_3": { "light": "#191919", "dark": "#FFFFFF", "light_alpha": 0.60, "dark_alpha": 0.64 },
+    "hairline": { "light": "#191919", "dark": "#FFFFFF", "light_alpha": 0.10, "dark_alpha": 0.12 },
+    "hairline_strong": { "light": "#191919", "dark": "#FFFFFF", "light_alpha": 0.16, "dark_alpha": 0.18 },
+    "focus_border": { "light": "#191919", "dark": "#FFFFFF", "light_alpha": 0.90, "dark_alpha": 0.90 },
+    "surface_base": { "light": "#F4F0E8", "dark": "#000000", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "surface": { "light": "#FFFDF8", "dark": "#141414", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "surface_raised": { "light": "#FFFEFC", "dark": "#1C1C1C", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "surface_sunken": { "light": "#F4F0E8", "dark": "#0D0D0D", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "glass_well": { "light": "#191919", "dark": "#FFFFFF", "light_alpha": 0.045, "dark_alpha": 0.065 },
+    "glass_elevated": { "light": "#FFFFFF", "dark": "#FFFFFF", "light_alpha": 0.95, "dark_alpha": 0.14 },
+    "glass_hover": { "light": "#191919", "dark": "#FFFFFF", "light_alpha": 0.065, "dark_alpha": 0.095 },
+    "glass_border": { "light": "#191919", "dark": "#FFFFFF", "light_alpha": 0.11, "dark_alpha": 0.14 },
+    "glass_rim": { "light": "#FFFFFF", "dark": "#FFFFFF", "light_alpha": 0.80, "dark_alpha": 0.18 },
+    "material_tint": { "light": "#FFFDF8", "dark": "#141414", "light_alpha": 0.82, "dark_alpha": 0.84 },
+    "popover_glass_backing": { "light": "#FFFFFF", "dark": "#141416", "light_alpha": 0.96, "dark_alpha": 0.96 },
+    "stratos": { "light": "#0D0D0D", "dark": "#0D0D0D", "light_alpha": 1.0, "dark_alpha": 1.0 },
+    "prism_warm": { "light": "#F5D08A", "dark": "#FFE4A3", "light_alpha": 0.30, "dark_alpha": 0.34 },
+    "prism_coral": { "light": "#FF1D1D", "dark": "#FF3B30", "light_alpha": 0.16, "dark_alpha": 0.26 },
+    "prism_violet": { "light": "#7C4DFF", "dark": "#8B5CF6", "light_alpha": 0.14, "dark_alpha": 0.24 },
+    "prism_cobalt": { "light": "#2563EB", "dark": "#3B82F6", "light_alpha": 0.16, "dark_alpha": 0.28 },
+    "emblem_fill": { "light": "#191919", "dark": "#16161A", "light_alpha": 1.0, "dark_alpha": 1.0 }
+  },
+  "radius": {
+    "popover": 24,
+    "bubble": 14,
+    "window": 12,
+    "button": 8,
+    "chip": 6,
+    "keycap": 6
+  },
+  "space": {
+    "s4": 4,
+    "s6": 6,
+    "s8": 8,
+    "s12": 12,
+    "s16": 16,
+    "s20": 20,
+    "s24": 24,
+    "s32": 32,
+    "popover_padding": 12
+  },
+  "duration": {
+    "micro": 0.12,
+    "fast": 0.18,
+    "base": 0.24,
+    "slow": 0.40
+  },
+  "motion": {
+    "reduced_duration": 0.20,
+    "snappy": { "response": 0.28, "damping_fraction": 0.82 },
+    "buddy": { "response": 0.42, "damping_fraction": 0.72 },
+    "soft": { "response": 0.55, "damping_fraction": 0.90 },
+    "pop": { "response": 0.32, "damping_fraction": 0.60 }
+  }
+}

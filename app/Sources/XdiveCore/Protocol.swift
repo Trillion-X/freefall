@@ -65,6 +65,8 @@ public enum EventType {
     public static let clockReport = "clock.report"
     /// The brain's answer to clock.sync: the app's clock echoed and the brain's clock at receive.
     public static let clockSyncReply = "clock.sync.reply"
+    /// Speech was heard while `Only my voice` was on, but it did not match the enrolled voiceprint.
+    public static let voiceGateRejected = "voice_gate_rejected"
     public static let error = "error"
 }
 
@@ -189,7 +191,7 @@ public enum LiveProviders {
     }
 }
 
-/// A speech model the brain can run on this Mac (src/freefall/audio/local_speech.py).
+/// A speech model the brain can run on this Mac (src/xdive/audio/local_speech.py).
 public struct LocalSpeechModel: Equatable, Sendable, Identifiable {
     public let id: String  // the brain's --stt spec
     public let name: String
@@ -218,7 +220,7 @@ public struct LocalSpeechModel: Equatable, Sendable, Identifiable {
     }
 }
 
-/// One line of `freefall speech-model install` output.
+/// One line of `xdive speech-model install` output.
 public enum SpeechModelState: Equatable, Sendable {
     case checking, unavailable, missing, ready
     case downloading(Double)
@@ -238,7 +240,7 @@ public enum SpeechModelState: Equatable, Sendable {
         }
     }
 
-    /// Why `freefall speech-model remove` failed, or nil when it removed the
+    /// Why `xdive speech-model remove` failed, or nil when it removed the
     /// model (exit status 0). The tool prints `error <reason>` and exits 1
     /// when files stay behind; without such a line the reason is a general one.
     public static func removalError(succeeded: Bool, output: [String]) -> String? {
@@ -557,7 +559,7 @@ public enum AgentLabel: String, Codable, CaseIterable, Sendable {
 
 /// One agent connected to the brain over MCP (a Claude chat, Codex ...).
 public struct AgentSeen: Codable, Equatable, Identifiable, Sendable {
-    /// This MCP connection; new each time the agent's `freefall mcp` starts.
+    /// This MCP connection; new each time the agent's `xdive mcp` starts.
     public var id: String
     /// The name it answers to: the one the user gave it, else its own.
     public var name: String?
@@ -976,14 +978,32 @@ public struct ErrorEvent: Codable, Equatable, Sendable {
     }
 }
 
-public enum Freefall {
+/// Emitted when `Only my voice` filters an utterance that did not match the enrolled voiceprint.
+public struct VoiceGateRejectedEvent: Codable, Equatable, Sendable {
+    public var reason: String?
+    public var kind: String?
+    public var source: String?
+    public var message: String?
+
+    public init(reason: String? = nil, kind: String? = nil, source: String? = nil, message: String? = nil) {
+        self.reason = reason
+        self.kind = kind
+        self.source = source
+        self.message = message
+    }
+}
+
+public enum Xdive {
     public static let version = "0.3.0"
-    public static let clientName = "Freefall.app/0.3"
-    /// Value put in kCGEventSourceUserData on every event Freefall posts, so the
+    public static let clientName = "xdive.app/0.3"
+    /// Value put in kCGEventSourceUserData on every event xdive posts, so the
     /// listen-only tap can tell agent input from user input. Same as the Python core.
     public static let eventTag: Int64 = 0x05C7_D1FE
     public static let defaultBrainURL = "ws://127.0.0.1:8765/v1/session"
     public static let capabilities = ["ax.query", "ax.elements", "live", "voice.out"]
-    /// Instant commands that need no model or key (src/freefall/instant.py).
+    /// Instant commands that need no model or key (src/xdive/instant.py).
     public static let instantExamples = ["scroll down", "next tab", "zoom in", "open Safari", "again"]
 }
+
+/// Legacy compatibility alias retained for untouched callers.
+public typealias Freefall = Xdive

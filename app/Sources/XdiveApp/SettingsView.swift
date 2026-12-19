@@ -274,6 +274,8 @@ struct SettingsPaneHistory: Equatable {
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
         case general = "General"
+        case layers = "Layers"
+        case sharing = "Sharing"
         case history = "History"
         case profiles = "Profiles"
         case voice = "Voice"
@@ -288,6 +290,8 @@ struct SettingsView: View {
         var iconSymbol: String {
             switch self {
             case .general: return "gearshape.fill"
+            case .layers: return "square.3.layers.3d"
+            case .sharing: return "rectangle.on.rectangle"
             case .history: return "clock.arrow.circlepath"
             case .profiles: return "person.crop.circle.fill"
             case .voice: return "mic.fill"
@@ -302,6 +306,8 @@ struct SettingsView: View {
         var badgeTone: TactileIconBadge.Tone {
             switch self {
             case .general: return .graphite
+            case .layers: return .cobalt
+            case .sharing: return .emerald
             case .history: return .teal
             case .profiles: return .cobalt
             case .voice: return .crimson
@@ -317,6 +323,8 @@ struct SettingsView: View {
         var subtitle: String {
             switch self {
             case .general: return "Appearance, avatars, and how xdive behaves on your Mac."
+            case .layers: return "Switch, solo, and organize live layers on screen."
+            case .sharing: return "Share your screen, displays, apps, or layers with granular access."
             case .history: return "Recent tasks, steps, and timings from this Mac."
             case .profiles: return "Voiceprint, face, silent speech, and custom gestures."
             case .voice: return "Microphone, on-device speech, and spoken replies."
@@ -333,6 +341,10 @@ struct SettingsView: View {
             switch self {
             case .general:
                 return ["general", "appearance", "avatar", "avatars", "globs", "characters", "notion", "geometric", "shapes", "vrm", "3d", "seed-san", "input mode", "speed", "buddy", "cursor", "drawing", "startup", "login", "updates", "onboarding", "tour"]
+            case .layers:
+                return ["layers", "space layers", "solo", "hide", "show", "canvas", "stack", "nest", "drawing toolbar"]
+            case .sharing:
+                return ["sharing", "share screen", "screen share", "viewer link", "join", "collaborate"]
             case .history:
                 return ["history", "tasks", "runs", "log", "logs", "recent", "replay", "timing", "conversations"]
             case .profiles:
@@ -630,6 +642,8 @@ struct SettingsView: View {
     ) -> some View {
         switch selectedPane {
         case .general: general(onCompactTitleChange: onCompactTitleChange)
+        case .layers: SpaceLayersView(state: state, onCompactTitleChange: onCompactTitleChange)
+        case .sharing: LiveSurfaceShareView(state: state, onCompactTitleChange: onCompactTitleChange)
         case .history: SettingsHistoryPane(state: state, onCompactTitleChange: onCompactTitleChange)
         case .profiles: ProfileSetupView(state: state, onCompactTitleChange: onCompactTitleChange)
         case .voice: voice(onCompactTitleChange: onCompactTitleChange)
@@ -780,9 +794,18 @@ struct SettingsView: View {
                         .accessibilityHint("Opens the first-run setup from the start. Your settings and consent stay.")
                 }
                 SettingsRow(title: "Guided tour") {
-                    Button("Start tour") { state.openInteractiveGuide() }
+                    HStack(spacing: 8) {
+                        Button("Walk me through this") {
+                            Task { await state.startMomentTour() }
+                        }
                         .buttonStyle(SecondaryButton())
-                        .accessibilityHint("Starts the interactive guided walkthrough.")
+                        .disabled(state.isStartingMomentTour)
+                        .accessibilityHint("Builds a live walkthrough tailored to what is on your screen right now.")
+
+                        Button("Start tour") { state.openInteractiveGuide() }
+                            .buttonStyle(SecondaryButton())
+                            .accessibilityHint("Starts the interactive guided walkthrough.")
+                    }
                 }
             }
         }
@@ -1534,7 +1557,7 @@ struct SettingsView: View {
                         Text("xdive")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(P.ink)
-                        Text("Version \(Freefall.version) · Open source, model-agnostic")
+                        Text("Version \(Xdive.version) · Open source, model-agnostic")
                             .font(T.callout)
                             .foregroundStyle(P.ink2)
                     }
