@@ -1617,61 +1617,55 @@ private struct LiveListeningOptionCard: View {
                 HStack(spacing: 8) {
                     Image(systemName: symbol)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(selected ? P.ink : P.ink2)
+                        .foregroundStyle(selected ? P.ink : P.ink3)
                         .frame(width: 28, height: 28)
                         .background(
                             RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                                .fill(selected ? P.glassWell : P.glassElevated.opacity(0.6))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                                .strokeBorder(P.glassBorder, lineWidth: 0.5)
+                                .fill(selected ? P.glassWell : P.glassWell.opacity(0.55))
                         )
                         .accessibilityHidden(true)
 
                     Text(title)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? P.ink : P.ink2)
                         .lineLimit(1)
 
-                    Spacer(minLength: 4)
-
-                    if selected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(P.canopy)
-                            .accessibilityHidden(true)
-                    } else {
-                        Circle()
-                            .strokeBorder(P.hairlineStrong, lineWidth: 1.1)
-                            .frame(width: 14, height: 14)
-                            .accessibilityHidden(true)
-                    }
+                    Spacer(minLength: 0)
                 }
 
                 Text(subtitle)
                     .font(T.callout)
-                    .foregroundStyle(P.ink2)
+                    .foregroundStyle(selected ? P.ink2 : P.ink3)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(Theme.Space.s12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(GlassSurfaceBackground(elevated: selected, hovered: !selected && hovered, cornerRadius: Theme.Radius.card))
-            .overlay(
-                shape.strokeBorder(
-                    selected ? P.canopy.opacity(0.65) : P.glassBorder.opacity(0.75),
-                    lineWidth: selected ? 1.25 : 0.5
-                )
-            )
+            .background {
+                if selected {
+                    // Lifted 3D tactile glass surface matching SecondaryButton's top bevel & lift
+                    ZStack {
+                        GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.card)
+                            .shadow(color: P.buttonContact.opacity(0.55), radius: 0.75, y: 1)
+                            .shadow(color: P.buttonShadow.opacity(0.45), radius: 5, y: 3)
+                        shape.inset(by: 0.5)
+                            .stroke(P.glassRim.opacity(0.75), lineWidth: 1)
+                            .offset(y: 1)
+                            .mask(shape)
+                    }
+                } else {
+                    // Quiet flat recessed surface with zero elevation or border clutter
+                    shape.fill(hovered ? P.glassWell : P.glassWell.opacity(0.58))
+                }
+            }
             .contentShape(shape)
         }
         .buttonStyle(TactilePressStyle())
         .onHover { hovered = $0 }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
         .accessibilityHint(subtitle)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
