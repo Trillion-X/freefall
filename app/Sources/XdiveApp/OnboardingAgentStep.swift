@@ -89,21 +89,11 @@ extension OnboardingView {
     }
 
     @ViewBuilder var agentStep: some View {
-        VStack(alignment: .leading, spacing: 15) {
+        VStack(alignment: .leading, spacing: 11) {
             LightspeedProofView()
             firstLookSection
             signedInSection
             manualSection
-            if state.provider == "Demo" {
-                HStack(spacing: 10) {
-                    OBStatusTag(on: true, onText: "Demo model")
-                    Text(Self.demoLine).font(.system(size: 12.5)).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
-                }
-            } else {
-                Button("Just looking? Use the Demo model") { pick("Demo") }
-                    .buttonStyle(OBTextButton(accent: true))
-                    .obControl("Just looking? Use the Demo model", hint: "A scripted model with no key and no network, for a first look")
-            }
         }
         // Ask each agent CLI whether it is signed in, once, when this page shows.
         .onAppear { if state.agentAccounts.isEmpty && !isStatic { state.checkAgentAccounts() } }
@@ -111,13 +101,29 @@ extension OnboardingView {
 
     // MARK: Signed in on this Mac
 
+    /// Installed V80-7 local harnesses not already shown in `signedInCLIs` (no duplicate Codex / Claude / Antigravity rows).
+    var additionalInstalledHarnesses: [HarnessStatus] {
+        var covered = Set<String>()
+        for cli in signedInCLIs {
+            switch cli {
+            case .codex: covered.insert("codex")
+            case .claude: covered.insert("claude-code")
+            case .antigravity: covered.insert("antigravity")
+            }
+        }
+        return detectedHarnesses.filter { $0.installed && !covered.contains($0.id) }
+    }
+
     @ViewBuilder var signedInSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Signed in on this Mac").font(.system(size: 14, weight: .semibold)).foregroundStyle(OB.ink)
                     .obLabel("Signed in on this Mac").accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Check again") { state.checkAgentAccounts() }
+                Button("Check again") {
+                    state.checkAgentAccounts()
+                    detectedHarnesses = previewHarnesses ?? HarnessCatalog.detectInstalled()
+                }
                     .buttonStyle(OBTextButton(accent: true))
                     .disabled(checkingAccounts && !state.agentAccounts.isEmpty)
                     .obControl("Check again", hint: "Asks the Codex, Claude and Antigravity command line tools again whether they are signed in")
@@ -133,13 +139,29 @@ extension OnboardingView {
                     .font(.callout).foregroundStyle(OB.ink2)
                     .obLabel("No signed-in agent found on this Mac. Set one up below.")
             } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(signedInCLIs.enumerated()), id: \.element) { i, cli in
-                        if i > 0 { Rectangle().fill(P.hairline).frame(height: 1).padding(.leading, 64) }
+                // Zero horizontal dividers — clean generous spacing & subtle hover tint inside unified Liquid Glass.
+                VStack(spacing: 3) {
+                    ForEach(signedInCLIs, id: \.self) { cli in
                         accountRow(cli)
                     }
+                    if !additionalInstalledHarnesses.isEmpty {
+                        installedHarnessesGrid
+                            .padding(.top, 4)
+                    }
                 }
+                .padding(.vertical, 6)
+                .padding(.horizontal, 6)
                 .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
+            }
+            if !checkingAccounts && signedInCLIs.isEmpty && !additionalInstalledHarnesses.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Also installed on this Mac")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(P.ink2)
+                    installedHarnessesGrid
+                        .padding(6)
+                        .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
+                }
             }
             if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.codex]) || state.chatgptSigningIn != .idle {
                 VStack(alignment: .leading, spacing: 8) {
@@ -151,11 +173,11 @@ extension OnboardingView {
         }
     }
 
-    func accountIcon(_ cli: AgentCLI) -> String {
+    func accountProviderKey(_ cli: AgentCLI) -> String {
         switch cli {
-        case .codex: return "bubble.left.and.text.bubble.right.fill"
-        case .claude: return "asterisk"
-        case .antigravity: return "triangle.fill"
+        case .codex: return "openai"
+        case .claude: return "claude"
+        case .antigravity: return "antigravity"
         }
     }
 
@@ -180,6 +202,8 @@ extension OnboardingView {
 
     func accountRow(_ cli: AgentCLI) -> some View {
         let info = accountDisplay(cli)
+        let rowID = "cli:\(cli.rawValue)"
+        let hovered = hoveredAgentRow == rowID
         let selected: Bool = {
             switch cli.route {
             case .provider(let name): return state.provider == name
@@ -192,23 +216,25 @@ extension OnboardingView {
             }
             return info.line
         }()
-        return HStack(spacing: 14) {
-            Image(systemName: accountIcon(cli)).font(.system(size: 14.5, weight: .semibold))
-                .foregroundStyle(selected ? OB.actionText : P.ink)
-                .frame(width: 36, height: 36)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .fill(selected ? P.canopy : P.glassElevated)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .strokeBorder(selected ? Color.clear : P.glassBorder, lineWidth: 0.5)
-                )
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(info.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(P.ink)
+        return HStack(spacing: 12) {
+            ProviderLogoView(
+                provider: accountProviderKey(cli),
+                size: 19,
+                foreground: selected ? OB.actionText : nil
+            )
+            .frame(width: 34, height: 34)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .fill(selected ? P.canopy : P.glassElevated)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(selected ? Color.clear : P.glassBorder, lineWidth: 0.5)
+            )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(info.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(P.ink)
                 Text(subtitle)
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 12))
                     .foregroundStyle(P.ink2)
                     .lineLimit(1)
             }
@@ -224,7 +250,115 @@ extension OnboardingView {
                     .obControl(info.button, hint: subtitle)
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 13)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                .fill(hovered ? P.glassHover : Color.clear)
+        )
+        .onHover { isOver in
+            hoveredAgentRow = isOver ? rowID : (hoveredAgentRow == rowID ? nil : hoveredAgentRow)
+        }
+    }
+
+    /// Clean, zero-divider adaptive grid of all other V80-7 installed local harnesses & runtimes
+    /// (T3 Code, OpenCode, Pi, Hermes, Cursor, Windsurf, Aider, Goose, Ollama, MLX, etc.).
+    private var installedHarnessesGrid: some View {
+        let items = additionalInstalledHarnesses
+        let colCount = items.count >= 5 ? 3 : 2
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: colCount)
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+            ForEach(items) { harness in
+                installedHarnessRow(harness, compact: colCount == 3)
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 2)
+    }
+
+    private func harnessCalmSummary(_ item: HarnessStatus) -> String {
+        switch item.id {
+        case "ollama": return "Local models on this Mac."
+        case "mlx": return "Apple Silicon local models."
+        case "opencode": return "Ready via MCP or ACP."
+        case "t3-code": return "Ready via ACP or MCP."
+        case "hermes": return "Ready via MCP or socket."
+        case "pi": return "Ready via MCP or ACP."
+        case "cursor": return "Ready via Cursor MCP."
+        case "windsurf": return "Ready via Cascade MCP."
+        case "aider": return "Local OpenAI route."
+        case "goose": return "Ready as Goose extension."
+        case "zed-acp": return "Ready via Zed ACP."
+        default:
+            return "Ready via \(item.connectMode.uppercased())."
+        }
+    }
+
+    private func installedHarnessRow(_ item: HarnessStatus, compact: Bool = false) -> some View {
+        let rowID = "harness:\(item.id)"
+        let hovered = hoveredAgentRow == rowID
+        let isLocalRuntime = item.id == "ollama" || item.id == "mlx"
+        let selected = isLocalRuntime && state.provider == "Local"
+        let summary = harnessCalmSummary(item)
+
+        return Button {
+            if isLocalRuntime {
+                pick("Local")
+                withAnimation(pageAnimation) { manualOpen = true }
+            }
+        } label: {
+            HStack(spacing: compact ? 8 : 10) {
+                ProviderLogoView(
+                    provider: item.id,
+                    size: compact ? 15 : 16,
+                    foreground: selected ? OB.actionText : nil
+                )
+                .frame(width: compact ? 26 : 28, height: compact ? 26 : 28)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(selected ? P.canopy : P.glassElevated)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(selected ? Color.clear : P.glassBorder, lineWidth: 0.5)
+                )
+
+                VStack(alignment: .leading, spacing: 1.5) {
+                    HStack(spacing: 4) {
+                        Text(item.definition.name)
+                            .font(.system(size: compact ? 12 : 12.5, weight: .semibold))
+                            .foregroundStyle(P.ink)
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
+                        Text(selected ? "Selected" : (isLocalRuntime ? "Local" : "Ready"))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(selected ? OB.accentText : P.landed)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(
+                                Capsule().fill(selected ? P.canopySoft : P.landedSoft)
+                            )
+                    }
+                    Text(summary)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(P.ink2)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, compact ? 7 : 9)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .fill(hovered ? P.glassHover : P.glassWell.opacity(0.45))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { isOver in
+            hoveredAgentRow = isOver ? rowID : (hoveredAgentRow == rowID ? nil : hoveredAgentRow)
+        }
+        .obControl(item.definition.name, hint: summary)
     }
 
     func use(_ cli: AgentCLI) {
@@ -240,13 +374,27 @@ extension OnboardingView {
 
     @ViewBuilder var manualSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(pageAnimation) { manualOpen = !showManual } } label: {
-                Label("Configure manually", systemImage: showManual ? "chevron.down" : "chevron.right")
-                    .labelStyle(.titleAndIcon)
+            HStack(spacing: 12) {
+                Button { withAnimation(pageAnimation) { manualOpen = !showManual } } label: {
+                    Label("Configure manually", systemImage: showManual ? "chevron.down" : "chevron.right")
+                        .labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(OBTextButton())
+                .obControl("Configure manually", hint: "An API key, kept in the Keychain, or a model running on this Mac",
+                           value: showManual ? "Open" : "Closed")
+                Spacer(minLength: 8)
+                if state.provider != "Demo" {
+                    Button("Just looking? Use the Demo model") { pick("Demo") }
+                        .buttonStyle(OBTextButton(accent: true))
+                        .obControl("Just looking? Use the Demo model", hint: "A scripted model with no key and no network, for a first look")
+                }
             }
-            .buttonStyle(OBTextButton())
-            .obControl("Configure manually", hint: "An API key, kept in the Keychain, or a model running on this Mac",
-                       value: showManual ? "Open" : "Closed")
+            if state.provider == "Demo" {
+                HStack(spacing: 10) {
+                    OBStatusTag(on: true, onText: "Demo model")
+                    Text(Self.demoLine).font(.system(size: 12.5)).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if showManual {
                 VStack(alignment: .leading, spacing: 14) {
                     OBSegments(label: "Provider", options: Self.manualProviders,

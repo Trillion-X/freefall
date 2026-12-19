@@ -103,6 +103,17 @@ import Testing
         #expect(byId["custom-acp"]?.connectMode == "unix-socket")
 
         #expect(!FileManager.default.fileExists(atPath: marker.path))
+
+        let installedOnly = HarnessCatalog.detectInstalled(
+            defs,
+            includeLocalRuntimes: false,
+            env: ["PATH": binDir.path, "CUSTOM_ACP_SOCKET": "/tmp/acp.sock"],
+            home: root.path,
+            appsDirs: [appsDir.path],
+            isExecutable: { $0.hasPrefix(root.path) && HarnessCatalog.defaultExecutableCheck($0) },
+            isAppBundle: { $0.hasPrefix(root.path) && HarnessCatalog.defaultAppBundleCheck($0) }
+        )
+        #expect(Set(installedOnly.map(\.id)) == ["opencode", "cursor", "custom-acp"])
     }
 
     @Test func decodeBYOProviderTemplates() throws {

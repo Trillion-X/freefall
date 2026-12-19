@@ -403,6 +403,34 @@ public enum HarnessCatalog {
         return []
     }
 
+    /// Canonical fallback harness catalog matching `tools/route-model-calls/read-data/agent-harnesses.json`
+    /// so local detection still works when running standalone builds before the brain catalog is staged.
+    public static let defaultDefinitions: [HarnessDefinition] = [
+        HarnessDefinition(id: "claude-code", name: "Claude Code", category: "cli", binaries: ["claude"], protocols: ["mcp", "acp", "unix-socket"], connectHint: "Connect via MCP server or local Unix socket.", defaultSocketEnv: "CLAUDE_CODE_SOCKET"),
+        HarnessDefinition(id: "codex", name: "Codex", category: "cli", binaries: ["codex"], protocols: ["mcp", "acp", "unix-socket"], connectHint: "Connect via MCP or Codex CLI session.", defaultSocketEnv: "CODEX_SOCKET"),
+        HarnessDefinition(id: "antigravity", name: "Antigravity", category: "ide", binaries: ["agy", "antigravity"], appBundles: ["Antigravity.app"], protocols: ["mcp", "acp", "unix-socket"], connectHint: "Connect via ACP or Antigravity MCP settings.", defaultSocketEnv: "ANTIGRAVITY_SOCKET"),
+        HarnessDefinition(id: "t3-code", name: "T3 Code", category: "ide", binaries: ["t3-code", "t3"], appBundles: ["T3 Code.app", "T3 Code (Nightly).app"], protocols: ["mcp", "acp"], connectHint: "Connect via ACP or MCP in T3 Code.", defaultSocketEnv: "T3_CODE_SOCKET"),
+        HarnessDefinition(id: "opencode", name: "OpenCode", category: "cli", binaries: ["opencode"], appBundles: ["OpenCode.app"], protocols: ["mcp", "acp", "openai-compat"], connectHint: "Add xdive in opencode.json MCP config or connect via ACP.", defaultSocketEnv: "OPENCODE_SOCKET"),
+        HarnessDefinition(id: "pi", name: "Pi", category: "cli", binaries: ["pi"], protocols: ["mcp", "acp", "unix-socket"], connectHint: "Connect Pi harness via MCP, ACP, or Unix socket.", defaultSocketEnv: "PI_AGENT_SOCKET"),
+        HarnessDefinition(id: "hermes", name: "Hermes", category: "orchestrator", binaries: ["hermes"], protocols: ["mcp", "acp", "unix-socket"], connectHint: "Connect Hermes orchestrator via MCP or Unix socket.", defaultSocketEnv: "HERMES_SOCKET"),
+        HarnessDefinition(id: "cursor", name: "Cursor", category: "ide", binaries: ["cursor", "cursor-agent"], appBundles: ["Cursor.app"], protocols: ["mcp", "acp"], connectHint: "Register xdive in Cursor MCP settings.", defaultSocketEnv: "CURSOR_SOCKET"),
+        HarnessDefinition(id: "windsurf", name: "Windsurf", category: "ide", binaries: ["windsurf"], appBundles: ["Windsurf.app"], protocols: ["mcp"], connectHint: "Add xdive to Windsurf Cascade MCP config.", defaultSocketEnv: "WINDSURF_SOCKET"),
+        HarnessDefinition(id: "cline", name: "Cline", category: "ide", binaries: ["cline"], protocols: ["mcp"], connectHint: "Register xdive inside Cline MCP servers.", defaultSocketEnv: "CLINE_SOCKET"),
+        HarnessDefinition(id: "roo-code", name: "Roo Code", category: "ide", binaries: ["roo", "roo-code"], protocols: ["mcp"], connectHint: "Register xdive inside Roo Code MCP settings.", defaultSocketEnv: "ROO_CODE_SOCKET"),
+        HarnessDefinition(id: "aider", name: "Aider", category: "cli", binaries: ["aider"], protocols: ["openai-compat", "unix-socket"], connectHint: "Point Aider at a local OpenAI-compatible route or socket.", defaultSocketEnv: "AIDER_SOCKET"),
+        HarnessDefinition(id: "goose", name: "Goose", category: "cli", binaries: ["goose"], appBundles: ["Goose.app"], protocols: ["mcp", "acp"], connectHint: "Enable xdive as a Goose MCP extension.", defaultSocketEnv: "GOOSE_SOCKET"),
+        HarnessDefinition(id: "zed-acp", name: "Zed (ACP)", category: "ide", binaries: ["zed"], appBundles: ["Zed.app"], protocols: ["acp", "mcp"], connectHint: "Connect through Zed Agent Client Protocol (ACP).", defaultSocketEnv: "ZED_ACP_SOCKET"),
+        HarnessDefinition(id: "mastra", name: "Mastra", category: "orchestrator", binaries: ["mastra"], protocols: ["mcp", "openai-compat"], connectHint: "Wire Mastra workflows via MCP or OpenAI-compatible API.", defaultSocketEnv: "MASTRA_SOCKET"),
+        HarnessDefinition(id: "custom-mcp", name: "Custom MCP", category: "protocol", protocols: ["mcp", "unix-socket"], connectHint: "Connect any MCP client over stdio, HTTP, or Unix socket.", defaultSocketEnv: "CUSTOM_MCP_SOCKET"),
+        HarnessDefinition(id: "custom-acp", name: "Custom ACP", category: "protocol", protocols: ["acp", "unix-socket"], connectHint: "Connect any Agent Client Protocol (ACP) harness.", defaultSocketEnv: "CUSTOM_ACP_SOCKET"),
+    ]
+
+    /// Loads `agent-harnesses.json` when staged, falling back to `defaultDefinitions` otherwise.
+    public static func loadOrDefault(from urls: [URL] = candidateURLs()) -> [HarnessDefinition] {
+        let loaded = load(from: urls)
+        return loaded.isEmpty ? defaultDefinitions : loaded
+    }
+
     public static func defaultExecutableCheck(_ path: String) -> Bool {
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue else {
@@ -419,7 +447,7 @@ public enum HarnessCatalog {
     /// Probes all definitions non-invasively for installed binaries, macOS `.app` bundles,
     /// and configured socket environment variables.
     public static func probe(
-        _ definitions: [HarnessDefinition] = load(),
+        _ definitions: [HarnessDefinition] = loadOrDefault(),
         env: [String: String] = ProcessInfo.processInfo.environment,
         home: String = NSHomeDirectory(),
         nvmBins: [String] = [],
@@ -487,6 +515,57 @@ public enum HarnessCatalog {
                 socketConfigured: socketConfigured
             )
         }
+    }
+
+    /// Optional on-device model runtimes (Ollama, Apple MLX) surfaced alongside installed agent harnesses.
+    public static let localRuntimeDefinitions: [HarnessDefinition] = [
+        HarnessDefinition(
+            id: "ollama",
+            name: "Ollama",
+            category: "local",
+            binaries: ["ollama"],
+            appBundles: ["Ollama.app"],
+            protocols: ["openai-compat"],
+            connectHint: "Runs local models privately on this Mac via Ollama."
+        ),
+        HarnessDefinition(
+            id: "mlx",
+            name: "MLX",
+            category: "local",
+            binaries: ["mlx_lm.server", "mlx_lm"],
+            appBundles: [],
+            protocols: ["openai-compat"],
+            connectHint: "Runs Apple Silicon local models via MLX."
+        ),
+    ]
+
+    /// Non-invasively detects all locally installed harnesses (and optional local model runtimes) on this Mac.
+    public static func detectInstalled(
+        _ definitions: [HarnessDefinition]? = nil,
+        includeLocalRuntimes: Bool = true,
+        env: [String: String] = ProcessInfo.processInfo.environment,
+        home: String = NSHomeDirectory(),
+        nvmBins: [String] = [],
+        appsDirs: [String]? = nil,
+        isExecutable: (String) -> Bool = defaultExecutableCheck,
+        isAppBundle: (String) -> Bool = defaultAppBundleCheck
+    ) -> [HarnessStatus] {
+        var defs = definitions ?? loadOrDefault()
+        if includeLocalRuntimes {
+            let existing = Set(defs.map(\.id))
+            for runtime in localRuntimeDefinitions where !existing.contains(runtime.id) {
+                defs.append(runtime)
+            }
+        }
+        return probe(
+            defs,
+            env: env,
+            home: home,
+            nvmBins: nvmBins,
+            appsDirs: appsDirs,
+            isExecutable: isExecutable,
+            isAppBundle: isAppBundle
+        ).filter(\.installed)
     }
 }
 

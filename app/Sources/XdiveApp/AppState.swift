@@ -1670,6 +1670,44 @@ final class AppState: ObservableObject {
         tasks[i].steps[j].check = c.fb
         HistoryStore.save(tasks, session: brainSession)
     }
+
+    /// Renames a teammate/actor seat (1 to 40 characters), syncing to the brain (`seats.set`)
+    /// and updating local `actors` immediately so the popover chip reflects the new name.
+    @discardableResult
+    func renameActor(_ actor: ActorSeen, to rawName: String) -> Bool {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 40 else { return false }
+        let seatKey: String = {
+            if let seat = seatsByAgent[actor.name] { return seat.key }
+            if let seat = seatsByAgent[ActiveActors.shortName(for: actor.name)] { return seat.key }
+            if let seat = seatsByAgent.values.first(where: { $0.name == actor.name || $0.key == actor.id }) {
+                return seat.key
+            }
+            return actor.id
+        }()
+        session?.setSeat(seatKey, name: trimmed)
+        if let idx = actors.firstIndex(where: { $0.id == actor.id }) {
+            actors[idx].name = trimmed
+        }
+        return true
+    }
+
+    /// Presents a clean macOS prompt to rename any teammate chip directly from the popover.
+    func promptRenameActor(_ actor: ActorSeen) {
+        let currentName = ActiveActors.shortName(for: actor.name)
+        let alert = NSAlert()
+        alert.messageText = "Rename \(currentName)"
+        alert.informativeText = "Choose the name this teammate goes by in the popover, cursor, and voice (1 to 40 characters)."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
+        field.stringValue = currentName
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        if alert.runModal() == .alertFirstButtonReturn {
+            _ = renameActor(actor, to: field.stringValue)
+        }
+    }
 }
 
 extension Step {

@@ -53,13 +53,13 @@ extension OnboardingView {
                     bands: bands,
                     time: t,
                     colors: LivingSignalPalette.screenLookPrism,
-                    strandCount: 20,
+                    strandCount: LivingSignalTokens.auroraCurrentCount,
                     strength: 0.92,
                     reduceMotion: reduceMotion
                 )
-                .frame(width: 162, height: 162)
+                .frame(width: 176, height: 176)
             }
-            .frame(width: 162, height: 162)
+            .frame(width: 176, height: 176)
             .accessibilityHidden(true)
 
             Text(state.overlay.model.micLevel > 0.05

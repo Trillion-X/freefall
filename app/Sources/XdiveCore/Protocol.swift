@@ -598,12 +598,15 @@ public struct ActorSeen: Codable, Equatable, Identifiable, Sendable {
     public var working_on: String?
     /// Its voice is playing right now.
     public var speaking: Bool
-    public init(id: String, name: String, voice: String?, working_on: String?, speaking: Bool) {
+    /// Optional provider / harness identifier (e.g. "claude", "openai", "gemini", "opencode").
+    public var provider: String?
+    public init(id: String, name: String, voice: String?, working_on: String?, speaking: Bool, provider: String? = nil) {
         self.id = id
         self.name = name
         self.voice = voice
         self.working_on = working_on
         self.speaking = speaking
+        self.provider = provider
     }
 }
 

@@ -157,4 +157,22 @@ import XdiveCore
     #expect(strip.visible.first?.name == "Ada", "speaking agent always comes first")
     #expect(ActiveActors.shortName(for: "Claude Code in xdive") == "xdive")
     #expect(ActiveActors.shortName(for: "Ada") == "Ada")
+    #expect(ActiveActors.provider(for: ActorSeen(id: "ai:claude:a", name: "Ada", voice: "af_heart", working_on: nil, speaking: true, provider: "claude")) == "anthropic")
+    #expect(ActiveActors.provider(for: ActorSeen(id: "ai:openai:b", name: "Theo", voice: "am_adam", working_on: nil, speaking: false, provider: "openai")) == "openai")
+    #expect(ActiveActors.provider(for: ActorSeen(id: "ai:gemini:c", name: "Mina", voice: "bf_emma", working_on: nil, speaking: false, provider: "gemini")) == "gemini")
+}
+
+@MainActor
+@Test func renameActorUpdatesTeammateNameCleanly() throws {
+    let suite = "ai.xdive.popover-rename-tests"
+    let store = try #require(UserDefaults(suiteName: suite))
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+    let state = AppState(store: store)
+    let ada = ActorSeen(id: "ai:claude:a", name: "Ada", voice: "af_heart", working_on: "Editing", speaking: true, provider: "claude")
+    state.actors = [ada]
+
+    #expect(state.renameActor(ada, to: "  ") == false)
+    #expect(state.renameActor(ada, to: "Nova") == true)
+    #expect(state.actors.first?.name == "Nova")
 }

@@ -42,6 +42,18 @@ enum ActiveActors {
         return trimmed
     }
 
+    /// Resolves the provider/harness slug for an actor (explicit `actor.provider`,
+    /// else inferred from `actor.id` or `actor.name`).
+    static func provider(for actor: ActorSeen, fallback: String? = nil) -> String? {
+        if let brand = ProviderBrand.infer(actorId: actor.id, actorName: actor.name, explicitProvider: actor.provider) {
+            return brand.rawValue
+        }
+        if let fallback, let brand = ProviderBrand.resolve(fallback) {
+            return brand.rawValue
+        }
+        return nil
+    }
+
     /// Returns at most `limit` live active actors: speaking first, then active work,
     /// deduplicated by id and display name so the strip stays calm and single-line.
     static func strip(from actors: [ActorSeen],
@@ -84,6 +96,7 @@ struct TeammatesView: View {
     let actors: [ActorSeen]
     var connectedNames: Set<String> = []
     var speechLevel: Double = 0
+    var onRename: ((ActorSeen) -> Void)? = nil
     @State private var focusedActorID: String?
 
     private var strip: ActiveActors.Strip {
@@ -109,7 +122,8 @@ struct TeammatesView: View {
                                 withAnimation(Theme.Motion.snappy) {
                                     focusedActorID = (focusedActorID == actor.id) ? nil : actor.id
                                 }
-                            }
+                            },
+                            onRename: onRename.map { cb in { cb(actor) } }
                         )
                     }
                     if current.overflowCount > 0 {
@@ -125,21 +139,33 @@ struct TeammatesView: View {
                 }
                 .frame(height: 26)
 
-                if let selected = focusedActor,
-                   let work = selected.working_on?.trimmingCharacters(in: .whitespacesAndNewlines),
-                   !work.isEmpty {
+                if let selected = focusedActor {
+                    let work = selected.working_on?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let providerLabel = ActiveActors.provider(for: selected).flatMap { ProviderBrand.resolve($0)?.displayName }
                     HStack(spacing: 6) {
                         Text(ActiveActors.shortName(for: selected.name))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(P.ink)
-                        Text("·")
-                            .font(T.caption)
-                            .foregroundStyle(P.ink3)
-                        Text(work)
-                            .font(T.caption)
-                            .foregroundStyle(P.ink2)
-                            .lineLimit(1)
+                        if let providerLabel {
+                            Text(providerLabel)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(P.ink3)
+                        }
+                        if let work, !work.isEmpty {
+                            Text("·")
+                                .font(T.caption)
+                                .foregroundStyle(P.ink3)
+                            Text(work)
+                                .font(T.caption)
+                                .foregroundStyle(P.ink2)
+                                .lineLimit(1)
+                        }
                         Spacer(minLength: 0)
+                        if let onRename {
+                            Button("Rename") { onRename(selected) }
+                                .buttonStyle(LinkButton(color: P.ink2))
+                                .help("Rename \(selected.name)")
+                        }
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
@@ -153,12 +179,13 @@ struct TeammatesView: View {
     }
 }
 
-/// One live agent chip: living hand-drawn character avatar + short name on restrained concentric glass chip.
+/// One live agent chip: living hand-drawn character avatar with provider badge + short name on restrained concentric glass chip.
 private struct ActorChip: View {
     let actor: ActorSeen
     var speechLevel: Double = 0
     var selected = false
     var onTap: () -> Void = {}
+    var onRename: (() -> Void)? = nil
     @State private var hovered = false
 
     private var isWorking: Bool {
@@ -167,23 +194,26 @@ private struct ActorChip: View {
     }
 
     private var displayName: String { ActiveActors.shortName(for: actor.name) }
+    private var resolvedProvider: String? { ActiveActors.provider(for: actor) }
 
     private var tooltip: String {
+        let brandSuffix = resolvedProvider.flatMap { ProviderBrand.resolve($0)?.displayName }.map { " (\($0))" } ?? ""
         if let work = actor.working_on?.trimmingCharacters(in: .whitespacesAndNewlines), !work.isEmpty {
-            return actor.speaking ? "\(actor.name) (speaking) — \(work)" : "\(actor.name) — \(work)"
+            return actor.speaking ? "\(actor.name)\(brandSuffix) (speaking) — \(work)" : "\(actor.name)\(brandSuffix) — \(work)"
         }
-        return actor.speaking ? "\(actor.name) (speaking)" : actor.name
+        return actor.speaking ? "\(actor.name)\(brandSuffix) (speaking)" : "\(actor.name)\(brandSuffix)"
     }
 
     var body: some View {
         let isRaised = selected || actor.speaking
         return Button(action: onTap) {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 LivingActorAvatar(
                     actorId: displayName,
                     size: 20,
                     speaking: actor.speaking,
-                    speechLevel: speechLevel
+                    speechLevel: speechLevel,
+                    provider: resolvedProvider
                 )
 
                 Text(displayName)
@@ -199,6 +229,15 @@ private struct ActorChip: View {
         }
         .buttonStyle(TactilePressStyle())
         .onHover { hovered = $0 }
+        .contextMenu {
+            if let onRename {
+                Button {
+                    onRename()
+                } label: {
+                    Label("Rename…", systemImage: "pencil")
+                }
+            }
+        }
         .help(tooltip)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(actor.name)

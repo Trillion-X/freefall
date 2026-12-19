@@ -29,6 +29,8 @@ struct OnboardingView: View {
     @ViewState var guideTask: Task<Void, Never>?
     @ViewState var launchAtLogin = false
     @ViewState var launchNote: String?
+    @ViewState var detectedHarnesses: [HarnessStatus] = []
+    @ViewState var hoveredAgentRow: String?
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.colorScheme) var scheme
     @Environment(\.onboardingStatic) var isStatic
@@ -36,6 +38,8 @@ struct OnboardingView: View {
     @ScaledMetric(relativeTo: .title3) var subtitleSize: CGFloat = 15
     /// Screenshots only: Accessibility, Screen Recording, Microphone as shown.
     var previewGrants: [Bool]?
+    /// Optional injected harnesses for deterministic static preview renders.
+    var previewHarnesses: [HarnessStatus]?
     var finish: () -> Void
 
     static let size = CGSize(width: 720, height: 700)
@@ -44,14 +48,16 @@ struct OnboardingView: View {
 
     init(state: AppState, flow: OnboardingFlow = OnboardingFlow(), guide: GuidePhase = .idle,
          previewGrants: [Bool]? = nil, speechPreview: SpeechInstall? = nil, keyCheck: KeyCheckPhase = .idle,
-         manualOpen: Bool? = nil, finish: @escaping () -> Void = {}) {
+         manualOpen: Bool? = nil, previewHarnesses: [HarnessStatus]? = nil, finish: @escaping () -> Void = {}) {
         self.state = state
         _flow = State(initialValue: flow)
         _guide = State(initialValue: guide)
         _speech = StateObject(wrappedValue: SpeechModels(preview: speechPreview))
         _keyCheck = State(initialValue: keyCheck)
         _manualOpen = State(initialValue: manualOpen)
+        _detectedHarnesses = State(initialValue: previewHarnesses ?? HarnessCatalog.detectInstalled())
         self.previewGrants = previewGrants
+        self.previewHarnesses = previewHarnesses
         self.finish = finish
     }
 

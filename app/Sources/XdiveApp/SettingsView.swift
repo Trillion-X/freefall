@@ -173,7 +173,8 @@ struct SettingsView: View {
                 }
             }
             LabeledContent("Provider and model") {
-                HStack {
+                HStack(spacing: 8) {
+                    ProviderLogoView(provider: state.provider, size: 16)
                     Picker("", selection: Binding(get: { state.provider }, set: { name in
                         state.provider = name
                         state.model = ModelChoice.preselectedModel(provider: name)
@@ -683,7 +684,19 @@ private struct HarnessesAndBYOModelsSection: View {
         }()
 
         return HStack(spacing: Theme.Space.s8) {
-            Circle().fill(dotColor).frame(width: 6, height: 6)
+            ProviderLogoView(provider: item.id, size: 17)
+                .frame(width: 24, height: 24)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(P.glassWell)
+                )
+                .overlay(alignment: .bottomTrailing) {
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: 6, height: 6)
+                        .overlay(Circle().stroke(P.surface, lineWidth: 1))
+                        .offset(x: 1.5, y: 1.5)
+                }
             Text(item.definition.name)
                 .font(T.body)
                 .foregroundStyle(item.installed || isProtocolReady ? P.ink : P.ink2)
@@ -759,14 +772,17 @@ private struct HarnessesAndBYOModelsSection: View {
                             Button {
                                 applyPreset(preset.id)
                             } label: {
-                                Text(preset.name)
-                                    .font(T.caption)
-                                    .foregroundStyle(active ? P.ink : P.ink2)
-                                    .padding(.horizontal, Theme.Space.s8)
-                                    .padding(.vertical, 5)
-                                    .background(
-                                        GlassSurfaceBackground(elevated: active, cornerRadius: Theme.Radius.chip)
-                                    )
+                                HStack(spacing: 5) {
+                                    ProviderLogoView(provider: preset.id, size: 12)
+                                    Text(preset.name)
+                                        .font(T.caption)
+                                        .foregroundStyle(active ? P.ink : P.ink2)
+                                }
+                                .padding(.horizontal, Theme.Space.s8)
+                                .padding(.vertical, 5)
+                                .background(
+                                    GlassSurfaceBackground(elevated: active, cornerRadius: Theme.Radius.chip)
+                                )
                             }
                             .buttonStyle(TactilePressStyle())
                         }
@@ -831,6 +847,9 @@ private struct HarnessesAndBYOModelsSection: View {
     private func byoModelRow(_ model: BYOModelEntry) -> some View {
         let hasKey = model.apiKeyRef.map { KeychainStore.has(account: $0) } ?? false
         return HStack(spacing: Theme.Space.s8) {
+            ProviderLogoView(provider: model.providerId, size: 17)
+                .frame(width: 24, height: 24)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(P.glassWell))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Theme.Space.s6) {
                     Text(model.displayName).font(T.label).foregroundStyle(model.enabled ? P.ink : P.ink3)
