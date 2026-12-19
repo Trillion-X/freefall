@@ -301,12 +301,7 @@ struct OBSwitch: View {
                 }
                 Spacer(minLength: 8)
                 Text(isOn ? "On" : "Off").font(.system(size: 12, weight: .semibold)).foregroundStyle(P.ink2)
-                ZStack(alignment: isOn ? .trailing : .leading) {
-                    Capsule().fill(isOn ? P.canopy : P.glassBorder).frame(width: 36, height: 21)
-                    Circle().fill(.white).frame(width: 17, height: 17).padding(2)
-                        .shadow(color: .black.opacity(0.22), radius: 1.5, y: 0.5)
-                }
-                .animation(Theme.Motion.snappy, value: isOn)
+                CanopySwitchTrack(isOn: isOn)
             }
             .contentShape(Rectangle())
         }

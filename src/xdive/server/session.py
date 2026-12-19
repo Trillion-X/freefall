@@ -390,6 +390,7 @@ class Session:
         self.transcription = None
         self._utterance_queue: list[tuple] = []  # ordered hands-free chunks waiting for current transcription
         self._last_me_at: float | None = None  # monotonic time of last verified enrolled-speaker chunk
+        self._adapt_tasks: set[asyncio.Task] = set()
         self.voice_gate = VoiceGate(log, enabled=bool(getattr(cfg, "voice_gate_enabled", True)))
         # Transcribes push to talk in the pause before the keys are released
         # (audio/early.py); one per recording, handed to listen() at the end.
@@ -1017,6 +1018,8 @@ class Session:
             if self.speaker is not None and await self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
                 return
+            if source == "push_to_talk" and pcm and transcript is None:
+                self._schedule_owner_mic_adapt(pcm)
             if self.watch.heard(text):  # the words are kept on screen; "stop progress" / "progress on" are taken here
                 return
             if self.mic.heard_pause(text):
@@ -1193,6 +1196,24 @@ class Session:
                 f"{type(exc).__name__}: {exc}"[:300],
                 fallback=failure is None,  # only when transcription itself failed
             )
+
+    def _schedule_owner_mic_adapt(self, pcm: bytes) -> None:
+        """Silently learn the owner's current microphone from verified Push-to-Talk audio in the background."""
+        if len(pcm) < int(voice_gate.ADAPT_MIN_SECONDS * voice_gate.BRAIN_RATE * 2):
+            return
+
+        async def _run() -> None:
+            try:
+                await asyncio.to_thread(self.voice_gate.adapt_owner_mic, pcm)
+            except Exception as exc:
+                log(f"voice gate: silent mic adapt skipped ({type(exc).__name__})")
+
+        try:
+            task = asyncio.get_running_loop().create_task(_run())
+        except RuntimeError:
+            return
+        self._adapt_tasks.add(task)
+        task.add_done_callback(self._adapt_tasks.discard)
 
     def silero_model(self):
         from ..audio.vad import silero_from_row

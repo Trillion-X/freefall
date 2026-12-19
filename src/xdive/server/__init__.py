@@ -756,7 +756,7 @@ class Hub:
                     "voice_signature",
                     {
                         "harmonic_bands": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-                        "summary": f"{samples_count} mic sample{'s' if samples_count != 1 else ''}",
+                        "summary": "Ready",
                     },
                 )
             except Exception as exc:
@@ -786,27 +786,15 @@ class Hub:
 
         voice_cal = completed.get("voice_signature") if isinstance(completed.get("voice_signature"), dict) else None
         voice_done = voice_samples > 0 or bool(voice_cal and voice_cal.get("completed_at"))
-        voice_summary = (
-            f"{voice_samples} mic sample{'s' if voice_samples != 1 else ''}"
-            if voice_samples > 0
-            else (str(voice_cal.get("summary")) if voice_cal and voice_cal.get("summary") else "Not enrolled yet")
-        )
+        voice_summary = "Ready" if voice_done else "Not set up"
 
         face_cal = completed.get("face_gaze") if isinstance(completed.get("face_gaze"), dict) else None
         face_done = face_samples > 0 or bool(face_cal and face_cal.get("completed_at"))
-        face_summary = (
-            f"{face_samples} face sample{'s' if face_samples != 1 else ''}"
-            if face_samples > 0
-            else (str(face_cal.get("summary")) if face_cal and face_cal.get("summary") else "Not set up yet")
-        )
+        face_summary = "Ready" if face_done else "Not set up"
 
         silent_cal = completed.get("silent_speech") if isinstance(completed.get("silent_speech"), dict) else None
         silent_done = bool(silent_cal and silent_cal.get("completed_at"))
-        silent_summary = (
-            str(silent_cal.get("summary"))
-            if silent_done and silent_cal and silent_cal.get("summary")
-            else "AirPods head motion"
-        )
+        silent_summary = "Ready" if silent_done else "Not set up"
 
         gestures_map = profile.get("gesture_bindings") if isinstance(profile.get("gesture_bindings"), dict) else {}
         gestures_list = [
@@ -824,7 +812,7 @@ class Hub:
         enabled_gestures = sum(1 for g in gestures_list if g["enabled"])
         gest_cal = completed.get("hand_gestures") if isinstance(completed.get("hand_gestures"), dict) else None
         gest_done = enabled_gestures > 0 or bool(gest_cal and gest_cal.get("completed_at"))
-        gest_summary = f"{enabled_gestures} active gesture{'s' if enabled_gestures != 1 else ''}"
+        gest_summary = "Ready" if gest_done else "Not set up"
 
         return {
             "id": pid,
@@ -993,7 +981,7 @@ class Hub:
                 "voice_signature",
                 {
                     "harmonic_bands": bands,
-                    "summary": f"{enrolled['samples_count']} mic samples",
+                    "summary": "Ready",
                 },
             )
             pid = str(updated["actor_id"])

@@ -14,6 +14,7 @@ import asyncio
 import importlib.util
 import io
 import json
+import math
 import os
 import tempfile
 import time
@@ -28,6 +29,21 @@ RATE = 16000  # the voice model's sample rate
 BRAIN_RATE = 24000  # the rate of the line the brain holds (session.listen's pcm)
 TOOL = tools_root.root() / "know-who-is-in-this"  # a path only: nothing is read until the gate is used
 PRINTS = Path(os.environ.get("FREEFALL_PEOPLE_PRINTS") or Path.home() / ".local" / "share" / "people-prints" / "voice-print.json")
+
+# L83 mic-agnostic front-end & silent PTT owner-mic adaptation constants.
+PRECOND_HIGHPASS_HZ = 80.0
+PRECOND_TARGET_DBFS = -20.0
+PRECOND_MIN_ACTIVE_RMS = 1e-3  # -60 dBFS silence floor: never amplify silence
+PRECOND_MIN_GAIN = 0.1
+PRECOND_MAX_GAIN = 10.0
+
+ADAPT_MIN_SECONDS = 1.2
+ADAPT_MIN_RMS = 0.012
+ADAPT_MIN_SNR_DB = 10.0
+ADAPT_MIN_SPECTRAL_SNR_DB = 6.0
+ADAPT_OTHER_REJECT_SCORE = 0.72
+ADAPT_DUPLICATE_SCORE = 0.94
+ADAPT_MAX_ROLLING_VECTORS = 12
 
 
 def _load(path: Path, name: str):
@@ -119,6 +135,90 @@ def decode_audio_to_16k_float32(audio_bytes: bytes, *, sample_rate: int = BRAIN_
     return np.frombuffer(pcm_16k, dtype="<i2").astype(np.float32) / 32768.0
 
 
+def _dc_remove_and_highpass(samples, *, sample_rate: int = RATE, highpass_hz: float = PRECOND_HIGHPASS_HZ):
+    """Remove DC offset and apply a 1st-order RC high-pass filter (~80 Hz) in float32."""
+    import numpy as np
+
+    x = np.asarray(samples, dtype=np.float32).reshape(-1)
+    if x.size == 0:
+        return x
+    # 1. DC offset removal
+    x = x - np.float32(np.mean(x, dtype=np.float64))
+    if x.size == 1 or highpass_hz <= 0 or sample_rate <= 0:
+        return x
+    # 2. Causal 1st-order RC high-pass filter: y[n] = alpha * (y[n-1] + x[n] - x[n-1])
+    rc = 1.0 / (2.0 * math.pi * float(highpass_hz))
+    dt = 1.0 / float(sample_rate)
+    alpha = rc / (rc + dt)
+    dx = np.empty_like(x, dtype=np.float32)
+    dx[0] = x[0]
+    dx[1:] = x[1:] - x[:-1]
+    # 45 ms impulse response at 16 kHz -> alpha^720 < 2e-10 (exact to float32 precision)
+    kernel_len = min(x.size, max(64, int(round(sample_rate * 0.045))))
+    kernel = (alpha * (alpha ** np.arange(kernel_len, dtype=np.float64))).astype(np.float32)
+    return np.convolve(dx, kernel, mode="full")[: x.size].astype(np.float32)
+
+
+def precondition_audio(
+    samples,
+    *,
+    sample_rate: int = RATE,
+    highpass_hz: float = PRECOND_HIGHPASS_HZ,
+    target_dbfs: float = PRECOND_TARGET_DBFS,
+    min_active_rms: float = PRECOND_MIN_ACTIVE_RMS,
+    min_gain: float = PRECOND_MIN_GAIN,
+    max_gain: float = PRECOND_MAX_GAIN,
+):
+    """Mic-agnostic acoustic front-end before speaker embedding scoring:
+    1. DC offset removal
+    2. 1st-order ~80 Hz high-pass filter (removes mic proximity rumble / handling thumps)
+    3. RMS loudness normalization to target_dbfs (-20 dBFS), with clamped gain so silence is never amplified.
+    """
+    import numpy as np
+
+    y = _dc_remove_and_highpass(samples, sample_rate=sample_rate, highpass_hz=highpass_hz)
+    if y.size == 0:
+        return y
+    rms = float(np.sqrt(np.mean(y.astype(np.float64) ** 2)))
+    if rms < min_active_rms:
+        return y
+    target_rms = 10.0 ** (float(target_dbfs) / 20.0)
+    gain = max(float(min_gain), min(float(max_gain), target_rms / rms))
+    return np.clip(y * np.float32(gain), -1.0, 1.0).astype(np.float32)
+
+
+def measure_speech_snr(samples, *, sample_rate: int = RATE) -> tuple[float, float, float]:
+    """Return (rms, best_snr_db, spectral_snr_db) on DC-removed + high-passed 16 kHz audio."""
+    import numpy as np
+
+    y = _dc_remove_and_highpass(samples, sample_rate=sample_rate)
+    if y.size < max(320, int(sample_rate * 0.2)):
+        return 0.0, 0.0, 0.0
+    rms = float(np.sqrt(np.mean(y.astype(np.float64) ** 2)))
+    if rms < 1e-4:
+        return rms, 0.0, 0.0
+
+    # Frame-level temporal SNR (90th vs 10th percentile 20 ms frame RMS)
+    frame_n = max(1, int(sample_rate * 0.02))
+    usable = (y.size // frame_n) * frame_n
+    frames = y[:usable].reshape(-1, frame_n).astype(np.float64)
+    frame_rms = np.sqrt(np.mean(frames * frames, axis=1))
+    p90 = float(np.percentile(frame_rms, 90))
+    p10 = float(np.percentile(frame_rms, 10))
+    temporal_snr_db = 20.0 * math.log10(max(p90, 1e-7) / max(p10, 1e-5))
+
+    # Voice-band spectral density (85-3800 Hz) vs upper broadband noise band (4400-7800 Hz)
+    freqs = np.fft.rfftfreq(y.size, d=1.0 / float(sample_rate))
+    power = np.abs(np.fft.rfft(y.astype(np.float64))) ** 2
+    voice_mask = (freqs >= 85.0) & (freqs <= 3800.0)
+    high_mask = (freqs >= 4400.0) & (freqs <= min(7800.0, sample_rate * 0.49))
+    voice_psd = float(np.mean(power[voice_mask])) if np.any(voice_mask) else 0.0
+    high_psd = float(np.mean(power[high_mask])) if np.any(high_mask) else 0.0
+    spectral_snr_db = 10.0 * math.log10(max(voice_psd, 1e-12) / max(high_psd, 1e-12))
+
+    return rms, max(temporal_snr_db, spectral_snr_db), spectral_snr_db
+
+
 def _write_print_record(target_path: Path, record_value: dict) -> None:
     """Persist one voice print record atomically (0700 folder / 0600 file), preserving other people."""
     if target_path.name == "voice-print.json":
@@ -198,16 +298,17 @@ def enroll_voice_sample(
     samples = decode_audio_to_16k_float32(audio_bytes, sample_rate=sample_rate)
     if len(samples) < RATE:
         raise ValueError("Recording is too short to measure a voice print — speak for at least 1 second.")
+    conditioned = precondition_audio(samples, sample_rate=RATE)
 
     if embed_fn is not None:
-        raw_vec = embed_fn(samples)
+        raw_vec = embed_fn(conditioned)
     else:
         measure = _load(TOOL / "do-work" / "measure.py", "freefall_voice_measure")
         if not voice_model.installed():
             raise FileNotFoundError(
                 f"the voice model is not downloaded ({voice_model.file()}); run: freefall voice-model install"
             )
-        raw_vec = measure.embed(samples, str(voice_model.file()))
+        raw_vec = measure.embed(conditioned, str(voice_model.file()))
 
     if raw_vec is None:
         raise ValueError("Could not measure a voice print from that recording — speak clearly for 2 seconds.")
@@ -230,6 +331,14 @@ def enroll_voice_sample(
         existing=existing,
         me=is_me,
     )
+    # Preserve manual enrollment boundary ahead of any rolling PTT-adapted vectors.
+    if isinstance(existing, dict) and "enrolled_samples_count" in existing:
+        enrolled_count = max(0, min(len(prior_samples), int(existing["enrolled_samples_count"])))
+        new_rounded = record["value"]["samples"][-1]
+        base = prior_samples[:enrolled_count]
+        adapted = prior_samples[enrolled_count:]
+        record["value"]["samples"] = base + [new_rounded] + adapted
+        record["value"]["enrolled_samples_count"] = enrolled_count + 1
     _write_print_record(target_path, record["value"])
     return {
         "ok": True,
@@ -240,6 +349,116 @@ def enroll_voice_sample(
         "prior_samples_count": len(prior_samples),
         "match_score": match_score,
         "embedding_dim": len(unit_vec),
+    }
+
+
+def adapt_owner_mic(
+    audio_bytes: bytes,
+    *,
+    sample_rate: int = BRAIN_RATE,
+    prints_path: Path | None = None,
+    embed_fn=None,
+    other_reject_threshold: float = ADAPT_OTHER_REJECT_SCORE,
+    duplicate_threshold: float = ADAPT_DUPLICATE_SCORE,
+    max_adapted_samples: int = ADAPT_MAX_ROLLING_VECTORS,
+) -> dict:
+    """Silently adapt the owner's (`me: true`) voiceprint to a new microphone during explicit Push-to-Talk.
+
+    Guards:
+    - Owner voice print (`me: true`) must already exist (never auto-enrolls without prior consent).
+    - Audio must be >= 1.2s with good RMS and SNR.
+    - Refuses adaptation if the embedding strongly matches another enrolled person (`other_score >= 0.72`).
+    - Skips redundant disk writes when already closely covered (`owner_score >= 0.94`).
+    - Caps rolling adapted vectors to `max_adapted_samples` (default 12) while keeping all manually enrolled samples.
+    """
+    who_is_in = _load(TOOL / "read-data" / "who_is_in.py", "freefall_who_is_in")
+    target_path = _resolve_prints_path(prints_path)
+    existing_map = read_voice_prints(target_path)
+    owner_rec = next((rec for rec in existing_map.values() if rec.get("me") is True), None)
+    if owner_rec is None:
+        return {"adapted": False, "reason": "no_owner_print"}
+
+    try:
+        samples = decode_audio_to_16k_float32(audio_bytes, sample_rate=sample_rate)
+    except ValueError as exc:
+        return {"adapted": False, "reason": f"invalid_audio: {exc}"}
+
+    duration_s = len(samples) / float(RATE)
+    if duration_s < ADAPT_MIN_SECONDS:
+        return {"adapted": False, "reason": "too_short", "duration_s": round(duration_s, 3)}
+
+    rms, snr_db, spectral_snr_db = measure_speech_snr(samples, sample_rate=RATE)
+    if rms < ADAPT_MIN_RMS or spectral_snr_db < ADAPT_MIN_SPECTRAL_SNR_DB or snr_db < ADAPT_MIN_SNR_DB:
+        return {
+            "adapted": False,
+            "reason": "low_snr",
+            "rms": round(rms, 5),
+            "snr_db": round(snr_db, 1),
+            "spectral_snr_db": round(spectral_snr_db, 1),
+        }
+
+    conditioned = precondition_audio(samples, sample_rate=RATE)
+    if embed_fn is not None:
+        raw_vec = embed_fn(conditioned)
+    else:
+        measure = _load(TOOL / "do-work" / "measure.py", "freefall_voice_measure")
+        if not voice_model.installed():
+            return {"adapted": False, "reason": "model_unavailable"}
+        raw_vec = measure.embed(conditioned, str(voice_model.file()))
+
+    if raw_vec is None:
+        return {"adapted": False, "reason": "no_embedding"}
+
+    vec_list = raw_vec.tolist() if hasattr(raw_vec, "tolist") else list(raw_vec)
+    unit_vec = who_is_in.unit(vec_list, 256)
+
+    # Safety guard: refuse adaptation if this utterance strongly matches a DIFFERENT enrolled person.
+    max_other_score = -1.0
+    for rec in existing_map.values():
+        if rec.get("me") is True:
+            continue
+        for s in rec.get("samples") or []:
+            score = who_is_in.alike(unit_vec, s)
+            if score > max_other_score:
+                max_other_score = score
+    if max_other_score >= other_reject_threshold:
+        return {
+            "adapted": False,
+            "reason": "matches_other_person",
+            "other_score": round(max_other_score, 4),
+        }
+
+    owner_samples = list(owner_rec.get("samples") or [])
+    best_owner_score = max((who_is_in.alike(unit_vec, s) for s in owner_samples), default=-1.0)
+    if best_owner_score >= duplicate_threshold:
+        return {
+            "adapted": False,
+            "reason": "already_covered",
+            "owner_score": round(best_owner_score, 4),
+            "other_score": round(max_other_score, 4),
+        }
+
+    enrolled_count = int(owner_rec.get("enrolled_samples_count", len(owner_samples)))
+    enrolled_count = max(0, min(len(owner_samples), enrolled_count))
+    base_samples = owner_samples[:enrolled_count]
+    adapted_samples = owner_samples[enrolled_count:]
+    adapted_samples.append([round(x, 7) for x in unit_vec])
+    cap = max(1, int(max_adapted_samples))
+    if len(adapted_samples) > cap:
+        adapted_samples = adapted_samples[-cap:]
+
+    updated = dict(owner_rec)
+    updated["samples"] = base_samples + adapted_samples
+    updated["enrolled_samples_count"] = enrolled_count
+    _write_print_record(target_path, updated)
+    return {
+        "adapted": True,
+        "person": updated["person"],
+        "samples_count": len(updated["samples"]),
+        "enrolled_samples_count": enrolled_count,
+        "adapted_count": len(adapted_samples),
+        "owner_score": round(best_owner_score, 4),
+        "other_score": round(max_other_score, 4),
     }
 
 
@@ -314,8 +533,31 @@ class VoiceGate:
         import numpy as np
 
         samples = np.frombuffer(resample(pcm, BRAIN_RATE, RATE), dtype="<i2").astype(np.float32) / 32768.0
-        vector = measure.embed(samples, str(voice_model.file()))
+        conditioned = precondition_audio(samples, sample_rate=RATE)
+        vector = measure.embed(conditioned, str(voice_model.file()))
         return None if vector is None else vector.tolist()
+
+    def adapt_owner_mic(
+        self,
+        pcm: bytes,
+        *,
+        sample_rate: int = BRAIN_RATE,
+        embed_fn=None,
+    ) -> dict:
+        """Silently adapt the owner's voiceprint from verified Push-to-Talk audio and hot-reload on change."""
+        res = adapt_owner_mic(
+            pcm,
+            sample_rate=sample_rate,
+            prints_path=self._prints_path,
+            embed_fn=embed_fn,
+        )
+        if res.get("adapted") is True:
+            self.reload(self._prints_path)
+            self._log(
+                f"voice gate: silently adapted owner mic ({res['samples_count']} vectors, "
+                f"{res['adapted_count']} rolling)"
+            )
+        return res
 
     def start(self, pcm: bytes):
         """Starts measuring the line's voice beside its transcription. None when the gate is off (logged once)."""

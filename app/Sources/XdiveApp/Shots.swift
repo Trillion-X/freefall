@@ -127,28 +127,19 @@ enum Shots {
         if let outPath, name == "profiles" {
             let cgImage: CGImage? = MainActor.assumeIsolated {
                 let controller = ProfileSetupController.previewSample()
-                let panel = VStack(alignment: .leading, spacing: 0) {
-                    Text("Profiles")
-                        .font(T.title)
-                        .foregroundStyle(P.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 16)
-                        .padding(.bottom, 4)
-                    ProfileSetupView(state: state, controller: controller)
-                }
-                .frame(width: 560, alignment: .topLeading)
-                .background(isDark ? srgb(0x141414) : srgb(0xFFFDF8))
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.window, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.window, style: .continuous)
-                        .strokeBorder(P.glassBorder, lineWidth: 0.75)
-                )
-                .shadow(color: srgb(0x000000, opacity: isDark ? 0.55 : 0.14), radius: 20, y: 10)
-                .padding(24)
-                .background(isDark ? srgb(0x08090C) : srgb(0xE8E2D6))
-                .environment(\.profileShotStatic, true)
-                .environment(\.colorScheme, scheme)
+                let panel = ProfileSetupView(state: state, controller: controller)
+                    .frame(width: 560, alignment: .topLeading)
+                    .background(isDark ? srgb(0x141414) : srgb(0xFFFDF8))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.window, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.Radius.window, style: .continuous)
+                            .strokeBorder(P.glassBorder, lineWidth: 0.75)
+                    )
+                    .shadow(color: srgb(0x000000, opacity: isDark ? 0.55 : 0.14), radius: 20, y: 10)
+                    .padding(24)
+                    .background(isDark ? srgb(0x08090C) : srgb(0xE8E2D6))
+                    .environment(\.profileShotStatic, true)
+                    .environment(\.colorScheme, scheme)
 
                 let renderer = ImageRenderer(content: panel)
                 renderer.scale = 2
