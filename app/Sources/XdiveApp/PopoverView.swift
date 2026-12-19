@@ -660,6 +660,7 @@ struct PopoverView: View {
                             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
                         }
                         .buttonStyle(TactilePressStyle())
+                        .padding(.trailing, -7)
                         .onHover { stepsHovered = $0 }
                         .accessibilityLabel(stepsExpanded ? "Hide \(t.steps.count) steps" : "Show \(t.steps.count) steps")
                         .accessibilityValue(stepsExpanded ? "Expanded" : "Collapsed")
