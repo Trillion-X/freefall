@@ -1,0 +1,363 @@
+{
+  "_what": "Rules for wake-handlers/wake-stopped-chats.mjs (tool:find-stopped-ai-chats-on-this-computer), which finds the AI chats on this computer that stopped before their turn finished (a usage limit, an error from the AI service, a cut-off turn, a background chat stuck on a prompt nobody can answer) and the chats that are gone while open board rows still name them. It reads the transcripts touched in the last look_back_hours under the person's home folder (`~` in a path). A chat is judged by the last row of its turn (`turn_row`, leaving out rows any one of `not_turn_row` holds for, which start no turn): the first of `rows` whose tests all hold (each test is { path, equals | one_of | present | starts_with }) says it finished, or that it stopped and why, and when it may go on (`resumes_at`, or wait_minutes after it stopped); a stop is reported after_reset_minutes after that. A chat and all of its lanes must have been quiet for quiet_minutes (measured from each one's last turn row, or the newest row after it that `quiet_row` says shows the turn still working, never the file's mtime, which queued messages move). A chat with a `live` block is also read from the computer's live status files (one per running process): a busy session is never a stop, one waiting on a prompt nobody can answer (`stuck`, only the `kinds` it names) is a stop once it has waited after_minutes, and an idle one is judged by its transcript, by the rows marked idle_too only. A lane whose name has a newer transcript anywhere was already carried on and is left alone. Messages waiting in a chat are counted by its `queued` rule. `lanes_stopped` is a chat's reason when only its lanes stopped, `gone_with_board_rows` the reason of a chat found only because open board rows name it, and `settled` the words that say why a chat an earlier finding named is no longer stopped. Adding an AI is a row in `chats`; every word a reader sees is here.",
+  "look_back_hours": 12,
+  "longest_wait_minutes": 600,
+  "_longest_wait_minutes": "The longest a stop waits for its reset before it is reported anyway, with its real reset as resumes_at. It stays under look_back_hours so a transcript nobody touches after the stop is still read when the wait ends; a Codex weekly limit (codex:01a2758a, Dec 14 2026, reset 7 days later) would otherwise never be reported. Short pool outages that end on their own (01a2758a ran again 2 h 17 min after its stop, on another pooled account) settle before it.",
+  "quiet_minutes": 6,
+  "after_reset_minutes": 2,
+  "tail_bytes": 262144,
+  "head_bytes": 131072,
+  "lanes_stopped": "its helper AIs ({lanes}) stopping, the newest because of {reason}",
+  "gone_with_board_rows": "being gone while open board rows still name it as their worker",
+  "settled": {
+    "working": "It is working again.",
+    "answered": "It answered again at {at}.",
+    "board_rows_closed": "No open board row names it any more.",
+    "not_stopped": "It is no longer stopped: neither it nor any of its helper AIs is stopped now.",
+    "intentional_stop": "The chat was stopped deliberately, so automatic recovery is withheld."
+  },
+  "chats": [
+    {
+      "id": "claude-code",
+      "source_prefix": "claude-code:",
+      "transcripts": [
+        "~/.claude/projects",
+        "*",
+        "*.jsonl"
+      ],
+      "session_pattern": "^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.jsonl$",
+      "lanes_folder": [
+        "{session}",
+        "subagents"
+      ],
+      "lane_pattern": "^agent-a(.+?)(?:-[0-9a-f]{16})?\\.jsonl$",
+      "skip_when": [
+        {
+          "path": [
+            "entrypoint"
+          ],
+          "equals": "sdk-cli",
+          "why": "a headless run a program started, which owns its own retry"
+        }
+      ],
+      "turn_row": {
+        "path": [
+          "type"
+        ],
+        "one_of": [
+          "user",
+          "assistant"
+        ]
+      },
+      "not_turn_row": [
+        { "path": ["message", "content"], "starts_with": "<local-command-" },
+        { "path": ["message", "content"], "starts_with": "<command-name>" }
+      ],
+      "_not_turn_row": "A local slash command (/mcp, /model, /config ...) writes user rows whose content starts <local-command-caveat>, <command-name> or <local-command-stdout> but sends nothing to the model, so it starts no turn. Counted as the last turn row, the catch-all row filed it as cut off once the process had exited: claude-code:c947e7e5-024b-4c84-bbc7-599e53ecb1bf held only a /mcp command (Dec 17 2026 2:22 AM CST, $0, no assistant row) and opened record:calendar-task:stopped-chat:claude-code:c947e7e5-024b-4c84-bbc7-599e53ecb1bf. A Stop hook's feedback row (rowSource hook) is not one of them: it asks the model to go on. rowSource is not a test: a real prompt sent from this computer is rowSource local too (400 of them in 48 hours, Dec 18 2026). Such rows are skipped: the turn row before them decides, and a chat with none has no turn to judge.",
+      "first_prompt": {
+        "path": [
+          "type"
+        ],
+        "equals": "user",
+        "text_path": [
+          "message",
+          "content"
+        ]
+      },
+      "rows": [
+        {
+          "when": [
+            {
+              "path": [
+                "error"
+              ],
+              "equals": "rate_limit"
+            }
+          ],
+          "stopped": "a usage limit",
+          "resumes_at": {
+            "path": [
+              "quotaLimits",
+              "resetsAt"
+            ],
+            "unit": "seconds"
+          },
+          "wait_minutes": 60,
+          "_wait_minutes": "A usage limit refused by a local credential pool (cli-proxy-api on 127.0.0.1:8317: 'All credentials ... are cooling down') carries no quotaLimits.resetsAt, so its reset time is unknown; it waits this long after it stopped instead of being woken 2 minutes later into the same refusal (claude-code:ca36ca93-9964-4598-8a36-c6704b72dca9: 429s from 2026-12-14T03:44Z, filed 04:05Z).",
+          "idle_too": true,
+          "_idle_too": "An idle live session whose last turn is this stop is still a stop: its process waits for a person who is not watching it. A trailing user row of an idle session (a task notification or a local command written while it waits) started no turn, so the catch-all cut-off row does not apply to it."
+        },
+        {
+          "when": [
+            {
+              "path": [
+                "isApiErrorMessage"
+              ],
+              "equals": true
+            }
+          ],
+          "stopped": "an error from the AI service",
+          "idle_too": true,
+          "_idle_too": "An idle live session whose last turn is this stop is still a stop: its process waits for a person who is not watching it. A trailing user row of an idle session (a task notification or a local command written while it waits) started no turn, so the catch-all cut-off row does not apply to it."
+        },
+        {
+          "when": [
+            {
+              "path": [
+                "type"
+              ],
+              "equals": "user"
+            },
+            {
+              "path": [
+                "message",
+                "content",
+                0,
+                "text"
+              ],
+              "starts_with": "[Request interrupted by user"
+            }
+          ],
+          "finished": true,
+          "why": "the person stopped it themselves",
+          "intentional_stop": true
+        },
+        {
+          "when": [
+            {
+              "path": [
+                "type"
+              ],
+              "equals": "user"
+            },
+            {
+              "path": [
+                "message",
+                "content"
+              ],
+              "starts_with": "[Request interrupted by user"
+            }
+          ],
+          "finished": true,
+          "why": "the person stopped it themselves",
+          "intentional_stop": true
+        },
+        {
+          "when": [
+            {
+              "path": [
+                "type"
+              ],
+              "equals": "assistant"
+            },
+            {
+              "path": [
+                "message",
+                "stop_reason"
+              ],
+              "one_of": [
+                "end_turn",
+                "stop_sequence"
+              ]
+            }
+          ],
+          "finished": true
+        },
+        {
+          "when": [],
+          "stopped": "being cut off before its turn finished"
+        }
+      ],
+      "queued": {
+        "delivered": [
+          {
+            "when": [{ "path": ["type"], "equals": "user" }],
+            "text_path": ["message", "content"],
+            "prefixes": ["Another Claude session sent a message:\n"]
+          },
+          {
+            "when": [{ "path": ["type"], "equals": "attachment" }, { "path": ["attachment", "type"], "equals": "queued_command" }],
+            "text_path": ["attachment", "prompt"]
+          }
+        ],
+        "enqueue": {
+          "path": [
+            "operation"
+          ],
+          "equals": "enqueue"
+        },
+        "remove": {
+          "path": [
+            "operation"
+          ],
+          "equals": "remove"
+        },
+        "row": {
+          "path": [
+            "type"
+          ],
+          "equals": "queue-operation"
+        },
+        "text_path": [
+          "content"
+        ]
+      },
+      "live": {
+        "files": [
+          "~/.claude/sessions",
+          "*.json"
+        ],
+        "session_path": [
+          "sessionId"
+        ],
+        "pid_path": [
+          "pid"
+        ],
+        "since_path": [
+          "statusUpdatedAt"
+        ],
+        "kinds": {
+          "path": [
+            "kind"
+          ],
+          "one_of": [
+            "bg"
+          ]
+        },
+        "working": [
+          {
+            "path": [
+              "status"
+            ],
+            "one_of": [
+              "busy",
+              "shell"
+            ]
+          }
+        ],
+        "stuck": [
+          {
+            "when": [
+              {
+                "path": [
+                  "status"
+                ],
+                "equals": "waiting"
+              }
+            ],
+            "why_path": [
+              "waitingFor"
+            ],
+            "after_minutes": 3,
+            "stopped": "waiting on {why} in a background chat that nobody can answer"
+          }
+        ]
+      }
+    },
+    {
+      "id": "codex",
+      "source_prefix": "codex:",
+      "transcripts": [
+        "~/.codex/sessions",
+        "*",
+        "*",
+        "*",
+        "rollout-*.jsonl"
+      ],
+      "session_pattern": "^rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.jsonl$",
+      "skip_when": [],
+      "turn_row": {
+        "path": [
+          "payload",
+          "type"
+        ],
+        "one_of": [
+          "task_started",
+          "task_complete",
+          "turn_aborted"
+        ]
+      },
+      "quiet_row": [
+        { "path": ["payload", "type"], "one_of": ["token_count", "reasoning", "function_call", "function_call_output", "custom_tool_call", "custom_tool_call_output", "local_shell_call", "web_search_call", "item_completed", "exec_command_end", "agent_message"] },
+        { "path": ["payload", "role"], "equals": "assistant" }
+      ],
+      "_quiet_row": "Codex writes a turn row only when a turn starts and ends, so a turn that works longer than quiet_minutes was filed as cut off while it was working (codex:01a2717e-9baf-7472-aea3-11579bee28ad, turn 01a27296: started Dec 13 2026 9:26 PM CST, filed 'cut off' at 9:35 PM, finished normally at 9:49 PM; 95 of 399 Codex turns Dec 13-17 ran longer than 6 minutes). Quiet is measured from the newest of these working rows after the last turn row. A queued user message is not one of them.",
+      "first_prompt": {
+        "path": [
+          "payload",
+          "type"
+        ],
+        "equals": "user_message",
+        "text_path": [
+          "payload",
+          "message"
+        ]
+      },
+      "rows": [
+        {
+          "when": [
+            {
+              "path": [
+                "payload",
+                "error",
+                "codex_error_info"
+              ],
+              "equals": "usage_limit_exceeded"
+            }
+          ],
+          "stopped": "a usage limit",
+          "resumes_at": {
+            "from_row": { "path": ["payload", "type"], "equals": "token_count" },
+            "turn_row": { "path": ["payload", "type"], "one_of": ["task_started", "task_complete", "turn_aborted"] },
+            "path": ["payload", "rate_limits", "primary", "resets_at"],
+            "unit": "seconds"
+          },
+          "_resumes_at": "Codex writes the limit's reset on the token_count row just before the failed task_complete row (rate_limits.primary.resets_at, seconds), not on the stop row. A weekly limit can be days away: record:calendar-task:stopped-chat:codex:01a2758a-aae7-7ba0-afba-955e4880714f was filed after a flat hour (stop Dec 14 2026 8:27 PM CST, filed 9:30 PM, reset Dec 21 4:28 PM). wait_minutes is only for a stop with no readable reset after it.",
+          "wait_minutes": 60
+        },
+        {
+          "when": [
+            {
+              "path": [
+                "payload",
+                "error"
+              ],
+              "present": true
+            }
+          ],
+          "stopped": "an error from the AI service"
+        },
+        {
+          "when": [
+            {
+              "path": [
+                "payload",
+                "type"
+              ],
+              "equals": "turn_aborted"
+            }
+          ],
+          "finished": true,
+          "intentional_stop": true,
+          "why": "A turn explicitly aborted without a provider error is not automatically resumed."
+        },
+        {
+          "when": [
+            {
+              "path": [
+                "payload",
+                "type"
+              ],
+              "equals": "task_complete"
+            }
+          ],
+          "finished": true
+        },
+        {
+          "when": [],
+          "stopped": "being cut off before its turn finished"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "what": "Draws an AI as a living face: a VRM avatar of any style row, or a generated shape, colour and motion state per agent id (kind generated, original work, no model download), speaking a WAV with mouth shapes from lip sync and an expression from a declared emotion, rendered as a PNG frame sequence and an MP4.",
+  "how_to_run": "npm install, then node do-work/render.mjs --style ID --wav FILE.wav --text TEXT --emotion EMOTION --rhubarb PATH --out DIR (see README.md); for a generated face add --agent AGENT_ID and optionally --state STATE",
+  "inputs": {
+    "style": "a row id in read-data/styles.json (a vrm row names its model URL and sha256; a generated row names its agent table)",
+    "agent": "for a generated row: the agent id; the same id always gives the same shape, colour and state set",
+    "state": "for a generated row: one of the agent's state set (default: the row's default_state)",
+    "wav": "a RIFF WAVE file of the line (the voice server makes one: do-work/voice.mjs)",
+    "emotion": "a row id in read-data/emotions.json",
+    "text": "the line's words, for the sentence marks",
+    "rhubarb": "optional Rhubarb Lip Sync binary; without it the mouth follows the loudness"
+  },
+  "owner_reason": "Only this tool turns a style row, an emotion and a WAV into a face timeline and a render. Speech is the voice server's (voice-local-8179); seats and names are give-each-ai-a-name-and-voice; styles, emotions and visemes are rows here, not constants in code."
+}

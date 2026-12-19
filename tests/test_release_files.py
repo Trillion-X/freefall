@@ -76,7 +76,7 @@ def test_sha256sums_must_match_the_files_exactly(tmp_path):
         make(tmp_path / "b", RELEASE, wrong)
     )
     ghost = dict(good, **{"xdive.rb": "0" * 64})
-    assert "SHA256SUMS lists freefall.rb, which is not in the release" in release_files.problems(
+    assert "SHA256SUMS lists xdive.rb, which is not in the release" in release_files.problems(
         make(tmp_path / "c", RELEASE, ghost)
     )
     dist = make(tmp_path / "d", RELEASE)

@@ -1,0 +1,6 @@
+{
+  "what_this_is": "DATA for harness/line-routing.mjs (voice plan V30). person_by is the value of a row's `by` that means the person said it; answer_by is the value that means an AI wrote it (an answer row). A row whose `by` is neither is no line from the person. max_hops is how many AI-to-AI relays one chain of causes may make before the loop is stopped (measured by test/line-routing.test.mjs, which reads this value and does not restate it). It is a starting cap set by the plan (V30 'a cause row caps a loop at a number of hops'), to be tuned by measurement, not a physics constant.",
+  "person_by": "person",
+  "answer_by": "ai",
+  "max_hops": 3
+}

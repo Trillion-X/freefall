@@ -22,6 +22,7 @@ import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 WINDOW_MS = 30
 
@@ -32,6 +33,8 @@ class EarlyStats:
     used: int = 0  # ... whose transcript became the answer
     discarded: int = 0  # ... dropped because the speaker went on
     wait_ms: float = 0.0  # last use: how long the end of the recording still waited for the early transcript
+    turn_triggers: int = 0  # early runs triggered by the pluggable turn detector before pause_ms
+    early_commits: int = 0  # streaming predictive transcripts committed above confidence threshold
 
 
 class EarlyTranscriber:
@@ -54,6 +57,9 @@ class EarlyTranscriber:
         min_db: float = -45.0,  # absolute floor for voice
         after_margin_db: float = 6.0,  # quiet is at most this far above the floor ...
         noise_db: float = -60.0,
+        turn_detector: Any = None,  # optional SmartTurnScorer / Turn for semantic end-of-turn triggering
+        stream_stt: Any = None,  # optional EarlybirdStream for predictive 80 ms streaming commits
+        require_turn_finished: bool = False,  # when True and turn_detector is set, wait for turn_detector approval
     ):
         self.stt = stt
         self.rate = rate
@@ -65,6 +71,9 @@ class EarlyTranscriber:
         self.min_db = min_db
         self.after_margin_db = after_margin_db
         self.noise_db = noise_db
+        self.turn_detector = turn_detector
+        self.stream_stt = stream_stt
+        self.require_turn_finished = require_turn_finished
         self.stats = EarlyStats()
         self._heard = False
         self._silent = 0  # samples of quiet since the last voiced window
@@ -72,6 +81,42 @@ class EarlyTranscriber:
         self._valid = False  # only quiet audio arrived after the snapshot
         self._task: asyncio.Task | None = None
         self._rest = b""  # an incomplete window carried to the next chunk
+        self._asked_quiet_ms: set[int] = set()
+        self._stream_text: str | None = None
+        self._stream_valid = False
+        self._stream_reported_text: str | None = None
+        self._turn_finished_for_pause = False
+
+    def _ask_turn_detector(self, pcm: bytes) -> bool:
+        det = self.turn_detector
+        if det is None:
+            return False
+        if hasattr(det, "finished_pcm16"):
+            return bool(det.finished_pcm16(pcm, self.rate))
+        if hasattr(det, "finished"):
+            return bool(det.finished(pcm, self.rate))
+        if hasattr(det, "finished_samples"):
+            try:
+                import smart_turn as _st
+            except ImportError:  # pragma: no cover - package import fallback
+                from . import smart_turn as _st
+
+            samples = _st._pcm16_to_float32(pcm)
+            target_rate = int(getattr(det, "rate", self.rate))
+            if target_rate != self.rate:
+                samples = _st._resample_linear(samples, self.rate, target_rate)
+            return bool(det.finished_samples(samples))
+        return False
+
+    def _emit_stream_commit(self) -> bool:
+        if not (self._stream_valid and self._stream_text):
+            return False
+        if self._stream_text != self._stream_reported_text:
+            self._stream_reported_text = self._stream_text
+            self.stats.early_commits += 1
+            if self.on_text is not None:
+                self.on_text(self._stream_text)
+        return True
 
     @property
     def _window_bytes(self) -> int:
@@ -91,6 +136,17 @@ class EarlyTranscriber:
 
     def feed(self, chunk: bytes, audio: bytes | bytearray | Callable[[], bytes]) -> None:
         """`audio` is the recording so far, or a function returning it: it is copied only when an early run starts."""
+        if self.stream_stt is not None and chunk:
+            updates = self.stream_stt.feed_pcm16(chunk, self.rate)
+            for upd in updates:
+                if getattr(upd, "committed", False) and getattr(upd, "committed_text", None):
+                    self._stream_text = upd.committed_text
+                    self._stream_valid = True
+                    if self._turn_finished_for_pause:
+                        self._emit_stream_commit()
+                elif getattr(upd, "text", "").strip() and upd.text.strip() != self._stream_text:
+                    self._stream_valid = False
+
         data = self._rest + chunk
         step = self._window_bytes
         whole = len(data) - len(data) % step
@@ -103,17 +159,45 @@ class EarlyTranscriber:
             if level == "voice":
                 self._heard = True
             self._silent = 0
+            self._asked_quiet_ms.clear()
+            self._turn_finished_for_pause = False
             if self._snap_len is not None and self._valid:
                 # They went on talking, maybe softly: the early transcript is incomplete.
                 self._valid = False
                 self.stats.discarded += 1
-        if (
-            self._heard
-            and self._silent * 1000 >= self.pause_ms * self.rate
-            and not self._valid
-            and (self._task is None or self._task.done())
-        ):
-            self._start(audio() if callable(audio) else bytes(audio))
+            if self._stream_valid and self._stream_reported_text is not None:
+                self._stream_valid = False
+                self.stats.discarded += 1
+
+        if not self._heard or self._valid or (self._task is not None and not self._task.done()):
+            return
+
+        quiet_ms = self._silent * 1000.0 / self.rate
+        triggered = False
+        pcm_cache: bytes | None = None
+
+        if self.turn_detector is not None and not self._turn_finished_for_pause:
+            ask_points = tuple(getattr(self.turn_detector, "ask_after_ms", ()))
+            for point_ms in ask_points:
+                if quiet_ms >= point_ms and point_ms not in self._asked_quiet_ms:
+                    self._asked_quiet_ms.add(point_ms)
+                    if pcm_cache is None:
+                        pcm_cache = audio() if callable(audio) else bytes(audio)
+                    if self._ask_turn_detector(pcm_cache):
+                        self._turn_finished_for_pause = True
+                        self.stats.turn_triggers += 1
+                        triggered = True
+                        break
+
+        if not triggered and not self.require_turn_finished and self._silent * 1000 >= self.pause_ms * self.rate:
+            triggered = True
+
+        if triggered:
+            if self._emit_stream_commit():
+                self._valid = True
+                self._snap_len = len(pcm_cache) if pcm_cache is not None else len(audio() if callable(audio) else audio)
+                return
+            self._start(pcm_cache if pcm_cache is not None else (audio() if callable(audio) else bytes(audio)))
 
     def _start(self, pcm: bytes) -> None:
         try:
@@ -142,7 +226,32 @@ class EarlyTranscriber:
         None also when the early run failed: the caller then transcribes the whole recording, which reports any error
         the usual way."""
         task, valid = self._task, self._valid
+        stream_text, stream_valid = self._stream_text, self._stream_valid
+        heard = self._heard
         self._task, self._valid, self._snap_len = None, False, None
+        self._stream_text, self._stream_valid, self._stream_reported_text = None, False, None
+        self._asked_quiet_ms.clear()
+        self._turn_finished_for_pause = False
+
+        if self.stream_stt is not None and heard:
+            t0 = time.perf_counter()
+            chosen: str | None = None
+            if hasattr(self.stream_stt, "finish"):
+                final_upd = self.stream_stt.finish()
+                if getattr(final_upd, "committed", False) and getattr(final_upd, "committed_text", None):
+                    chosen = final_upd.committed_text
+            if chosen is None and stream_valid and stream_text:
+                chosen = stream_text
+            if chosen and chosen.strip():
+                if task is not None:
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+                self.stats.used += 1
+                if self.stats.early_commits == 0:
+                    self.stats.early_commits += 1
+                self.stats.wait_ms = (time.perf_counter() - t0) * 1000
+                return chosen.strip()
+
         if task is None:
             return None
         if not valid:
@@ -174,3 +283,8 @@ class EarlyTranscriber:
             else:
                 task.cancel()
         self._task, self._valid, self._snap_len = None, False, None
+        self._stream_text, self._stream_valid, self._stream_reported_text = None, False, None
+        self._asked_quiet_ms.clear()
+        self._turn_finished_for_pause = False
+        if self.stream_stt is not None and hasattr(self.stream_stt, "reset"):
+            self.stream_stt.reset()

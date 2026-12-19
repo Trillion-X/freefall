@@ -48,7 +48,7 @@ def _has_canonical_tool() -> bool:
 
 
 def _registry_root() -> Path:
-    return Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
+    return Path(os.environ.get("XDIVE_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
 
 
 def test_brain_tools_declares_route_model_calls_v80_7_files():

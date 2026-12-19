@@ -1,4 +1,4 @@
-"""Freefall MCP tools. The app is the only live input backend."""
+"""xdive MCP tools. The app is the only live input backend."""
 
 import asyncio
 import hmac
@@ -23,14 +23,14 @@ from ..server.wake import where_of
 
 Mode = Literal["dry-run", "background", "drive", "guide"]
 # The voice row this client's `say` lines are spoken in (audio/speak.py); "" = the brain's.
-VOICE = os.environ.get("FREEFALL_VOICE", "").strip() or None
+VOICE = os.environ.get("XDIVE_VOICE", "").strip() or None
 
 
 class LocalHTTP(FastMCP):
     def streamable_http_app(self):
-        token = os.environ.get("FREEFALL_MCP_TOKEN", "")
+        token = os.environ.get("XDIVE_MCP_TOKEN", "")
         if len(token) < 32 or not token.isascii() or not token.isprintable() or " " in token:
-            raise ValueError("Set FREEFALL_MCP_TOKEN to a random token (32+ printable ASCII characters, no spaces)")
+            raise ValueError("Set XDIVE_MCP_TOKEN to a random token (32+ printable ASCII characters, no spaces)")
         expected = ("Bearer " + token).encode()
         app = super().streamable_http_app()
 
@@ -96,7 +96,7 @@ class Bridge:
 
     async def _open(self):
         """(reader, writer, token) for the brain's control channel, or None when no brain is running."""
-        path = socket_path(int(os.getenv("FREEFALL_PORT", "8765")))
+        path = socket_path(int(os.getenv("XDIVE_PORT", "8765")))
         if sys.platform == "win32":
             return await self._open_windows(path)
         try:
@@ -189,7 +189,7 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False, present=False
     Settings.model_rebuild()
     server = LocalHTTP if http else FastMCP
     m = server(
-        "freefall",
+        "xdive",
         host=host,
         port=port,
         stateless_http=http,
@@ -205,14 +205,14 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False, present=False
 
     bridge.kind = kind
 
-    @m.resource("freefall://agent", mime_type="application/json")
-    async def freefall_agent() -> str:
+    @m.resource("xdive://agent", mime_type="application/json")
+    async def xdive_agent() -> str:
         """Who you are to the user: {id, name, given, kind}. `given` is the name the user gave you in the
-        Freefall app; when set, pass it as freefall_listen's name, and say it is the name you answer to."""
+        xdive app; when set, pass it as xdive_listen's name, and say it is the name you answer to."""
         return json.dumps(await bridge.call("whoami"))
 
     @m.tool()
-    async def freefall_observe():
+    async def xdive_observe():
         """Return the latest JPEG, frame sequence, mode, label and task states."""
         data = await bridge.call("observe")
         jpeg = data.pop("jpeg")
@@ -222,19 +222,19 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False, present=False
         ]
 
     @m.tool()
-    async def freefall_run_task(
+    async def xdive_run_task(
         text: str,
         mode: Mode | None = None,
         provider: str | None = None,
         decider: str | None = None,
     ) -> dict:
         """Start a task in `mode`, or in the app's current mode (Background by default; dry-run
-        without the app). Poll freefall_task_status with task_id. Drive needs explicit app consent."""
+        without the app). Poll xdive_task_status with task_id. Drive needs explicit app consent."""
         return await bridge.call("run_task", text=text, mode=mode, provider=provider, decider=decider, voice=VOICE)
 
     @m.tool()
-    async def freefall_task_status(id: int) -> dict:
-        """Look up one task by the numeric task_id freefall_run_task returned, as `id`: its state,
+    async def xdive_task_status(id: int) -> dict:
+        """Look up one task by the numeric task_id xdive_run_task returned, as `id`: its state,
         notes and outcome ("needs_input" when it ended on a question for the user,
         "completed", "stopped", or null while running). Treat the id as an opaque number. After a reconnect, a brain restart
         or an upgrade an earlier id may be unknown; then its outcome is unavailable, so check
@@ -243,21 +243,21 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False, present=False
         return await bridge.call("task_status", id=id)
 
     @m.tool()
-    async def freefall_tasks() -> list[dict]:
+    async def xdive_tasks() -> list[dict]:
         """List this session's active, queued, done and stopped tasks. Each has `outcome`:
         "needs_input" (done on a question for the user: bring it back to them), "completed",
         "stopped", or null while active or queued."""
         return await bridge.call("tasks")
 
     @m.tool()
-    async def freefall_act(lines: list[str]) -> list[str]:
+    async def xdive_act(lines: list[str]) -> list[str]:
         """Run validated command lines in order through safety in the current mode. Coordinates are JPEG pixels."""
         return await bridge.call("act", lines=lines, voice=VOICE)
 
     @m.tool()
-    async def freefall_point(instruction: str) -> list[str]:
+    async def xdive_point(instruction: str) -> list[str]:
         """Hand one short mouse step, e.g. 'Click the "Apply" button', to the pointer lane (Dexter).
-        Its clicks, moves and scrolls run through safety in the current mode. Needs FREEFALL_POINTER
+        Its clicks, moves and scrolls run through safety in the current mode. Needs XDIVE_POINTER
         and a client capturing one target app."""
         instruction = instruction.strip()
         if not instruction:
@@ -268,26 +268,26 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False, present=False
         return await bridge.call("act", lines=[f'point "{quoted}"'], voice=VOICE)
 
     @m.tool()
-    async def freefall_decide(questions: list[Decision]) -> list[dict]:
+    async def xdive_decide(questions: list[Decision]) -> list[dict]:
         """Ask predicate, choice (options) or score (levels) questions about the screen without acting."""
         return await bridge.call("decide", questions=[q.model_dump() for q in questions])
 
     @m.tool()
-    async def freefall_stop() -> dict:
+    async def xdive_stop() -> dict:
         """Cancel the current task and pending commands. A fresh frame is required to resume."""
         return await bridge.call("stop")
 
     @m.tool()
-    async def freefall_listen(timeout_s: float = 60, name: str | None = None, background: bool = False) -> dict:
-        """Wait up to timeout_s seconds (at most 600) for the next thing the user says to Freefall
+    async def xdive_listen(timeout_s: float = 60, name: str | None = None, background: bool = False) -> dict:
+        """Wait up to timeout_s seconds (at most 600) for the next thing the user says to xdive
         with push to talk, and return {heard, text, heard_at, addressed, to}; {heard: false} when
         nothing was said for you. `name` is the name you go by (a name the user gave you in the app,
-        read from the freefall://agent resource, wins): saying it reaches you. What the user
-        says without naming anyone goes to the agent that called Freefall most recently. While an
-        agent listens, speech goes to agents, not to Freefall's own planner; "stop" still stops.
+        read from the xdive://agent resource, wins): saying it reaches you. What the user
+        says without naming anyone goes to the agent that called xdive most recently. While an
+        agent listens, speech goes to agents, not to xdive's own planner; "stop" still stops.
         With background=true it returns at once: you stay listening, your chat is never held, and
         speech for you arrives as your chat's next turn (or waits for your next listen). Use it so
-        the person can type in this chat while Freefall listens."""
+        the person can type in this chat while xdive listens."""
         if background:
             await bridge.call("listen", timeout_s=timeout_s, name=name, background=True)
             return {"heard": False, "background": True}
@@ -295,7 +295,7 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False, present=False
         return {"heard": True, **heard} if heard else {"heard": False}
 
     @m.tool()
-    async def freefall_set_mode(mode: Mode) -> dict:
+    async def xdive_set_mode(mode: Mode) -> dict:
         """Select a supported input mode while idle. Only the app can grant drive consent."""
         return await bridge.call("set_mode", mode=mode)
 

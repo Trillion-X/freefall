@@ -1,10 +1,10 @@
 {
   "kind": "tool-card",
   "id": "tool:capture-the-screen",
-  "label": "Capture the screen: change-gated frames of one display, read from a ring",
-  "job": "Grab one display of this computer as downscaled JPEG frames, keep a frame only when the screen changed (or on a heartbeat), and let a reader wait for the first frame, or for a frame that shows the screen after a moment. Lists displays and the cursor position.",
+  "label": "Capture the screen: adaptive change-gated frames, 0-1000 coordinate mapping, and 30-60 Hz keyframe ring buffer",
+  "job": "Grab one display as adaptively sized JPEG frames (1024px routine / 1280px detail & annotation), map 0-1000 normalized coordinates with click-retry backoff from read-data/capture-policy.json, watch 30-60 Hz local frame deltas to pick exact changed keyframes for 1-2 FPS duplex cloud models, and let readers wait on a frame ring. Lists displays and the cursor position.",
   "status": "active",
-  "how_to_run": "import capture_the_screen from do-work/ (see README.md); a real grab: uv run --with pyobjc-framework-ScreenCaptureKit --with mss python do-work/capture-once.py OUT.png",
+  "how_to_run": "import capture_the_screen from do-work/ (see README.md); tests: pytest test/; real grab: uv run --with pyobjc-framework-ScreenCaptureKit --with mss python do-work/capture-once.py OUT.png",
   "needs": [
     "macOS 14 or later for ScreenCaptureKit, or any OS with mss",
     "Screen Recording permission for the app that runs it (macOS)"

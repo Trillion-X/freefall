@@ -1,0 +1,221 @@
+-- Formal verification of stop-everything-an-ai-is-doing (kill-switch safety invariant)
+-- Written in AnTT (the dependent type theory & proof kernel of anthropics/rattle).
+-- Zero axioms. Zero holes. Checked by `antt check --no-cache` and `antt-core`.
+
+from Prim.Native.Nat use Ordering, compare, suc, suc-le-suc, zero, ℕ, ◌-◌, ◌≤◌
+use Prim.Native.Nat.compare
+
+-- Minimal self-contained cubical path & logic vocabulary (matches std.Path / std.Logic)
+infix 4 ◌≡◌
+abbrev pub ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev pub refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
+
+abbrev pub subst {ℓ ℓ'} : {A : Type ℓ} (P : A → Type ℓ') {a b : A} → a ≡ b → P a → P b
+subst P p x = coe 0 1 (i. P (p i)) x
+
+abbrev pub subst⁻¹ {ℓ ℓ'} : {A : Type ℓ} (P : A → Type ℓ') {a b : A} → a ≡ b → P b → P a
+subst⁻¹ P p x = coe 1 0 (i. P (p i)) x
+
+infix 4 ◌≢◌
+abbrev pub ◌≢◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≢◌ a b = ¬ (a ≡ b)
+
+infix 2 ◌↔◌
+abbrev pub ◌↔◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')
+◌↔◌ A B = (A → B) × (B → A)
+
+-- Native comparison bridge (zero axioms, directly from Prim.Native.Nat.compare)
+abbrev IsLeOrd : Ordering → Type 0
+IsLeOrd Ordering.lt = Unit
+IsLeOrd Ordering.eq = Unit
+IsLeOrd Ordering.gt = ⊥
+
+compare_of_le : (m n : ℕ) → m ≤ n → IsLeOrd (compare m n)
+compare_of_le zero zero _ = subst⁻¹ IsLeOrd compare.zero-zero tt
+compare_of_le zero (suc n) _ = subst⁻¹ IsLeOrd (compare.zero-suc n) tt
+compare_of_le (suc _) zero h = elim h [ ]
+compare_of_le (suc m) (suc n) (suc-le-suc h) =
+    subst⁻¹ IsLeOrd (compare.suc-suc m n) (compare_of_le m n h)
+
+-- Pure state of the kill switch (mirrors do-work/kill_switch.py & read-data/kill-switch.json)
+--   tripped      : 0 = armed (running), nonzero = stopped (tripped)
+--   has_last_esc : 0 = no prior Esc recorded, 1 = prior Esc recorded at last_esc_ms
+--   last_esc_ms  : timestamp (ms) of prior Esc key-down
+--   window_ms    : double-press window (ms), default 1000 (1.0 s)
+pub record KillSwitchState : Type 0 where
+  pub tripped : ℕ
+  pub has_last_esc : ℕ
+  pub last_esc_ms : ℕ
+  pub window_ms : ℕ
+
+-- Initial armed state with configurable double-Esc window (default 1000 ms).
+abbrev pub init_kill_switch : ℕ → KillSwitchState
+init_kill_switch w = record { tripped = 0; has_last_esc = 0; last_esc_ms = 0; window_ms = w }
+
+-- Pure decision helper on the tripped flag: 0 -> 1 (ALLOWED), nonzero -> 0 (DENIED).
+abbrev pub admit_of_flag : ℕ → ℕ
+admit_of_flag zero = 1
+admit_of_flag (suc _) = 0
+
+-- Pure action admission gate:
+-- Returns 0 (DENIED) whenever tripped != 0; returns 1 (ALLOWED) iff tripped == 0.
+-- Independent of actor and action (every actor — person, AI, script — obeys the same stop).
+abbrev pub admit_action : KillSwitchState → ℕ → ℕ → ℕ
+admit_action s _ _ = admit_of_flag s.tripped
+
+-- Unconditional kill-switch trip (idempotent latch).
+abbrev pub trip : KillSwitchState → KillSwitchState
+trip s = record { tripped = 1; has_last_esc = 0; last_esc_ms = 0; window_ms = s.window_ms }
+
+-- Comparison helpers on native Ordering.
+abbrev pub ord_is_le : Ordering → ℕ
+ord_is_le Ordering.lt = 1
+ord_is_le Ordering.eq = 1
+ord_is_le Ordering.gt = 0
+
+abbrev pub within_window_of : Ordering → Ordering → ℕ
+within_window_of Ordering.gt _ = 0
+within_window_of Ordering.lt o2 = ord_is_le o2
+within_window_of Ordering.eq o2 = ord_is_le o2
+
+-- Decide whether two Esc presses at last_t and t fall within window w:
+--   last_t <= t  AND  (t - last_t) <= w
+abbrev pub within_window : ℕ → ℕ → ℕ → ℕ
+within_window last_t t w = within_window_of (compare last_t t) (compare (t - last_t) w)
+
+abbrev pub on_escape_step : KillSwitchState → ℕ → ℕ → ℕ → KillSwitchState
+on_escape_step s t_ms zero _ = record {
+  tripped = s.tripped;
+  has_last_esc = 1;
+  last_esc_ms = t_ms;
+  window_ms = s.window_ms;
+}
+on_escape_step s t_ms (suc _) zero = record {
+  tripped = s.tripped;
+  has_last_esc = 1;
+  last_esc_ms = t_ms;
+  window_ms = s.window_ms;
+}
+on_escape_step s _ (suc _) (suc _) = trip s
+
+-- Feed an Esc key-down at timestamp t_ms (mirrors KillSwitch.on_escape in do-work/kill_switch.py).
+-- If a prior Esc exists and 0 <= t_ms - last_esc_ms <= window_ms, trips the kill switch.
+-- Otherwise preserves s.tripped and records last_esc_ms = t_ms.
+abbrev pub on_escape : KillSwitchState → ℕ → KillSwitchState
+on_escape s t_ms =
+    on_escape_step s t_ms s.has_last_esc (within_window s.last_esc_ms t_ms s.window_ms)
+
+-- Explicit kill-switch reset:
+--   authorized == 0 : unauthorized caller -> state is UNCHANGED (cannot untrip!)
+--   authorized != 0 : authorized explicit reset -> clears tripped = 0 and has_last_esc = 0 cleanly.
+abbrev pub reset : KillSwitchState → ℕ → KillSwitchState
+reset s zero = s
+reset s (suc _) = record { tripped = 0; has_last_esc = 0; last_esc_ms = 0; window_ms = s.window_ms }
+
+-- ============================================================================
+-- FORMAL SAFETY THEOREMS
+-- ============================================================================
+
+-- Theorem 1: Once tripped (tripped != 0), admit_action MUST return denied (0)
+-- for EVERY actor and EVERY action.
+pub tripped_denies_all_actions :
+    (s : KillSwitchState) (actor action : ℕ) → s.tripped ≢ 0 → admit_action s actor action ≡ 0
+tripped_denies_all_actions s actor action h = go s.tripped h
+  where
+    go : (k : ℕ) → k ≢ 0 → admit_of_flag k ≡ 0
+    go zero ne = absurd (ne refl)
+    go (suc _) _ = refl
+
+-- Theorem 2: Exact iff characterization — admit_action returns 1 iff tripped == 0.
+pub admit_action_iff_not_tripped :
+    (s : KillSwitchState) (actor action : ℕ) → (admit_action s actor action ≡ 1) ↔ (s.tripped ≡ 0)
+admit_action_iff_not_tripped s actor action = (fwd s.tripped, bwd s.tripped)
+  where
+    fwd : (k : ℕ) → admit_of_flag k ≡ 1 → k ≡ 0
+    fwd zero _ = refl
+    fwd (suc _) eq = absurd omega
+
+    bwd : (k : ℕ) → k ≡ 0 → admit_of_flag k ≡ 1
+    bwd zero _ = refl
+    bwd (suc _) eq = absurd omega
+
+-- Theorem 3: Actor & action neutrality — admit_action depends ONLY on the kill-switch state.
+pub admit_action_actor_independent :
+    (s : KillSwitchState) (a1 a2 act1 act2 : ℕ) → admit_action s a1 act1 ≡ admit_action s a2 act2
+admit_action_actor_independent s a1 a2 act1 act2 = refl
+
+-- Theorem 4: Calling trip always puts the switch into the tripped state (tripped != 0).
+pub trip_sets_tripped : (s : KillSwitchState) → (trip s).tripped ≢ 0
+trip_sets_tripped s eq = omega
+
+-- Theorem 5: Immediately after trip, EVERY actor and action is denied (0).
+pub trip_denies_all_actions :
+    (s : KillSwitchState) (actor action : ℕ) → admit_action (trip s) actor action ≡ 0
+trip_denies_all_actions s actor action = refl
+
+-- Theorem 6: Double-Esc within window_ms always trips the kill switch.
+pub double_escape_within_window_trips : (s : KillSwitchState) (t_ms : ℕ)
+    → s.has_last_esc ≡ 1
+    → s.last_esc_ms ≤ t_ms
+    → t_ms - s.last_esc_ms ≤ s.window_ms
+    → (on_escape s t_ms).tripped ≢ 0
+double_escape_within_window_trips s t_ms has_esc le_t le_win =
+    go s.has_last_esc has_esc (compare s.last_esc_ms t_ms) refl
+      (compare (t_ms - s.last_esc_ms) s.window_ms) refl
+  where
+    go : (h : ℕ)
+        → h ≡ 1
+        → (o1 : Ordering) → compare s.last_esc_ms t_ms ≡ o1
+        → (o2 : Ordering) → compare (t_ms - s.last_esc_ms) s.window_ms ≡ o2
+        → (on_escape_step s t_ms h (within_window_of o1 o2)).tripped ≢ 0
+    go zero eq _ _ _ _ = absurd omega
+    go (suc _) _ Ordering.gt eq1 _ _ =
+        absurd (subst IsLeOrd eq1 (compare_of_le s.last_esc_ms t_ms le_t))
+    go (suc _) _ Ordering.lt _ Ordering.gt eq2 =
+        absurd (subst IsLeOrd eq2 (compare_of_le (t_ms - s.last_esc_ms) s.window_ms le_win))
+    go (suc _) _ Ordering.lt _ Ordering.lt _ = λ eq. omega
+    go (suc _) _ Ordering.lt _ Ordering.eq _ = λ eq. omega
+    go (suc _) _ Ordering.eq _ Ordering.gt eq2 =
+        absurd (subst IsLeOrd eq2 (compare_of_le (t_ms - s.last_esc_ms) s.window_ms le_win))
+    go (suc _) _ Ordering.eq _ Ordering.lt _ = λ eq. omega
+    go (suc _) _ Ordering.eq _ Ordering.eq _ = λ eq. omega
+
+-- Theorem 7: Latch monotonicity — once tripped, on_escape NEVER untrips the kill switch.
+pub on_escape_never_clears_trip :
+    (s : KillSwitchState) (t_ms : ℕ) → s.tripped ≢ 0 → (on_escape s t_ms).tripped ≢ 0
+on_escape_never_clears_trip s t_ms h =
+    go s.has_last_esc (within_window s.last_esc_ms t_ms s.window_ms)
+  where
+    go : (e w : ℕ) → (on_escape_step s t_ms e w).tripped ≢ 0
+    go zero _ = h
+    go (suc _) zero = h
+    go (suc _) (suc _) = λ eq. omega
+
+-- Theorem 8: An unauthorized reset (authorized == 0) NEVER clears a tripped kill switch.
+pub unauthorized_reset_preserves_trip :
+    (s : KillSwitchState) → s.tripped ≢ 0 → (reset s 0).tripped ≢ 0
+unauthorized_reset_preserves_trip s h = h
+
+-- Theorem 9: After an unauthorized reset on a tripped switch, every action stays denied (0).
+pub unauthorized_reset_still_denies : (s : KillSwitchState) (actor action : ℕ)
+    → s.tripped ≢ 0
+    → admit_action (reset s 0) actor action ≡ 0
+unauthorized_reset_still_denies s actor action h = tripped_denies_all_actions s actor action h
+
+-- Theorem 10: An authorized explicit reset (authorized != 0) cleanly clears trip state (tripped == 0)
+-- and clears any stale pending Esc timestamp (has_last_esc == 0).
+pub authorized_reset_clears_trip : (s : KillSwitchState) (authorized : ℕ)
+    → authorized ≢ 0
+    → ((reset s authorized).tripped ≡ 0) × ((reset s authorized).has_last_esc ≡ 0)
+authorized_reset_clears_trip s zero ne = absurd (ne refl)
+authorized_reset_clears_trip s (suc _) _ = (refl, refl)
+
+-- Theorem 11: After an authorized explicit reset, actions are admitted again (1).
+pub authorized_reset_allows_actions : (s : KillSwitchState) (authorized actor action : ℕ)
+    → authorized ≢ 0
+    → admit_action (reset s authorized) actor action ≡ 1
+authorized_reset_allows_actions s zero actor action ne = absurd (ne refl)
+authorized_reset_allows_actions s (suc _) actor action _ = refl

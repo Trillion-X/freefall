@@ -1,0 +1,10 @@
+{
+  "neutral": {"expression": "neutral", "intensity": {".": 0, "!": 0, "?": 0}},
+  "happy": {"expression": "happy", "intensity": {".": 0.7, "!": 1.0, "?": 0.8}},
+  "sad": {"expression": "sad", "intensity": {".": 0.7, "!": 0.9, "?": 0.8}},
+  "angry": {"expression": "angry", "intensity": {".": 0.6, "!": 1.0, "?": 0.8}},
+  "surprised": {"expression": "surprised", "intensity": {".": 0.6, "!": 1.0, "?": 1.0}},
+  "relaxed": {"expression": "relaxed", "intensity": {".": 0.8, "!": 0.8, "?": 0.8}},
+  "timing": {"ramp_sec": 0.35, "default_mark": "."},
+  "blink": {"expression": "blink", "first_sec": 2.0, "interval_sec": 3.4, "duration_sec": 0.14}
+}

@@ -78,7 +78,7 @@ def _closed_port():
 
 def test_no_local_whisper_server_fits_and_logs_the_detail(offline, monkeypatch, capsys):  # noqa: F811
     port = _closed_port()
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", f"http://127.0.0.1:{port}/v1")
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", f"http://127.0.0.1:{port}/v1")
     err, last_error = _listen(Config(stt="whisper-local", provider="fake:scripted", decider="local"), monkeypatch)
     assert err == {"code": "audio", "message": "No local Whisper server. See Settings.", "speech_fallback": True}
     assert len(err["message"]) <= LIMIT
@@ -99,7 +99,7 @@ def test_no_local_whisper_server_fits_and_logs_the_detail(offline, monkeypatch, 
 )
 def test_local_whisper_failures_fit(offline, monkeypatch, fake, message):  # noqa: F811
     server = FakeWhisper(**fake)
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", server.url)
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", server.url)
     try:
         err, _ = _listen(Config(stt="whisper-local", provider="fake:scripted", decider="local"), monkeypatch)
     finally:

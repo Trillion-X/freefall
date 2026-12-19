@@ -704,7 +704,7 @@ def harness_catalog_path(*, catalog_path: Path | None = None) -> Path:
     if catalog_path is not None:
         return Path(catalog_path)
     roots: list[Path] = [tools_root.root()]
-    env_reg = os.environ.get("FREEFALL_TOOL_REGISTRY")
+    env_reg = os.environ.get("XDIVE_TOOL_REGISTRY")
     if env_reg:
         roots.append(Path(env_reg) / "tools")
     for root in roots:
@@ -928,6 +928,20 @@ def _default_launcher(argv: list[str]) -> None:
     )
 
 
+def _write_launch_command(shell_command: str) -> str:
+    """Write a 0700 executable .command script so Terminal/iTerm opens it natively via LaunchServices."""
+    import tempfile
+
+    launch_dir = Path.home() / ".xdive" / "launch"
+    launch_dir.mkdir(parents=True, exist_ok=True)
+    fd, path = tempfile.mkstemp(prefix="xdive-open-", suffix=".command", dir=str(launch_dir))
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("#!/bin/zsh\n")
+        fh.write(shell_command + "\n")
+    os.chmod(path, 0o700)
+    return path
+
+
 def open_actor_in_harness(
     actor: dict[str, Any],
     harness_id: str,
@@ -990,15 +1004,8 @@ def open_actor_in_harness(
 
         if term_id == "iterm":
             if shell_command:
-                escaped = _applescript_escape(shell_command)
-                script = (
-                    'tell application "iTerm"\n'
-                    "  activate\n"
-                    "  create window with default profile\n"
-                    f'  tell current session of current window to write text "{escaped}"\n'
-                    "end tell"
-                )
-                argv = ["osascript", "-e", script]
+                cmd_file = _write_launch_command(shell_command)
+                argv = ["open", "-a", term_app_path or "iTerm", cmd_file]
             else:
                 argv = ["open", "-a", term_app_path or "iTerm"]
         elif term_id == "ghostty":
@@ -1027,9 +1034,8 @@ def open_actor_in_harness(
                 argv = ["open", "-a", term_app_path or "kitty"]
         else:
             if shell_command:
-                escaped = _applescript_escape(shell_command)
-                script = f'tell application "Terminal"\n  activate\n  do script "{escaped}"\nend tell'
-                argv = ["osascript", "-e", script]
+                cmd_file = _write_launch_command(shell_command)
+                argv = ["open", "-a", term_app_path or "Terminal", cmd_file]
             else:
                 argv = ["open", "-a", term_app_path or "Terminal"]
     elif launch_kind == "app" and harness.get("app_path"):
@@ -1041,21 +1047,14 @@ def open_actor_in_harness(
         shell_command = _build_cli_resume_command(harness, actor)
         terminal = _find_installed_terminal(dirs)
         term_id = terminal[0] if terminal is not None else "terminal"
-        escaped = _applescript_escape(shell_command)
         if term_id == "iterm":
-            script = (
-                'tell application "iTerm"\n'
-                "  activate\n"
-                "  create window with default profile\n"
-                f'  tell current session of current window to write text "{escaped}"\n'
-                "end tell"
-            )
-            argv = ["osascript", "-e", script]
+            cmd_file = _write_launch_command(shell_command)
+            argv = ["open", "-a", str(terminal[1]) if terminal is not None else "iTerm", cmd_file]
         elif term_id == "ghostty" and terminal is not None:
             argv = ["open", "-a", str(terminal[1]), "--args", "-e", "/bin/zsh", "-lc", shell_command]
         else:
-            script = f'tell application "Terminal"\n  activate\n  do script "{escaped}"\nend tell'
-            argv = ["osascript", "-e", script]
+            cmd_file = _write_launch_command(shell_command)
+            argv = ["open", "-a", str(terminal[1]) if terminal is not None else "Terminal", cmd_file]
 
     if not dry_run:
         run_fn = launcher or _default_launcher

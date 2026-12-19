@@ -1,0 +1,12 @@
+{
+  "imported_by": [
+    "Trillion-X/trillion-apps"
+  ],
+  "public": [
+    "show/CanvasView.tsx",
+    "show/GraphCanvas.tsx",
+    "show/camera-math.ts",
+    "show/use-graph-canvas.ts",
+    "show/types.ts"
+  ]
+}

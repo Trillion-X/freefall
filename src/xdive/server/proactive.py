@@ -30,7 +30,7 @@ def module_path() -> Path:
     bundled = tools_root.root() / _REL
     if bundled.exists():
         return bundled
-    reg = Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
+    reg = Path(os.environ.get("XDIVE_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
     candidate = reg / "tools" / _REL
     if candidate.exists():
         return candidate

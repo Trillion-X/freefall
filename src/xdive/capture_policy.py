@@ -32,8 +32,8 @@ _RELOADABLE_SUBMODULES = (
 
 
 def capture_tool_root(*, require_policy: bool = True) -> Path:
-    """Locate canonical tools/capture-the-screen via tools_root or FREEFALL_TOOL_REGISTRY."""
-    env_reg = os.environ.get("FREEFALL_TOOL_REGISTRY")
+    """Locate canonical tools/capture-the-screen via tools_root or XDIVE_TOOL_REGISTRY."""
+    env_reg = os.environ.get("XDIVE_TOOL_REGISTRY")
     bundled = tools_root.root() / _TOOL_NAME
     candidates: list[Path] = []
     if env_reg:

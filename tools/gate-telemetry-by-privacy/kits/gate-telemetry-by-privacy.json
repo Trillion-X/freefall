@@ -1,0 +1,38 @@
+{
+  "drafted_from": "tool:gate-telemetry-by-privacy's own row (its words, input schema, sample runs and steps) and what its sample runs answered here; read it before relying on it",
+  "start_here": "Say to your AI: \"Say whether a telemetry sink may send or keep anything about a page or event, from how private the page that was served is\", with {\"surface\":\"app\",\"path\":\"/spaces/team-plans\",\"sink\":\"page_events\"}. It runs tool:gate-telemetry-by-privacy and answers {\"class\":\"shared-with-others\",\"sinks\":[\"page_script\",\"client_health\"],\"sink\":\"page_events\",\"may_send\":false}",
+  "lists": [],
+  "no_lists_because": "It names no list of yours: it takes its input and answers, and keeps no row.",
+  "workflows": [],
+  "tools": [
+    "tool:gate-telemetry-by-privacy"
+  ],
+  "instructions": [
+    "1. Say to your AI: \"Say whether a telemetry sink may send or keep anything about a page or event, from how private the page that was served is\", and give it surface; path.",
+    "2. The AI calls do_one_thing_in_my_account at @tools with method tools:run, tool tool:gate-telemetry-by-privacy and its input (the worked example shows one).",
+    "3. Read what comes back: Give surface (site, public-page, elsewhere, app or service) and path of the served page, optionally declared (the privacy class its handler declared) and sink (page_script, page_events, client_health or server_events)."
+  ],
+  "worked_examples": [
+    {
+      "title": "May telemetry send about this page on its own sample",
+      "ask": "Say whether a telemetry sink may send or keep anything about a page or event, from how private the page that was served is",
+      "mcp": {
+        "server": "{cli}",
+        "tool": "do_one_thing_in_my_account",
+        "input": {
+          "method": "tools:run",
+          "input": {
+            "tool": "tool:gate-telemetry-by-privacy",
+            "input": {
+              "surface": "app",
+              "path": "/spaces/team-plans",
+              "sink": "page_events"
+            }
+          }
+        }
+      },
+      "given": "The input {\"surface\":\"app\",\"path\":\"/spaces/team-plans\",\"sink\":\"page_events\"}.",
+      "hands_back": "It answered {\"class\":\"shared-with-others\",\"sinks\":[\"page_script\",\"client_health\"],\"sink\":\"page_events\",\"may_send\":false}."
+    }
+  ]
+}

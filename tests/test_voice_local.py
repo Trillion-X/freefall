@@ -159,7 +159,7 @@ class FakeWhisper:
 @pytest.fixture
 def whisper(monkeypatch):
     fake = FakeWhisper()
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", fake.url)
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", fake.url)
     yield fake
     fake.close()
 
@@ -230,10 +230,10 @@ def test_local_stt_url_must_be_loopback():
 
 
 def test_cleartext_override_never_lets_local_stt_leave_the_mac(monkeypatch):
-    """FREEFALL_ALLOW_CLEARTEXT_BASE_URL relaxes the general provider URL
+    """XDIVE_ALLOW_CLEARTEXT_BASE_URL relaxes the general provider URL
     check; voice that stays on this Mac keeps its own loopback-only rule."""
-    monkeypatch.setenv("FREEFALL_ALLOW_CLEARTEXT_BASE_URL", "1")
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", "http://192.168.1.20:8178/v1")
+    monkeypatch.setenv("XDIVE_ALLOW_CLEARTEXT_BASE_URL", "1")
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", "http://192.168.1.20:8178/v1")
     cfg = Config(stt="whisper-local")
     with pytest.raises(LocalURLError, match="must listen on 127.0.0.1"):
         make_stt(cfg.stt, cfg)
@@ -242,7 +242,7 @@ def test_cleartext_override_never_lets_local_stt_leave_the_mac(monkeypatch):
 
 
 def test_run_with_a_remote_local_stt_url_exits_with_a_plain_message(tmp_path, monkeypatch):
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", "http://203.0.113.7:8178/v1")
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", "http://203.0.113.7:8178/v1")
     _fake_capture(monkeypatch)
     conf = tmp_path / "c.toml"
     conf.write_text(f'data_dir = "{tmp_path.as_posix()}"\nruns_dir = "{(tmp_path / "runs").as_posix()}"\n')
@@ -298,7 +298,7 @@ def test_local_transcription_sends_language_and_16k_audio_and_no_key(offline, wh
 def test_local_transcription_refuses_redirects(offline, monkeypatch):
     target = FakeWhisper()
     bounce = FakeWhisper(status=307, location=target.url + "/audio/transcriptions")
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", bounce.url)
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", bounce.url)
     try:
         cfg = Config(stt="whisper-local")
         with pytest.raises(LocalSpeechError, match="redirect"):
@@ -313,7 +313,7 @@ def test_local_transcription_says_what_to_do_when_no_server_runs(offline, monkey
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]  # closed again: nothing listens there
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", f"http://127.0.0.1:{port}/v1")
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", f"http://127.0.0.1:{port}/v1")
     cfg = Config(stt="whisper-local")
     with pytest.raises(LocalSpeechError, match="No local Whisper server") as exc:
         asyncio.run(make_stt(cfg.stt, cfg).transcribe(b"\0\0" * 1600, 16000))
@@ -324,7 +324,7 @@ def test_local_transcription_says_what_to_do_when_no_server_runs(offline, monkey
 
 def test_local_whisper_http_error_is_user_facing_and_scrubbed(offline, monkeypatch):
     fake = FakeWhisper(status=503, text="secret-upstream-detail")
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", fake.url)
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", fake.url)
     try:
         cfg = Config(stt="whisper-local")
         with pytest.raises(LocalSpeechError, match="Local Whisper error") as exc:
@@ -342,7 +342,7 @@ def test_no_server_message_names_only_the_loopback_host_and_port(offline, monkey
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]  # closed again: nothing listens there
     url = f"http://127.0.0.1:{port}/someone/v1?token=sk-local-0000"
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", url)
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", url)
     cfg = Config(stt="whisper-local")
     with pytest.raises(LocalSpeechError) as exc:
         asyncio.run(make_stt(cfg.stt, cfg).transcribe(b"\0\0" * 1600, 16000))
@@ -357,7 +357,7 @@ def test_redirect_message_does_not_claim_nothing_was_sent(offline, monkeypatch):
     redirect is refused."""
     target = FakeWhisper()
     bounce = FakeWhisper(status=307, location=target.url + "/audio/transcriptions")
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", bounce.url)
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", bounce.url)
     try:
         cfg = Config(stt="whisper-local")
         with pytest.raises(LocalSpeechError) as exc:
@@ -373,7 +373,7 @@ def test_redirect_message_does_not_claim_nothing_was_sent(offline, monkeypatch):
 @pytest.mark.parametrize("raw", [b"not json", b'["a list"]', b'{"text": 7}'])
 def test_unreadable_local_answer_is_a_plain_user_message(offline, monkeypatch, raw):
     fake = FakeWhisper(raw=raw)
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", fake.url)
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", fake.url)
     try:
         cfg = Config(stt="whisper-local")
         with pytest.raises(LocalSpeechError, match="^Local Whisper answer unreadable.$"):
@@ -518,6 +518,9 @@ def _fake_capture(monkeypatch):
     monkeypatch.setattr("xdive.screen.make_backend", lambda *a, **k: Backend())
     monkeypatch.setattr("xdive.screen.pick_display", lambda *a, **k: display)
     monkeypatch.setattr("xdive.screen.cursor_position", lambda: (10.0, 10.0))
+    monkeypatch.setattr("xdive.screen.backends.make_backend", lambda *a, **k: Backend())
+    monkeypatch.setattr("xdive.screen.displays.pick_display", lambda *a, **k: display)
+    monkeypatch.setattr("xdive.screen.displays.cursor_position", lambda: (10.0, 10.0))
 
 
 def test_voice_file_with_whisper_local_runs_offline(offline, whisper, tmp_path, monkeypatch, capsys):
@@ -527,7 +530,7 @@ def test_voice_file_with_whisper_local_runs_offline(offline, whisper, tmp_path, 
     whisper.text = "Open a new tab."
     script = tmp_path / "script.txt"
     script.write_text('press cmd+t\ndone "opened a new tab"\n')
-    monkeypatch.setenv("FREEFALL_FAKE_SCRIPT_FILE", str(script))
+    monkeypatch.setenv("XDIVE_FAKE_SCRIPT_FILE", str(script))
     conf = tmp_path / "c.toml"
     conf.write_text(f'data_dir = "{tmp_path.as_posix()}"\nruns_dir = "{(tmp_path / "runs").as_posix()}"\n')
     _fake_capture(monkeypatch)

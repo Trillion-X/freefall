@@ -34,7 +34,7 @@ def load_cursor_collection(path: str | os.PathLike | None = None) -> dict[str, A
 
 class AgentCursor:
     def __init__(self, binary: str | os.PathLike | None = None):
-        env_bin = os.environ.get("XDIVE_AGENT_CURSOR") or os.environ.get("FREEFALL_AGENT_CURSOR")
+        env_bin = os.environ.get("XDIVE_AGENT_CURSOR")
         self.binary = Path(binary or env_bin or DEFAULT_BINARY)
         self.proc: subprocess.Popen | None = None
 

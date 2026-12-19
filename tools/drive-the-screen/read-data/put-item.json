@@ -1,0 +1,32 @@
+{
+  "_what": "DATA for tools/drive-the-screen/read-data/put-item.mjs (screen-layer put verb). Places ANY item kind on an addressed space without hardcoding item kinds or splitting by who placed it. Every actor (person, AI, script) is recorded identically in made_by.",
+  "persistence_modes": [
+    "persistent",
+    "ephemeral",
+    "until_cleared"
+  ],
+  "default_persistence": "persistent",
+  "default_layer": "overlay",
+  "space_prefixes": [
+    "screen",
+    "window",
+    "element",
+    "canvas",
+    "frame",
+    "page",
+    "space"
+  ],
+  "limits": {
+    "item_id_max_chars": 160,
+    "space_max_chars": 240,
+    "kind_max_chars": 80,
+    "layer_max_chars": 80,
+    "made_by_max_chars": 160
+  },
+  "words": {
+    "bad_space": "space must be a non-empty addressed space (for example screen, window:<app>, canvas:<id>, frame:<id>, or page:<id>).",
+    "bad_kind": "item_kind must be a non-empty kind name.",
+    "bad_persistence": "persistence must be one of {modes}.",
+    "bad_made_by": "made_by must identify the actor placing the item."
+  }
+}

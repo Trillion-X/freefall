@@ -1,0 +1,7 @@
+{
+  "public": [
+    "read-data/heard-echo.mjs",
+    "read-data/echo-suppression.json",
+    "do-work/check-heard-echo.mjs"
+  ]
+}

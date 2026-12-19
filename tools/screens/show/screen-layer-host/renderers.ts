@@ -1,0 +1,390 @@
+// tools/screens/show/screen-layer-host/renderers.ts
+//
+// DATA-driven placed-item renderers. Resolves every item strictly through
+// keep-a-space-board's item-kinds.json descriptor table — ZERO `if (kind === ...)`
+// switches! Unknown kinds fall back cleanly to `link-card`.
+
+import { resolveItemKind } from '../../../keep-a-space-board/read-data/resolve-item-kind.mjs';
+import {
+  DEFAULT_CAMERA,
+  cameraTransformCss,
+  panCamera,
+  resetCamera,
+  zoomCameraAtPoint,
+  zoomFactorFromWheelDelta,
+} from '../../../graph-canvas/show/camera-math.ts';
+import type { CanvasCamera } from '../../../graph-canvas/show/types.ts';
+import { classifyFileContent } from '../../../show-any-file-as-itself/show/classify-file-content.ts';
+import { renderA2uiWidget } from './a2ui-renderer.ts';
+import type { PlacedItemRecord, RecipeVersionNode } from './types.ts';
+
+export interface ItemRendererContext {
+  actor: string;
+  onPatchScreen: (itemId: string, ops: unknown[], actor: string, note: string) => RecipeVersionNode;
+  onRevertScreen: (itemId: string, targetVersionId: string, actor: string) => RecipeVersionNode;
+  onImproveRequested: (itemId: string, prompt: string, headVersionId: string) => void;
+  onScreenAction: (itemId: string, action: string, detail: Record<string, unknown>) => void;
+  onNestedCameraChange?: (itemId: string, camera: CanvasCamera) => void;
+}
+
+type RendererFn = (body: HTMLElement, item: PlacedItemRecord, ctx: ItemRendererContext) => void;
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function safeHref(raw: unknown): string {
+  const s = String(raw ?? '').trim();
+  if (/^(?:https?:|mailto:|data:image\/|data:video\/|data:audio\/|data:application\/pdf|blob:|\/|\.)/i.test(s)) {
+    return s;
+  }
+  return '#';
+}
+
+/** Lightweight safe zero-dep markdown-to-HTML serializer for placed markdown items. */
+function renderSafeMarkdownHtml(source: string): string {
+  const lines = source.replace(/\r\n/g, '\n').split('\n');
+  const out: string[] = [];
+  let inCode = false;
+  let inList = false;
+
+  const formatInline = (line: string): string => {
+    let s = escapeHtml(line);
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label: string, url: string) => {
+      return `<a href="${escapeHtml(safeHref(url))}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    });
+    return s;
+  };
+
+  for (const line of lines) {
+    if (line.trim().startsWith('```')) {
+      if (inList) {
+        out.push('</ul>');
+        inList = false;
+      }
+      if (!inCode) {
+        out.push('<pre class="sl-md-code"><code>');
+        inCode = true;
+      } else {
+        out.push('</code></pre>');
+        inCode = false;
+      }
+      continue;
+    }
+    if (inCode) {
+      out.push(`${escapeHtml(line)}\n`);
+      continue;
+    }
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (inList) {
+        out.push('</ul>');
+        inList = false;
+      }
+      continue;
+    }
+    const heading = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+    if (heading) {
+      if (inList) {
+        out.push('</ul>');
+        inList = false;
+      }
+      const level = heading[1]!.length;
+      out.push(`<h${level} class="sl-md-h">${formatInline(heading[2]!)}</h${level}>`);
+      continue;
+    }
+    const bullet = /^[-*]\s+(.+)$/.exec(trimmed);
+    if (bullet) {
+      if (!inList) {
+        out.push('<ul class="sl-md-list">');
+        inList = true;
+      }
+      out.push(`<li>${formatInline(bullet[1]!)}</li>`);
+      continue;
+    }
+    if (trimmed.startsWith('> ')) {
+      out.push(`<blockquote class="sl-md-quote">${formatInline(trimmed.slice(2))}</blockquote>`);
+      continue;
+    }
+    if (inList) {
+      out.push('</ul>');
+      inList = false;
+    }
+    out.push(`<p class="sl-md-p">${formatInline(trimmed)}</p>`);
+  }
+  if (inList) out.push('</ul>');
+  if (inCode) out.push('</code></pre>');
+  return out.join('');
+}
+
+const RENDERER_TABLE: Record<string, RendererFn> = {
+  image(body, item) {
+    const src = safeHref(item.data.src ?? item.data.url ?? item.data.file ?? '');
+    const img = document.createElement('img');
+    img.className = 'sl-media-image';
+    img.src = src;
+    img.alt = String(item.data.alt ?? item.title ?? 'Image');
+    img.draggable = false;
+    body.appendChild(img);
+  },
+
+  video(body, item) {
+    const src = safeHref(item.data.src ?? item.data.url ?? item.data.file ?? '');
+    const video = document.createElement('video');
+    video.className = 'sl-media-video';
+    video.src = src;
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    if (item.data.poster) video.poster = safeHref(item.data.poster);
+    video.dataset.noDrag = 'true';
+    body.appendChild(video);
+  },
+
+  audio(body, item) {
+    const src = safeHref(item.data.src ?? item.data.url ?? item.data.file ?? '');
+    const wrap = document.createElement('div');
+    wrap.className = 'sl-media-audio-wrap';
+    const audio = document.createElement('audio');
+    audio.className = 'sl-media-audio';
+    audio.src = src;
+    audio.controls = true;
+    audio.preload = 'metadata';
+    audio.dataset.noDrag = 'true';
+    wrap.appendChild(audio);
+    body.appendChild(wrap);
+  },
+
+  pdf(body, item) {
+    const src = safeHref(item.data.src ?? item.data.url ?? item.data.file ?? '');
+    const wrap = document.createElement('div');
+    wrap.className = 'sl-media-pdf-wrap';
+    const frame = document.createElement('iframe');
+    frame.className = 'sl-media-pdf';
+    frame.src = src;
+    frame.title = String(item.title ?? 'PDF Document');
+    frame.dataset.noDrag = 'true';
+    wrap.appendChild(frame);
+    body.appendChild(wrap);
+  },
+
+  markdown(body, item) {
+    const content = String(item.data.content ?? item.data.markdown ?? item.data.text ?? '');
+    const div = document.createElement('div');
+    div.className = 'sl-md-body';
+    div.innerHTML = renderSafeMarkdownHtml(content);
+    div.dataset.noDrag = 'true';
+    body.appendChild(div);
+  },
+
+  code(body, item) {
+    const content = String(item.data.content ?? item.data.code ?? item.data.text ?? '');
+    const fileName = String(item.data.filename ?? item.title ?? '');
+    const classified = fileName ? classifyFileContent(fileName, String(item.data.mime ?? '')) : null;
+    const lang = String(item.data.language ?? classified?.language ?? 'text');
+
+    const wrap = document.createElement('div');
+    wrap.className = 'sl-code-wrap';
+    wrap.dataset.noDrag = 'true';
+
+    const bar = document.createElement('div');
+    bar.className = 'sl-code-bar';
+    const badge = document.createElement('span');
+    badge.className = 'sl-code-lang';
+    badge.textContent = lang;
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'sl-mini-btn';
+    copyBtn.textContent = 'Copy';
+    copyBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      navigator.clipboard?.writeText(content).catch(() => {});
+      copyBtn.textContent = 'Copied';
+      setTimeout(() => {
+        copyBtn.textContent = 'Copy';
+      }, 1200);
+    });
+    bar.append(badge, copyBtn);
+
+    const pre = document.createElement('pre');
+    pre.className = 'sl-code-pre';
+    const code = document.createElement('code');
+    code.textContent = content;
+    pre.appendChild(code);
+
+    wrap.append(bar, pre);
+    body.appendChild(wrap);
+  },
+
+  'note-card'(body, item) {
+    const div = document.createElement('div');
+    div.className = 'sl-note-body';
+    div.textContent = String(item.data.text ?? item.data.content ?? '');
+    div.dataset.noDrag = 'true';
+    body.appendChild(div);
+  },
+
+  'link-card'(body, item) {
+    const url = String(item.data.url ?? item.data.src ?? item.data.href ?? '');
+    const wrap = document.createElement('div');
+    wrap.className = 'sl-link-card';
+    wrap.dataset.noDrag = 'true';
+
+    let host = url;
+    try {
+      host = new URL(url).host || url;
+    } catch {
+      host = url || item.kind;
+    }
+
+    const title = document.createElement('div');
+    title.className = 'sl-link-title';
+    title.textContent = String(item.data.title ?? item.title ?? host);
+
+    const desc = document.createElement('div');
+    desc.className = 'sl-link-desc';
+    desc.textContent = String(item.data.description ?? item.data.text ?? host);
+
+    wrap.append(title, desc);
+
+    if (url) {
+      const anchor = document.createElement('a');
+      anchor.className = 'sl-link-anchor';
+      anchor.href = safeHref(url);
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      anchor.textContent = host;
+      wrap.appendChild(anchor);
+    }
+
+    body.appendChild(wrap);
+  },
+
+  'nested-board'(body, item, ctx) {
+    const initialCam: CanvasCamera = (item.data.camera as CanvasCamera | undefined) ?? { ...DEFAULT_CAMERA };
+    let nestedCam: CanvasCamera = { ...initialCam };
+
+    const stage = document.createElement('div');
+    stage.className = 'sl-nested-board';
+    stage.dataset.noDrag = 'true';
+
+    const world = document.createElement('div');
+    world.className = 'sl-nested-world';
+    const applyCam = () => {
+      world.style.transform = cameraTransformCss(nestedCam);
+      zoomPill.textContent = `${Math.round(nestedCam.zoom * 100)}%`;
+      item.data.camera = { ...nestedCam };
+      ctx.onNestedCameraChange?.(item.id, nestedCam);
+    };
+
+    const controls = document.createElement('div');
+    controls.className = 'sl-nested-controls';
+    const zoomPill = document.createElement('span');
+    zoomPill.className = 'sl-nested-zoom';
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'sl-mini-btn';
+    resetBtn.textContent = '1:1';
+    resetBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      nestedCam = resetCamera();
+      applyCam();
+    });
+    controls.append(zoomPill, resetBtn);
+
+    const childItems = Array.isArray(item.data.items) ? (item.data.items as PlacedItemRecord[]) : [];
+    for (const child of childItems) {
+      const node = document.createElement('div');
+      node.className = 'sl-nested-item';
+      node.style.left = `${child.x ?? 16}px`;
+      node.style.top = `${child.y ?? 16}px`;
+      node.style.width = `${child.width ?? 220}px`;
+      node.style.height = `${child.height ?? 140}px`;
+      const childBody = document.createElement('div');
+      childBody.className = 'sl-nested-item-body';
+      renderPlacedItemContent(childBody, child, ctx);
+      node.appendChild(childBody);
+      world.appendChild(node);
+    }
+
+    stage.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = stage.getBoundingClientRect();
+        if (e.ctrlKey || e.metaKey) {
+          nestedCam = zoomCameraAtPoint(
+            nestedCam,
+            zoomFactorFromWheelDelta(e.deltaY),
+            e.clientX - rect.left,
+            e.clientY - rect.top,
+          );
+        } else {
+          nestedCam = panCamera(nestedCam, -e.deltaX, -e.deltaY);
+        }
+        applyCam();
+      },
+      { passive: false },
+    );
+
+    let panStart: { x: number; y: number } | null = null;
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.target !== stage && e.target !== world) return;
+      e.stopPropagation();
+      panStart = { x: e.clientX, y: e.clientY };
+      stage.setPointerCapture?.(e.pointerId);
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (!panStart) return;
+      e.stopPropagation();
+      nestedCam = panCamera(nestedCam, e.clientX - panStart.x, e.clientY - panStart.y);
+      panStart = { x: e.clientX, y: e.clientY };
+      applyCam();
+    });
+    stage.addEventListener('pointerup', () => {
+      panStart = null;
+    });
+
+    stage.append(world, controls);
+    applyCam();
+    body.appendChild(stage);
+  },
+
+  'a2ui-screen'(body, item, ctx) {
+    renderA2uiWidget(body, {
+      item,
+      actor: ctx.actor,
+      onPatch: ctx.onPatchScreen,
+      onRevert: ctx.onRevertScreen,
+      onImproveRequested: ctx.onImproveRequested,
+      onAction: ctx.onScreenAction,
+    });
+  },
+};
+
+/**
+ * Render one placed item strictly by looking up its DATA descriptor via
+ * `keep-a-space-board/read-data/resolve-item-kind.mjs`.
+ */
+export function renderPlacedItemContent(
+  body: HTMLElement,
+  item: PlacedItemRecord,
+  ctx: ItemRendererContext,
+): { rendererOwner: string; renderer: string } {
+  const descriptor = resolveItemKind(item.kind);
+  const rendererFn = RENDERER_TABLE[descriptor.renderer] ?? RENDERER_TABLE['link-card']!;
+  body.innerHTML = '';
+  rendererFn(body, item, ctx);
+  return {
+    rendererOwner: descriptor.renderer_owner,
+    renderer: descriptor.renderer,
+  };
+}

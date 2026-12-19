@@ -1,0 +1,11 @@
+{
+  "public": [
+    "src/put-sizes-on-board.ts",
+    "read-data/item-kinds.json",
+    "read-data/resolve-item-kind.mjs",
+    "do-work/board_store.py"
+  ],
+  "imported_by": [
+    "Trillion-X/trillion"
+  ]
+}

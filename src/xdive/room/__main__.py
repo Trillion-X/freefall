@@ -5,7 +5,7 @@ serve    serves the room on 127.0.0.1 (default port 8768) with the comment box.
 comment  keeps TEXT as the person's comment on the live edit (a conversation row with how=comment).
 steps    prints the day's step rows as JSON lines.
 ask      prints the answer about the newest step from the step rows, and the point the cursor goes to.
-data_dir is FREEFALL_DATA_DIR, else ~/.xdive.
+data_dir is XDIVE_DATA_DIR, else ~/.xdive.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     ask = sub.add_parser("ask")
     ask.add_argument("question")
     args = parser.parse_args(argv)
-    data_dir = Path(os.environ.get("FREEFALL_DATA_DIR") or Path.home() / ".xdive").expanduser()
+    data_dir = Path(os.environ.get("XDIVE_DATA_DIR") or Path.home() / ".xdive").expanduser()
     if args.cmd == "render":
         print(render(data_dir))
     elif args.cmd == "serve":

@@ -1,0 +1,64 @@
+{
+  "mark": "[redacted]",
+  "min_secret_len": 8,
+  "max_scan": 65536,
+  "secret_suffixes": ["_API_KEY", "_KEY", "_TOKEN", "_SECRET"],
+  "auth_schemes": [
+    "Token",
+    "ApiKey",
+    "API-Key",
+    "OAuth",
+    "Digest",
+    "Negotiate",
+    "Hawk",
+    "Mutual",
+    "HOBA",
+    "MAC",
+    "HMAC",
+    "AWS4-HMAC-SHA256",
+    "SCRAM-SHA-[0-9]+"
+  ],
+  "query_params": [
+    "key",
+    "api[_-]?key",
+    "apikey",
+    "access[_-]?token",
+    "token",
+    "secret",
+    "sig",
+    "signature",
+    "x-amz-signature",
+    "x-amz-security-token",
+    "x-amz-credential",
+    "x-goog-signature",
+    "x-goog-credential"
+  ],
+  "header_keys": [
+    "x-goog-api-key",
+    "x-api-key",
+    "api[_-]?key",
+    "access[_-]?token",
+    "authorization"
+  ],
+  "assignment_keys": [
+    "signature",
+    "accountkey",
+    "sharedaccesskey",
+    "sharedaccesssignature"
+  ],
+  "token_patterns": [
+    "\\bsk-[A-Za-z0-9_\\-]{8,}",
+    "\\bxox[abposr]-[A-Za-z0-9\\-]{8,}",
+    "\\bvck_[A-Za-z0-9_\\-]{16,}",
+    "\\bAIza[0-9A-Za-z_\\-]{30,}",
+    "\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]{4,}"
+  ],
+  "support_id_prefixes": ["req_", "gen-"],
+  "id_labels": [
+    "request[\\s_-]?id",
+    "cf[\\s_-]?ray",
+    "trace[\\s_-]?id",
+    "trace",
+    "correlation[\\s_-]?id"
+  ]
+}

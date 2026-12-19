@@ -1,0 +1,4 @@
+{
+  "name": "space_layer_acl_proofs",
+  "native-extensions": ["nat"]
+}

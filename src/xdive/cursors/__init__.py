@@ -1,4 +1,4 @@
-"""Freefall's glue for the cursor & pointer tool: the tool is tools/share-cursors-between-people-and-computers
+"""xdive's glue for the cursor & pointer tool: the tool is tools/share-cursors-between-people-and-computers
 (a copy of the registry tool; its code lives in the registry, and this copy is kept in step by
 tool:offer-changes-between-a-copied-tool-and-its-source).
 
@@ -22,7 +22,7 @@ _TOOL_NAME = "share-cursors-between-people-and-computers"
 
 def _resolve_do_work() -> Path:
     candidates: list[Path] = []
-    env_reg = os.environ.get("FREEFALL_TOOL_REGISTRY")
+    env_reg = os.environ.get("XDIVE_TOOL_REGISTRY")
     if env_reg:
         candidates.append(Path(env_reg) / "tools" / _TOOL_NAME / "do-work")
     candidates.append(root() / _TOOL_NAME / "do-work")
@@ -65,8 +65,8 @@ def pointer_url(spec: str, cfg: Config) -> str:
         spec,
         default_url=cfg.dexter_url,
         allow_cleartext=cfg.dexter_allow_cleartext,
-        url_env_hint="FREEFALL_DEXTER_URL",
-        cleartext_env_hint="FREEFALL_DEXTER_ALLOW_CLEARTEXT",
+        url_env_hint="XDIVE_DEXTER_URL",
+        cleartext_env_hint="XDIVE_DEXTER_ALLOW_CLEARTEXT",
     )
 
 
@@ -97,9 +97,9 @@ def get_pointer(spec: str, cfg: Config) -> Pointer | None:
         max_seconds=cfg.pointer_max_seconds,
         max_presses=cfg.pointer_max_presses,
         guard=guard_for(cfg),
-        package_version=f"freefall-{__version__}",
-        url_env_hint="FREEFALL_DEXTER_URL",
-        cleartext_env_hint="FREEFALL_DEXTER_ALLOW_CLEARTEXT",
+        package_version=f"xdive-{__version__}",
+        url_env_hint="XDIVE_DEXTER_URL",
+        cleartext_env_hint="XDIVE_DEXTER_ALLOW_CLEARTEXT",
     )
 
 

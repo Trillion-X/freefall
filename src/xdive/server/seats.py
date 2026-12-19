@@ -1,31 +1,45 @@
-"""Seats: each AI seat keeps a person-style name and a voice.
+"""Thin glue wiring canonical unlimited dynamic seats from tools/give-each-ai-a-name-and-voice.
 
-A seat is one chat or session an AI resumes (the listener's chat ids, or its
-client name when it has none). A seat keeps its name and voice when its session
-resumes. A new seat gets the next free name and a voice that matches the name's
-sex and no other seat holds. The names are the person's own list (a JSON file in
-the Freefall config folder, never in this repository); the voices are the voice
-server's list.
+Reads optional user favorite names from `~/.xdive/seat-names.json` (falling back to unlimited
+deterministic phonetic call-names with zero ceiling — never crashes at 6 seats, never pronounces
+hex IDs). Includes a read-only one-time migration helper from legacy seat-names.json when present.
 """
+
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
+import shutil
 import sys
 import threading
 import urllib.request
 from pathlib import Path
 
-from .. import tools_root
+from .._budag import load_tool_file
 
-NAMES_PATH = Path(os.path.expanduser("~/.config/freefall/seat-names.json"))
-SEATS_PATH = Path(os.path.expanduser("~/.config/freefall/seats.json"))
+NAMES_PATH = Path(os.path.expanduser("~/.xdive/seat-names.json"))
+SEATS_PATH = Path(os.path.expanduser("~/.xdive/seats.json"))
+_LEGACY_NAMES_PATH = Path(os.path.expanduser("~/.config/freefall/seat-names.json"))
+
+
+def _migrate_legacy_names(target: Path) -> None:
+    if not target.exists() and _LEGACY_NAMES_PATH.is_file():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(_LEGACY_NAMES_PATH, target)
 
 
 def load_names(path: Path = NAMES_PATH) -> list[dict]:
-    data = json.loads(Path(path).read_text())
-    return [{"name": str(n["name"]).strip(), "sex": n.get("sex")} for n in data["names"] if str(n.get("name", "")).strip()]
+    p = Path(path)
+    if p == NAMES_PATH:
+        _migrate_legacy_names(p)
+    if not p.is_file():
+        return []
+    data = json.loads(p.read_text(encoding="utf-8"))
+    return [
+        {"name": str(n["name"]).strip(), "sex": n.get("sex")}
+        for n in (data.get("names") or [])
+        if isinstance(n, dict) and str(n.get("name", "")).strip()
+    ]
 
 
 def load_voices(base_url: str) -> list[dict]:
@@ -35,39 +49,41 @@ def load_voices(base_url: str) -> list[dict]:
 
 
 def _seats_program():
-    path = tools_root.root() / "give-each-ai-a-name-and-voice" / "do-work" / "seats.py"
-    spec = importlib.util.spec_from_file_location("freefall_tool_seats", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_tool_file(
+        "give-each-ai-a-name-and-voice",
+        "do-work/seats.py",
+        module_name="xdive_tool_seats",
+    )
 
 
-def Seats(store: Path, names: list[dict], voices: list[dict]):
-    """The seat pick, from the tool give-each-ai-a-name-and-voice."""
-    return _seats_program().Seats(store, names, voices)
+def Seats(store: Path, names: list[dict] | None = None, voices: list[dict] | None = None):
+    """Unlimited dynamic seat assigner from `tools/give-each-ai-a-name-and-voice`."""
+    return _seats_program().Seats(store, names or [], voices or [])
 
 
 def from_config(base_url: str, names_path: Path = NAMES_PATH, store: Path = SEATS_PATH):
-    """Seats for this Freefall, or None when the names list or the voice server is not there."""
-    if not Path(names_path).exists():
-        return None
+    """Seats for xdive (works even with empty favorite names via dynamic phonetic grammar)."""
     try:
         voices = load_voices(base_url)
-    except Exception as exc:  # the voice server is not up yet: the default voice speaks until a restart
-        print(f"[freefall] seats off: the voice list at {base_url} did not load ({exc})", file=sys.stderr, flush=True)
+    except Exception as exc:
+        print(f"[xdive] seats off: the voice list at {base_url} did not load ({exc})", file=sys.stderr, flush=True)
         return None
     return Seats(store, load_names(names_path), voices) if voices else None
 
 
 def greet(base_url: str, name: str, voice: str) -> None:
-    """Say "<name> here." in the seat's voice, on a thread: a new seat's first line never waits for the call."""
+    """Say '<name> here.' in the seat's voice on a daemon thread."""
     body = json.dumps({"input": f"{name} here.", "voice": voice}).encode()
 
     def run() -> None:
-        request = urllib.request.Request(base_url.rstrip("/") + "/audio/say", data=body, headers={"Content-Type": "application/json"})
+        request = urllib.request.Request(
+            base_url.rstrip("/") + "/audio/say",
+            data=body,
+            headers={"Content-Type": "application/json"},
+        )
         try:
             urllib.request.urlopen(request, timeout=300).read()
-        except Exception as exc:  # the line is not spoken; the seat keeps its name
-            print(f"[freefall] seat greeting not spoken: {exc}", file=sys.stderr, flush=True)
+        except Exception as exc:
+            print(f"[xdive] seat greeting not spoken: {exc}", file=sys.stderr, flush=True)
 
     threading.Thread(target=run, daemon=True).start()

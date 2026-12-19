@@ -1,0 +1,17 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb, leb, ltb
+from std.Bool use cond, ◌&&◌, ◌||◌
+
+abbrev pub GRANT_WRITE : ℕ
+GRANT_WRITE = 2
+
+abbrev pub GRANT_OWNER : ℕ
+GRANT_OWNER = 3
+
+abbrev pub can_write_spec : ℕ → ℕ → ℕ → ℕ → ℕ
+can_write_spec caller layer_owner grant_active grant_level =
+    cond
+      (ltb 0 caller
+       && (eqb caller layer_owner
+           || (eqb grant_active 1 && leb GRANT_WRITE grant_level && leb grant_level GRANT_OWNER)))
+      1 0

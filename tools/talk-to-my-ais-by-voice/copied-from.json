@@ -1,0 +1,11 @@
+{
+  "copied_from": {
+    "repository": "https://github.com/Trillion-X/trillion-workshop.git",
+    "path": "tools/talk-to-my-ais-by-voice",
+    "commit": "37e100458587a9400314dfce95cdfeab4518e13e"
+  },
+  "landed_by": "plan V40 (coordinator, Dec 17 2026 11:50 PM CST)",
+  "edits_after_copy": [
+    "read-data/talk.json: actor_rows block (Claude row); actors.argv unchanged []"
+  ]
+}

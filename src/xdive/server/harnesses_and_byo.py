@@ -34,7 +34,7 @@ def _node() -> str:
 
 
 def _registry_tools_dir() -> Path:
-    reg = Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
+    reg = Path(os.environ.get("XDIVE_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
     return reg / "tools"
 
 
@@ -110,7 +110,7 @@ def remove_custom_model(store: dict | list | None, model_id: str) -> dict:
 
 
 def default_byo_models_path() -> Path:
-    override = os.environ.get("FREEFALL_BYO_MODELS_FILE")
+    override = os.environ.get("XDIVE_BYO_MODELS_FILE")
     return Path(override) if override else Path.home() / ".xdive" / "byo-models.json"
 
 

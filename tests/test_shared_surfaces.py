@@ -75,7 +75,7 @@ def test_missing_canonical_surface_tool_fails_closed(tmp_path: Path, monkeypatch
     empty_reg = tmp_path / "empty-registry"
     empty_reg.mkdir()
     monkeypatch.setattr(tools_root, "root", lambda: empty_tools)
-    monkeypatch.setenv("FREEFALL_TOOL_REGISTRY", str(empty_reg))
+    monkeypatch.setenv("XDIVE_TOOL_REGISTRY", str(empty_reg))
 
     with pytest.raises(FileNotFoundError, match="share-live-screens-and-surfaces"):
         shared_surfaces.surface_tool_root()

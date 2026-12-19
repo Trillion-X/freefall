@@ -77,7 +77,7 @@ def test_only_named_hosted_keeps_unnamed_jobs_on_this_computer(env, capsys):
 
 
 def test_only_named_hosted_keeps_what_the_user_named(env):
-    env.setenv("FREEFALL_DECIDER", "structured:anthropic:claude-haiku-5")
+    env.setenv("XDIVE_DECIDER", "structured:anthropic:claude-haiku-5")
     cfg = serve_config(env, "--only-named-hosted", "--stt", HOSTED_STT)
     assert (cfg.decider, cfg.stt) == ("structured:anthropic:claude-haiku-5", HOSTED_STT)
     assert cfg.kept_local == []
@@ -98,7 +98,7 @@ def test_the_apps_brain_without_an_openai_key_reports_no_openai_job(env, capsys)
     env.delenv("OPENAI_API_KEY")
     env.delenv("ANTHROPIC_API_KEY")
     env.setenv("OPENROUTER_API_KEY", "sk-or-test-not-real")
-    env.setenv("FREEFALL_APP_KEYS", "OPENROUTER_API_KEY")
+    env.setenv("XDIVE_APP_KEYS", "OPENROUTER_API_KEY")
     seen = {}
 
     async def fake_serve(host, port, cfg):
@@ -168,10 +168,10 @@ def test_session_created_reports_speech_to_text():
 
 
 def test_missing_key_points_the_apps_brain_at_settings(monkeypatch):
-    monkeypatch.delenv("FREEFALL_APP_KEYS", raising=False)
+    monkeypatch.delenv("XDIVE_APP_KEYS", raising=False)
     by_hand = str(MissingKey("anthropic", "ANTHROPIC_API_KEY"))
     assert by_hand == "No key for Anthropic. Add it in Settings > Models, or export ANTHROPIC_API_KEY=<your key>."
-    monkeypatch.setenv("FREEFALL_APP_KEYS", "")  # the app started this brain, with no key saved
+    monkeypatch.setenv("XDIVE_APP_KEYS", "")  # the app started this brain, with no key saved
     from_app = str(MissingKey("anthropic", "ANTHROPIC_API_KEY"))
     assert from_app == "No key for Anthropic. Paste it in Settings > Models."
     assert "ANTHROPIC_API_KEY" not in from_app

@@ -44,7 +44,7 @@ def test_defaults_are_hosted():
 @pytest.mark.parametrize("provider", ["ollama:qwen3-vl:8b", "lmstudio:m", "vllm:m", "openai-compatible:m"])
 def test_a_local_planner_keeps_the_safety_check_and_voice_local(env, provider):
     if provider.startswith("openai-compatible"):
-        env.setenv("FREEFALL_OPENAI_COMPATIBLE_BASE_URL", "http://127.0.0.1:9000/v1")
+        env.setenv("XDIVE_OPENAI_COMPATIBLE_BASE_URL", "http://127.0.0.1:9000/v1")
     cfg = load_config(overrides={"provider": provider})
     assert cfg.decider == "local"
     assert cfg.stt == "off"
@@ -59,8 +59,8 @@ def test_a_hosted_planner_changes_nothing(env):
 
 
 def test_ollama_on_another_host_is_not_local(env):
-    env.setenv("FREEFALL_ALLOW_CLEARTEXT_BASE_URL", "1")
-    env.setenv("FREEFALL_OLLAMA_BASE_URL", "http://gpu-box.lan:11434/v1")
+    env.setenv("XDIVE_ALLOW_CLEARTEXT_BASE_URL", "1")
+    env.setenv("XDIVE_OLLAMA_BASE_URL", "http://gpu-box.lan:11434/v1")
     cfg = load_config(overrides={"provider": "ollama:m"})
     assert (cfg.decider, cfg.stt, cfg.kept_local) == (HOSTED_DECIDER, HOSTED_STT, [])
 
@@ -71,7 +71,7 @@ def test_a_flag_names_the_job(env):
 
 
 def test_a_variable_names_the_job(env):
-    env.setenv("FREEFALL_DECIDER", "anthropic:claude-haiku-5-5")
+    env.setenv("XDIVE_DECIDER", "anthropic:claude-haiku-5-5")
     cfg = load_config(overrides={"provider": "ollama:m"})
     assert cfg.decider == "anthropic:claude-haiku-5-5"
     assert cfg.stt == "off"
@@ -87,7 +87,7 @@ def test_the_user_config_names_the_job(env, tmp_path):
 
 
 def test_a_cloned_repo_config_cannot_name_a_hosted_job(env, tmp_path, capsys):
-    # ./freefall.toml may not pick the decider or stt (CWD_CONFIG_UNTRUSTED),
+    # ./xdive.toml may not pick the decider or stt (CWD_CONFIG_UNTRUSTED),
     # so it does not count as the user naming them either.
     (tmp_path / "xdive.toml").write_text(f'decider = "{HOSTED_DECIDER}"\nstt = "{HOSTED_STT}"\n')
     env.setattr(config_mod, "CONFIG_PATHS", [tmp_path / "none.toml", config_mod.CWD_CONFIG])
@@ -100,8 +100,8 @@ def test_named_and_kept_local_cannot_be_set_from_outside(env, tmp_path):
     user = tmp_path / "user.toml"
     user.write_text('named = ["decider", "stt"]\nkept_local = ["x"]\n')
     env.setattr(config_mod, "CONFIG_PATHS", [user])
-    env.setenv("FREEFALL_NAMED", "decider,stt")
-    env.setenv("FREEFALL_KEPT_LOCAL", "x")
+    env.setenv("XDIVE_NAMED", "decider,stt")
+    env.setenv("XDIVE_KEPT_LOCAL", "x")
     cfg = load_config(overrides={"provider": "ollama:m"})
     assert "decider" not in cfg.named and "stt" not in cfg.named
     assert (cfg.decider, cfg.stt) == ("local", "off")

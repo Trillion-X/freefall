@@ -12,7 +12,7 @@ from pathlib import Path
 
 import xdive
 
-SRC = Path(freefall.__file__).resolve().parent
+SRC = Path(xdive.__file__).resolve().parent
 # Files (relative to the package) allowed to keep a wait_for on purpose, with
 # why. Keep it empty: a new entry needs a reason it can never be cancelled.
 ALLOWED: dict[str, str] = {}

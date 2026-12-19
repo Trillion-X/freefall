@@ -1,0 +1,17 @@
+{
+  "name": "show-an-ai-as-a-living-face",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Renders a VRM avatar of any style row, driven by emotion and lip-sync timelines.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "3.6.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "puppeteer": "25.19.0"
+  }
+}

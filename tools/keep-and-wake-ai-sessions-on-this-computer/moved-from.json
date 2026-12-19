@@ -1,0 +1,3279 @@
+{
+  "about": "Files moved here byte for byte from another code tree by tools/move-code-between-trees: each names its source path and commit, the identity of its source bytes and of its bytes here. Only import paths and the listed calls differ.",
+  "source": "Trillion-X/trillion",
+  "package": "trillion-workshop",
+  "calls": [
+    {
+      "id": "canonical-from-decision-records",
+      "files": [
+        "tools/keep-and-wake-ai-sessions-on-this-computer/src/messages.mjs"
+      ],
+      "find": "import { canonical } from './decision-store.mjs';",
+      "replace": "import { canonical } from '../../decide-with-a-method/read-data/decision-records.mjs';",
+      "means": "The same canonical JSON (decision-store.mjs held a copy of decision-records.mjs canonical, which it imports itself), from the module that has no record engine behind it, so a tool row that keeps messages over the records door (tools/conversations tool:import-my-conversations-from-a-source) can pack messages.mjs without the engine."
+    },
+    {
+      "id": "made-up-owner-name",
+      "means": "This repository is public and holds made-up data only: a real person's first name used as a test's sample owner becomes a made-up one. Nothing else in the file changes.",
+      "find": "'Avery'",
+      "replace": "'Sam Example'"
+    },
+    {
+      "id": "made-up-owner-name-in-notes",
+      "means": "This repository is public and holds made-up data only: a real person's first name in a test's note about whose store a measure came from becomes a made-up one. Nothing else in the file changes.",
+      "find": "Avery's",
+      "replace": "Sam Example's"
+    },
+    {
+      "id": "the-workshop-checkout-is-the-runtime",
+      "means": "The test reaches a tool file through the Workshop checkout it sits in, not through an installed copy the Mac app verified."
+    },
+    {
+      "id": "three-stale-producer-tests-are-not-moved",
+      "means": "The three tests of the locked producer transport assert the old executions path /mcp/api/executions and old acknowledgement shapes; the producer now posts to /mcp and they fail against it, so they are not moved."
+    },
+    {
+      "id": "the-loader-test-stays-in-apps",
+      "means": "The one test that resolves the receipt closure through the Mac app loader and macos/computer-reader.json stays in trillion-apps."
+    },
+    {
+      "id": "the-address-test-moves",
+      "means": "The test that the bridge refuses a clear-text network address reads no app file and runs beside the bridge."
+    },
+    {
+      "id": "the-declaration-tests-stay-in-apps",
+      "means": "The tests built on the app declaration macos/computer-reader.json stay in trillion-apps."
+    }
+  ],
+  "files": [
+    {
+      "from": "test/availability-link-eeaf-store.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/booking-slots-and-invitations/test/availability-link-eeaf-store.test.mjs",
+      "source_identity": "1f:9bd5dd8d24efd0e393c0601617747bd2d7472da25861657e55b40603a888b530",
+      "identity_at_move": "1f:766b37696d2176fb45b5ac9b4f36630df9aef5d0f82823b01894dd324cc69446",
+      "byte_copy_commit": "dd977484b2e0ea8acdd20550774c5456a2e5f10f"
+    },
+    {
+      "from": "harness/README.md",
+      "commit": "5dc302be373027de2185edcf1d6137fd4cca3552",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/from-an-older-version/harness/README.md",
+      "source_identity": "1f:52faa191032c548107a3da6e2b4aade94482efb31a0fbe0566a5d8417afe7e1e",
+      "identity": "1f:52faa191032c548107a3da6e2b4aade94482efb31a0fbe0566a5d8417afe7e1e"
+    },
+    {
+      "from": "records/workshop-chrome-web-store-tool-records.json",
+      "commit": "5dc302be373027de2185edcf1d6137fd4cca3552",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/from-an-older-version/records/workshop-chrome-web-store-tool-records.json",
+      "source_identity": "1f:912a5f7c2f23b4e7730e1714bec5bee44f697825eb1a1441701d4a8c8325f0f0",
+      "identity": "1f:912a5f7c2f23b4e7730e1714bec5bee44f697825eb1a1441701d4a8c8325f0f0"
+    },
+    {
+      "from": "records/workshop-harness-setup-tool-records.json",
+      "commit": "5dc302be373027de2185edcf1d6137fd4cca3552",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/from-an-older-version/records/workshop-harness-setup-tool-records.json",
+      "source_identity": "1f:09319a93a5a5926678d79d2ddc438f827181c8ce620c270f19e3a2869ab7116b",
+      "identity": "1f:09319a93a5a5926678d79d2ddc438f827181c8ce620c270f19e3a2869ab7116b"
+    },
+    {
+      "from": "harness/account-key.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/account-key.json",
+      "source_identity": "1f:b9a71444f2ca87428cff931cb857a31c5f9bb79ae872bde93e92a4a516a003be",
+      "identity": "1f:b9a71444f2ca87428cff931cb857a31c5f9bb79ae872bde93e92a4a516a003be"
+    },
+    {
+      "from": "harness/account-key.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/account-key.mjs",
+      "source_identity": "1f:5af583fa617d77501d99b4f821a34525d7370f765da6b7407a3f06d79adbb69b",
+      "identity": "1f:5af583fa617d77501d99b4f821a34525d7370f765da6b7407a3f06d79adbb69b"
+    },
+    {
+      "from": "harness/agent-receiver.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/agent-receiver.mjs",
+      "source_identity": "1f:820dac3b033e0ac67e6ef69320904aac9d814aa89d6f81466d6c58ad4c9f4ea0",
+      "identity": "1f:820dac3b033e0ac67e6ef69320904aac9d814aa89d6f81466d6c58ad4c9f4ea0"
+    },
+    {
+      "from": "harness/ask-the-account-first.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/ask-the-account-first.json",
+      "source_identity": "1f:e6ff32736a4210487683ca1d8c7b141ba591da665d5b77a703cf32ae95a4451c",
+      "identity": "1f:e6ff32736a4210487683ca1d8c7b141ba591da665d5b77a703cf32ae95a4451c"
+    },
+    {
+      "from": "harness/ask-the-account-first.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/ask-the-account-first.mjs",
+      "source_identity": "1f:c4b9348e0992989bc8aa22b9564be7ca8d7a28f157fa5a9446fbf4bbb86ad1fc",
+      "identity": "1f:c4b9348e0992989bc8aa22b9564be7ca8d7a28f157fa5a9446fbf4bbb86ad1fc"
+    },
+    {
+      "from": "harness/chosen-ai.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/chosen-ai.mjs",
+      "source_identity": "1f:1c78283961b551cc83a0ea82678f57bec9a551006e5afddcc98fb6753881ac5c",
+      "identity": "1f:1c78283961b551cc83a0ea82678f57bec9a551006e5afddcc98fb6753881ac5c"
+    },
+    {
+      "from": "harness/claude-with-work-channel.sh",
+      "commit": "5dc302be373027de2185edcf1d6137fd4cca3552",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/claude-with-work-channel.sh",
+      "source_identity": "1f:38fad3f3511882f5dc317702f46afdf961482e2e5dabc800c82cd1819438c59f",
+      "identity": "1f:38fad3f3511882f5dc317702f46afdf961482e2e5dabc800c82cd1819438c59f"
+    },
+    {
+      "from": "harness/config-file.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/config-file.mjs",
+      "source_identity": "1f:4edf1c2c3acaa57c25f56974b5bcf1693659001e258d48100af5ac8668418fae",
+      "identity": "1f:4edf1c2c3acaa57c25f56974b5bcf1693659001e258d48100af5ac8668418fae"
+    },
+    {
+      "from": "harness/decide-before-building.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/decide-before-building.json",
+      "source_identity": "1f:26dce89ba2c1248a5f1de35401dc3b05a9105cf3d879f1b2fcea2b009d7eb272",
+      "identity": "1f:26dce89ba2c1248a5f1de35401dc3b05a9105cf3d879f1b2fcea2b009d7eb272"
+    },
+    {
+      "from": "harness/decide-before-building.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/decide-before-building.mjs",
+      "source_identity": "1f:c335149091fdb25555dd7af764bae5037f90c9a6f2f1aa6f193a43619b0d5242",
+      "identity": "1f:c335149091fdb25555dd7af764bae5037f90c9a6f2f1aa6f193a43619b0d5242"
+    },
+    {
+      "from": "harness/decisions-since.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/decisions-since.json",
+      "source_identity": "1f:2f33daeb841340b97bf825fa908dd238bf7a9ff527ae8081fabdb1846304dbd2",
+      "identity": "1f:2f33daeb841340b97bf825fa908dd238bf7a9ff527ae8081fabdb1846304dbd2"
+    },
+    {
+      "from": "harness/decisions-since.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/decisions-since.mjs",
+      "source_identity": "1f:209dcd0d0c189d2eb1eb79a49eac18201cf3ff59fd4f8ae5667b22cfde378ce1",
+      "identity": "1f:209dcd0d0c189d2eb1eb79a49eac18201cf3ff59fd4f8ae5667b22cfde378ce1"
+    },
+    {
+      "from": "harness/hook-run-receipt.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/hook-run-receipt.mjs",
+      "source_identity": "1f:97eda86326a78ec5ed6a052905abe8b24abd86ec445cf08e3772fe18921144dc",
+      "identity": "1f:97eda86326a78ec5ed6a052905abe8b24abd86ec445cf08e3772fe18921144dc"
+    },
+    {
+      "from": "harness/keep-web-chats.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/keep-web-chats.json",
+      "source_identity": "1f:a995d82f82bd9092a961e5aa566f679f9c05512c02add1ab1c173177bea3d607",
+      "identity": "1f:a995d82f82bd9092a961e5aa566f679f9c05512c02add1ab1c173177bea3d607"
+    },
+    {
+      "from": "harness/keep-web-chats.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/keep-web-chats.mjs",
+      "source_identity": "1f:5f20a06cc2a8244849dae59840c1699e49614e0b8b57331d9f7a02450c224816",
+      "identity": "1f:5f20a06cc2a8244849dae59840c1699e49614e0b8b57331d9f7a02450c224816"
+    },
+    {
+      "from": "harness/keep-written-files.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/keep-written-files.json",
+      "source_identity": "1f:e4397585f7bf6e2db8fe5ea1eeeb8471ceb22c685d8a42fcf044293894d98300",
+      "identity": "1f:e4397585f7bf6e2db8fe5ea1eeeb8471ceb22c685d8a42fcf044293894d98300"
+    },
+    {
+      "from": "harness/keep-written-files.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/keep-written-files.mjs",
+      "source_identity": "1f:b07d54479c3478aa0470df0bdf516d74c8a26a589b2fb0ea3d867643faa3c5f7",
+      "identity": "1f:b07d54479c3478aa0470df0bdf516d74c8a26a589b2fb0ea3d867643faa3c5f7"
+    },
+    {
+      "from": "harness/keychain-mcp-bridge.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/keychain-mcp-bridge.mjs",
+      "source_identity": "1f:891d9c88c88e9c395dca3499cd42cbd296b86ac79cedc7244e5ab1ddfaeba863",
+      "identity": "1f:891d9c88c88e9c395dca3499cd42cbd296b86ac79cedc7244e5ab1ddfaeba863"
+    },
+    {
+      "from": "harness/local-door.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/local-door.mjs",
+      "source_identity": "1f:a38081aac01b522a4d035fc191a464b9a0d87339226bb9b889768bfa3a2c2fde",
+      "identity": "1f:a38081aac01b522a4d035fc191a464b9a0d87339226bb9b889768bfa3a2c2fde"
+    },
+    {
+      "from": "harness/mcp-registration.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/mcp-registration.mjs",
+      "source_identity": "1f:6f06123fd95a1eab132de7faa5ff33e20c64acdace8407e139bb057fdbb8d7b0",
+      "identity": "1f:6f06123fd95a1eab132de7faa5ff33e20c64acdace8407e139bb057fdbb8d7b0"
+    },
+    {
+      "from": "harness/queue-codex-handoff.mjs",
+      "commit": "5dc302be373027de2185edcf1d6137fd4cca3552",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/queue-codex-handoff.mjs",
+      "source_identity": "1f:70d76034a47a1d94ab1ef5bc8af5f5a164c2d05e1b197151350426573b55458a",
+      "identity": "1f:70d76034a47a1d94ab1ef5bc8af5f5a164c2d05e1b197151350426573b55458a"
+    },
+    {
+      "from": "harness/quiet-open-source-work.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/quiet-open-source-work.json",
+      "source_identity": "1f:d8a762b728b42489753f7c3a310e781616fe979aa34f4dd7c660a3e83ef4b5b5",
+      "identity": "1f:d8a762b728b42489753f7c3a310e781616fe979aa34f4dd7c660a3e83ef4b5b5"
+    },
+    {
+      "from": "harness/quiet-open-source-work.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/quiet-open-source-work.json",
+      "source_identity": "1f:d8a762b728b42489753f7c3a310e781616fe979aa34f4dd7c660a3e83ef4b5b5",
+      "identity": "1f:d8a762b728b42489753f7c3a310e781616fe979aa34f4dd7c660a3e83ef4b5b5",
+      "reused": true
+    },
+    {
+      "from": "harness/quiet-open-source-work.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/quiet-open-source-work.mjs",
+      "source_identity": "1f:e8c5dc99ed56fe1e126b661c906a16aa45a88b8d357a6481860e229e82fcd73b",
+      "identity": "1f:e8c5dc99ed56fe1e126b661c906a16aa45a88b8d357a6481860e229e82fcd73b"
+    },
+    {
+      "from": "harness/quiet-open-source-work.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/quiet-open-source-work.mjs",
+      "source_identity": "1f:e8c5dc99ed56fe1e126b661c906a16aa45a88b8d357a6481860e229e82fcd73b",
+      "identity": "1f:e8c5dc99ed56fe1e126b661c906a16aa45a88b8d357a6481860e229e82fcd73b",
+      "reused": true
+    },
+    {
+      "from": "harness/receiver-inbox.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/receiver-inbox.mjs",
+      "source_identity": "1f:37c4800bac3c4a6ab454e58d806cdafd31017d79a089506c64f7c25a86bfbbd6",
+      "identity": "1f:37c4800bac3c4a6ab454e58d806cdafd31017d79a089506c64f7c25a86bfbbd6"
+    },
+    {
+      "from": "harness/recheck-source-return.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/recheck-source-return.mjs",
+      "source_identity": "1f:e776d9d674026b6dc12d3f506d8c3e5bae74f13d14930e078d142938b1f4844b",
+      "identity": "1f:e776d9d674026b6dc12d3f506d8c3e5bae74f13d14930e078d142938b1f4844b"
+    },
+    {
+      "from": "harness/record-every-message.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/record-every-message.json",
+      "source_identity": "1f:ed5d33e9e08da170169efc4b692170910d39a78919b63335a906a3120d6de296",
+      "identity": "1f:ed5d33e9e08da170169efc4b692170910d39a78919b63335a906a3120d6de296"
+    },
+    {
+      "from": "harness/record-every-message.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/record-every-message.mjs",
+      "source_identity": "1f:fe0094b0f821eb603d720a9ae533524508eaa18e6483fe156bca36ec4018b747",
+      "identity": "1f:fe0094b0f821eb603d720a9ae533524508eaa18e6483fe156bca36ec4018b747"
+    },
+    {
+      "from": "harness/register-session.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/register-session.mjs",
+      "source_identity": "1f:1a67798543c7ac15108775e65bb3190118c14225d9502ba241deef178330d034",
+      "identity": "1f:1a67798543c7ac15108775e65bb3190118c14225d9502ba241deef178330d034"
+    },
+    {
+      "from": "harness/request-source-return-check.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/request-source-return-check.mjs",
+      "source_identity": "1f:0cec92722f73a4fb6d5686c7da3f2b015f8c7692e3da22eabc1ca34f1d1c63f9",
+      "identity": "1f:0cec92722f73a4fb6d5686c7da3f2b015f8c7692e3da22eabc1ca34f1d1c63f9"
+    },
+    {
+      "from": "harness/retry-source-return-request.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/retry-source-return-request.mjs",
+      "source_identity": "1f:96f26e586fd2e150ce39b3b762cc08729e8398ba0198e0aab0c61104d4109340",
+      "identity": "1f:96f26e586fd2e150ce39b3b762cc08729e8398ba0198e0aab0c61104d4109340"
+    },
+    {
+      "from": "harness/session-live.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/session-live.mjs",
+      "source_identity": "1f:db3c3b95db060dbf6ebe2381f9ada3c989e008329f539d68b6cb155e3b35d04c",
+      "identity": "1f:db3c3b95db060dbf6ebe2381f9ada3c989e008329f539d68b6cb155e3b35d04c"
+    },
+    {
+      "from": "harness/session-runs.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/session-runs.mjs",
+      "source_identity": "1f:02e36cb2b1ed106377e5647ec45d098e196ccc262cdf647bfa47d541631c467d",
+      "identity": "1f:02e36cb2b1ed106377e5647ec45d098e196ccc262cdf647bfa47d541631c467d"
+    },
+    {
+      "from": "harness/setup.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/setup.json",
+      "source_identity": "1f:eaf225eff870c016ef01402533350911c7e8247345284eb31d1cd7d3c0a9bb70",
+      "identity": "1f:eaf225eff870c016ef01402533350911c7e8247345284eb31d1cd7d3c0a9bb70"
+    },
+    {
+      "from": "harness/setup.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/setup.mjs",
+      "source_identity": "1f:4909f6e84a33157e75866410bfa0ec4244ae32203921e236179bf208f74eb23c",
+      "identity": "1f:4909f6e84a33157e75866410bfa0ec4244ae32203921e236179bf208f74eb23c"
+    },
+    {
+      "from": "harness/source-return-pending.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/source-return-pending.mjs",
+      "source_identity": "1f:45dd4c7e4e4df084dffcecc6a9ed24c0d8f4fdddcf3aacce2577b71507b12db6",
+      "identity": "1f:45dd4c7e4e4df084dffcecc6a9ed24c0d8f4fdddcf3aacce2577b71507b12db6"
+    },
+    {
+      "from": "harness/take-open-work.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/take-open-work.json",
+      "source_identity": "1f:e47713d0ab491b5fd72f58d27301f29ad13c06f1b201839fd42b705c0a8f1d2b",
+      "identity": "1f:e47713d0ab491b5fd72f58d27301f29ad13c06f1b201839fd42b705c0a8f1d2b"
+    },
+    {
+      "from": "harness/take-open-work.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/take-open-work.json",
+      "source_identity": "1f:e47713d0ab491b5fd72f58d27301f29ad13c06f1b201839fd42b705c0a8f1d2b",
+      "identity": "1f:e47713d0ab491b5fd72f58d27301f29ad13c06f1b201839fd42b705c0a8f1d2b",
+      "reused": true
+    },
+    {
+      "from": "harness/take-open-work.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/take-open-work.mjs",
+      "source_identity": "1f:e758b4f4f4bcfe9d236d27462f0ae5bd51250484114b86916dac48c8e42d25f1",
+      "identity": "1f:e758b4f4f4bcfe9d236d27462f0ae5bd51250484114b86916dac48c8e42d25f1"
+    },
+    {
+      "from": "harness/take-open-work.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/take-open-work.mjs",
+      "source_identity": "1f:e758b4f4f4bcfe9d236d27462f0ae5bd51250484114b86916dac48c8e42d25f1",
+      "identity": "1f:e758b4f4f4bcfe9d236d27462f0ae5bd51250484114b86916dac48c8e42d25f1",
+      "reused": true
+    },
+    {
+      "from": "harness/tell-a-chat-app.mjs",
+      "commit": "5dc302be373027de2185edcf1d6137fd4cca3552",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/tell-a-chat-app.mjs",
+      "source_identity": "1f:73010269b74f37aeb442e38ff359bafa70839f928bae26010b54f1d04fe1a569",
+      "identity": "1f:73010269b74f37aeb442e38ff359bafa70839f928bae26010b54f1d04fe1a569"
+    },
+    {
+      "from": "harness/tool-config-switches.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/tool-config-switches.mjs",
+      "source_identity": "1f:8acb4a1978f5ab964a507059ee9eb827831f8c7cd842c34e57ced4b580e84d16",
+      "identity": "1f:8acb4a1978f5ab964a507059ee9eb827831f8c7cd842c34e57ced4b580e84d16"
+    },
+    {
+      "from": "harness/triage-open-work.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/triage-open-work.mjs",
+      "source_identity": "1f:0cd85f7eed237b980c084d6aa5c40b512707f22132e37bd738df47fbbe24f913",
+      "identity": "1f:0cd85f7eed237b980c084d6aa5c40b512707f22132e37bd738df47fbbe24f913"
+    },
+    {
+      "from": "harness/triage-open-work.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/triage-open-work.mjs",
+      "source_identity": "1f:0cd85f7eed237b980c084d6aa5c40b512707f22132e37bd738df47fbbe24f913",
+      "identity": "1f:0cd85f7eed237b980c084d6aa5c40b512707f22132e37bd738df47fbbe24f913",
+      "reused": true
+    },
+    {
+      "from": "harness/verify-source-return.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/verify-source-return.mjs",
+      "source_identity": "1f:adb2dd3fe1f64ae4c17e40d6694d68d6730c2e2a2af9334514373b36282790ae",
+      "identity": "1f:adb2dd3fe1f64ae4c17e40d6694d68d6730c2e2a2af9334514373b36282790ae"
+    },
+    {
+      "from": "harness/wake-handlers/confirm-source-return.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/confirm-source-return.mjs",
+      "source_identity": "1f:4d812e87540eba1b26d97bb192dc24a80cc8288d91ec4ce9ce1556679cc4a7fb",
+      "identity": "1f:4d812e87540eba1b26d97bb192dc24a80cc8288d91ec4ce9ce1556679cc4a7fb"
+    },
+    {
+      "from": "harness/wake-handlers/egress-proxy.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/egress-proxy.mjs",
+      "source_identity": "1f:be2a543db7f596ffe056d4e36dead5e5d0af44aac1482a05fe1010753fa2db39",
+      "identity": "1f:be2a543db7f596ffe056d4e36dead5e5d0af44aac1482a05fe1010753fa2db39"
+    },
+    {
+      "from": "harness/wake-handlers/keep-every-message.mjs",
+      "commit": "7b5e20cd2fffc86628675106131995a61e31bc50",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/keep-every-message.mjs",
+      "source_identity": "1f:3cee3de88d0aa4f60a46400624baca7f62610a9a2a01daaddea2a51cc8679570",
+      "identity": "1f:3cee3de88d0aa4f60a46400624baca7f62610a9a2a01daaddea2a51cc8679570"
+    },
+    {
+      "from": "harness/wake-handlers/keep-web-chats.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/keep-web-chats.mjs",
+      "source_identity": "1f:768e23b15f6405b40390e41c2e116325cd04a815499190ebef24288fbf527c3c",
+      "identity": "1f:768e23b15f6405b40390e41c2e116325cd04a815499190ebef24288fbf527c3c"
+    },
+    {
+      "from": "harness/wake-handlers/run-tools-here.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/run-tools-here.mjs",
+      "source_identity": "1f:87066987399472ab9b0805b56ce5d50476a732f9be2709f309d3528c1ba8e24f",
+      "identity": "1f:87066987399472ab9b0805b56ce5d50476a732f9be2709f309d3528c1ba8e24f"
+    },
+    {
+      "from": "harness/wake-handlers/send-requests-here.mjs",
+      "commit": "7b5e20cd2fffc86628675106131995a61e31bc50",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/send-requests-here.mjs",
+      "source_identity": "1f:88d780ae2b4dc16e446b3953761afbcb0a2f4c4734992848cd04b29b9e3aed9f",
+      "identity": "1f:88d780ae2b4dc16e446b3953761afbcb0a2f4c4734992848cd04b29b9e3aed9f"
+    },
+    {
+      "from": "harness/wake-handlers/take-open-work.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/take-open-work.mjs",
+      "source_identity": "1f:c921b6d672cf5c37bdc55f77cb4e288196394291a9eb7d1323f4504037e0d12f",
+      "identity": "1f:c921b6d672cf5c37bdc55f77cb4e288196394291a9eb7d1323f4504037e0d12f"
+    },
+    {
+      "from": "harness/wake-handlers/tool-reach.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/tool-reach.json",
+      "source_identity": "1f:33a69041c859ee72fe3fd8d4cb1473aa23aa45cb2c3ca736ef0b05981210dede",
+      "identity": "1f:33a69041c859ee72fe3fd8d4cb1473aa23aa45cb2c3ca736ef0b05981210dede"
+    },
+    {
+      "from": "harness/wake-handlers/tool-reach.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/tool-reach.mjs",
+      "source_identity": "1f:f855458b7e4d6cff857e708df84ec3e1fd22e7f01b6571efaeee5bad4ca92bb8",
+      "identity": "1f:f855458b7e4d6cff857e708df84ec3e1fd22e7f01b6571efaeee5bad4ca92bb8"
+    },
+    {
+      "from": "harness/wake-handlers/wake-named-session.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/wake-named-session.mjs",
+      "source_identity": "1f:602e02774bf0a800015e1f343d266115b161456b44d8d7e3a948502926f2819a",
+      "identity": "1f:602e02774bf0a800015e1f343d266115b161456b44d8d7e3a948502926f2819a"
+    },
+    {
+      "from": "harness/wake-handlers/wake-stopped-chats.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/wake-stopped-chats.mjs",
+      "source_identity": "1f:f1a4f532b2859ecd80b8ddb7dc983b9d98c7c632f0f2b4a82846f335162652a6",
+      "identity": "1f:f1a4f532b2859ecd80b8ddb7dc983b9d98c7c632f0f2b4a82846f335162652a6"
+    },
+    {
+      "from": "harness/wake-handlers/wake-stopped-chats.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-handlers/wake-stopped-chats.mjs",
+      "source_identity": "1f:f1a4f532b2859ecd80b8ddb7dc983b9d98c7c632f0f2b4a82846f335162652a6",
+      "identity": "1f:f1a4f532b2859ecd80b8ddb7dc983b9d98c7c632f0f2b4a82846f335162652a6",
+      "reused": true
+    },
+    {
+      "from": "harness/wake-sessions.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-sessions.json",
+      "source_identity": "1f:a3860d8507602e1c3ab1dbebc8df7db01fcfef7043993baa93df0d21c218b58a",
+      "identity": "1f:5bbe84b2b8b584fcf5c4526a685046c40c4a158d50ceb8ca91cfd3dd0b6784bb"
+    },
+    {
+      "from": "harness/wake-sessions.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-sessions.mjs",
+      "source_identity": "1f:5e5d62d3754a517446b0217b5bd9590f84173f941fd58d7473a56866bad96df6",
+      "identity": "1f:2bc1184dfeee9fafc974d44711da4e6f7691670a9309b9178560aa6aeb610335"
+    },
+    {
+      "from": "harness/wake-stopped-chats.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/wake-stopped-chats.json",
+      "source_identity": "1f:36b96c0de8664eba2a6f335627fa195a9be7edf0d5ac925e7c0e6055e30b8a26",
+      "identity": "1f:36b96c0de8664eba2a6f335627fa195a9be7edf0d5ac925e7c0e6055e30b8a26"
+    },
+    {
+      "from": "harness/work-consumer.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/work-consumer.json",
+      "source_identity": "1f:3c61b8710f4014a249d163bf2f0fd817e6ea7441ddbb1d8a0671ccdf93defd42",
+      "identity": "1f:3c61b8710f4014a249d163bf2f0fd817e6ea7441ddbb1d8a0671ccdf93defd42"
+    },
+    {
+      "from": "harness/work-consumer.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/work-consumer.mjs",
+      "source_identity": "1f:4ce41615d35236cb574181051edd007dedb392527caf6595cefeaf8d3138828c",
+      "identity": "1f:4ce41615d35236cb574181051edd007dedb392527caf6595cefeaf8d3138828c"
+    },
+    {
+      "from": "parts/eeaf/do-work/eeaf-field-reads.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/eeaf/do-work/eeaf-field-reads.mjs",
+      "source_identity": "1f:446045ad05461a3658056088e19e0557bf17f408f668698cee2ec3b5348b9cf3",
+      "identity": "1f:446045ad05461a3658056088e19e0557bf17f408f668698cee2ec3b5348b9cf3"
+    },
+    {
+      "from": "parts/eeaf/do-work/eeaf-field-reads.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/eeaf/do-work/eeaf-field-reads.mjs",
+      "source_identity": "1f:446045ad05461a3658056088e19e0557bf17f408f668698cee2ec3b5348b9cf3",
+      "identity": "1f:446045ad05461a3658056088e19e0557bf17f408f668698cee2ec3b5348b9cf3",
+      "reused": true
+    },
+    {
+      "from": "parts/eeaf/do-work/eeaf-sqlite-store.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/eeaf/do-work/eeaf-sqlite-store.mjs",
+      "source_identity": "1f:5a705f6b672dd838ab5e1cdbc0373a16840a52af3ca5a8d8ba47292e3743c920",
+      "identity": "1f:f6ffa4aad9157fc748fe8e01232f2b764e048a5b0b31e1a253d03c514013a613"
+    },
+    {
+      "from": "parts/eeaf/do-work/eeaf-sqlite-store.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/eeaf/do-work/eeaf-sqlite-store.mjs",
+      "source_identity": "1f:5a705f6b672dd838ab5e1cdbc0373a16840a52af3ca5a8d8ba47292e3743c920",
+      "identity": "1f:f6ffa4aad9157fc748fe8e01232f2b764e048a5b0b31e1a253d03c514013a613",
+      "reused": true
+    },
+    {
+      "from": "parts/live-namespace/do-work/blake3.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/live-namespace/do-work/blake3.mjs",
+      "source_identity": "1f:040e093b61e7aa894eee20862369ce50148e2f4f0ef21febb3363cb3d01eddf1",
+      "identity": "1f:040e093b61e7aa894eee20862369ce50148e2f4f0ef21febb3363cb3d01eddf1"
+    },
+    {
+      "from": "parts/live-namespace/do-work/byte-identity.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/live-namespace/do-work/byte-identity.mjs",
+      "source_identity": "1f:877c581838ad807e31f36c1a89c2c9182f6b3ab65e0535d9047081516d778b50",
+      "identity": "1f:877c581838ad807e31f36c1a89c2c9182f6b3ab65e0535d9047081516d778b50"
+    },
+    {
+      "from": "parts/live-namespace/do-work/shared-file-reference.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/live-namespace/do-work/shared-file-reference.mjs",
+      "source_identity": "1f:85a38373a91e16c6db6b8f52bdfba35256346e80e7b9b521e240dc17be0c8d9c",
+      "identity": "1f:85a38373a91e16c6db6b8f52bdfba35256346e80e7b9b521e240dc17be0c8d9c"
+    },
+    {
+      "from": "parts/record-log/do-work/record-log-store.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/record-log/do-work/record-log-store.mjs",
+      "source_identity": "1f:544d97defcec5db7ed61cd57dfb1a09fb8a067886fab6e3ef52d543122593aab",
+      "identity_at_move": "1f:48e17a67e7071a6eb8a0ff71356605e952732eaf46850526423676e2c920f469",
+      "byte_copy_commit": "5ad602b14e57ae3ec5781b60e8cdeb3fe5d026a1"
+    },
+    {
+      "from": "parts/record-log/do-work/record-log-store.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/record-log/do-work/record-log-store.mjs",
+      "source_identity": "1f:544d97defcec5db7ed61cd57dfb1a09fb8a067886fab6e3ef52d543122593aab",
+      "reused": true,
+      "identity_at_move": "1f:48e17a67e7071a6eb8a0ff71356605e952732eaf46850526423676e2c920f469",
+      "byte_copy_commit": "5ad602b14e57ae3ec5781b60e8cdeb3fe5d026a1"
+    },
+    {
+      "from": "parts/record-log/do-work/record-tables.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/record-log/do-work/record-tables.mjs",
+      "source_identity": "1f:b8c30e83224059452c67505954e476ed39c236b18dc0b112b7cefff1ebd52a2a",
+      "identity": "1f:b8c30e83224059452c67505954e476ed39c236b18dc0b112b7cefff1ebd52a2a"
+    },
+    {
+      "from": "parts/record-log/do-work/record-tables.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/record-log/do-work/record-tables.mjs",
+      "source_identity": "1f:b8c30e83224059452c67505954e476ed39c236b18dc0b112b7cefff1ebd52a2a",
+      "identity": "1f:b8c30e83224059452c67505954e476ed39c236b18dc0b112b7cefff1ebd52a2a",
+      "reused": true
+    },
+    {
+      "from": "parts/ui/show/file-chip/file-kinds.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/ui/show/file-chip/file-kinds.json",
+      "source_identity": "1f:41da0f9f0135a448921c8a26e4938be33c93348ce0e3efbb8cbfbd931dedff03",
+      "identity": "1f:41da0f9f0135a448921c8a26e4938be33c93348ce0e3efbb8cbfbd931dedff03"
+    },
+    {
+      "from": "parts/ui/show/file-field/file-takes.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/ui/show/file-field/file-takes.json",
+      "source_identity": "1f:1d3572ed3a8ea7d73ed8ae430f3d7e0d6723b658147766a734348314a6d07bbd",
+      "identity": "1f:1d3572ed3a8ea7d73ed8ae430f3d7e0d6723b658147766a734348314a6d07bbd"
+    },
+    {
+      "from": "parts/ui/show/file-field/takes-file.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/ui/show/file-field/takes-file.mjs",
+      "source_identity": "1f:cf057292fe90fadda1c31b1d7716d6ad058fe4295d5987e046aee2421da92947",
+      "identity": "1f:cf057292fe90fadda1c31b1d7716d6ad058fe4295d5987e046aee2421da92947"
+    },
+    {
+      "from": "parts/ui/show/file-field/takes-file.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/ui/show/file-field/takes-file.mjs",
+      "source_identity": "1f:cf057292fe90fadda1c31b1d7716d6ad058fe4295d5987e046aee2421da92947",
+      "identity": "1f:cf057292fe90fadda1c31b1d7716d6ad058fe4295d5987e046aee2421da92947",
+      "reused": true
+    },
+    {
+      "from": "parts/ui/show/isolated-module-surface/module-surface-requests.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/ui/show/isolated-module-surface/module-surface-requests.mjs",
+      "source_identity": "1f:b7c0e8aa5d24cefc5951dc19d40fdd391c6842d447603e87cea725a2dcb95c7a",
+      "identity_at_move": "1f:b7c0e8aa5d24cefc5951dc19d40fdd391c6842d447603e87cea725a2dcb95c7a",
+      "byte_copy_commit": "5ad602b14e57ae3ec5781b60e8cdeb3fe5d026a1"
+    },
+    {
+      "from": "parts/ui/show/isolated-module-surface/sandboxed-screen-routes.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/parts/ui/show/isolated-module-surface/sandboxed-screen-routes.json",
+      "source_identity": "1f:0dcca17576df1f00b8230b693a92b7539c538a4f7e5fd8bcf5b5f2f80ef99641",
+      "identity": "1f:0dcca17576df1f00b8230b693a92b7539c538a4f7e5fd8bcf5b5f2f80ef99641"
+    },
+    {
+      "from": "records/outcome-handling.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/records/outcome-handling.json",
+      "source_identity": "1f:217e30f3c6c215af3cac91135b094314cff05683238474fa60c7be9afeda6f1c",
+      "identity": "1f:217e30f3c6c215af3cac91135b094314cff05683238474fa60c7be9afeda6f1c"
+    },
+    {
+      "from": "records/sent-kinds.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/records/sent-kinds.json",
+      "source_identity": "1f:a9623854930082e8efee23d2f04dbe60e904e9b177d2969fffd33e2e335cc65b",
+      "identity": "1f:a9623854930082e8efee23d2f04dbe60e904e9b177d2969fffd33e2e335cc65b"
+    },
+    {
+      "from": "records/workshop-account-tool-records.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/records/workshop-account-tool-records.json",
+      "source_identity": "1f:3edb120d6eb9c4ec776621093d0476da9d6b70e05ec32acbf5747ca4afeec2a4",
+      "identity": "1f:3edb120d6eb9c4ec776621093d0476da9d6b70e05ec32acbf5747ca4afeec2a4"
+    },
+    {
+      "from": "scripts/publish-registry.mjs",
+      "commit": "5dc302be373027de2185edcf1d6137fd4cca3552",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/scripts/publish-registry.mjs",
+      "source_identity": "1f:eea6b54423bc497e2779f3ecdb071a10ecf1593187b23fc45241faeb63c85948",
+      "identity": "1f:eea6b54423bc497e2779f3ecdb071a10ecf1593187b23fc45241faeb63c85948"
+    },
+    {
+      "from": "server.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/server.json",
+      "source_identity": "1f:d07917b7540326e824c82fb4ba63c9c2c6a52ead7844d3790919eabb02389c6e",
+      "identity": "1f:d07917b7540326e824c82fb4ba63c9c2c6a52ead7844d3790919eabb02389c6e"
+    },
+    {
+      "from": "src/agent-delivery.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/agent-delivery.mjs",
+      "source_identity": "1f:1f66131dabb94be766a0da8847244d1bc9a50380e25277308bc7872169a7c375",
+      "identity": "1f:9a2e01d41a820b0381f81e527d940757549a1479b991f803e1c475f95915a85d"
+    },
+    {
+      "from": "src/agent-delivery.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/agent-delivery.mjs",
+      "source_identity": "1f:1f66131dabb94be766a0da8847244d1bc9a50380e25277308bc7872169a7c375",
+      "identity": "1f:9a2e01d41a820b0381f81e527d940757549a1479b991f803e1c475f95915a85d",
+      "reused": true
+    },
+    {
+      "from": "src/check-uses.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/check-uses.mjs",
+      "source_identity": "1f:0fd07b63fc16775c9ddeb98054a6a6ed511c933550fe72dc0b330a50342de5e8",
+      "identity": "1f:b2f6155fcfa3ad55d923ddc312f2f045da236915f045e34ab724101fcb2169f5"
+    },
+    {
+      "from": "src/check-uses.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/check-uses.mjs",
+      "source_identity": "1f:0fd07b63fc16775c9ddeb98054a6a6ed511c933550fe72dc0b330a50342de5e8",
+      "identity": "1f:b2f6155fcfa3ad55d923ddc312f2f045da236915f045e34ab724101fcb2169f5",
+      "reused": true
+    },
+    {
+      "from": "src/claimed-time.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/claimed-time.json",
+      "source_identity": "1f:79b5abf75f41fc631cb4894999574ae88d523865e5db64b0fd9f09c6694e6dfc",
+      "identity": "1f:79b5abf75f41fc631cb4894999574ae88d523865e5db64b0fd9f09c6694e6dfc"
+    },
+    {
+      "from": "src/claimed-time.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/claimed-time.mjs",
+      "source_identity": "1f:3a9f2d0a49be9d6693159b71429f0cba30198c613527b2207a2da7e03e32c171",
+      "identity": "1f:3a9f2d0a49be9d6693159b71429f0cba30198c613527b2207a2da7e03e32c171"
+    },
+    {
+      "from": "src/claimed-time.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/claimed-time.mjs",
+      "source_identity": "1f:3a9f2d0a49be9d6693159b71429f0cba30198c613527b2207a2da7e03e32c171",
+      "identity": "1f:3a9f2d0a49be9d6693159b71429f0cba30198c613527b2207a2da7e03e32c171",
+      "reused": true
+    },
+    {
+      "from": "src/configurations.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/configurations.mjs",
+      "source_identity": "1f:7bd734cf8e0536d8937ca8c4fca319218645d3d11b6088befbb44daee7480b57",
+      "identity": "1f:286209bd5f1290b4343fcd9c8d617ff778c7dcf6f4f55a2615e021472164c959"
+    },
+    {
+      "from": "src/configurations.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/configurations.mjs",
+      "source_identity": "1f:7bd734cf8e0536d8937ca8c4fca319218645d3d11b6088befbb44daee7480b57",
+      "identity": "1f:286209bd5f1290b4343fcd9c8d617ff778c7dcf6f4f55a2615e021472164c959",
+      "reused": true
+    },
+    {
+      "from": "src/connecting-without-the-store.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/connecting-without-the-store.json",
+      "source_identity": "1f:46282562cf4c98062832f8b22ad7722c667632352e0be79915640d9672787314",
+      "identity": "1f:46282562cf4c98062832f8b22ad7722c667632352e0be79915640d9672787314"
+    },
+    {
+      "from": "src/connecting-without-the-store.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/connecting-without-the-store.mjs",
+      "source_identity": "1f:e0237efa54c792865fe4dd3506e1a26083a58e84c6ff5b3567adb487503b580b",
+      "identity": "1f:e0237efa54c792865fe4dd3506e1a26083a58e84c6ff5b3567adb487503b580b"
+    },
+    {
+      "from": "src/cut-off.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/cut-off.mjs",
+      "source_identity": "1f:2b13014081f3176f2f5a6f01b43df6d5a0753eaad08abd8c30c137a6ccc37ef4",
+      "identity": "1f:2b13014081f3176f2f5a6f01b43df6d5a0753eaad08abd8c30c137a6ccc37ef4"
+    },
+    {
+      "from": "src/cut-off.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/cut-off.mjs",
+      "source_identity": "1f:2b13014081f3176f2f5a6f01b43df6d5a0753eaad08abd8c30c137a6ccc37ef4",
+      "identity": "1f:2b13014081f3176f2f5a6f01b43df6d5a0753eaad08abd8c30c137a6ccc37ef4",
+      "reused": true
+    },
+    {
+      "from": "src/decision-store.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/decision-store.mjs",
+      "source_identity": "1f:9fa77b2f232b46a4b2c957237815dc548547ce479fa275ea0396ba6e5c21b2bd",
+      "identity_at_move": "1f:227da794d38137771b1e4d1bedfdc96251e404fc13906bd67a73754893ee972b",
+      "byte_copy_commit": "5ad602b14e57ae3ec5781b60e8cdeb3fe5d026a1"
+    },
+    {
+      "from": "src/decision-store.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/decision-store.mjs",
+      "source_identity": "1f:9fa77b2f232b46a4b2c957237815dc548547ce479fa275ea0396ba6e5c21b2bd",
+      "reused": true,
+      "identity_at_move": "1f:227da794d38137771b1e4d1bedfdc96251e404fc13906bd67a73754893ee972b",
+      "byte_copy_commit": "5ad602b14e57ae3ec5781b60e8cdeb3fe5d026a1"
+    },
+    {
+      "from": "src/escape-chain.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/escape-chain.json",
+      "source_identity": "1f:e3d52cfff663d685dee3b131c5d97409fc32d4c29654413edb3ed2c8aa53bec2",
+      "identity": "1f:c31df3040376fd83aeece8450e435f29c9d6a4c0142f50058d306b96aef4233f",
+      "adapted": "The bytes here are not the bytes of its source: the receipt named bytes no commit of this checkout ever held, so it names the bytes the file has."
+    },
+    {
+      "from": "src/event-route-listeners.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/event-route-listeners.mjs",
+      "source_identity": "1f:f624f7fe522b149b41d63b97522e2efd2b6721a9c356a73e7a1e02780cfed98e",
+      "identity": "1f:4c4172256871c5bfdcae0bfc16fa31d7907354e25cc588cf7bd6b70a5aa16091"
+    },
+    {
+      "from": "src/events.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/events.mjs",
+      "source_identity": "1f:cfd24b885376bf73f8b826478bcfa2dcae7d4007a3b1e56f8e80ccfd40b90d6d",
+      "identity": "1f:ebdbc8ce0e051cfa257cc0777539726e8c6d870351a1cf522628e8e7c54ab3a9"
+    },
+    {
+      "from": "src/events.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/events.mjs",
+      "source_identity": "1f:cfd24b885376bf73f8b826478bcfa2dcae7d4007a3b1e56f8e80ccfd40b90d6d",
+      "identity": "1f:ebdbc8ce0e051cfa257cc0777539726e8c6d870351a1cf522628e8e7c54ab3a9",
+      "reused": true
+    },
+    {
+      "from": "src/execution-context.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/execution-context.mjs",
+      "source_identity": "1f:6763c3999501916b79567bffbd397cc85da0a63a34523af9c24d431be38ed3de",
+      "identity": "1f:6763c3999501916b79567bffbd397cc85da0a63a34523af9c24d431be38ed3de"
+    },
+    {
+      "from": "src/harnesses.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/harnesses.mjs",
+      "source_identity": "1f:33ac36f42befc61d08cb075bd2c6fbc78022f38e26f9c117da884b22233b8dd6",
+      "identity": "1f:ca5c1149e57f326c51f3d48fadd9d1d9b66cd92ec60bc53e12f509f92c1bd990"
+    },
+    {
+      "from": "src/hybrid-clock.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/hybrid-clock.mjs",
+      "source_identity": "1f:a20d550c43437c3161f71d975bb4c378d1c34a98ac140471c89f9907a267a69d",
+      "identity": "1f:a20d550c43437c3161f71d975bb4c378d1c34a98ac140471c89f9907a267a69d"
+    },
+    {
+      "from": "src/inbound-words.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/inbound-words.json",
+      "source_identity": "1f:4020eb08a3a7c410e60088f9cdd3d36dfb1f88ef0f090d3cd001782458498218",
+      "identity": "1f:4020eb08a3a7c410e60088f9cdd3d36dfb1f88ef0f090d3cd001782458498218"
+    },
+    {
+      "from": "src/let-go-of-table.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/let-go-of-table.json",
+      "source_identity": "1f:fa96739d548c4a7fd683a2faea81a24e3145ec272995472e0d428266fa37d604",
+      "identity": "1f:fa96739d548c4a7fd683a2faea81a24e3145ec272995472e0d428266fa37d604"
+    },
+    {
+      "from": "src/let-go-of-table.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/let-go-of-table.mjs",
+      "source_identity": "1f:a1f98764c7a2592e62e36c8902ad032e49bdda7fe0c533d0490ece04c0e5ab52",
+      "identity": "1f:a1f98764c7a2592e62e36c8902ad032e49bdda7fe0c533d0490ece04c0e5ab52"
+    },
+    {
+      "from": "src/let-go-of-table.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/let-go-of-table.mjs",
+      "source_identity": "1f:a1f98764c7a2592e62e36c8902ad032e49bdda7fe0c533d0490ece04c0e5ab52",
+      "identity": "1f:a1f98764c7a2592e62e36c8902ad032e49bdda7fe0c533d0490ece04c0e5ab52",
+      "reused": true
+    },
+    {
+      "from": "src/lists.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/lists.json",
+      "source_identity": "1f:ab0369f0c55ae828184b9c4ef1614421b3a55c36718821879010b09ac8180cfc",
+      "identity_at_move": "1f:ab0369f0c55ae828184b9c4ef1614421b3a55c36718821879010b09ac8180cfc",
+      "byte_copy_commit": "5ad602b14e57ae3ec5781b60e8cdeb3fe5d026a1"
+    },
+    {
+      "from": "src/lists.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/lists.json",
+      "source_identity": "1f:ab0369f0c55ae828184b9c4ef1614421b3a55c36718821879010b09ac8180cfc",
+      "reused": true,
+      "identity_at_move": "1f:ab0369f0c55ae828184b9c4ef1614421b3a55c36718821879010b09ac8180cfc",
+      "byte_copy_commit": "5ad602b14e57ae3ec5781b60e8cdeb3fe5d026a1"
+    },
+    {
+      "from": "src/live-protocol.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/live-protocol.json",
+      "source_identity": "1f:85b84e86d6ff9938ab294069e12e984bd4200e17c3d6fb499fffa87b74893a02",
+      "identity": "1f:85b84e86d6ff9938ab294069e12e984bd4200e17c3d6fb499fffa87b74893a02"
+    },
+    {
+      "from": "src/live-protocol.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/live-protocol.mjs",
+      "source_identity": "1f:de3984bfb062e29143f26228ab5c1bf36d40c196f3d524280ceff7fbf0eb905c",
+      "identity": "1f:de3984bfb062e29143f26228ab5c1bf36d40c196f3d524280ceff7fbf0eb905c"
+    },
+    {
+      "from": "src/live-resume.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/live-resume.json",
+      "source_identity": "1f:9818a07270196fff674e0e68a33f666a3e4b286679105c8d4c472a0c3e2c2feb",
+      "identity": "1f:9818a07270196fff674e0e68a33f666a3e4b286679105c8d4c472a0c3e2c2feb"
+    },
+    {
+      "from": "src/live-resume.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/live-resume.json",
+      "source_identity": "1f:9818a07270196fff674e0e68a33f666a3e4b286679105c8d4c472a0c3e2c2feb",
+      "identity": "1f:9818a07270196fff674e0e68a33f666a3e4b286679105c8d4c472a0c3e2c2feb",
+      "reused": true
+    },
+    {
+      "from": "src/live-screen.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/live-screen.mjs",
+      "source_identity": "1f:36cea5052dddd62f90dc29e60372d50c7cad3612bb2a07661a77f9015eec8140",
+      "identity": "1f:9e75c9f62f7d7f0d28b3a38960dddf76760d8a8c34b3fcdaa0424a9db4f54bc0"
+    },
+    {
+      "from": "src/live-screen.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/live-screen.mjs",
+      "source_identity": "1f:36cea5052dddd62f90dc29e60372d50c7cad3612bb2a07661a77f9015eec8140",
+      "identity": "1f:9e75c9f62f7d7f0d28b3a38960dddf76760d8a8c34b3fcdaa0424a9db4f54bc0",
+      "reused": true
+    },
+    {
+      "from": "src/live-tool-sources.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/live-tool-sources.mjs",
+      "source_identity": "1f:49ce50e565b65a1b7f00d428394493418754de5bf1b4400a464634c05260af82",
+      "identity": "1f:21eed2e0386f41f7c0faac42227ff9374f81311c55b8384ea3aa4d67aecf94a8"
+    },
+    {
+      "from": "src/local-store-safety.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/local-store-safety.mjs",
+      "source_identity": "1f:a76c7010c414c1b3d7c30e6b4b0aa38acb64b06c48adc6ff6748802802d63abd",
+      "identity": "1f:a76c7010c414c1b3d7c30e6b4b0aa38acb64b06c48adc6ff6748802802d63abd",
+      "reused": true
+    },
+    {
+      "from": "src/local-store.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/local-store.mjs",
+      "source_identity": "1f:21752f055744801d826d637b90d965fdeb65f7c4840bf15b347a583d8545f710",
+      "identity": "1f:21752f055744801d826d637b90d965fdeb65f7c4840bf15b347a583d8545f710",
+      "reused": true
+    },
+    {
+      "from": "src/maker-payouts.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/maker-payouts.json",
+      "source_identity": "1f:36d2d4d5544743101dfc0a66ba391365b94c00d580fa5e226ebf15595b818a9a",
+      "identity": "1f:36d2d4d5544743101dfc0a66ba391365b94c00d580fa5e226ebf15595b818a9a"
+    },
+    {
+      "from": "src/maker-payouts.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/maker-payouts.mjs",
+      "source_identity": "1f:fd37d324633d5adbb5b98e3c95e82f96779a86367bf1b562e4336c94e3476aa6",
+      "identity": "1f:fd37d324633d5adbb5b98e3c95e82f96779a86367bf1b562e4336c94e3476aa6"
+    },
+    {
+      "from": "src/meaning-or-words.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/meaning-or-words.mjs",
+      "source_identity": "1f:d7274ee31552b102834f4f1869b2d562e0687964580cb597fb6576bc0e09efb4",
+      "identity": "1f:7990ff649ef717f2ebf7279e2092b5d2eba3d4adb5445c8dc614d18354595ebf"
+    },
+    {
+      "from": "src/messages.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/messages.mjs",
+      "source_identity": "1f:50bbb3d661d980015e3bf9c0d792f15303e442ec38e2ee229d80556a9718beb9",
+      "identity": "1f:e5352a0b2fcc1f23734f150005d6fe307886e8b877b20e0a9340f47b8057e165"
+    },
+    {
+      "from": "src/messages.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/messages.mjs",
+      "source_identity": "1f:50bbb3d661d980015e3bf9c0d792f15303e442ec38e2ee229d80556a9718beb9",
+      "identity": "1f:e5352a0b2fcc1f23734f150005d6fe307886e8b877b20e0a9340f47b8057e165",
+      "reused": true
+    },
+    {
+      "from": "src/model-admission.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/model-admission.mjs",
+      "source_identity": "1f:77337d67109cef4e05ff6b1a1f9b3fdab1ea9599256713e95e56ea478e41f922",
+      "identity": "1f:77337d67109cef4e05ff6b1a1f9b3fdab1ea9599256713e95e56ea478e41f922"
+    },
+    {
+      "from": "src/model-budgets.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/model-budgets.json",
+      "source_identity": "1f:303fa358e66e69c9702556db4f87db22dcad78f6722f81371ff3f8d5a2071396",
+      "identity": "1f:303fa358e66e69c9702556db4f87db22dcad78f6722f81371ff3f8d5a2071396"
+    },
+    {
+      "from": "src/model-budgets.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/model-budgets.json",
+      "source_identity": "1f:303fa358e66e69c9702556db4f87db22dcad78f6722f81371ff3f8d5a2071396",
+      "identity": "1f:303fa358e66e69c9702556db4f87db22dcad78f6722f81371ff3f8d5a2071396",
+      "reused": true
+    },
+    {
+      "from": "src/model-calls.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/model-calls.mjs",
+      "source_identity": "1f:4d26bd96fc1fac9ddcdf0dd2aca213232ce2af08de26539b884ad70a26c40e3e",
+      "identity": "1f:4d26bd96fc1fac9ddcdf0dd2aca213232ce2af08de26539b884ad70a26c40e3e"
+    },
+    {
+      "from": "src/model-calls.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/model-calls.mjs",
+      "source_identity": "1f:4d26bd96fc1fac9ddcdf0dd2aca213232ce2af08de26539b884ad70a26c40e3e",
+      "identity": "1f:4d26bd96fc1fac9ddcdf0dd2aca213232ce2af08de26539b884ad70a26c40e3e",
+      "reused": true
+    },
+    {
+      "from": "src/namespace-preview.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/namespace-preview.mjs",
+      "source_identity": "1f:c4519cf7e6db4093f7db62ccee5218e66ed19c08730fd61e546b637b5192359c",
+      "identity": "1f:c4519cf7e6db4093f7db62ccee5218e66ed19c08730fd61e546b637b5192359c"
+    },
+    {
+      "from": "src/outcome-checks.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/outcome-checks.mjs",
+      "source_identity": "1f:e8cbb27fe2523f109b62af13d663d906c9aca16210c3031203c3a060e24f33d1",
+      "identity": "1f:b2f80c024d1535d2deb9a8cbb0cd2f8e65831223dc337a3a2caa66f843e1bf6b"
+    },
+    {
+      "from": "src/outcome-precedence.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/outcome-precedence.json",
+      "source_identity": "1f:f1aef92c55e77540be23d46e93adc6ddf7d0f767c5c0bd1892f74f7c3ed1da83",
+      "identity": "1f:f1aef92c55e77540be23d46e93adc6ddf7d0f767c5c0bd1892f74f7c3ed1da83"
+    },
+    {
+      "from": "src/outcome-precedence.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/outcome-precedence.json",
+      "source_identity": "1f:f1aef92c55e77540be23d46e93adc6ddf7d0f767c5c0bd1892f74f7c3ed1da83",
+      "identity": "1f:f1aef92c55e77540be23d46e93adc6ddf7d0f767c5c0bd1892f74f7c3ed1da83",
+      "reused": true
+    },
+    {
+      "from": "src/own-work.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/own-work.mjs",
+      "source_identity": "1f:1bc6db2923d3cfadfd8cc194f1408da878f6ad911588b41610a7686e15a0e227",
+      "identity": "1f:1bc6db2923d3cfadfd8cc194f1408da878f6ad911588b41610a7686e15a0e227"
+    },
+    {
+      "from": "src/pool-settings.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/pool-settings.json",
+      "source_identity": "1f:4e6093962b6e1bd3f4d5911eb81d723f53981cdbce8af496d860ea1f5190c0fc",
+      "identity": "1f:4e6093962b6e1bd3f4d5911eb81d723f53981cdbce8af496d860ea1f5190c0fc"
+    },
+    {
+      "from": "src/pool-settings.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/pool-settings.json",
+      "source_identity": "1f:4e6093962b6e1bd3f4d5911eb81d723f53981cdbce8af496d860ea1f5190c0fc",
+      "identity": "1f:4e6093962b6e1bd3f4d5911eb81d723f53981cdbce8af496d860ea1f5190c0fc",
+      "reused": true
+    },
+    {
+      "from": "src/public-app-run-permission.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/public-app-run-permission.mjs",
+      "source_identity": "1f:c07f776448ebc692ac4429e61722d7864f2a72e018839fb986129899ef80ae03",
+      "identity": "1f:c07f776448ebc692ac4429e61722d7864f2a72e018839fb986129899ef80ae03"
+    },
+    {
+      "from": "src/public-app-run-permission.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/public-app-run-permission.mjs",
+      "source_identity": "1f:c07f776448ebc692ac4429e61722d7864f2a72e018839fb986129899ef80ae03",
+      "identity": "1f:c07f776448ebc692ac4429e61722d7864f2a72e018839fb986129899ef80ae03",
+      "reused": true
+    },
+    {
+      "from": "src/reactions.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/reactions.json",
+      "source_identity": "1f:456f290eca810814fb6eca7d6d8deb1bf4f3f9fb111e64a5bf46020408fb446d",
+      "identity": "1f:456f290eca810814fb6eca7d6d8deb1bf4f3f9fb111e64a5bf46020408fb446d"
+    },
+    {
+      "from": "src/read-bounded-json.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/read-bounded-json.mjs",
+      "source_identity": "1f:eb8773b1efb86a4d1a754876a9ea83a815b1fd390827e7382984ac6cee84b014",
+      "identity": "1f:eb8773b1efb86a4d1a754876a9ea83a815b1fd390827e7382984ac6cee84b014"
+    },
+    {
+      "from": "src/record-engine.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/record-engine.mjs",
+      "source_identity": "1f:94d1938e9806ac98510f901716d7c0d417f98ff178473bd9da514ea6468cb121",
+      "identity": "1f:94d1938e9806ac98510f901716d7c0d417f98ff178473bd9da514ea6468cb121"
+    },
+    {
+      "from": "src/record-engine.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/record-engine.mjs",
+      "source_identity": "1f:94d1938e9806ac98510f901716d7c0d417f98ff178473bd9da514ea6468cb121",
+      "identity": "1f:94d1938e9806ac98510f901716d7c0d417f98ff178473bd9da514ea6468cb121",
+      "reused": true
+    },
+    {
+      "from": "src/record-indexes.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/record-indexes.json",
+      "source_identity": "1f:7dafdff7259c37fd52ced412c7daf54ff4e8f0d60f9ce30557ec8b7951d15e6e",
+      "identity": "1f:7dafdff7259c37fd52ced412c7daf54ff4e8f0d60f9ce30557ec8b7951d15e6e"
+    },
+    {
+      "from": "src/record-indexes.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/record-indexes.json",
+      "source_identity": "1f:7dafdff7259c37fd52ced412c7daf54ff4e8f0d60f9ce30557ec8b7951d15e6e",
+      "identity": "1f:7dafdff7259c37fd52ced412c7daf54ff4e8f0d60f9ce30557ec8b7951d15e6e",
+      "reused": true
+    },
+    {
+      "from": "src/record-model-tools.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/record-model-tools.mjs",
+      "source_identity": "1f:1626699cce23df5e219059b94c7950015578ee355a975575bbe97112527ad78e",
+      "identity": "1f:044e634142833fb8aab73fe22746eb11e10816648bdcf5745111b179ed7ec5b5"
+    },
+    {
+      "from": "src/record-model-tools.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/record-model-tools.mjs",
+      "source_identity": "1f:1626699cce23df5e219059b94c7950015578ee355a975575bbe97112527ad78e",
+      "identity": "1f:044e634142833fb8aab73fe22746eb11e10816648bdcf5745111b179ed7ec5b5",
+      "reused": true
+    },
+    {
+      "from": "src/record-model.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/record-model.json",
+      "source_identity": "1f:bb2d8a4099a614e556b284db939c8d75b662287e9eb1094b21253ddc1d37bd24",
+      "identity": "1f:bb2d8a4099a614e556b284db939c8d75b662287e9eb1094b21253ddc1d37bd24"
+    },
+    {
+      "from": "src/record-model.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/record-model.json",
+      "source_identity": "1f:bb2d8a4099a614e556b284db939c8d75b662287e9eb1094b21253ddc1d37bd24",
+      "identity": "1f:bb2d8a4099a614e556b284db939c8d75b662287e9eb1094b21253ddc1d37bd24",
+      "reused": true
+    },
+    {
+      "from": "src/record-move.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/record-move.mjs",
+      "source_identity": "1f:f549ac636dd6ad7d89e0dc7c73317ce3057743e21541323471b8dccb004b405a",
+      "identity": "1f:f549ac636dd6ad7d89e0dc7c73317ce3057743e21541323471b8dccb004b405a"
+    },
+    {
+      "from": "src/record-scope.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/record-scope.json",
+      "source_identity": "1f:9b13bbdbfdaad57ec929b9df618eb1abc612b35beb5e8524b2301bff24c53759",
+      "identity": "1f:9b13bbdbfdaad57ec929b9df618eb1abc612b35beb5e8524b2301bff24c53759"
+    },
+    {
+      "from": "src/renamed-tools.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/renamed-tools.json",
+      "source_identity": "1f:fc897abeeef43fcbfb8a0992ca0066d13a3765d44ce130e8589a4a091cda48a0",
+      "identity": "1f:fc897abeeef43fcbfb8a0992ca0066d13a3765d44ce130e8589a4a091cda48a0"
+    },
+    {
+      "from": "src/renamed-tools.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/renamed-tools.json",
+      "source_identity": "1f:fc897abeeef43fcbfb8a0992ca0066d13a3765d44ce130e8589a4a091cda48a0",
+      "identity": "1f:fc897abeeef43fcbfb8a0992ca0066d13a3765d44ce130e8589a4a091cda48a0",
+      "reused": true
+    },
+    {
+      "from": "src/renamed-tools.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/renamed-tools.mjs",
+      "source_identity": "1f:91056a46c9296022906c791c5d5dc18a4426a52476f542ca32a91f6f313d6199",
+      "identity": "1f:91056a46c9296022906c791c5d5dc18a4426a52476f542ca32a91f6f313d6199"
+    },
+    {
+      "from": "src/responses.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/responses.mjs",
+      "source_identity": "1f:1a7792f82e5d8c69d2200d3618d71eb075aaea1a18b9b78899a9af4cb08b85e6",
+      "identity": "1f:1a7792f82e5d8c69d2200d3618d71eb075aaea1a18b9b78899a9af4cb08b85e6"
+    },
+    {
+      "from": "src/responses.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/responses.mjs",
+      "source_identity": "1f:1a7792f82e5d8c69d2200d3618d71eb075aaea1a18b9b78899a9af4cb08b85e6",
+      "identity": "1f:1a7792f82e5d8c69d2200d3618d71eb075aaea1a18b9b78899a9af4cb08b85e6",
+      "reused": true
+    },
+    {
+      "from": "src/save-tool-example.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/save-tool-example.json",
+      "source_identity": "1f:34c2f19b0bfb24a4e1e52a99952ccc525ce9c5597c901e71f22df7cbce4e917e",
+      "identity": "1f:34c2f19b0bfb24a4e1e52a99952ccc525ce9c5597c901e71f22df7cbce4e917e"
+    },
+    {
+      "from": "src/scheduler.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/scheduler.json",
+      "source_identity": "1f:f555eccaa21bbf1317986c8f7569fc44033739cdcfa673da712349e7cab1f347",
+      "identity": "1f:f555eccaa21bbf1317986c8f7569fc44033739cdcfa673da712349e7cab1f347"
+    },
+    {
+      "from": "src/scheduler.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/scheduler.json",
+      "source_identity": "1f:f555eccaa21bbf1317986c8f7569fc44033739cdcfa673da712349e7cab1f347",
+      "identity": "1f:f555eccaa21bbf1317986c8f7569fc44033739cdcfa673da712349e7cab1f347",
+      "reused": true
+    },
+    {
+      "from": "src/scheduler.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/scheduler.mjs",
+      "source_identity": "1f:976ce6ee48681a97096cfb7a850a26372716586bfd3bcfb0470afc442780748a",
+      "identity": "1f:976ce6ee48681a97096cfb7a850a26372716586bfd3bcfb0470afc442780748a"
+    },
+    {
+      "from": "src/scheduler.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/scheduler.mjs",
+      "source_identity": "1f:976ce6ee48681a97096cfb7a850a26372716586bfd3bcfb0470afc442780748a",
+      "identity": "1f:976ce6ee48681a97096cfb7a850a26372716586bfd3bcfb0470afc442780748a",
+      "reused": true
+    },
+    {
+      "from": "src/sender-pairing.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/sender-pairing.mjs",
+      "source_identity": "1f:de808904c47202db5a194341c09d51a465132a1a47ea9d13511398efeee36e93",
+      "identity": "1f:26f6b69fc1295f1e4614ff83f882a26ae9f2b56848f0c5c442c3e1b5295981a0"
+    },
+    {
+      "from": "src/sent.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/sent.mjs",
+      "source_identity": "1f:53052ef8a0d090abff5a1fa4582bb1457aa8147c4e4b044f759bec25227b3b56",
+      "identity": "1f:a1e91f2561507174446b457a1dc149c49df5265f7e00306572cd4cc98634d722"
+    },
+    {
+      "from": "src/sent.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/sent.mjs",
+      "source_identity": "1f:53052ef8a0d090abff5a1fa4582bb1457aa8147c4e4b044f759bec25227b3b56",
+      "identity": "1f:a1e91f2561507174446b457a1dc149c49df5265f7e00306572cd4cc98634d722",
+      "reused": true
+    },
+    {
+      "from": "src/server-instructions.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/server-instructions.json",
+      "source_identity": "1f:5436c6e83e22aa64af73331cf53dd8e95301ff959821fc6280b6d68f793a1aee",
+      "identity": "1f:5436c6e83e22aa64af73331cf53dd8e95301ff959821fc6280b6d68f793a1aee"
+    },
+    {
+      "from": "src/shared-namespace-file-input.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/shared-namespace-file-input.mjs",
+      "source_identity": "1f:5bd4437a656d878c6ba71d53f18df254fd3a9f152eb2db2472f5b6ab05d73eed",
+      "identity": "1f:5bd4437a656d878c6ba71d53f18df254fd3a9f152eb2db2472f5b6ab05d73eed"
+    },
+    {
+      "from": "src/sold-copies.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/sold-copies.json",
+      "source_identity": "1f:3a06810095aab588e3cc2654dc7d0e017b9c8583438e4d2372c19e3f548d429b",
+      "identity": "1f:3a06810095aab588e3cc2654dc7d0e017b9c8583438e4d2372c19e3f548d429b"
+    },
+    {
+      "from": "src/sold-copies.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/sold-copies.mjs",
+      "source_identity": "1f:c84c4a57262eb1822b9daa97aa7d38bd3f965e257a5e1467746a4c0607626dcd",
+      "identity": "1f:c84c4a57262eb1822b9daa97aa7d38bd3f965e257a5e1467746a4c0607626dcd"
+    },
+    {
+      "from": "src/source-connection.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/source-connection.mjs",
+      "source_identity": "1f:8c6176e0527df86c7cff43cd81e7964bec64ce61aa4cb1af807d820172090230",
+      "identity": "1f:8c6176e0527df86c7cff43cd81e7964bec64ce61aa4cb1af807d820172090230"
+    },
+    {
+      "from": "src/source-connection.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/source-connection.mjs",
+      "source_identity": "1f:8c6176e0527df86c7cff43cd81e7964bec64ce61aa4cb1af807d820172090230",
+      "identity": "1f:8c6176e0527df86c7cff43cd81e7964bec64ce61aa4cb1af807d820172090230",
+      "reused": true
+    },
+    {
+      "from": "src/sql-writes.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/sql-writes.mjs",
+      "source_identity": "1f:34dd60e15233b40e2328ee28b6e8343fabaaca513b2e398af545d883423ad6e8",
+      "identity": "1f:34dd60e15233b40e2328ee28b6e8343fabaaca513b2e398af545d883423ad6e8"
+    },
+    {
+      "from": "src/store-size.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/store-size.mjs",
+      "source_identity": "1f:6b65e6b59156c5a3415a9245dce69654e57c957591e0d502fb1d4ff17eb4a64d",
+      "identity": "1f:d186c58abe735e589ef81efaeb13fcd4ebd741a8fa8af3c72924ed2931142216"
+    },
+    {
+      "from": "src/table-generation.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/table-generation.mjs",
+      "source_identity": "1f:3ade1867f3c16c94d7f55840b14b71925e6a1780b7454a2fb1a9707bb8f515eb",
+      "identity": "1f:3ade1867f3c16c94d7f55840b14b71925e6a1780b7454a2fb1a9707bb8f515eb"
+    },
+    {
+      "from": "src/table-generation.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/table-generation.mjs",
+      "source_identity": "1f:3ade1867f3c16c94d7f55840b14b71925e6a1780b7454a2fb1a9707bb8f515eb",
+      "identity": "1f:3ade1867f3c16c94d7f55840b14b71925e6a1780b7454a2fb1a9707bb8f515eb",
+      "reused": true
+    },
+    {
+      "from": "src/tar-gz.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/tar-gz.mjs",
+      "source_identity": "1f:7dfbbf5672ee7118f04b091a304cf642c5a11a6c9bd5c9f80a27172370fb914f",
+      "identity": "1f:7dfbbf5672ee7118f04b091a304cf642c5a11a6c9bd5c9f80a27172370fb914f"
+    },
+    {
+      "from": "src/tool-releases.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/tool-releases.mjs",
+      "source_identity": "1f:8736e35cab74eedfdceaa706d08dc0507bf3b082a53926a1a3c44f73f7554de8",
+      "identity": "1f:0369720206043c97df926ad8c38c6752faa2ee724ef5b8c742de9af437889dda"
+    },
+    {
+      "from": "src/view-patch.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/view-patch.mjs",
+      "source_identity": "1f:595225de0da08d3b492e97d5978cd59846322db4893235486843f5c929cd8b90",
+      "identity": "1f:66d5b03bd8999c06e315142c7afb837aa7ad7c0a8c7039d89acd0a2b5df9ecd9"
+    },
+    {
+      "from": "src/voice-sessions.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/voice-sessions.mjs",
+      "source_identity": "1f:3abce1b2099da3ca04adeca3988106aa33094b8bb32e7a0aa59a2724493fe5ca",
+      "identity": "1f:3abce1b2099da3ca04adeca3988106aa33094b8bb32e7a0aa59a2724493fe5ca"
+    },
+    {
+      "from": "src/waiting-on-you.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/waiting-on-you.json",
+      "source_identity": "1f:8c4ddf371dd7a703d77ef484d1e7682dce45d32faf90118ffbb6f50f5f8cbb76",
+      "identity": "1f:8c4ddf371dd7a703d77ef484d1e7682dce45d32faf90118ffbb6f50f5f8cbb76"
+    },
+    {
+      "from": "src/waiting-on-you.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/waiting-on-you.json",
+      "source_identity": "1f:8c4ddf371dd7a703d77ef484d1e7682dce45d32faf90118ffbb6f50f5f8cbb76",
+      "identity": "1f:8c4ddf371dd7a703d77ef484d1e7682dce45d32faf90118ffbb6f50f5f8cbb76",
+      "reused": true
+    },
+    {
+      "from": "src/work-progress.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/work-progress.mjs",
+      "source_identity": "1f:c506a90ae6559d92e57b2002fa38edc5085b25ab0db8e9b752c6c5544e244d8a",
+      "identity": "1f:c506a90ae6559d92e57b2002fa38edc5085b25ab0db8e9b752c6c5544e244d8a"
+    },
+    {
+      "from": "src/work-progress.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/work-progress.mjs",
+      "source_identity": "1f:c506a90ae6559d92e57b2002fa38edc5085b25ab0db8e9b752c6c5544e244d8a",
+      "identity": "1f:c506a90ae6559d92e57b2002fa38edc5085b25ab0db8e9b752c6c5544e244d8a",
+      "reused": true
+    },
+    {
+      "from": "src/work-workshop.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/work-workshop.mjs",
+      "source_identity": "1f:633442d4f150582bf1c558fc96916852cfc6129d7adcd059dd9bab5db28d52d6",
+      "identity": "1f:633442d4f150582bf1c558fc96916852cfc6129d7adcd059dd9bab5db28d52d6"
+    },
+    {
+      "from": "src/work-workshop.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/work-workshop.mjs",
+      "source_identity": "1f:633442d4f150582bf1c558fc96916852cfc6129d7adcd059dd9bab5db28d52d6",
+      "identity": "1f:633442d4f150582bf1c558fc96916852cfc6129d7adcd059dd9bab5db28d52d6",
+      "reused": true
+    },
+    {
+      "from": "src/workshop-looks.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/workshop-looks.json",
+      "source_identity": "1f:93337ed081ea437e91ee5e86e397994eb07ef47722750d6f0144265027bff10b",
+      "identity": "1f:93337ed081ea437e91ee5e86e397994eb07ef47722750d6f0144265027bff10b"
+    },
+    {
+      "from": "src/workshop-sample-rules.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/workshop-sample-rules.mjs",
+      "source_identity": "1f:d4d6f86a4ebb3d41fe2da3fee708ffde0ef9454044f7cef6c666c2891eccc546",
+      "identity": "1f:51af014e650995bf5486de8f425210eeab11f159fe166bb34fcfc1f71251e360"
+    },
+    {
+      "from": "src/workshop.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/workshop.mjs",
+      "source_identity": "1f:172fc5ddc10f4c05d04ea73375a4daadc2c7c29db6ceed3b769499b9703fa787",
+      "identity": "1f:66e5565912e2d04d87e5a58bb4d708eb042430e6ae377db0615832aa86ac81e7"
+    },
+    {
+      "from": "src/workshop.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/workshop.mjs",
+      "source_identity": "1f:172fc5ddc10f4c05d04ea73375a4daadc2c7c29db6ceed3b769499b9703fa787",
+      "identity": "1f:66e5565912e2d04d87e5a58bb4d708eb042430e6ae377db0615832aa86ac81e7",
+      "reused": true
+    },
+    {
+      "from": "src/workspace/file-previews.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/workspace/file-previews.json",
+      "source_identity": "1f:e79e249f5c0c6d7dbd8528f127058de3d1e0b934cf5d1fd9c591707fdadc8a16",
+      "identity": "1f:e79e249f5c0c6d7dbd8528f127058de3d1e0b934cf5d1fd9c591707fdadc8a16"
+    },
+    {
+      "from": "src/workspace/first-answers.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/workspace/first-answers.json",
+      "source_identity": "1f:84d0a68d47310625782a078a7e13f264419d9cd424c3ca831d048fbf1f21cac4",
+      "identity": "1f:84d0a68d47310625782a078a7e13f264419d9cd424c3ca831d048fbf1f21cac4"
+    },
+    {
+      "from": "src/workspace/first-answers.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/workspace/first-answers.json",
+      "source_identity": "1f:84d0a68d47310625782a078a7e13f264419d9cd424c3ca831d048fbf1f21cac4",
+      "identity": "1f:84d0a68d47310625782a078a7e13f264419d9cd424c3ca831d048fbf1f21cac4",
+      "reused": true
+    },
+    {
+      "from": "src/workspace/screens.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/workspace/screens.mjs",
+      "source_identity": "1f:f0ed2de02fce29b48abfd428ca7c5803bb99b1afb8bad71692dda7cec6454d27",
+      "identity": "1f:f0ed2de02fce29b48abfd428ca7c5803bb99b1afb8bad71692dda7cec6454d27"
+    },
+    {
+      "from": "src/workspace/surfaces.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/workspace/surfaces.json",
+      "source_identity": "1f:f3418cb40006fdfc4afd838fd26f5ee7003039d838c8a6c5a636a6e2efe4d241",
+      "identity": "1f:f3418cb40006fdfc4afd838fd26f5ee7003039d838c8a6c5a636a6e2efe4d241"
+    },
+    {
+      "from": "src/write-only-input.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/write-only-input.mjs",
+      "source_identity": "1f:e03f775417c2635f6be34ca20fdf59b5f7bbeda014a52164ae345fb4c1c3829e",
+      "identity": "1f:e03f775417c2635f6be34ca20fdf59b5f7bbeda014a52164ae345fb4c1c3829e"
+    },
+    {
+      "from": "src/your-records.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/your-records.mjs",
+      "source_identity": "1f:a9558aae34c876e2b80758b1cb4cffb893ca693e473d159a25c547461aefbf6a",
+      "identity": "1f:a9558aae34c876e2b80758b1cb4cffb893ca693e473d159a25c547461aefbf6a"
+    },
+    {
+      "from": "src/your-records.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/src/your-records.mjs",
+      "source_identity": "1f:a9558aae34c876e2b80758b1cb4cffb893ca693e473d159a25c547461aefbf6a",
+      "identity": "1f:a9558aae34c876e2b80758b1cb4cffb893ca693e473d159a25c547461aefbf6a",
+      "reused": true
+    },
+    {
+      "from": "test/account-key.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/account-key.test.mjs",
+      "source_identity": "1f:50504bf83d8918ff01c807d0e2066bd3086aa2a5abbaf4f51a049bc2294b1f5f",
+      "identity": "1f:c615ec335b1a7d358426294961f4e0a8f1e2eca2e947565b490636248f552ff0"
+    },
+    {
+      "from": "test/action-effects.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/action-effects.test.mjs",
+      "source_identity": "1f:2ab5bec2ad38f27ad606cb42ef7f32f6280aac766154b4eee5fe23de1c90aa67",
+      "identity": "1f:37b4d676933d0cf5c997a17312987dfb5382e17e492461d935f1144e49ca6d66"
+    },
+    {
+      "from": "test/activity-history.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/activity-history.test.mjs",
+      "source_identity": "1f:57c4a37a4901c9f9cccbb077773eb944ec3f1121d69140e6711180aa01bcfb39",
+      "identity": "1f:57c4a37a4901c9f9cccbb077773eb944ec3f1121d69140e6711180aa01bcfb39"
+    },
+    {
+      "from": "test/agent-content-retractions.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/agent-content-retractions.test.mjs",
+      "source_identity": "1f:0466b44e007a459b72ca186b7c7f2865ad54bf220a84bc159aed652e33a66f96",
+      "identity": "1f:13456d7e1de70059dcb7f38595517734a38eb9e6b1931ea292db869d47ba9153"
+    },
+    {
+      "from": "test/agent-delivery.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/agent-delivery.test.mjs",
+      "source_identity": "1f:c1a7f4437f80cd953d2ec094ad75e6e8c495653a79f7b939583e502dc9c07756",
+      "identity": "1f:b6ea89d5fb274a99dd0f8c187a72ffc51a7dd289802c979520cb10790b6de61a"
+    },
+    {
+      "from": "test/agent-loop-guard.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/agent-loop-guard.test.mjs",
+      "source_identity": "1f:00741480f915c05701a4269af2e25a858f48ee3a8d69db5386151ee5fe7e297a",
+      "identity": "1f:41e86a982892f922d878ba111673aa34a18145d543b8ee0c099a451675f8a9e2"
+    },
+    {
+      "from": "test/agent-open-work-page.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/agent-open-work-page.test.mjs",
+      "source_identity": "1f:f156a2892bc383808a8b4b6d892fa95221ef438cb9482dc0fa96f3bc3355dcfc",
+      "identity": "1f:4d4ea6a5b2b299dc5f1433cb81dcf1c924d2a77e90b438dd2a94a9b98809f69f"
+    },
+    {
+      "from": "test/agent-receiver-recovery.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/agent-receiver-recovery.test.mjs",
+      "source_identity": "1f:8c49ace16fd5233e7ea42629b1df2e24a46a4bf8cc530fd9b35563aa8e65753f",
+      "identity": "1f:8c49ace16fd5233e7ea42629b1df2e24a46a4bf8cc530fd9b35563aa8e65753f"
+    },
+    {
+      "from": "test/agent-receiver-wake.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/agent-receiver-wake.test.mjs",
+      "source_identity": "1f:971b05cfecb9f0232bab0a9aef89dddda1e5de65cfa3f63ce69346309aad5428",
+      "identity": "1f:971b05cfecb9f0232bab0a9aef89dddda1e5de65cfa3f63ce69346309aad5428"
+    },
+    {
+      "from": "test/agent-surface.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/agent-surface.test.mjs",
+      "source_identity": "1f:89cf77ea1847896b13ef6030633d54d0c94d0be951079a8eba8b7115deeff834",
+      "identity": "1f:ae7d33aa12ec9afcd5a957b8817307ffb08dfde5d0af49bacab5475a6609eb85"
+    },
+    {
+      "from": "test/agents-authenticated-claim.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/agents-authenticated-claim.test.mjs",
+      "source_identity": "1f:a2a19fea5a2bc1187b40b0ea353b2f46849fcbe80a3484751dbe8bed81f46cf2",
+      "identity": "1f:d9e62facf94ae31b1a850741d65b6b9ac4d03a59bf6760ca94769fac6d644e10"
+    },
+    {
+      "from": "test/agents-authenticated-legacy-recovery.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/agents-authenticated-legacy-recovery.test.mjs",
+      "source_identity": "1f:98a5ebbb1bec69c392574291c2826a4898302b47d5f7f78012ee88a2aa36cfa3",
+      "identity": "1f:53deb8a3d761963840e26ca6994253901309199b33a8ec66c61569c7e0bf0f23"
+    },
+    {
+      "from": "test/agents-state-model.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/agents-state-model.test.mjs",
+      "source_identity": "1f:2704405727ecb6556867a2961d8ef9d81fecfdb317c37b0d2e6dc4666449da5d",
+      "identity": "1f:950e445bfa312bdb08bb98dd94df9e7440f73a9632446d1a9b59e4f6b330cb02"
+    },
+    {
+      "from": "test/agents-take-review-due.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/agents-take-review-due.test.mjs",
+      "source_identity": "1f:9b704860606dbb1da07705aa26488b10a9ac1fa465fdb0ae6a0b597c64a0804f",
+      "identity": "1f:2b44f472675a0f32a1c85a241cee94763e06a9824c46abda28c64703aad86cb3"
+    },
+    {
+      "from": "test/ask-the-account-first.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/ask-the-account-first.test.mjs",
+      "source_identity": "1f:04b202fa973aa2e87abc6cd71020031612fdb9567d95228ddbac832f38d0275f",
+      "identity": "1f:04b202fa973aa2e87abc6cd71020031612fdb9567d95228ddbac832f38d0275f"
+    },
+    {
+      "from": "test/board-bytes-bounded.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/board-bytes-bounded.test.mjs",
+      "source_identity": "1f:1301c952e608f3c44fbe7bb896b390040664c65ceab7ff897f9797044bbf72ca",
+      "identity": "1f:1b9d1b806990d2122160a0c49e52e23e6740292dbd36b3f1445ae627769abf00"
+    },
+    {
+      "from": "test/broadcast-waiting-counts.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/broadcast-waiting-counts.test.mjs",
+      "source_identity": "1f:786b1f47ff9045bd1214c20be947684f6e1b5cd721c7960b3fccb28f5d76d58a",
+      "identity": "1f:65d3517ec95e6b7691b25c3a9e03516ebcd8b80c05323f30cacbf3e104b4352a"
+    },
+    {
+      "from": "test/calendar-task-recurrence.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/calendar-task-recurrence.test.mjs",
+      "source_identity": "1f:fdfb46cd2c4bfd4665da2aa723f08c50142f1dbd17829b04c892266c373aadcf",
+      "identity_at_move": "1f:32281ee0f8c6f0ed8b6f361df933aea1659f01bfa0930f0cafd415edc77bf64d",
+      "byte_copy_commit": "a5ea9425f7bc40750b98fb81dbd964fa06d23e3c"
+    },
+    {
+      "from": "test/checklist-kept-once.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/checklist-kept-once.test.mjs",
+      "source_identity": "1f:fdaee580195f76d21f66e0a7b378d36fa0ca3e82e4ef26a7fff0b2b5fc34882f",
+      "identity": "1f:fdaee580195f76d21f66e0a7b378d36fa0ca3e82e4ef26a7fff0b2b5fc34882f"
+    },
+    {
+      "from": "test/claimed-time.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/claimed-time.test.mjs",
+      "source_identity": "1f:dbf096675f01f48efce188d4419fcae0a8f330dafc6a07aa72dbf46c143454fc",
+      "identity": "1f:dbf096675f01f48efce188d4419fcae0a8f330dafc6a07aa72dbf46c143454fc"
+    },
+    {
+      "from": "test/claude-source-return.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/claude-source-return.test.mjs",
+      "source_identity": "1f:6bae7532811a11a24cb456fb92d05d8550d9e2d3765feaaa363ee53d269ffb38",
+      "identity": "1f:6bae7532811a11a24cb456fb92d05d8550d9e2d3765feaaa363ee53d269ffb38"
+    },
+    {
+      "from": "test/compound-field-cursor-for-tests.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/compound-field-cursor-for-tests.mjs",
+      "source_identity": "1f:1bff3815ae204e9d1c12e3060340861d021729b49b6964bc85d8a5dc5e02cb06",
+      "identity": "1f:1bff3815ae204e9d1c12e3060340861d021729b49b6964bc85d8a5dc5e02cb06"
+    },
+    {
+      "from": "test/configurations-record-engine.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/configurations-record-engine.test.mjs",
+      "source_identity": "1f:64aea23e93c3a68971c1676ac49ba93a607a88ad9f7a70504f128ef43649696c",
+      "calls": [
+        "made-up-owner-name"
+      ],
+      "identity_at_move": "1f:f492ba7b57325d93e89d612533205f9aecbe8f4de374402a9a762f97a268a0e0",
+      "byte_copy_commit": "a5ea9425f7bc40750b98fb81dbd964fa06d23e3c"
+    },
+    {
+      "from": "test/cut-off.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/cut-off.test.mjs",
+      "source_identity": "1f:30c4f85ba185e92db388c18cc085a55b9090d9d1f34fdd84db1eb687a4a1e5f8",
+      "identity": "1f:30c4f85ba185e92db388c18cc085a55b9090d9d1f34fdd84db1eb687a4a1e5f8"
+    },
+    {
+      "from": "test/decide-before-building.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/decide-before-building.test.mjs",
+      "source_identity": "1f:61e1b5aaa81fae4a69f7764215546446fab20716dea3909a0c4a720311e80f07",
+      "identity": "1f:d167595ca57552a7caceb3ce760756a2c5095fba0457b41d3726230b6717a9fb",
+      "adapted": "The bytes here are not the bytes of its source: the receipt named bytes no commit of this checkout ever held, so it names the bytes the file has."
+    },
+    {
+      "from": "test/decisions-since-held-line.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/decisions-since-held-line.test.mjs",
+      "source_identity": "1f:9c61a48e29fbe5d04696e6548202ad85673fa7378893445282592b9c6e905655",
+      "identity": "1f:e04062d4c95db61f7b1c2e5d881e65456cc8f10867739e2922f4eef6839146d8",
+      "adapted": "The bytes here are not the bytes of its source: the receipt named bytes no commit of this checkout ever held, so it names the bytes the file has."
+    },
+    {
+      "from": "test/delivery-card-reads-bounded.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/delivery-card-reads-bounded.test.mjs",
+      "source_identity": "1f:c3fe327f9bad597ec6cbb037735856d9c5da346660b7f18607d194923545e09c",
+      "identity": "1f:720bf46a7b68704353a5e4bc96e376865caf012fb735bebbb6c6cd246a4262e7"
+    },
+    {
+      "from": "test/dependency-depth-path.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/dependency-depth-path.test.mjs",
+      "source_identity": "1f:56799aa70569ec32eb9ad5f5b6465efcb107ad692e84418fbc26a7067ad8b9c2",
+      "identity": "1f:3d5cc5f81568a3f6b6c5aaaaa4537135925d1f80db3487670a33fb418d8bab52"
+    },
+    {
+      "from": "test/device-facts.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/device-facts.test.mjs",
+      "source_identity": "1f:5a903e8fedeab24ed4a5932ffcb9ca1c7ee7f61a2bb8814b68b12899c4be82c8",
+      "identity": "1f:4f9074f61dfb575400380e63abc47ea3fda6717aa0dfbfaac4e5f5b74d1e02ce"
+    },
+    {
+      "from": "test/duplicate-prompts-are-one-message.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/duplicate-prompts-are-one-message.test.mjs",
+      "source_identity": "1f:799a3b1b507164c758b007ebf16cf70ffa87a2faa61158c23b341516cf19668b",
+      "identity": "1f:799a3b1b507164c758b007ebf16cf70ffa87a2faa61158c23b341516cf19668b"
+    },
+    {
+      "from": "test/dynamic-list-indexes.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/dynamic-list-indexes.test.mjs",
+      "source_identity": "1f:92fe3938758ce26a114786f1ac71d362d4019988314ddf5e58d9964fc8246018",
+      "identity_at_move": "1f:bc78e2d354539faada5931fea6ccf4baf4f6b071ad822388473d3428cb48b26a",
+      "byte_copy_commit": "a5ea9425f7bc40750b98fb81dbd964fa06d23e3c"
+    },
+    {
+      "from": "test/eeaf-deletes-search-by-index.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/eeaf-deletes-search-by-index.test.mjs",
+      "source_identity": "1f:601898905e9294448cb1d1e1a4ac0cc9fa337152774102307dfbcce8a7e736ef",
+      "identity": "1f:601898905e9294448cb1d1e1a4ac0cc9fa337152774102307dfbcce8a7e736ef"
+    },
+    {
+      "from": "test/eeaf-memory-bounds.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/eeaf-memory-bounds.test.mjs",
+      "source_identity": "1f:3a485db972a4f827e92be27fc5016dca0d7fe5f7795ae8d694cff44e7708dde1",
+      "identity": "1f:3a485db972a4f827e92be27fc5016dca0d7fe5f7795ae8d694cff44e7708dde1"
+    },
+    {
+      "from": "test/eeaf-operation-sequence-model.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/eeaf-operation-sequence-model.test.mjs",
+      "source_identity": "1f:7c4a2a1ddb54d6377f7470e17c7b8fff9dad0fb2dd2197b2f31bac82432cfcc0",
+      "identity": "1f:7c4a2a1ddb54d6377f7470e17c7b8fff9dad0fb2dd2197b2f31bac82432cfcc0"
+    },
+    {
+      "from": "test/eeaf-read-many.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/eeaf-read-many.test.mjs",
+      "source_identity": "1f:06e10401a6ec84cf14342dc4d936bf3ff6c42e0b278c274120c5fa17d979c77a",
+      "identity": "1f:06e10401a6ec84cf14342dc4d936bf3ff6c42e0b278c274120c5fa17d979c77a"
+    },
+    {
+      "from": "test/eeaf-record-memory.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/eeaf-record-memory.test.mjs",
+      "source_identity": "1f:658f3747e74cc76242613d1b450fce11c5ecaa49f2b128122b98e8d802b0ce70",
+      "identity": "1f:4b696d6577a3dedd386e524c68edd95fe85cf03d1847bffd25c2cf8102aade58",
+      "calls": [
+        "made-up-owner-name-in-notes"
+      ]
+    },
+    {
+      "from": "test/eeaf-scoped-list.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/eeaf-scoped-list.test.mjs",
+      "source_identity": "1f:32c94385948bf2f16949e2a6c79f7cc40f4a51ac0a6188499e7beda34d2acc55",
+      "identity": "1f:32c94385948bf2f16949e2a6c79f7cc40f4a51ac0a6188499e7beda34d2acc55"
+    },
+    {
+      "from": "test/eeaf-selected-fields.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/eeaf-selected-fields.test.mjs",
+      "source_identity": "1f:bc89f343c9e7ad2f8c37c9597442345dfdb9e96034d182aa37f62562ed09b217",
+      "identity": "1f:bc89f343c9e7ad2f8c37c9597442345dfdb9e96034d182aa37f62562ed09b217"
+    },
+    {
+      "from": "test/eeaf-write-batch-atomic.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/eeaf-write-batch-atomic.test.mjs",
+      "source_identity": "1f:ed9fa69b58c746d622b550dd5ceca1190e01659a012e7b41318dc65ba9b21e9d",
+      "identity": "1f:ed9fa69b58c746d622b550dd5ceca1190e01659a012e7b41318dc65ba9b21e9d"
+    },
+    {
+      "from": "test/erasure-keys-current-roots.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/erasure-keys-current-roots.test.mjs",
+      "source_identity": "1f:af072144b0fa953af858c632bbd4c059b3c13c2f7baa9e1e5bb574a8f0c9eaae",
+      "identity": "1f:af072144b0fa953af858c632bbd4c059b3c13c2f7baa9e1e5bb574a8f0c9eaae"
+    },
+    {
+      "from": "test/escape-chain.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/escape-chain.test.mjs",
+      "source_identity": "1f:15f9bc67fb2c29febe664a7d3b0e2412e1092871d95b8e6450fa5c0e314ef5e4",
+      "identity": "1f:6369c217b5730eb0d20bda8bfde4f5a8e03528ace3090e8fa4a5a370b347f905"
+    },
+    {
+      "from": "test/event-retry-timing.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/event-retry-timing.test.mjs",
+      "source_identity": "1f:2fcd6a47712e0bfd74ba87835e5deff384df2ed1d6850b20985cf3d347cd2d65",
+      "identity": "1f:908a83625739efe4fc2fe5d1369a5034dc835d717266f4cd97f44726bc905045"
+    },
+    {
+      "from": "test/events-poll-bounded.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/events-poll-bounded.test.mjs",
+      "source_identity": "1f:92bbf41c08e850f9de90e4b3fa0286cfcd111ef6910f1dba36d20e85389a401b",
+      "identity": "1f:92bbf41c08e850f9de90e4b3fa0286cfcd111ef6910f1dba36d20e85389a401b"
+    },
+    {
+      "from": "test/failure-contract.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/failure-contract.test.mjs",
+      "source_identity": "1f:57a78a251436ba8b4bb8b8c39372ac8b5f1935e75c0374345974d740dd5d1c04",
+      "identity": "1f:d1dc5911ad22d0b56a61d0f7604758528bb04788e02b9c80e7f3afef7e2dbab9"
+    },
+    {
+      "from": "test/field-after-compound-cursor.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/field-after-compound-cursor.test.mjs",
+      "source_identity": "1f:d9cd68dcd45b55344010cc0a66cac259d6aa6ccb1175f8111572431f6bfd58bc",
+      "identity": "1f:d9cd68dcd45b55344010cc0a66cac259d6aa6ccb1175f8111572431f6bfd58bc"
+    },
+    {
+      "from": "test/fixtures/erasable-before-key-admission.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/fixtures/erasable-before-key-admission.mjs",
+      "source_identity": "1f:f8b845d0c4b25358f9533b46edbc4f63d1fed133a2b4ad1f406d562c7f2f08fc",
+      "identity": "1f:f8b845d0c4b25358f9533b46edbc4f63d1fed133a2b4ad1f406d562c7f2f08fc"
+    },
+    {
+      "from": "test/fixtures/github-expanded-assets-gridcraft-v0.3.0.html",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/fixtures/github-expanded-assets-gridcraft-v0.3.0.html",
+      "source_identity": "1f:5247c9b6304553a8af3b69083d4ac2f8af5d11fc22b9994fea2ab5749fcf7c31",
+      "identity": "1f:5247c9b6304553a8af3b69083d4ac2f8af5d11fc22b9994fea2ab5749fcf7c31"
+    },
+    {
+      "from": "test/fixtures/github-releases-latest-gridcraft-v0.3.0.html",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/fixtures/github-releases-latest-gridcraft-v0.3.0.html",
+      "source_identity": "1f:871e207401bacbb0bd3466ad6355ee014da79a5f860970b3649a325b75ce60dc",
+      "identity": "1f:871e207401bacbb0bd3466ad6355ee014da79a5f860970b3649a325b75ce60dc"
+    },
+    {
+      "from": "test/fixtures/kept-runs-before-cache-successor.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/fixtures/kept-runs-before-cache-successor.mjs",
+      "source_identity": "1f:61f9f424eb1ebbe1dfd2646b9e896681a1914dc6a435e0660bead4bc0c3fa522",
+      "identity": "1f:61f9f424eb1ebbe1dfd2646b9e896681a1914dc6a435e0660bead4bc0c3fa522"
+    },
+    {
+      "from": "test/fixtures/kept-runs-before-directory-reader.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/fixtures/kept-runs-before-directory-reader.mjs",
+      "source_identity": "1f:6b51d34ffe32a888cd515e3e2fc8ec5a4c8b97292780ce3961e45a3bab079488",
+      "identity": "1f:6b51d34ffe32a888cd515e3e2fc8ec5a4c8b97292780ce3961e45a3bab079488"
+    },
+    {
+      "from": "test/fixtures/kept-runs-sparse-v1.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/fixtures/kept-runs-sparse-v1.json",
+      "source_identity": "1f:bd6114d582ed4a9c00a5d6cf3b3cd1aa0e6fb02fa516a4d4155569345dcaedeb",
+      "identity": "1f:bd6114d582ed4a9c00a5d6cf3b3cd1aa0e6fb02fa516a4d4155569345dcaedeb"
+    },
+    {
+      "from": "test/fixtures/native-read-authorization-failure.json",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/fixtures/native-read-authorization-failure.json",
+      "source_identity": "1f:0cd6619a057ef3e30bb2081f93a44ea2edb5f94caeac74a2f2018ece424c567b",
+      "identity": "1f:0cd6619a057ef3e30bb2081f93a44ea2edb5f94caeac74a2f2018ece424c567b"
+    },
+    {
+      "from": "test/fixtures/new-account-own-records.json",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/fixtures/new-account-own-records.json",
+      "source_identity": "1f:c62795045fea8f116ae697e7aa741fa44c510af4e8e184e86330134fadd75a84",
+      "identity": "1f:c62795045fea8f116ae697e7aa741fa44c510af4e8e184e86330134fadd75a84"
+    },
+    {
+      "from": "test/fixtures/record-log-store-before-erasure-keys-batch.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/fixtures/record-log-store-before-erasure-keys-batch.mjs",
+      "source_identity": "1f:ccf0b5fb4d615f268163b3e3fa5728e9d6ffc0f493a198ca7162679faa6391c1",
+      "identity": "1f:72d6bd0c3365ad4ef7f46ce3a1b64c48a48e64c0df201cdcfb8fdadb478d7960"
+    },
+    {
+      "from": "test/fixtures/record-log-store-before-key-admission.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/fixtures/record-log-store-before-key-admission.mjs",
+      "source_identity": "1f:bbffb41425a343955fd66df0a78c6390bdf0f014650f3efc60986e3f257d0f5f",
+      "identity": "1f:3b548a5ae66b590d8f3318b6f20aad7a8310b8caa94bf16f3d014e7b90e7a6ed"
+    },
+    {
+      "from": "test/google-account-thread-contract.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/google-account-thread-contract.test.mjs",
+      "source_identity": "1f:feda5e4b1dd7c75d74a8f9db95a137b35fc9914236ce41884012dc5c0fc4cb79",
+      "changed": true,
+      "identity": "1f:a70bb359c192fa95e3f55c1545a66ebc3fe22ca11e0fe730f5d48f9f6688ef14",
+      "adapted": "The bytes here are not the bytes of its source: the receipt named bytes no commit of this checkout ever held, so it names the bytes the file has."
+    },
+    {
+      "from": "test/google-calendar-scopes.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/google-calendar-scopes.test.mjs",
+      "source_identity": "1f:fe5bccf46d85ba6b886b2331c34092a3423b97660673beff214707a426be5191",
+      "identity_at_move": "1f:62f364bc916603f0c77170538547590f355f68261f3c94f54ddeee8886ead98c",
+      "byte_copy_commit": "bef19358f2b10a16a2be03730aaa4f1ba87d67d1",
+      "changed": true
+    },
+    {
+      "from": "test/handoff-result-completion-receipt.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/handoff-result-completion-receipt.test.mjs",
+      "source_identity": "1f:0f01cc4332ffc57433233ca1a54a752df2647b28c7262456e134f25a925a5ef7",
+      "identity": "1f:9d4cf044f72981adb40ed363a9d372ac8dc135f39fcf2c1dd2a5a8c1ffb3c64d"
+    },
+    {
+      "from": "test/handoff-result-legacy-integration.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/handoff-result-legacy-integration.test.mjs",
+      "source_identity": "1f:bdefd82c018a0af3a40c66d3a3443f1c2e50eb7a0492414103522fb36b5d8565",
+      "identity": "1f:88de839699040b99b801cbfdd53a3c46f19437b61844eb21e087a813cd17df71"
+    },
+    {
+      "from": "test/handoff-result-source.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/handoff-result-source.test.mjs",
+      "source_identity": "1f:aa85e78905640bcde97e6b9e10290f97e466c8810eb2d0350592ab886443cb87",
+      "identity": "1f:3d35889b28bd28a641e4f25a3a22e19090eba3a55739ebde588fc1a3147c753e"
+    },
+    {
+      "from": "test/handoff-steer.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/handoff-steer.test.mjs",
+      "source_identity": "1f:a6316626810acb24d806099f8ad79f82126259b0d4bfd37880f6ff6497f67448",
+      "identity": "1f:a97cf049ad7117363241ab30a927a61a11450bcd9b341ad13128fb52d034133a"
+    },
+    {
+      "from": "test/harness-setup.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/harness-setup.test.mjs",
+      "source_identity": "1f:edfe7256fe9bbc8ccf7b8e85725ea1fc71b985e388fd06aa37a697ea503ca963",
+      "identity": "1f:38e5d274d4008dd065b99dcec773f1b6fead5841879f5525970d225c605196a2"
+    },
+    {
+      "from": "test/hold-tool-contract.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/hold-tool-contract.test.mjs",
+      "source_identity": "1f:fe626224cc914d0985511112cd1b71fbe3b0b9917b2dc55a13259dcd3e43fa36",
+      "identity": "1f:7a9a1b4d635284b92d9e7107d9ac9036abf8e26a01409fc5e3cc01a5904a8ac9"
+    },
+    {
+      "from": "test/instagram-identity-contract.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/instagram-identity-contract.test.mjs",
+      "source_identity": "1f:16318bd8b56bf62440429878955bca32344bf1a286f301e640c890faf4c9416a",
+      "identity_at_move": "1f:a2ab0fca484acdf92566779f1fed1469c1d73537c9ac967eb896dd66f1c73f5b",
+      "byte_copy_commit": "bef19358f2b10a16a2be03730aaa4f1ba87d67d1",
+      "changed": true
+    },
+    {
+      "from": "test/keep-web-chats.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/keep-web-chats.test.mjs",
+      "source_identity": "1f:5522496f8d0422c0c1e3092acd46d691e0de2e023822d89238d6a0d03bd98ae5",
+      "identity": "1f:5522496f8d0422c0c1e3092acd46d691e0de2e023822d89238d6a0d03bd98ae5"
+    },
+    {
+      "from": "test/keep-written-files.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/keep-written-files.test.mjs",
+      "source_identity": "1f:1405438a1e3ff0660daf47077e68d8f168395b007e09e69a6ae9ed486ca65c75",
+      "identity": "1f:1405438a1e3ff0660daf47077e68d8f168395b007e09e69a6ae9ed486ca65c75"
+    },
+    {
+      "from": "test/kept-limited-range-cache-proof.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-limited-range-cache-proof.test.mjs",
+      "source_identity": "1f:2ee263a029973b7906cf9c00b8781271f6b3ff50c07e9beb3c63162a589215c0",
+      "identity": "1f:2ee263a029973b7906cf9c00b8781271f6b3ff50c07e9beb3c63162a589215c0"
+    },
+    {
+      "from": "test/kept-range-reader-frontiers.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-range-reader-frontiers.test.mjs",
+      "source_identity": "1f:70f96766657eae7959b4688cb2af3dea12afb04f5cc9a4bb4b64eb6569f87270",
+      "identity": "1f:70f96766657eae7959b4688cb2af3dea12afb04f5cc9a4bb4b64eb6569f87270"
+    },
+    {
+      "from": "test/kept-range-successor-fence.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-range-successor-fence.test.mjs",
+      "source_identity": "1f:54fcb69f6cf9e5bfe980ec8c64a240e59389368f2718504c1112e41f2747597c",
+      "identity": "1f:54fcb69f6cf9e5bfe980ec8c64a240e59389368f2718504c1112e41f2747597c"
+    },
+    {
+      "from": "test/kept-ranges-budget-progress.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-ranges-budget-progress.test.mjs",
+      "source_identity": "1f:05963b1b4b70c8125b9c4f917d820be2aa740588521a51435ce71f8c946d8f03",
+      "identity": "1f:05963b1b4b70c8125b9c4f917d820be2aa740588521a51435ce71f8c946d8f03"
+    },
+    {
+      "from": "test/kept-records.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-records.test.mjs",
+      "source_identity": "1f:15ac5a6c193268e6f9bd8bd587414836beb60e83df0c9c7a935697713c8a9799",
+      "identity": "1f:15ac5a6c193268e6f9bd8bd587414836beb60e83df0c9c7a935697713c8a9799"
+    },
+    {
+      "from": "test/kept-runs-backlog-before-cleanup.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-backlog-before-cleanup.test.mjs",
+      "source_identity": "1f:11d3028b2910a4b4b4880765307484c5bc8e32cba10f9db3f3c35debbcbc1a0d",
+      "identity": "1f:11d3028b2910a4b4b4880765307484c5bc8e32cba10f9db3f3c35debbcbc1a0d"
+    },
+    {
+      "from": "test/kept-runs-backlog-boot-filters.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-backlog-boot-filters.test.mjs",
+      "source_identity": "1f:2fd93ff7c6d0d0833101bafc8ccea35be04ab9b7dfda4afca7105402d2e2825a",
+      "identity": "1f:2fd93ff7c6d0d0833101bafc8ccea35be04ab9b7dfda4afca7105402d2e2825a"
+    },
+    {
+      "from": "test/kept-runs-batch-fences.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-batch-fences.test.mjs",
+      "source_identity": "1f:ac58b77ccdd6242374d4d6ab48cdd615dacc5865a5e05c69f79b2290eef292ab",
+      "identity": "1f:ac58b77ccdd6242374d4d6ab48cdd615dacc5865a5e05c69f79b2290eef292ab"
+    },
+    {
+      "from": "test/kept-runs-big-cleanup.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-big-cleanup.test.mjs",
+      "source_identity": "1f:e322f6fd29f3d8223fdfe851d37091ba9bad1d5295d68c47cd71696fdaf0e081",
+      "identity": "1f:e322f6fd29f3d8223fdfe851d37091ba9bad1d5295d68c47cd71696fdaf0e081"
+    },
+    {
+      "from": "test/kept-runs-damaged-catalog.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-damaged-catalog.test.mjs",
+      "source_identity": "1f:43136503e83e93f0167cc0cb22666dce2bddf7d2051493ee27b6f18c2a521d87",
+      "identity": "1f:43136503e83e93f0167cc0cb22666dce2bddf7d2051493ee27b6f18c2a521d87"
+    },
+    {
+      "from": "test/kept-runs-fill-filter.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-fill-filter.test.mjs",
+      "source_identity": "1f:d21c30dc4f1c7dc4e6fdcd6b5d5934e07dc42df7c11cea4a3d6445fa6015247d",
+      "identity": "1f:d21c30dc4f1c7dc4e6fdcd6b5d5934e07dc42df7c11cea4a3d6445fa6015247d"
+    },
+    {
+      "from": "test/kept-runs-filter-memory.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-filter-memory.test.mjs",
+      "source_identity": "1f:24523d0b223d960cebfafd86aab0e5b87882c89f66790a294821d224d501c4ab",
+      "identity": "1f:24523d0b223d960cebfafd86aab0e5b87882c89f66790a294821d224d501c4ab"
+    },
+    {
+      "from": "test/kept-runs-filter-reads-per-lookup.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-filter-reads-per-lookup.test.mjs",
+      "source_identity": "1f:f2fa4ba18ac7330c5550c95502df0d69ef36f067c70055bd0d19e014e6b78964",
+      "identity": "1f:c2534201f3fc8a01ee2ecae6a4d6f335d7f7a87a6a1725d4e5b818f43ecec147",
+      "calls": [
+        "made-up-owner-name-in-notes"
+      ]
+    },
+    {
+      "from": "test/kept-runs-get-many.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-get-many.test.mjs",
+      "source_identity": "1f:b55a4389c93a44257c9724db5ffba4f1d593e5e60b32fa43d426e8fa057d2cff",
+      "identity": "1f:b55a4389c93a44257c9724db5ffba4f1d593e5e60b32fa43d426e8fa057d2cff"
+    },
+    {
+      "from": "test/kept-runs-group-seek.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-group-seek.test.mjs",
+      "source_identity": "1f:86f9f6d8871bb834fd04bf7f4453417abba91d5c50d65b66ea1c68c9fda56036",
+      "identity": "1f:86f9f6d8871bb834fd04bf7f4453417abba91d5c50d65b66ea1c68c9fda56036"
+    },
+    {
+      "from": "test/kept-runs-inflight-backlog.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-inflight-backlog.test.mjs",
+      "source_identity": "1f:8aac8ee41f1d4b22e3589d5d02bbd869f5de454c16eec576437fc89c41142b47",
+      "identity": "1f:8aac8ee41f1d4b22e3589d5d02bbd869f5de454c16eec576437fc89c41142b47"
+    },
+    {
+      "from": "test/kept-runs-limit-one-owner.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-limit-one-owner.test.mjs",
+      "source_identity": "1f:85db2c06c9413a1ac78a7d704f67fc1d51e2eb27bb3d9150e84988660faa543a",
+      "identity": "1f:02cda39c9338461d197601c6fcb98d2275a665036eb4778e9019827066deca9c"
+    },
+    {
+      "from": "test/kept-runs-merge-replay.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-merge-replay.test.mjs",
+      "source_identity": "1f:88b38dc9482d039c6f9ab539b030f6b67807a4b795332213f5037c231482a78d",
+      "identity": "1f:88b38dc9482d039c6f9ab539b030f6b67807a4b795332213f5037c231482a78d"
+    },
+    {
+      "from": "test/kept-runs-merge-space.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-merge-space.test.mjs",
+      "source_identity": "1f:ec9d4556939e8371f07f62afe15793a0be3e4c9e116daa38391d80f401e548a0",
+      "identity": "1f:ec9d4556939e8371f07f62afe15793a0be3e4c9e116daa38391d80f401e548a0"
+    },
+    {
+      "from": "test/kept-runs-meta-writes.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-meta-writes.test.mjs",
+      "source_identity": "1f:dc7943740ed574c733b63927406d9e6e91d8b2db4278ebcbe782197b85860f2a",
+      "identity": "1f:dc7943740ed574c733b63927406d9e6e91d8b2db4278ebcbe782197b85860f2a"
+    },
+    {
+      "from": "test/kept-runs-page-layout.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-page-layout.test.mjs",
+      "source_identity": "1f:560a56841bdffa86c5c32b13e884e4685d87ee90f7cb223c291ba6eb005037e1",
+      "identity": "1f:560a56841bdffa86c5c32b13e884e4685d87ee90f7cb223c291ba6eb005037e1"
+    },
+    {
+      "from": "test/kept-runs-page-lengths.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-page-lengths.test.mjs",
+      "source_identity": "1f:dd6358192aaaffc856c3015547d2dc9fcc858f638c25cdeda8fa97447439e0da",
+      "identity": "1f:dd6358192aaaffc856c3015547d2dc9fcc858f638c25cdeda8fa97447439e0da"
+    },
+    {
+      "from": "test/kept-runs-partial-fold.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-partial-fold.test.mjs",
+      "source_identity": "1f:fdd144824e3b3294fc6f486d7acdd2f135885c9a5362e94d9dc4cc3903fa4760",
+      "identity": "1f:fdd144824e3b3294fc6f486d7acdd2f135885c9a5362e94d9dc4cc3903fa4760"
+    },
+    {
+      "from": "test/kept-runs-range-values-bounded.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-range-values-bounded.test.mjs",
+      "source_identity": "1f:9ae1413047ddac9eb14dad5fa0f89f6c1387b3665bbecd0e817c30e1a2b793ee",
+      "identity": "1f:9ae1413047ddac9eb14dad5fa0f89f6c1387b3665bbecd0e817c30e1a2b793ee"
+    },
+    {
+      "from": "test/kept-runs-range-winner.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-range-winner.test.mjs",
+      "source_identity": "1f:91a371f5e65ad81ca0cfd05f206fe6d659382a2b5927a197cde6c56efa2520b5",
+      "identity": "1f:91a371f5e65ad81ca0cfd05f206fe6d659382a2b5927a197cde6c56efa2520b5"
+    },
+    {
+      "from": "test/kept-runs-seed-accounting.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-seed-accounting.test.mjs",
+      "source_identity": "1f:3c4371bc688a76c2c84958d4c3b709e61c0afd398678b647519742c59264d2c0",
+      "identity": "1f:3c4371bc688a76c2c84958d4c3b709e61c0afd398678b647519742c59264d2c0"
+    },
+    {
+      "from": "test/kept-runs-sparse-positive-filter.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-sparse-positive-filter.test.mjs",
+      "source_identity": "1f:d1a0e4232c1bc6023d880e6dd700137fac7b6ba60051cd6924ea459ff6c902a1",
+      "identity": "1f:d1a0e4232c1bc6023d880e6dd700137fac7b6ba60051cd6924ea459ff6c902a1"
+    },
+    {
+      "from": "test/kept-runs-sparse-reader.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-sparse-reader.test.mjs",
+      "source_identity": "1f:a8ea441f865e6eb49d43103e3d76ddce1d9a31ae3a3830e0001ab644a06d4830",
+      "identity": "1f:a8ea441f865e6eb49d43103e3d76ddce1d9a31ae3a3830e0001ab644a06d4830"
+    },
+    {
+      "from": "test/kept-runs-streaming-boot-catalog.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-streaming-boot-catalog.test.mjs",
+      "source_identity": "1f:704d3f529cdd3c9f229e60aeee8ca53fba04d31004103cc5e18c311bdaa0838c",
+      "identity": "1f:704d3f529cdd3c9f229e60aeee8ca53fba04d31004103cc5e18c311bdaa0838c"
+    },
+    {
+      "from": "test/kept-runs-warm-format.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-runs-warm-format.test.mjs",
+      "source_identity": "1f:0ef6bd0f16af090bf7bd55ba8fec9d572acf15b5dd8f7e0c478325d9f2655a00",
+      "identity": "1f:0ef6bd0f16af090bf7bd55ba8fec9d572acf15b5dd8f7e0c478325d9f2655a00"
+    },
+    {
+      "from": "test/kept-successor-cache-proof.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-successor-cache-proof.test.mjs",
+      "source_identity": "1f:e2441315d6e2e29f68ca4abff4db94310c792cc36276173636b14848ce1c1973",
+      "identity": "1f:e2441315d6e2e29f68ca4abff4db94310c792cc36276173636b14848ce1c1973"
+    },
+    {
+      "from": "test/key-admission-current-roots.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/key-admission-current-roots.test.mjs",
+      "source_identity": "1f:9bce92c97ae1986d0acf4ea0b06816a4428c7d447ecd9d41b7dc644f56497d19",
+      "identity": "1f:9bce92c97ae1986d0acf4ea0b06816a4428c7d447ecd9d41b7dc644f56497d19"
+    },
+    {
+      "from": "test/key-admission-table.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/key-admission-table.test.mjs",
+      "source_identity": "1f:6a9ff7073dade3a00be64eb9c688421189ddf9d55530dee9be9d76f8f3fc940d",
+      "identity": "1f:6a9ff7073dade3a00be64eb9c688421189ddf9d55530dee9be9d76f8f3fc940d"
+    },
+    {
+      "from": "test/let-go-of-table.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/let-go-of-table.test.mjs",
+      "source_identity": "1f:8ae235c513c30012e7f4d6b8e8664f152301897153d11da53046d0677a35ed1f",
+      "identity": "1f:8ae235c513c30012e7f4d6b8e8664f152301897153d11da53046d0677a35ed1f"
+    },
+    {
+      "from": "test/list-paired-links.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/list-paired-links.test.mjs",
+      "source_identity": "1f:a7361c87fa61048b63a6b2fffd4ddee995f7fd3be3f2ff127d23e08ad33be1e5",
+      "identity_at_move": "1f:4431351fc7b8349499ece5b1fb141683fed992549f2548440bbdc85387e5d989",
+      "byte_copy_commit": "a5ea9425f7bc40750b98fb81dbd964fa06d23e3c"
+    },
+    {
+      "from": "test/list-proposals.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/list-proposals.test.mjs",
+      "source_identity": "1f:b0dc69fce89d7b0d6b2fb8a0cb7f2e1881fd09518a8dffb24e8c15f231e4111c",
+      "identity": "1f:1a51583122c23da84d1501f63a396441edbb62afe6f633bc57ff4b6b661b2764",
+      "adapted": "The bytes here are not the bytes of its source: the receipt named bytes no commit of this checkout ever held, so it names the bytes the file has."
+    },
+    {
+      "from": "test/list-rollups-and-copies.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/list-rollups-and-copies.test.mjs",
+      "source_identity": "1f:439844340cdd310d2f58bbd11c868e22a24af9ccb9353e4e5f28d08c22ccb356",
+      "identity": "1f:66bcbe3f83b732f956e13ef01e2f0cfb3a6ed2bfbf6360f8457c928f525b21f2",
+      "adapted": "The bytes here are not the bytes of its source: the receipt named bytes no commit of this checkout ever held, so it names the bytes the file has."
+    },
+    {
+      "from": "test/list-source-change-feed.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/list-source-change-feed.test.mjs",
+      "source_identity": "1f:75e8ee4d8e1ee775d9d9d33f2d2ac13a88285c1b33145a5a01a3d0c4e47e9eed",
+      "identity_at_move": "1f:ca93a8f87ea95cfba7a6e27b3d8958fc0116a022c58151377ca7950b168a5e75",
+      "byte_copy_commit": "a5ea9425f7bc40750b98fb81dbd964fa06d23e3c"
+    },
+    {
+      "from": "test/list-view-records.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/list-view-records.test.mjs",
+      "source_identity": "1f:1672ebfa1ed6e5778c862fc709a61504c5bd81d97b3a222b02a626588eecb433",
+      "identity_at_move": "1f:045c638ea2f340911009d5d30e3c1e176ae5fb3ee138b78c04c7e4ae8f6c9ecb",
+      "byte_copy_commit": "a5ea9425f7bc40750b98fb81dbd964fa06d23e3c"
+    },
+    {
+      "from": "test/lists-linked-removal-pages.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/lists-linked-removal-pages.test.mjs",
+      "source_identity": "1f:6783fdd97c648dc255ec835c42087d6662c2d70f947d587d0ba3f748cb169270",
+      "identity_at_move": "1f:bedb7727d2ecd86fa596bf8eacb6e33430dc86b39dd42856a764c7b3d0aca40c",
+      "byte_copy_commit": "a5ea9425f7bc40750b98fb81dbd964fa06d23e3c"
+    },
+    {
+      "from": "test/live-resume.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/live-resume.test.mjs",
+      "source_identity": "1f:2630bcae25cc1ef06e5bb38d7cbb1d5ca6959f83289d4ee155512150947883f4",
+      "identity": "1f:2630bcae25cc1ef06e5bb38d7cbb1d5ca6959f83289d4ee155512150947883f4"
+    },
+    {
+      "from": "test/live-screen-quiet.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/live-screen-quiet.test.mjs",
+      "source_identity": "1f:830b79712a0b425884a87b5e028f8c4537a334613002d9377c667d3007281cee",
+      "identity": "1f:830b79712a0b425884a87b5e028f8c4537a334613002d9377c667d3007281cee"
+    },
+    {
+      "from": "test/local-store-safety.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/local-store-safety.test.mjs",
+      "source_identity": "1f:577bfe2e01556e112b46eb70ea9ac082164724c2176048e7201d345f11744a29",
+      "identity": "1f:577bfe2e01556e112b46eb70ea9ac082164724c2176048e7201d345f11744a29"
+    },
+    {
+      "from": "test/make-pictures-and-sounds.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/make-pictures-and-sounds.test.mjs",
+      "source_identity": "1f:62568d81bceb982faee9e3f1f94e44a8f552d9bd93337df98bf3152af4323031",
+      "identity_at_move": "1f:91d7dfbd72ba8c2ca2ccf0e50ffc7f2f81b53656814d69cd82b11c98d91fd2b1",
+      "byte_copy_commit": "99c827615a2f35400d5b8e02a963fbadcb2d5fa6"
+    },
+    {
+      "from": "test/mcp-registration-loopback.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/mcp-registration-loopback.test.mjs",
+      "source_identity": "1f:ef01fddee69754c22f2917a464ecfcbe2251d00ee6667ef1b3eb3d81eabbc220",
+      "identity": "1f:ef01fddee69754c22f2917a464ecfcbe2251d00ee6667ef1b3eb3d81eabbc220"
+    },
+    {
+      "from": "test/messages-batch-order.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/messages-batch-order.test.mjs",
+      "source_identity": "1f:4499004d97f1b87404f68a04924a96d87f371b4f9bd0ce9c39fd343da90f550d",
+      "identity": "1f:4499004d97f1b87404f68a04924a96d87f371b4f9bd0ce9c39fd343da90f550d"
+    },
+    {
+      "from": "test/messages-capture-integrity.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/messages-capture-integrity.test.mjs",
+      "source_identity": "1f:2f945dbc7b7a6c05e1d148f0bfa6645ca8f4783e1b295a3f1e86f5c9c6218ed3",
+      "identity": "1f:2f945dbc7b7a6c05e1d148f0bfa6645ca8f4783e1b295a3f1e86f5c9c6218ed3"
+    },
+    {
+      "from": "test/messages-clip-metadata.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/messages-clip-metadata.test.mjs",
+      "source_identity": "1f:ac0f9a71d422ddb761a231af107ec627385522900f83430d26faa8d38d0f5c97",
+      "identity": "1f:ac0f9a71d422ddb761a231af107ec627385522900f83430d26faa8d38d0f5c97"
+    },
+    {
+      "from": "test/messages-conversation-pagination.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/messages-conversation-pagination.test.mjs",
+      "source_identity": "1f:f293c9df81df6445c778f2058f358e3bc25f1d6c1c1fed5225d6421284564e50",
+      "identity": "1f:f293c9df81df6445c778f2058f358e3bc25f1d6c1c1fed5225d6421284564e50"
+    },
+    {
+      "from": "test/meta-field-expansion.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/meta-field-expansion.test.mjs",
+      "source_identity": "1f:742a88313886736265438070ef10d02d7ad8c985b7a8a82e5d95e371cd40cbb1",
+      "identity": "1f:5330cf3a9bb7260f0365fe26623560abd738a0e8f5e0701bb92149cd85c4c5ab"
+    },
+    {
+      "from": "test/model-fallback-work.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/model-fallback-work.test.mjs",
+      "source_identity": "1f:44502712ed087baf9c0f902aef0b274fa448b72fa0187145f2e382583b72893a",
+      "identity": "1f:af4b1f7336ca651598d07c04759d574fdc8b7ccf5fd9c0758df0ef4a8c8fafee"
+    },
+    {
+      "from": "test/model-spend-all-groups.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/model-spend-all-groups.test.mjs",
+      "source_identity": "1f:387d023da0fcef41190d2ffc89c916b176955e282516f73c159ac8586e14ba02",
+      "identity": "1f:387d023da0fcef41190d2ffc89c916b176955e282516f73c159ac8586e14ba02"
+    },
+    {
+      "from": "test/native-decision-continuity.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/native-decision-continuity.test.mjs",
+      "source_identity": "1f:d651a5629b1e29cb6800dd62a29d7d9640d25c4d0b1ae28bd9dc3b96fbc9c5db",
+      "identity": "1f:d651a5629b1e29cb6800dd62a29d7d9640d25c4d0b1ae28bd9dc3b96fbc9c5db"
+    },
+    {
+      "from": "test/native-event-rule-commit.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/native-event-rule-commit.test.mjs",
+      "source_identity": "1f:17dc84a90525a1ad4c1d504980dd98f0325720815bd233eae8c308c8268ecbcc",
+      "identity": "1f:17dc84a90525a1ad4c1d504980dd98f0325720815bd233eae8c308c8268ecbcc"
+    },
+    {
+      "from": "test/native-look-mutation.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/native-look-mutation.test.mjs",
+      "source_identity": "1f:e2536eccb94b0419e4f4faee27f036232f9b25543b185e9941d6edcad8054605",
+      "identity": "1f:f3d1713cb03f1fa5d300f451d51ca1b624decfe4a41a06ffec3273e95cbef822"
+    },
+    {
+      "from": "test/native-post-owner.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/social-posts/held-source/native-post-owner.test.mjs.held",
+      "source_identity": "1f:d8a7e3fdcbca3c3f1a66386436d60bc63bc8bdae9c9bdb9f7be0f1b97e2d9135",
+      "identity": "1f:ec352b1ec70acdbf29f7b06706a5c676fd73f0b9bba35126bc5d60706120173a"
+    },
+    {
+      "from": "src/native-post-owner.mjs",
+      "commit": "5cd0dc3103e4f54b30b1784f0d77a67de0147064",
+      "to": "tools/social-posts/held-source/native-post-owner.mjs.held",
+      "source_identity": "1f:64c247ddf67b2218fb346fc754e03406b21af823a369649823ed9d5717fc4808",
+      "identity": "1f:64c247ddf67b2218fb346fc754e03406b21af823a369649823ed9d5717fc4808"
+    },
+    {
+      "from": "test/network-relationship-attributes.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/network-relationship-attributes.test.mjs",
+      "source_identity": "1f:4caefa681ddeeb412227796aea90fdcf483d9569c00a94b15f231ef1c13f318e",
+      "identity_at_move": "1f:d750e9a9835afa4546037c6b0b67ebe5ddc0a6272007888841244e19cd47c213",
+      "byte_copy_commit": "a5ea9425f7bc40750b98fb81dbd964fa06d23e3c"
+    },
+    {
+      "from": "test/new-account-record-tables-workerd.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/new-account-record-tables-workerd.test.mjs",
+      "source_identity": "1f:8a64af6666d113b63d519dc7cc7a67391c321e2c854f593059a4d671abae2293",
+      "identity": "1f:8a64af6666d113b63d519dc7cc7a67391c321e2c854f593059a4d671abae2293"
+    },
+    {
+      "from": "test/next-review-stops-at-the-first-due-job.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/next-review-stops-at-the-first-due-job.test.mjs",
+      "source_identity": "1f:6b5dfbdf13786cc740d7ed548e38ebb83d37e3d01426e8c783b74c4e12dc9357",
+      "identity": "1f:831342c7cb63955b55354c83da999d424ef98a2b6c56c851963b3d6c4d53280c"
+    },
+    {
+      "from": "test/notification-child-ids.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/notification-child-ids.test.mjs",
+      "source_identity": "1f:90fbbf77c0c50b5ad9cdb835535a52e5365cbcba1650458b7e77998a89a526e3",
+      "identity": "1f:7cbac727c848347a9cf7d5d72b6be7babfcd0152407ab58a6a002c40b4155154"
+    },
+    {
+      "from": "test/outcome-person-confirmed.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/outcome-person-confirmed.test.mjs",
+      "source_identity": "1f:aabdf78f064a51ce7053f562f16bb2d286d991b5ed212a1945726c4fbf176e74",
+      "identity": "1f:aabdf78f064a51ce7053f562f16bb2d286d991b5ed212a1945726c4fbf176e74"
+    },
+    {
+      "from": "test/own-ais-held-schedule-projection.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/own-ais-held-schedule-projection.test.mjs",
+      "source_identity": "1f:bf857edd803325b371f367b92a05aa69273d48a58a3099e47d64e2e05e5fee65",
+      "identity": "1f:ed89fe84b33f672d9618576cabf8a27112b5134ae647b149816127af903ca263"
+    },
+    {
+      "from": "test/platform-failure-contract.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/platform-failure-contract.test.mjs",
+      "source_identity": "1f:6f4c1ff15cce883beefc18e80cf98685181dee74728587d99c1db92c65f8e782",
+      "identity": "1f:ca5935ed713f8d7818724ef7f1736341ed24c0c9a86c6a552f8f944f8723f0cc"
+    },
+    {
+      "from": "test/public-app-analytics.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/public-app-analytics.test.mjs",
+      "source_identity": "1f:82fa55717be59dfbe0c17a151f52cce0ac931e739a43a40269853f272602d8d4",
+      "identity": "1f:2d4a98d24ecd463bc758f9dd858d2056a15af3a682d9e8896402044b19f2397b"
+    },
+    {
+      "from": "test/public-app-run-permission.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/public-app-run-permission.test.mjs",
+      "source_identity": "1f:35b3770f6f447429af1523197f82c7fef8d77fbfce09c7b6e747f89b89375516",
+      "identity": "1f:35b3770f6f447429af1523197f82c7fef8d77fbfce09c7b6e747f89b89375516"
+    },
+    {
+      "from": "test/quiet-open-source-work.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/quiet-open-source-work.test.mjs",
+      "source_identity": "1f:0a2279d20e5fc7a093df40d5b669ad5360f39407350f7c8ef3a0e3853d1eff28",
+      "identity": "1f:9442d4453c992e14091e8002f8c0cfd7aca33f4703f55b35d65fa7385e037454"
+    },
+    {
+      "from": "test/read-this-computer.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/read-this-computer.test.mjs",
+      "source_identity": "1f:14c2f96ce2eefaa11cb0caf2061bab8a22b9585e6f95d26a9634fdc18bdb0e48",
+      "identity_at_move": "1f:2e183629e5a35b335f25e4fc57c42282fcb9ba3a431da0867adc65478a6783c3",
+      "byte_copy_commit": "84f6b594de352da9b7f4b2079fac42e4c599f9b1"
+    },
+    {
+      "from": "test/record-committed-result-inventory.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-committed-result-inventory.test.mjs",
+      "source_identity": "1f:bd00079d9e2a2f6b60b88337c4d3c87d72e5b6fcfc0117d3a7b16c56145c35a1",
+      "identity": "1f:ac4264238e50e074e7c79956459b3d85b7029563b5703f518acf50b8dfbd6d73"
+    },
+    {
+      "from": "test/record-durable-frontier.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-durable-frontier.test.mjs",
+      "source_identity": "1f:c445d799f6d3790fa20f9bfaadf0c41eb08bf6e3c0001799324003c104bf7178",
+      "identity": "1f:c445d799f6d3790fa20f9bfaadf0c41eb08bf6e3c0001799324003c104bf7178"
+    },
+    {
+      "from": "test/record-erasure-metadata.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-erasure-metadata.test.mjs",
+      "source_identity": "1f:11c9bac59cbc0fe42049e0058f3319e100bc41079ec4f4a196981b031902bf1c",
+      "identity": "1f:11c9bac59cbc0fe42049e0058f3319e100bc41079ec4f4a196981b031902bf1c"
+    },
+    {
+      "from": "test/record-every-message-bounded-history.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-every-message-bounded-history.test.mjs",
+      "source_identity": "1f:bb655b3cc8582caf12ccd2229c203e04e9bcafed7e306b452bc6be6ce2a60088",
+      "identity": "1f:bb655b3cc8582caf12ccd2229c203e04e9bcafed7e306b452bc6be6ce2a60088"
+    },
+    {
+      "from": "test/record-every-message-first-pass.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-every-message-first-pass.test.mjs",
+      "source_identity": "1f:f0d21e8f149326f357c88944132a3ecd7fe4a923cd477a9613db377469445703",
+      "identity": "1f:f0d21e8f149326f357c88944132a3ecd7fe4a923cd477a9613db377469445703"
+    },
+    {
+      "from": "test/record-every-message-historical-archive.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-every-message-historical-archive.test.mjs",
+      "source_identity": "1f:6bb13b0fe0a6576bd2c6b4b786e28f40c4b47f5797192d8c2cfc59816652f5a5",
+      "identity": "1f:6bb13b0fe0a6576bd2c6b4b786e28f40c4b47f5797192d8c2cfc59816652f5a5"
+    },
+    {
+      "from": "test/record-every-message-one-drain.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-every-message-one-drain.test.mjs",
+      "source_identity": "1f:b067be8b7b3df196105cc4ff4f60983ebd6c213100a646dd41b1a7f815593642",
+      "identity_at_move": "1f:b067be8b7b3df196105cc4ff4f60983ebd6c213100a646dd41b1a7f815593642",
+      "byte_copy_commit": "5ad602b14e57ae3ec5781b60e8cdeb3fe5d026a1"
+    },
+    {
+      "from": "test/record-every-message-sweep-fairness.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-every-message-sweep-fairness.test.mjs",
+      "source_identity": "1f:e936d5422c6f5efc8aa5b307b0ba49587e5248b212520866d0587d9d2a8b90de",
+      "identity": "1f:e936d5422c6f5efc8aa5b307b0ba49587e5248b212520866d0587d9d2a8b90de"
+    },
+    {
+      "from": "test/record-feed-log-streaming.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-feed-log-streaming.test.mjs",
+      "source_identity": "1f:cea13a61d324320436997e3b3ee18d8442b861e58bc67d5d5da463bf7c04343b",
+      "identity": "1f:00edff5a744fbfed30a4234f6a0c203c9962152b92f6bd547d34e5958d2235d5"
+    },
+    {
+      "from": "test/record-index-coverage.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-index-coverage.test.mjs",
+      "source_identity": "1f:bd42247e15644324f0d3dbf981cbbd865d3a4ed178e58dc610d3c2442c60b567",
+      "identity": "1f:bd42247e15644324f0d3dbf981cbbd865d3a4ed178e58dc610d3c2442c60b567"
+    },
+    {
+      "from": "test/record-index-retirement.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-index-retirement.test.mjs",
+      "source_identity": "1f:77519fc0b0de540ee6239648d917fa7db293f7288d1828ce3880de570437378c",
+      "identity": "1f:77519fc0b0de540ee6239648d917fa7db293f7288d1828ce3880de570437378c"
+    },
+    {
+      "from": "test/record-intents.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-intents.test.mjs",
+      "source_identity": "1f:6c697f9df828333f92c6435f4f401ae8ba98ff98afd57299d8df295070189c85",
+      "identity": "1f:7ce03ee470a5d15b2f6f15c08e7e225863306b20f34b6b00a7ef5464dcf5308a"
+    },
+    {
+      "from": "test/record-log-bounded-turns.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-log-bounded-turns.test.mjs",
+      "source_identity": "1f:3e53b3cc6ce843b02fe947cb1ada8e13ad2a82b491283cc3356664a8a62eb36b",
+      "identity": "1f:3e53b3cc6ce843b02fe947cb1ada8e13ad2a82b491283cc3356664a8a62eb36b"
+    },
+    {
+      "from": "test/record-log-first-row-seek.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-log-first-row-seek.test.mjs",
+      "source_identity": "1f:8d6d6ab30857f858ccba73f00aeaff0b9c230d961eb758ab815f0eb840a8f418",
+      "identity": "1f:8d6d6ab30857f858ccba73f00aeaff0b9c230d961eb758ab815f0eb840a8f418"
+    },
+    {
+      "from": "test/record-log-fragmented-store.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-log-fragmented-store.test.mjs",
+      "source_identity": "1f:0e57aff0d1c9cb946eb85777cb4b8cc716c9ddf7c847cb17ae94595ae87fed5a",
+      "identity": "1f:7fc025fcf0284ea258f50fe6dfe160a0a590f0ccd9cc3f2e172cd97eee0886e2",
+      "calls": [
+        "made-up-owner-name-in-notes"
+      ]
+    },
+    {
+      "from": "test/record-log-maintenance-merge-fairness.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-log-maintenance-merge-fairness.test.mjs",
+      "source_identity": "1f:e5ffec7769896d4adf8a289de740633d3e433301199e02266b4e72591ba0b081",
+      "identity": "1f:e5ffec7769896d4adf8a289de740633d3e433301199e02266b4e72591ba0b081"
+    },
+    {
+      "from": "test/record-log-memory-bounds.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-log-memory-bounds.test.mjs",
+      "source_identity": "1f:a29dc9313e4a88bc56f699a6a9450bf31c1d67d57621b73b1fcaebef3a1baea7",
+      "identity": "1f:a29dc9313e4a88bc56f699a6a9450bf31c1d67d57621b73b1fcaebef3a1baea7"
+    },
+    {
+      "from": "test/record-log-open-short-tail.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-log-open-short-tail.test.mjs",
+      "source_identity": "1f:1528a811cd6b7084dc3432a03c677d158e3a1192c1495aa4600a55db3bd63e88",
+      "identity": "1f:1528a811cd6b7084dc3432a03c677d158e3a1192c1495aa4600a55db3bd63e88"
+    },
+    {
+      "from": "test/record-log-replay-checkpoint.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-log-replay-checkpoint.test.mjs",
+      "source_identity": "1f:8ecf25ab06fa1895372865e2a982e5b41c09977246b746ad2fb8ef993a866a53",
+      "identity": "1f:8ecf25ab06fa1895372865e2a982e5b41c09977246b746ad2fb8ef993a866a53"
+    },
+    {
+      "from": "test/record-log-sizing.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-log-sizing.test.mjs",
+      "source_identity": "1f:575520594286c3d8736e259d4ec5850342d6073f4fb9d8334aa8ab8b15e7a166",
+      "identity": "1f:575520594286c3d8736e259d4ec5850342d6073f4fb9d8334aa8ab8b15e7a166"
+    },
+    {
+      "from": "test/record-log-sliced-replay.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-log-sliced-replay.test.mjs",
+      "source_identity": "1f:1910755ca7f6a3731786dc0a2da0ffcdca48e913e4f71b653287d0bcc132a1c7",
+      "identity": "1f:1910755ca7f6a3731786dc0a2da0ffcdca48e913e4f71b653287d0bcc132a1c7"
+    },
+    {
+      "from": "test/record-log-store.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-log-store.test.mjs",
+      "source_identity": "1f:7e8276aa413856d976742d6011f410a3eecbfe3b6595deadda41f35e8856d411",
+      "identity": "1f:cb9d1bb5c7d13b55f7f2795f9b9012e2969ecdcee4249782607ac45e7f2c144f"
+    },
+    {
+      "from": "test/record-log-write-prior-reads.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-log-write-prior-reads.test.mjs",
+      "source_identity": "1f:da04c2a9e32fce85c0b74c24c582fb2c175e225c433830c1c5d4a97a260e1da5",
+      "identity": "1f:da04c2a9e32fce85c0b74c24c582fb2c175e225c433830c1c5d4a97a260e1da5"
+    },
+    {
+      "from": "test/record-maintenance-fairness.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-maintenance-fairness.test.mjs",
+      "source_identity": "1f:e19e5021c4d8cc040c65b1e7257715fb91b5b8b3187d985295fe1991f6e63595",
+      "identity": "1f:e19e5021c4d8cc040c65b1e7257715fb91b5b8b3187d985295fe1991f6e63595"
+    },
+    {
+      "from": "test/record-model-read-bounds.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-model-read-bounds.test.mjs",
+      "source_identity": "1f:e8130ba6bfc96865085f7a5be21127b2ac5a8ec2b6b8b893f062b28aee6edcda",
+      "identity": "1f:e8130ba6bfc96865085f7a5be21127b2ac5a8ec2b6b8b893f062b28aee6edcda"
+    },
+    {
+      "from": "test/record-move-stream.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-move-stream.test.mjs",
+      "source_identity": "1f:f9170e46069c26e0c0ac4c9d1b178d688c6cdc9095b3982982c047073a773467",
+      "identity": "1f:f9170e46069c26e0c0ac4c9d1b178d688c6cdc9095b3982982c047073a773467"
+    },
+    {
+      "from": "test/record-project-budget-progress.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-project-budget-progress.test.mjs",
+      "source_identity": "1f:eb00205a69f4825aca86c812fe92ac4b76daaab7f9d593db7c58f44abdde32b3",
+      "identity": "1f:eb00205a69f4825aca86c812fe92ac4b76daaab7f9d593db7c58f44abdde32b3"
+    },
+    {
+      "from": "test/record-requests.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-requests.test.mjs",
+      "source_identity": "1f:b86aecd546a03dd376f34ed1b7126ca64f77330ce0675d80313860bcc95151b8",
+      "identity": "1f:18c0f61e7682730008fe4f1dee7a5ba0c65483773a65713006a080a1b696d231"
+    },
+    {
+      "from": "test/record-runs-copy-only-what-changed.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-runs-copy-only-what-changed.test.mjs",
+      "source_identity": "1f:c015d51e53fa19205515581ed36628476df44a486ec126f15fe6bba857b7c4a6",
+      "identity": "1f:f717cae378887f90597988d9c50080e267ac937ec3341c5b0d8f950cbf6c219e",
+      "calls": [
+        "made-up-owner-name-in-notes"
+      ]
+    },
+    {
+      "from": "test/record-sync-outbound-read-bounds.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-sync-outbound-read-bounds.test.mjs",
+      "source_identity": "1f:c935361a0073dc0f45ea210225786a513ba801951cd5cf81c2879cd1f0c5194e",
+      "identity": "1f:8c5aff566447f940e6bc6adc7a869291b78649e8b1fe04f40364b651872fa339"
+    },
+    {
+      "from": "test/record-sync-vectors.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-sync-vectors.test.mjs",
+      "source_identity": "1f:60bbf31e49d1c1bb5903efd938f204461d86242277fc826b66ad1f63ea9f8635",
+      "identity": "1f:dfd1e4b85361e7ba94a670d63c60a767974558291712a9c3cafe10a7dd499727"
+    },
+    {
+      "from": "test/record-table-build-check-cost.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-table-build-check-cost.test.mjs",
+      "source_identity": "1f:0d91b51755850966e207d4045f8df67334d7e343fbf3f5b247518c4710867809",
+      "identity": "1f:0d91b51755850966e207d4045f8df67334d7e343fbf3f5b247518c4710867809"
+    },
+    {
+      "from": "test/record-tables.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-tables.test.mjs",
+      "source_identity": "1f:14486eea93e1ea334eef375cf3245a558ae87c93dbfc5c7c046cbd24c4a37de3",
+      "identity": "1f:14486eea93e1ea334eef375cf3245a558ae87c93dbfc5c7c046cbd24c4a37de3"
+    },
+    {
+      "from": "test/record-type-counts-bounded.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-type-counts-bounded.test.mjs",
+      "source_identity": "1f:8f888c087c384cc3a234ea9e79dfb25439771fc0b8daddefde8acaba62cae3c2",
+      "identity": "1f:8f888c087c384cc3a234ea9e79dfb25439771fc0b8daddefde8acaba62cae3c2"
+    },
+    {
+      "from": "test/records-road-for-tests.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/records-road-for-tests.mjs",
+      "source_identity": "1f:fba2b5a85fa9a8c26bb941a87f3b27b5963b17a3e7daf2b7e0a05a184323b5f4",
+      "identity": "1f:fba2b5a85fa9a8c26bb941a87f3b27b5963b17a3e7daf2b7e0a05a184323b5f4"
+    },
+    {
+      "from": "test/relation-order-and-alive.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/relation-order-and-alive.test.mjs",
+      "source_identity": "1f:1acd16f89d8cfd83006d82c7514cce981e8d7a6d1341857deb7967b824c4fcd5",
+      "identity": "1f:1acd16f89d8cfd83006d82c7514cce981e8d7a6d1341857deb7967b824c4fcd5"
+    },
+    {
+      "from": "test/renamed-tools.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/renamed-tools.test.mjs",
+      "source_identity": "1f:27890f5f7df518e7e2c88876b4bf9f681a9df745e0589add78a5a0ed2b8001e2",
+      "identity_at_move": "1f:22ff9de6cb8a5d53f5292b44dcca608ef3cc114562ffe38d42af296db318ec6b",
+      "byte_copy_commit": "99c827615a2f35400d5b8e02a963fbadcb2d5fa6"
+    },
+    {
+      "from": "test/repo-explorer-output-claim.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/repo-explorer-output-claim.test.mjs",
+      "source_identity": "1f:120ee87fff9a7488b2c82401d2c4b51882e43a133f9d05eb565b22c79a71daa1",
+      "identity": "1f:98de0a0ad695c8a0162894dbbf972936de01f31edbd9a12d20aaa803c57daf0c"
+    },
+    {
+      "from": "test/repo-explorer-release.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/repo-explorer-release.test.mjs",
+      "source_identity": "1f:154ccb4c51bb868720245e67ef1149de4db00c64ba2d57cf7675c3c6b1c42408",
+      "identity": "1f:454a69efefbe5b4be65229e67434f1a2eb2bf426b5c3ec29205760b4533f4463"
+    },
+    {
+      "from": "test/repo-explorer-staging.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/repo-explorer-staging.test.mjs",
+      "source_identity": "1f:eea12d524066466d2b0b34f27d36a3b6d919d9216e84299d3014e9a3ede090ef",
+      "identity": "1f:ccc93cc95f89b895c63c2d7b997e94c100d25c75115f9a3eea6351fe8935d783"
+    },
+    {
+      "from": "test/resolve-program.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/resolve-program.test.mjs",
+      "source_identity": "1f:dc60b62443981cd8081dc646a2215309b0b5b50e1dbc59238a5a80f7f955ac4a",
+      "identity": "1f:161d96c08f067989254ed735fc43088013e35ffff11818d27bb0910a6f44c11e",
+      "adapted": "The bytes here are not the bytes of its source: the receipt named bytes no commit of this checkout ever held, so it names the bytes the file has."
+    },
+    {
+      "from": "test/responses.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/responses.test.mjs",
+      "source_identity": "1f:d7403e1c11cd30e737642085157cade7f6d16e6b323c8e7dec35bf5b1b7546b2",
+      "identity": "1f:d7403e1c11cd30e737642085157cade7f6d16e6b323c8e7dec35bf5b1b7546b2"
+    },
+    {
+      "from": "test/review-next-dependency-release.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/review-next-dependency-release.test.mjs",
+      "source_identity": "1f:127417cba29025b37ea0389268a34881489850c510173b18662c00f53ae4d619",
+      "identity": "1f:1b707d465815651cdab32e83509ca9e8b397d837ccf19ccc2a0a49e2682a8e9b"
+    },
+    {
+      "from": "test/saved-instruction-budget.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/saved-instruction-budget.test.mjs",
+      "source_identity": "1f:46f5be770658c9eed8467486f4bcc473d721d2a109338bfbdb0f933a19b82d0a",
+      "identity": "1f:6fe3d9b0a8e00d9884e671c491b810ef9fdc48d2a64bdc8b485e9a3c16b3163c"
+    },
+    {
+      "from": "test/saved-instruction-provenance.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/saved-instruction-provenance.test.mjs",
+      "source_identity": "1f:5454fd431d5f808611e8f331ae7ec093abb3cc5e0a29801949e3f86f43f02f22",
+      "identity": "1f:519cc201927f21c109f20b8b7abab21d7d34308b0386b0d9b0dae3fc28aad98b"
+    },
+    {
+      "from": "test/scheduler-policy.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/scheduler-policy.test.mjs",
+      "source_identity": "1f:7b91de74639dbbc2175efa3730129aa804a3a473fbb5332b178896218d6819a7",
+      "identity": "1f:7b91de74639dbbc2175efa3730129aa804a3a473fbb5332b178896218d6819a7"
+    },
+    {
+      "from": "test/sealing-hold-read-once.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/sealing-hold-read-once.test.mjs",
+      "source_identity": "1f:4201e7cdfa392d59ae33eedb2abd8fce312f91aeb7cbacd3fd15b18e2b248cfb",
+      "identity": "1f:4201e7cdfa392d59ae33eedb2abd8fce312f91aeb7cbacd3fd15b18e2b248cfb"
+    },
+    {
+      "from": "test/search-feed-rows-plan.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/search-feed-rows-plan.test.mjs",
+      "source_identity": "1f:59353fd4548d33f13ff97f996555ad7eca497664edfeecd441d2482c0642aa90",
+      "identity": "1f:767e7bc2eb5c860868dfefecd35992e8ca339963158bb671d31fbc3f116adb30",
+      "calls": [
+        "made-up-owner-name-in-notes"
+      ]
+    },
+    {
+      "from": "test/session-live.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/session-live.test.mjs",
+      "source_identity": "1f:e67e92ef84725faa9fdcfb6c85825323bd6a545d65f15c655d040077ee592337",
+      "identity": "1f:e67e92ef84725faa9fdcfb6c85825323bd6a545d65f15c655d040077ee592337"
+    },
+    {
+      "from": "test/setup-finished-projection.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/setup-finished-projection.test.mjs",
+      "source_identity": "1f:77e997338ec56b755c55e1b3be3f87fa6d8827eb7bbad88dc18cceb6bc0fd198",
+      "identity": "1f:a366c3bda4830eea134de1639616229c12fbf0286328708e7d137c2e081016dc"
+    },
+    {
+      "from": "test/setup-time-carry.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/setup-time-carry.test.mjs",
+      "source_identity": "1f:f601bf7338b026c2837042a124966b636c947a18db2b1eb5f41ec58cf3070247",
+      "identity": "1f:d6387f4bd09d0001ea8966b32f86591bdadade1c34d6484b6d13df436a274a36"
+    },
+    {
+      "from": "test/show-rules-failure-boundary.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/show-rules-failure-boundary.test.mjs",
+      "source_identity": "1f:f194f04dc04e6645104697f72eb5dc2daf26e6000c027b3e514b085d5e0a4ccc",
+      "identity": "1f:49315ea44c59065eacb1b38224087b6ce619f5ee88a6840dface6f6a24004f54"
+    },
+    {
+      "from": "test/source-connection.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/source-connection.test.mjs",
+      "source_identity": "1f:7bae2ed9adfdb0aa29244077e7628a7af85b5a2566e01a0e1b53b179a6398069",
+      "identity": "1f:7bae2ed9adfdb0aa29244077e7628a7af85b5a2566e01a0e1b53b179a6398069"
+    },
+    {
+      "from": "test/source-return-pending.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/source-return-pending.test.mjs",
+      "source_identity": "1f:918e9e6eda1897ebec0bed295f08cfb095c2efeab2f92620c092522aa194c2fc",
+      "identity": "1f:918e9e6eda1897ebec0bed295f08cfb095c2efeab2f92620c092522aa194c2fc"
+    },
+    {
+      "from": "test/source-work-open-to-anyone.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/source-work-open-to-anyone.test.mjs",
+      "source_identity": "1f:da82e16b1f584d495a1169890806f9d8857e91873dadb9db74850e3bef04ee9e",
+      "identity": "1f:a262a4446e445f8aeff043c1c2b18dca83a3d0dd157c8beb15fbe19859c9999a"
+    },
+    {
+      "from": "test/space-mounting-in-decorated-failure.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/space-mounting-in-decorated-failure.test.mjs",
+      "source_identity": "1f:aa1d8366febb3b5c71b8b39b920c556aa1db3a9243ddf82a7e2cb49284aa0452",
+      "identity": "1f:d147fb6c20762efc0e2163c36a6781cf408f6bf5edc5b190a1435a2cf6d9f144"
+    },
+    {
+      "from": "test/sql-cost-observer.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/sql-cost-observer.test.mjs",
+      "source_identity": "1f:acc2e5db87c557808c658b74cf3822d218d60f6cfe924ce46ba301774cb523d2",
+      "identity": "1f:acc2e5db87c557808c658b74cf3822d218d60f6cfe924ce46ba301774cb523d2"
+    },
+    {
+      "from": "test/starting-lists.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/starting-lists.test.mjs",
+      "source_identity": "1f:139b94d3c4111716dbf50881a0a6b202369dce62be8506a277b5037926f65aa0",
+      "identity_at_move": "1f:3aeb97107adafde998db47043f8db5bed99eca4c20e18a64ebc73a9a0331254b",
+      "byte_copy_commit": "a5ea9425f7bc40750b98fb81dbd964fa06d23e3c"
+    },
+    {
+      "from": "test/table-admission-first-pending.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/table-admission-first-pending.test.mjs",
+      "source_identity": "1f:260b69ad796549b7d63fdfc673786d31ee8c1c00ddd3674b8c51bd447fde7927",
+      "identity": "1f:260b69ad796549b7d63fdfc673786d31ee8c1c00ddd3674b8c51bd447fde7927"
+    },
+    {
+      "from": "test/take-open-work.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/take-open-work.test.mjs",
+      "source_identity": "1f:ddde5dab8e9196a44a79fa59651e080de86397759519fd2cf9a94044f2d2339e",
+      "identity": "1f:ddde5dab8e9196a44a79fa59651e080de86397759519fd2cf9a94044f2d2339e"
+    },
+    {
+      "from": "test/tell-a-chat-app.test.mjs",
+      "commit": "5dc302be373027de2185edcf1d6137fd4cca3552",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/tell-a-chat-app.test.mjs",
+      "source_identity": "1f:33a64b88b5c236b2fd564b9a97beaf523ce3cd76095118742599656ba6d3316b",
+      "identity": "1f:33a64b88b5c236b2fd564b9a97beaf523ce3cd76095118742599656ba6d3316b"
+    },
+    {
+      "from": "test/triage-open-work.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/triage-open-work.test.mjs",
+      "source_identity": "1f:ae852d352ae5fe04a4e2e0261d549a95d0c0ef077644e6cf71280a104141abe1",
+      "identity": "1f:c619fe92c6c721104105e9f0ebf780765c145f2e4950692363e6514d0a39956a"
+    },
+    {
+      "from": "test/verify-source-return.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/verify-source-return.test.mjs",
+      "source_identity": "1f:6901250613374697a0e86675a24c8285e8cdee60256049a85cf3ec1d1d31d847",
+      "identity": "1f:6901250613374697a0e86675a24c8285e8cdee60256049a85cf3ec1d1d31d847"
+    },
+    {
+      "from": "test/waiting-list-open-index.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/waiting-list-open-index.test.mjs",
+      "source_identity": "1f:44d7dff45b484d2905861760bb5b980b0457ad77fe52e13720448383bd1069b2",
+      "identity_at_move": "1f:5aec078c964aac645be4fa5bbc4c45b7e505972b063a00569c6890c1aa225596",
+      "byte_copy_commit": "a5ea9425f7bc40750b98fb81dbd964fa06d23e3c"
+    },
+    {
+      "from": "test/wake-sessions.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/wake-sessions.test.mjs",
+      "source_identity": "1f:c5074b5340d6d7daa51eee5e4dd09f18dbc1c2a58acce5faf06bbcb086707705",
+      "identity_at_move": "1f:c5074b5340d6d7daa51eee5e4dd09f18dbc1c2a58acce5faf06bbcb086707705",
+      "byte_copy_commit": "bef19358f2b10a16a2be03730aaa4f1ba87d67d1",
+      "changed": true
+    },
+    {
+      "from": "test/wake-stopped-chats.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/wake-stopped-chats.test.mjs",
+      "source_identity": "1f:3e018900e8d76c71e190c6671e6bc78d1565efab6bcf3bca30716b7fb6432910",
+      "identity": "1f:df468847013df6d9b5c12855896a28c6e9211db1a9c7741beef80ccae47af69b"
+    },
+    {
+      "from": "test/withdraw-waiting-work.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/withdraw-waiting-work.test.mjs",
+      "source_identity": "1f:8e06e759f6b95dc73a3ac7c2099faca53b9f5bf17ab39ab5d8f3ca7195161185",
+      "identity": "1f:418c67b8c8ba9e0a6b1e175a696570a6ee52bb5995c6df6ef8ba1ffd9478c295"
+    },
+    {
+      "from": "test/work-agent-projection.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/work-agent-projection.test.mjs",
+      "source_identity": "1f:a341c3b5105b1608b77e5d70007a7b7a1f987a19981a0590fdc736061193ebd3",
+      "identity": "1f:9f2917945953a1e8476419857f77600831ded084fdfa6aea49da645971c05d54"
+    },
+    {
+      "from": "test/work-lifecycle.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/work-lifecycle.test.mjs",
+      "source_identity": "1f:c243310d7569605b7fb1b506462f23e8823d269dbee9cdab653ad88ba3a7bfb1",
+      "identity": "1f:6dc2bdd37d01e51226a0540f7ff769716f854ea3eb3b3e06a17fb7c163a766d4"
+    },
+    {
+      "from": "test/work-time-budget.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/work-time-budget.test.mjs",
+      "source_identity": "1f:32e645523e0b6a7684bfce8de4737400eaa9790ec13dec4ca0bfcc16ba78b31d",
+      "identity": "1f:8adb4acbb6ba705ac9e73e10494d1a2dbda2e27f9c469c026a99e1b9153ad3a5"
+    },
+    {
+      "from": "test/work-title.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/work-title.test.mjs",
+      "source_identity": "1f:dadd82d1d2bc61a30cf45d7dc3a5199133fd8e3d151b5845846578fc719a9a2f",
+      "identity": "1f:b022abd9f33e4f90fbed9a9377aae63f802d5a45079cf411a1289aa039ae003a"
+    },
+    {
+      "from": "test/workshop-ask-in-memory.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/workshop-ask-in-memory.test.mjs",
+      "source_identity": "1f:873369163f6fb252e7bc12088ef93d04ca5be0629e5e7fb8803758736b58b871",
+      "identity": "1f:873369163f6fb252e7bc12088ef93d04ca5be0629e5e7fb8803758736b58b871"
+    },
+    {
+      "from": "test/workshop-facts-range.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/workshop-facts-range.test.mjs",
+      "source_identity": "1f:9d72445eb039190f29ffce311ea072dfd9b1bd778731acc7dfe61aa9926017fe",
+      "identity": "1f:89bef3c99f505674c4b8f9daeec264885225c74c49fb17f4d6305f241776b7dc"
+    },
+    {
+      "from": "test/workshop-reference-pending-index.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/workshop-reference-pending-index.test.mjs",
+      "source_identity": "1f:dcd46c0fef9a27667ae3c6951c6d9fef9985f68fddc3e9b21b6579dac18544f9",
+      "identity": "1f:73f2e5c56fd322ae790aa95c6d6b353d1fa3cd7d5f4624ab10a66c24dd1b4d90"
+    },
+    {
+      "from": "test/workshop-status-bounded.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/workshop-status-bounded.test.mjs",
+      "source_identity": "1f:6f0fc3f0c1376ddfd007988ab643537acbdfe525753c8cfada9658937d64c140",
+      "identity": "1f:bd7ae93c2422f043cee785aa9fb50dc95a4eddaf361d9504b065097069cae5ad"
+    },
+    {
+      "from": "test/your-records-configurations.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/your-records-configurations.test.mjs",
+      "source_identity": "1f:790633f630f1baf9f179852eeddc324df7d37bae2d903b202b1028808caa14dc",
+      "identity": "1f:9117fc848e6d4998747ee9cce322798a8a715114cbf8b33b1fc80f9ba91329de",
+      "calls": [
+        "made-up-owner-name"
+      ]
+    },
+    {
+      "from": "test/your-records-tool-input-bound.test.mjs",
+      "commit": "1e886c3f68828439c545f34bbef0e415055a800f",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/your-records-tool-input-bound.test.mjs",
+      "source_identity": "1f:b96bf41d93c6f2a2a3ee49898a292350df3b9141b07c12bf123ae6738f522b43",
+      "identity": "1f:b96bf41d93c6f2a2a3ee49898a292350df3b9141b07c12bf123ae6738f522b43"
+    },
+    {
+      "from": "test/blake3-allocation-compat.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/blake3-allocation-compat.test.mjs",
+      "source_identity": "1f:4850085eb556cd8e2e363be81977e43d47b7a846550e34caaa22665e818940e5",
+      "identity": "1f:642ea70dcbebe3c3ace9a23ac3d4a8598c8f802b99f1ab858e0a7bb15de9e4a0",
+      "adapted": "the compiled identity is browse-and-upload-my-files loadChunking's Identity, loaded without the retired restartable wrapper, and readHandoffResultSource is shared-code's; every assertion is the old one"
+    },
+    {
+      "from": "test/caller-run-claim.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/caller-run-claim.test.mjs",
+      "source_identity": "1f:6795bccb362b931d42f1917ac38badafd94ed554c585c0e7eb256beaa4f41401",
+      "identity": "1f:c3644f54179aab000cc33a6e4c6be209179405dd088c9bd375f0f6a06fdd0731",
+      "adapted": "the held workshop-tasks-for-tests taskQuestions is stood in over the same empty task list; every assertion is the old one"
+    },
+    {
+      "from": "test/check-uses.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/check-uses.test.mjs",
+      "source_identity": "1f:73311ab46d766832687657ed05a37dd12d5ea84679b38179c0de48ffe910597d",
+      "identity": "1f:8f051b7baeab7c5eaa950b3fc173391ceee2cd38dd7aba070f09cc0d5f10265c",
+      "adapted": "the three tests over check-uses' own functions run as they were; seven that made decisions through the retired DecisionEngine and routes are left out, decide-with-a-method's work-screen test checking the same view over records"
+    },
+    {
+      "from": "test/eeaf-ids-prefix.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/eeaf-ids-prefix.test.mjs",
+      "source_identity": "1f:2544d39ed7566be5760cb38f1eb4aa2c16e5232dcfe98e46580e3bb0f81ee098",
+      "identity": "1f:f1cd29124e6fb35b5b2be33991e2c59f023cba3f748ccaf89536e05f5443a9b1",
+      "adapted": "countingHost comes from test/counting-host-for-tests.mjs, the old helper without its PersonStore; every assertion is the old one"
+    },
+    {
+      "from": "test/entity-mentions.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/entity-mentions.test.mjs",
+      "source_identity": "1f:652cfdcfaa5d7d604ed08d3ae23f949fb59620375e950e4be51e7ff4e5c9f045",
+      "identity": "1f:5ddaf50eb7ea0269b4484ae8935b506a89a9fd5625e993067b176210af45c652",
+      "adapted": "makeLists is keep-lists-of-rows'; the eight tests that sent words through the retired arrival door (src/inbound.mjs) are left out, as no running code ingests through resolveKeptMessage"
+    },
+    {
+      "from": "test/erasable-fields.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/erasable-fields.test.mjs",
+      "source_identity": "1f:39fcaf0ec5255f48fe56bcc2c74f9698de14bd0892d47ec844c758a048cd99df",
+      "identity": "1f:2f3fe5c5d2031e66a5501259ab3262fd1f8ed99679260804c93f26b38777c325",
+      "adapted": "record-sync comes from tools/record-log; the search-index steps and the kept-history rewrite test are not carried, their owners being trillion-rust record_store search.rs and history_archive.rs"
+    },
+    {
+      "from": "test/erase-record-route.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/erase-record-route.test.mjs",
+      "source_identity": "1f:a349ae4cbd680e80bb39475dbb8417bec77f9e12293e24d2068837aac185449c",
+      "identity": "1f:0680caf24032b290da8f5ac694f82f6347efbf12c5a5d3067ed7b2385c28f8b2",
+      "adapted": "the erase_record tool-row test runs as it was; the PersonStore /records/erase test is not carried, the route being trillion-rust src/record_value/account_routes.rs"
+    },
+    {
+      "from": "test/execution-lookup.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/execution-lookup.test.mjs",
+      "source_identity": "1f:c105758bf965b3c72c7ec465238aa710514996159c73cbf90817653b9fcc88dc",
+      "identity": "1f:4925c8f4985164156e03fb1eb2bef73143f81e04f33b1790db261cc9a160fa50",
+      "adapted": "the PersonStore.activityTrace test is left out, as no running code has that entry point; the other four are the old ones"
+    },
+    {
+      "from": "test/execution-context.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/execution-context.test.mjs",
+      "source_identity": "1f:a43a5195df1fd2c63f3a7fb174195bce5eeb3779e0827f489fe71ee80d2f43bd",
+      "identity": "1f:b3d64b3337c347948aebc4f81c9084bc2bf78ae2cf1e9c13f286b23962b098e9",
+      "adapted": "activity rows come from see-what-my-ais-did; the tests through the retired MCP handler and Spaces route are left out; the other six are the old ones"
+    },
+    {
+      "from": "test/hop-trail.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/hop-trail.test.mjs",
+      "source_identity": "1f:0963bc2afe09857db05ceec2aa2752d623f18964b53bc863b8775109a8ebad18",
+      "identity": "1f:c482e1b7ee3fd4764add90bad4dd05e9788c4c841431483e63329ec9e2a23e26",
+      "adapted": "the assertions that called through the retired Durable Object stub wrapper (resource-host.mjs hostOf) are left out; every other assertion is the old one"
+    },
+    {
+      "from": "test/failure-payload.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/failure-payload.test.mjs",
+      "source_identity": "1f:158b747c6869beada114fa8e6570697426c7969a89a041145ebe1b91c0cdd6db",
+      "identity": "1f:fe9ce210c45eac8016a3e3ea9aa1de66fc6bd397605c36f16b7353c7645202d5",
+      "adapted": "the registry is set-up-my-account's failure-codes.json; the calls through the retired MCP handler are left out, the payloadOf assertions kept"
+    },
+    {
+      "from": "test/decision-read-correction.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/decision-read-correction.test.mjs",
+      "source_identity": "1f:8bc998997fd025e32cad645da3d8d3377e9f326193b6ee8370b66522e422a424",
+      "identity": "1f:82d674e5fee4ad42ce5e596912c75ae74f696972ef7d1fda69470c8904c03842",
+      "adapted": "the outcomeCorrection test runs as it was; three tests through the retired PersonStore's /cases routes are left out, as no running code serves them"
+    },
+    {
+      "from": "test/file-card-offers.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/file-card-offers.test.mjs",
+      "source_identity": "1f:967c565e21af691019619dd571610d5b7fcb082de5aae4650fe1696d9d79a55a",
+      "identity": "1f:e570c52f5c7e66c81976cd1c23a04f8466a4b3bd9dda2bc8225ce8dd5e3a8b4c",
+      "adapted": "the cards are read from this tool's records/workshop-*.json and every tool folder's what-this-tool-does-and-how-to-run-it.json, where the Workshop's rows live now; every assertion is the old one"
+    },
+    {
+      "from": "test/kept-range-frontier-recovery.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/kept-range-frontier-recovery.test.mjs",
+      "source_identity": "1f:d740f9dd83cdd7742aa042f37f09eafd7525130b61d42c96a2670447bf885830",
+      "identity": "1f:2d8b21398c5a0afc86e3e037d2712fec65a45086ca19087d423df359400dd0b7",
+      "adapted": "the instrumented kept-runs copy is imported from a scratch folder with its one relative import made absolute, in place of the old in-memory loader; every assertion is the old one"
+    },
+    {
+      "from": "test/hybrid-clock.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/hybrid-clock.test.mjs",
+      "source_identity": "1f:330b986cf5a614cc459f3804993292ee3102f4ba0bef61f7253763bd5ae36968",
+      "identity": "1f:7ea18beeca39ef45fbefa00334035a88214b9956d1706b73d89df3c4e8aa68a4",
+      "adapted": "the retired arrival door is stood in by its one messages.record call, listen.mjs is run-on-a-persons-computer's, and the microphone state lives in a scratch folder; every assertion is the old one"
+    },
+    {
+      "from": "test/instant-wake.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/instant-wake.test.mjs",
+      "source_identity": "1f:c4b520803e0881002c91a0c0cae7b0aced6fa003d2d9de06d4d1cca45d21b909",
+      "identity": "1f:230712d01cb5a22c515052b667313cf971acf002cd9b504b280982eea08732a3",
+      "adapted": "agents and delivery come from shared-code, taskQuestions is stood in, and the test reading the retired person-store.mjs source is left out; every other assertion is the old one"
+    },
+    {
+      "from": "test/harness-guidance-mcp-and-runs.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/harness-guidance-mcp-and-runs.test.mjs",
+      "source_identity": "1f:7fd8999d5a6b9806e16c67bc202c34df45deda6d1477cc021e348da3eed8c603",
+      "identity": "1f:8893a3d9d9e0671649bb802dd6f1769329964275943dd30087131d854ef32afd",
+      "adapted": "the client catalogue and report-progress come from set-up-my-account and run-on-a-persons-computer, and the retired setup answer's command checks read this tool's MCP row; its default-clients check is left out, the row taking the apps from the caller"
+    },
+    {
+      "from": "test/event-route-members.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/event-route-members.test.mjs",
+      "source_identity": "1f:0de97eaef9489fa8dd51291495e62a6b58a078189f3b817e4a25663362298d19",
+      "identity": "1f:1162d6721452e0ebe712ca90b80dc33763462f0b5463cc3551b8960c316f13df",
+      "adapted": "Runs this tool's events.mjs and event-route-listeners.mjs; the retired EVENT_INBOX route object is a harness stand-in over the old members SQL, and event sources come from the start-a-new-account tool's records; every assertion kept."
+    },
+    {
+      "from": "test/native-workshop-shared-files.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/native-workshop-shared-files.test.mjs",
+      "source_identity": "1f:55dde81db6d28034552510ae82244c160840b9c3db839260636893a7c361cf09",
+      "identity": "1f:67e773af20522032a28732c5fffc92b249c37a00445c951bb477748c1a1f25c2",
+      "adapted": "fileInputs and the shared input rules are imported directly (no esbuild bundle) and files.openShared is a stand-in for the retired grant-bound supply; the five tests of that supply itself (old native-workshop-shared-files.mjs, native-share-byte-carrier.mjs) are left out, no running owner."
+    },
+    {
+      "from": "test/own-ais-full-store-recovery.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/own-ais-full-store-recovery.test.mjs",
+      "source_identity": "1f:e49432bb9f256abf3df7c5ec44f586c9cf4107b5d599679138146e2156d5f3f5",
+      "identity": "1f:0a4a63adc1a2ca15f639cc779a0dd766d88f484e2c5b927f70cfa85672d7edf6",
+      "adapted": "the sealedLogPage test over this tool's record-log store and a rows-as-consumed counter; the own-AI routing tests and the retired PersonStore's carry-in and full-store archival tests are left out, as no running code does that work"
+    },
+    {
+      "from": "test/own-ais-wake-person-upgrade.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/own-ais-wake-person-upgrade.test.mjs",
+      "source_identity": "1f:0a5bd32c37ea71ddce089233df6469d70dc959a6d7e7c09169e6d92c58a3adb5",
+      "identity": "1f:e6eee1f56f0f799962bf06e1b354082adb7eac5f3284856fac5a7f713b73b5f8",
+      "adapted": "hand-work-to-ais agentRecordStore's wake index over this tool's record-log store; the retired own-AI routing's answers (runner().nextDue, its pages) are left out, so the first test runs a fixed number of cold wakes"
+    },
+    {
+      "from": "test/configuration-sharing.test.mjs",
+      "commit": "b6ae0ebf815f2f5271eed34e6e023c7e1767ec04",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/configuration-sharing.test.mjs",
+      "source_identity": "1f:153c1c5a98c736edcb69dc6c6b265f3808df333ae377c8377248fe8252fc62e3",
+      "identity": "1f:60af27f5d73d186c4367fcaed9cdfedd1b93054a9639dd445acaca11e2f4042f",
+      "adapted": "the receiver refusal test over this tool's handleConfigurationsRequest with a stand-in receiver, and the connection metadata test over write-public-share-files' shareableCopy with the old connection rule; the eleven record-sharing owner tests are left out, as no running code admits configuration links"
+    },
+    {
+      "from": "packages/background-runner-control/show/BackgroundRunnerControl.tsx",
+      "commit": "d926b7adb8ca24159ee64f47e7d9cae254f5b641",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/packages/background-runner-control/show/BackgroundRunnerControl.tsx",
+      "source_identity": "1f:16b1297dae013bbce05c26f456b34a2f71e607517f030022d238776c54b3195e",
+      "identity": "1f:16b1297dae013bbce05c26f456b34a2f71e607517f030022d238776c54b3195e"
+    },
+    {
+      "from": "packages/background-runner-control/show/mount-background-runner-control.tsx",
+      "commit": "d926b7adb8ca24159ee64f47e7d9cae254f5b641",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/packages/background-runner-control/show/mount-background-runner-control.tsx",
+      "source_identity": "1f:4bd297eddf5cf6bd540ed610660394e2e1c1e5feccd04d70230530b6441f82db",
+      "identity": "1f:4bd297eddf5cf6bd540ed610660394e2e1c1e5feccd04d70230530b6441f82db"
+    },
+    {
+      "from": "harness/README.md",
+      "source": "Trillion-X/trillion-apps",
+      "commit": "e942046d08af4fbcf7574d04280e24a1fe9357ff",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/harness/README.md",
+      "source_identity": "1f:8abef47c329b475f8e5f13ea1b2f7b112d8cfef51a63e32e9bc94b910cd505b6",
+      "identity": "1f:8abef47c329b475f8e5f13ea1b2f7b112d8cfef51a63e32e9bc94b910cd505b6"
+    },
+    {
+      "source": "Trillion-X/trillion-apps",
+      "from": "test/record-every-message.test.mjs",
+      "commit": "e942046d08af4fbcf7574d04280e24a1fe9357ff",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/record-every-message.test.mjs",
+      "source_identity": "1f:6247c61d4b34044eebc23d7ebda5486fe737c1143d493f6a1bb569569e5ae0ab",
+      "identity": "1f:6247c61d4b34044eebc23d7ebda5486fe737c1143d493f6a1bb569569e5ae0ab",
+      "found_by": "byte copy"
+    },
+    {
+      "source": "Trillion-X/trillion-apps",
+      "from": "test/execution-host-references.test.mjs",
+      "commit": "e942046d08af4fbcf7574d04280e24a1fe9357ff",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/execution-host-references.test.mjs",
+      "source_identity": "1f:8307ad29a021e01bb9f64a066513cef1b94e83a434833405d62d818833c19053",
+      "identity": "1f:2d5831f99c4bacbdb22211d0971d325a99364c22e5f20830530508976a3ec5c0",
+      "found_by": "split: the assertions on Workshop code; the assertions that read the app stay in trillion-apps",
+      "calls": [
+        "the-workshop-checkout-is-the-runtime",
+        "three-stale-producer-tests-are-not-moved",
+        "the-loader-test-stays-in-apps"
+      ]
+    },
+    {
+      "source": "Trillion-X/trillion-apps",
+      "from": "test/keychain-mcp-bridge.test.mjs",
+      "commit": "e942046d08af4fbcf7574d04280e24a1fe9357ff",
+      "to": "tools/keep-and-wake-ai-sessions-on-this-computer/test/keychain-mcp-bridge-address.test.mjs",
+      "source_identity": "1f:673b04a7430614f402b70ae99da07448172fd51c43a348ed8f5e256de2729ef4",
+      "identity": "1f:5673c20d1f4324c2ac9d0bd3f03422c11b02cdd70ef1a9232dd2115f13f5dd5c",
+      "found_by": "split: the assertions on Workshop code; the assertions that read the app stay in trillion-apps",
+      "calls": [
+        "the-address-test-moves",
+        "the-declaration-tests-stay-in-apps"
+      ]
+    }
+  ]
+}

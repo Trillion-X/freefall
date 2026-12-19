@@ -1,8 +1,0 @@
-{
-  "public": [
-    "do-work/rows.py",
-    "do-work/fingers.py",
-    "do-work/sync.py",
-    "do-work/cli.py"
-  ]
-}

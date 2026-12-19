@@ -1,0 +1,3 @@
+{
+  "public": ["read-data/rules.json", "read-data/secret-patterns.mjs"]
+}

@@ -60,7 +60,7 @@ def _has_canonical_v80_tools() -> bool:
 
 
 def _registry_root() -> Path:
-    return Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
+    return Path(os.environ.get("XDIVE_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
 
 
 # ---------------------------------------------------------------- 1. brain_tools.json declarations
@@ -84,13 +84,13 @@ def test_brain_tools_declares_moment_tours_and_person_profile_from_registry():
 
 
 def test_brain_tools_patterns_resolve_canonical_v80_files():
-    if not _has_canonical_v80_tools():
-        pytest.skip("canonical tool-registry checkout with V80-3/V80-4 tools is unavailable")
+    from xdive import tools_root
 
     reg_tools = _registry_root() / "tools"
     tools = json.loads(files("xdive").joinpath("brain_tools.json").read_text(encoding="utf-8"))["tools"]
     for name in ("let-an-ai-write-a-guided-tour-for-the-moment", "person-profile"):
-        src = reg_tools / name
+        local = tools_root.root() / name
+        src = local if local.is_dir() else reg_tools / name
         assert src.is_dir(), f"missing {src}"
         for pattern in tools[name]["files"]:
             assert [p for p in src.glob(pattern) if p.is_file()], f"{name}: {pattern}"

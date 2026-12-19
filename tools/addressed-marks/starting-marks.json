@@ -1,0 +1,200 @@
+{
+  "about": "The colours and tools every drawing starts with. A colour or tool the person saves joins these; one with the same id replaces it. Zero glow by default; text is direct raw text with no bubble/box unless a style asks for one.",
+  "styles": [
+    {
+      "id": "style:primary-line",
+      "label": "Ink",
+      "stroke_token": "--color-info",
+      "stroke_width": 3,
+      "fill": "none",
+      "glow": false,
+      "order": 0
+    },
+    {
+      "id": "style:ink-accent",
+      "label": "Accent",
+      "stroke_token": "--accent-primary",
+      "stroke_width": 3,
+      "fill": "none",
+      "glow": false,
+      "order": 1
+    },
+    {
+      "id": "style:ink-success",
+      "label": "Green",
+      "stroke_token": "--color-success",
+      "stroke_width": 3,
+      "fill": "none",
+      "glow": false,
+      "order": 2
+    },
+    {
+      "id": "style:ink-warning",
+      "label": "Amber",
+      "stroke_token": "--color-warning",
+      "stroke_width": 3,
+      "fill": "none",
+      "glow": false,
+      "order": 3
+    },
+    {
+      "id": "style:ink-danger",
+      "label": "Red",
+      "stroke_token": "--color-error",
+      "stroke_width": 3,
+      "fill": "none",
+      "glow": false,
+      "order": 4
+    },
+    {
+      "id": "style:ink-contrast",
+      "label": "Contrast",
+      "stroke_token": "--text-primary",
+      "stroke_width": 3,
+      "fill": "none",
+      "glow": false,
+      "order": 5
+    },
+    {
+      "id": "style:highlighter",
+      "label": "Highlight",
+      "stroke_token": "--color-warning",
+      "stroke_width": 14,
+      "stroke_opacity": 0.35,
+      "fill": "none",
+      "glow": false,
+      "order": 6
+    }
+  ],
+  "tools": [
+    {
+      "id": "tool:draw",
+      "label": "Pen",
+      "icon": "Pencil",
+      "order": 0,
+      "body": {
+        "coordinate_set": {
+          "closed": false
+        },
+        "mapper": {
+          "kind": "passthrough"
+        }
+      }
+    },
+    {
+      "id": "tool:line",
+      "label": "Line",
+      "icon": "Minus",
+      "order": 1,
+      "body": {
+        "coordinate_set": {
+          "closed": false
+        },
+        "mapper": {
+          "kind": "segment"
+        }
+      }
+    },
+    {
+      "id": "tool:arrow",
+      "label": "Arrow",
+      "icon": "ArrowUpRight",
+      "order": 2,
+      "body": {
+        "coordinate_set": {
+          "closed": false
+        },
+        "mapper": {
+          "kind": "segment",
+          "head": {
+            "kind": "chevron",
+            "length": 14,
+            "angle_deg": 28
+          }
+        }
+      }
+    },
+    {
+      "id": "tool:rectangle",
+      "label": "Rectangle",
+      "icon": "Square",
+      "order": 3,
+      "body": {
+        "coordinate_set": {
+          "closed": true
+        },
+        "mapper": {
+          "kind": "polygon",
+          "corners": true,
+          "closed": true
+        }
+      }
+    },
+    {
+      "id": "tool:ellipse",
+      "label": "Ellipse",
+      "icon": "Circle",
+      "order": 4,
+      "body": {
+        "coordinate_set": {
+          "closed": true
+        },
+        "mapper": {
+          "kind": "polygon",
+          "sides": 48,
+          "closed": true,
+          "inscribed": true
+        }
+      }
+    },
+    {
+      "id": "tool:highlight",
+      "label": "Highlight",
+      "icon": "Highlighter",
+      "order": 5,
+      "body": {
+        "default_style_ref": "style:highlighter",
+        "coordinate_set": {
+          "closed": false
+        },
+        "mapper": {
+          "kind": "passthrough"
+        }
+      }
+    },
+    {
+      "id": "tool:text",
+      "label": "Text",
+      "icon": "Type",
+      "order": 6,
+      "body": {
+        "mode": "text",
+        "text": {
+          "default_font_family": "system-ui",
+          "default_font_size": 28,
+          "min_font_size": 8,
+          "max_font_size": 300,
+          "box": false
+        }
+      }
+    },
+    {
+      "id": "tool:select-move",
+      "label": "Select / Move",
+      "icon": "MousePointer2",
+      "order": 7,
+      "body": {
+        "mode": "select-move"
+      }
+    },
+    {
+      "id": "tool:erase",
+      "label": "Erase",
+      "icon": "Eraser",
+      "order": 8,
+      "body": {
+        "mode": "erase"
+      }
+    }
+  ]
+}

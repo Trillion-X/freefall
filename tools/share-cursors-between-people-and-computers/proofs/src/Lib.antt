@@ -1,0 +1,377 @@
+-- Formal verification of share-cursors-between-people-and-computers (space-layer fail-closed ACL)
+-- Written in AnTT (the dependent type theory & proof kernel of anthropics/rattle).
+-- Zero axioms. Zero holes. Checked by `antt check --no-cache` and `antt-core`.
+
+from Prim.Native.Nat use Ordering, compare, suc, suc-le-suc, zero, zero-le, ℕ, ◌<◌, ◌≤◌
+use Prim.Native.Nat.compare
+
+-- Minimal self-contained cubical path & logic vocabulary (matches std.Path / std.Logic)
+infix 4 ◌≡◌
+abbrev pub ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev pub refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
+
+abbrev pub ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+ap f p = λ i. f (p i)
+
+abbrev pub subst {ℓ ℓ'} : {A : Type ℓ} (P : A → Type ℓ') {a b : A} → a ≡ b → P a → P b
+subst P p x = coe 0 1 (i. P (p i)) x
+
+abbrev pub subst⁻¹ {ℓ ℓ'} : {A : Type ℓ} (P : A → Type ℓ') {a b : A} → a ≡ b → P b → P a
+subst⁻¹ P p x = coe 1 0 (i. P (p i)) x
+
+infix 4 ◌≢◌
+abbrev pub ◌≢◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≢◌ a b = ¬ (a ≡ b)
+
+infix 2 ◌↔◌
+abbrev pub ◌↔◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')
+◌↔◌ A B = (A → B) × (B → A)
+
+infixr 3 ◌⊎◌
+pub data ◌⊎◌ {ℓ ℓ'} (A : Type ℓ) (B : Type ℓ') : Type (ℓ ⊔ ℓ') where
+  inl : A → A ⊎ B
+  inr : B → A ⊎ B
+
+-- Native comparison bridges from Prim.Native.Nat.compare (zero axioms)
+abbrev IsEqOrd : Ordering → Type 0
+IsEqOrd Ordering.lt = ⊥
+IsEqOrd Ordering.eq = Unit
+IsEqOrd Ordering.gt = ⊥
+
+abbrev IsLeOrd : Ordering → Type 0
+IsLeOrd Ordering.lt = Unit
+IsLeOrd Ordering.eq = Unit
+IsLeOrd Ordering.gt = ⊥
+
+eq_by_compare : (m n : ℕ) → IsEqOrd (compare m n) → m ≡ n
+eq_by_compare zero zero _ = refl
+eq_by_compare zero (suc n) t = absurd (subst IsEqOrd (compare.zero-suc n) t)
+eq_by_compare (suc m) zero t = absurd (subst IsEqOrd (compare.suc-zero m) t)
+eq_by_compare (suc m) (suc n) t = ap suc (eq_by_compare m n (subst IsEqOrd (compare.suc-suc m n) t))
+
+compare_self : (m : ℕ) → IsEqOrd (compare m m)
+compare_self zero = subst⁻¹ IsEqOrd compare.zero-zero tt
+compare_self (suc m) = subst⁻¹ IsEqOrd (compare.suc-suc m m) (compare_self m)
+
+compare_of_eq : (m n : ℕ) → m ≡ n → IsEqOrd (compare m n)
+compare_of_eq m n p = subst (λ (k : ℕ). IsEqOrd (compare m k)) p (compare_self m)
+
+le_by_compare : (m n : ℕ) → IsLeOrd (compare m n) → m ≤ n
+le_by_compare zero zero _ = zero-le
+le_by_compare zero (suc _) _ = zero-le
+le_by_compare (suc m) zero t = absurd (subst IsLeOrd (compare.suc-zero m) t)
+le_by_compare (suc m) (suc n) t =
+    suc-le-suc (le_by_compare m n (subst IsLeOrd (compare.suc-suc m n) t))
+
+compare_of_le : (m n : ℕ) → m ≤ n → IsLeOrd (compare m n)
+compare_of_le zero zero _ = subst⁻¹ IsLeOrd compare.zero-zero tt
+compare_of_le zero (suc n) _ = subst⁻¹ IsLeOrd (compare.zero-suc n) tt
+compare_of_le (suc _) zero h = elim h [ ]
+compare_of_le (suc m) (suc n) (suc-le-suc h) =
+    subst⁻¹ IsLeOrd (compare.suc-suc m n) (compare_of_le m n h)
+
+-- ============================================================================
+-- SPACE-LAYER FAIL-CLOSED ACL SPECIFICATION (mirrors do-work/space_layer.py)
+-- ============================================================================
+
+-- Canonical grant levels:
+--   0 = GRANT_NONE  (missing / no grant)
+--   1 = GRANT_READ  (read-only / subscriber / viewer — cannot write)
+--   2 = GRANT_WRITE (member / explicit write grant)
+--   3 = GRANT_OWNER (space owner — full write & moderation)
+--   > 3 = unknown / invalid grant level -> ALWAYS FAILS CLOSED (0)
+abbrev pub GRANT_NONE : ℕ
+GRANT_NONE = 0
+
+abbrev pub GRANT_READ : ℕ
+GRANT_READ = 1
+
+abbrev pub GRANT_WRITE : ℕ
+GRANT_WRITE = 2
+
+abbrev pub GRANT_OWNER : ℕ
+GRANT_OWNER = 3
+
+-- Pure helper: returns 1 iff o1 says GRANT_WRITE <= level AND o2 says level <= GRANT_OWNER.
+abbrev pub write_level_of_ords : Ordering → Ordering → ℕ
+write_level_of_ords Ordering.gt _ = 0
+write_level_of_ords Ordering.lt Ordering.gt = 0
+write_level_of_ords Ordering.lt Ordering.lt = 1
+write_level_of_ords Ordering.lt Ordering.eq = 1
+write_level_of_ords Ordering.eq Ordering.gt = 0
+write_level_of_ords Ordering.eq Ordering.lt = 1
+write_level_of_ords Ordering.eq Ordering.eq = 1
+
+-- Explicit active write grant check:
+--   Requires grant_active == 1 (active, not revoked/lapsed/left/unknown)
+--   AND GRANT_WRITE <= grant_level <= GRANT_OWNER.
+--   Unknown active states (0, 2, ...) and unknown grant levels (0, 1, >3) ALWAYS fail closed (0).
+abbrev pub is_valid_write_grant : ℕ → ℕ → ℕ
+is_valid_write_grant zero _ = 0
+is_valid_write_grant (suc zero) level =
+    write_level_of_ords (compare GRANT_WRITE level) (compare level GRANT_OWNER)
+is_valid_write_grant (suc (suc _)) _ = 0
+
+-- Layer write admission gate (fail-closed):
+--   caller       : requesting actor ID (0 = missing/anonymous -> always denied)
+--   layer_owner  : owner actor ID of the target layer
+--   grant_active : 1 iff the caller holds an active (unrevoked, unexpired) space grant
+--   grant_level  : caller's grant level (0=none, 1=read, 2=write, 3=owner, >3=unknown)
+--
+--   Returns 1 (ALLOWED) iff:
+--     caller > 0 AND (caller == layer_owner OR (grant_active == 1 AND GRANT_WRITE <= grant_level <= GRANT_OWNER))
+--   Returns 0 (DENIED) in ALL other cases (fail-closed).
+abbrev pub write_given_owner_cmp : Ordering → ℕ → ℕ → ℕ
+write_given_owner_cmp Ordering.eq _ _ = 1
+write_given_owner_cmp Ordering.lt active level = is_valid_write_grant active level
+write_given_owner_cmp Ordering.gt active level = is_valid_write_grant active level
+
+abbrev pub can_write_layer : ℕ → ℕ → ℕ → ℕ → ℕ
+can_write_layer zero _ _ _ = 0
+can_write_layer (suc c) owner active level =
+    write_given_owner_cmp (compare (suc c) owner) active level
+
+-- Universal-actor wrapper: actor_kind (person, AI, script, ...) is a recorded fact only,
+-- NEVER an authorization branch.
+abbrev pub can_write_layer_for_actor : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+can_write_layer_for_actor caller _ owner active level = can_write_layer caller owner active level
+
+-- ============================================================================
+-- FORMAL FAIL-CLOSED ACL THEOREMS
+-- ============================================================================
+
+-- Internal helper: exact iff for is_valid_write_grant.
+valid_write_grant_iff : (active level : ℕ)
+    → (is_valid_write_grant active level ≡ 1)
+      ↔ ((active ≡ 1) × (GRANT_WRITE ≤ level) × (level ≤ GRANT_OWNER))
+valid_write_grant_iff active level = (fwd active, bwd active)
+  where
+    fwd_ords : (o1 : Ordering)
+        → compare GRANT_WRITE level ≡ o1
+        → (o2 : Ordering) → compare level GRANT_OWNER ≡ o2
+        → write_level_of_ords o1 o2 ≡ 1
+        → (GRANT_WRITE ≤ level) × (level ≤ GRANT_OWNER)
+    fwd_ords Ordering.gt _ _ _ h = absurd omega
+    fwd_ords Ordering.lt _ Ordering.gt _ h = absurd omega
+    fwd_ords Ordering.eq _ Ordering.gt _ h = absurd omega
+    fwd_ords Ordering.lt e1 Ordering.lt e2 _ =
+        (le_by_compare GRANT_WRITE level (subst⁻¹ IsLeOrd e1 tt),
+          le_by_compare level GRANT_OWNER (subst⁻¹ IsLeOrd e2 tt))
+    fwd_ords Ordering.lt e1 Ordering.eq e2 _ =
+        (le_by_compare GRANT_WRITE level (subst⁻¹ IsLeOrd e1 tt),
+          le_by_compare level GRANT_OWNER (subst⁻¹ IsLeOrd e2 tt))
+    fwd_ords Ordering.eq e1 Ordering.lt e2 _ =
+        (le_by_compare GRANT_WRITE level (subst⁻¹ IsLeOrd e1 tt),
+          le_by_compare level GRANT_OWNER (subst⁻¹ IsLeOrd e2 tt))
+    fwd_ords Ordering.eq e1 Ordering.eq e2 _ =
+        (le_by_compare GRANT_WRITE level (subst⁻¹ IsLeOrd e1 tt),
+          le_by_compare level GRANT_OWNER (subst⁻¹ IsLeOrd e2 tt))
+
+    fwd : (a : ℕ)
+        → is_valid_write_grant a level ≡ 1
+        → (a ≡ 1) × (GRANT_WRITE ≤ level) × (level ≤ GRANT_OWNER)
+    fwd zero h = absurd omega
+    fwd (suc (suc _)) h = absurd omega
+    fwd (suc zero) h =
+        let bounds = fwd_ords (compare GRANT_WRITE level) refl (compare level GRANT_OWNER) refl h in
+        (refl, bounds.0, bounds.1)
+
+    bwd_ords : (o1 : Ordering)
+        → compare GRANT_WRITE level ≡ o1
+        → (o2 : Ordering) → compare level GRANT_OWNER ≡ o2
+        → GRANT_WRITE ≤ level
+        → level ≤ GRANT_OWNER
+        → write_level_of_ords o1 o2 ≡ 1
+    bwd_ords Ordering.gt e1 _ _ h1 _ =
+        absurd (subst IsLeOrd e1 (compare_of_le GRANT_WRITE level h1))
+    bwd_ords Ordering.lt _ Ordering.gt e2 _ h2 =
+        absurd (subst IsLeOrd e2 (compare_of_le level GRANT_OWNER h2))
+    bwd_ords Ordering.eq _ Ordering.gt e2 _ h2 =
+        absurd (subst IsLeOrd e2 (compare_of_le level GRANT_OWNER h2))
+    bwd_ords Ordering.lt _ Ordering.lt _ _ _ = refl
+    bwd_ords Ordering.lt _ Ordering.eq _ _ _ = refl
+    bwd_ords Ordering.eq _ Ordering.lt _ _ _ = refl
+    bwd_ords Ordering.eq _ Ordering.eq _ _ _ = refl
+
+    bwd : (a : ℕ)
+        → (a ≡ 1) × (GRANT_WRITE ≤ level) × (level ≤ GRANT_OWNER)
+        → is_valid_write_grant a level ≡ 1
+    bwd zero (ha, _, _) = absurd omega
+    bwd (suc (suc _)) (ha, _, _) = absurd omega
+    bwd (suc zero) (_, h1, h2) =
+        bwd_ords (compare GRANT_WRITE level) refl (compare level GRANT_OWNER) refl h1 h2
+
+-- Theorem 1: Complete iff characterization of fail-closed space-layer write access.
+pub can_write_iff_owner_or_valid_write_grant : (caller owner active level : ℕ)
+    → (can_write_layer caller owner active level ≡ 1) ↔ (
+        (0 < caller)
+        × ((caller ≡ owner) ⊎ ((active ≡ 1) × (GRANT_WRITE ≤ level) × (level ≤ GRANT_OWNER))))
+can_write_iff_owner_or_valid_write_grant zero _ _ _ =
+    (λ h. absurd omega, λ p. let lt : 0 < 0 = p.0 in absurd omega)
+can_write_iff_owner_or_valid_write_grant (suc c) owner active level = (fwd, bwd)
+  where
+    fwd_cmp : (o : Ordering)
+        → compare (suc c) owner ≡ o
+        → write_given_owner_cmp o active level ≡ 1
+        → (suc c ≡ owner) ⊎ ((active ≡ 1) × (GRANT_WRITE ≤ level) × (level ≤ GRANT_OWNER))
+    fwd_cmp Ordering.eq e _ = inl (eq_by_compare (suc c) owner (subst⁻¹ IsEqOrd e tt))
+    fwd_cmp Ordering.lt _ h = inr ((valid_write_grant_iff active level).0 h)
+    fwd_cmp Ordering.gt _ h = inr ((valid_write_grant_iff active level).0 h)
+
+    fwd :
+        can_write_layer (suc c) owner active level ≡ 1
+        → (0 < suc c)
+          × ((suc c ≡ owner) ⊎ ((active ≡ 1) × (GRANT_WRITE ≤ level) × (level ≤ GRANT_OWNER)))
+    fwd h = (omega, fwd_cmp (compare (suc c) owner) refl h)
+
+    bwd_cmp : (o : Ordering)
+        → compare (suc c) owner ≡ o
+        → (suc c ≡ owner) ⊎ ((active ≡ 1) × (GRANT_WRITE ≤ level) × (level ≤ GRANT_OWNER))
+        → write_given_owner_cmp o active level ≡ 1
+    bwd_cmp Ordering.eq _ _ = refl
+    bwd_cmp Ordering.lt e (inl heq) = absurd (subst IsEqOrd e (compare_of_eq (suc c) owner heq))
+    bwd_cmp Ordering.gt e (inl heq) = absurd (subst IsEqOrd e (compare_of_eq (suc c) owner heq))
+    bwd_cmp Ordering.lt _ (inr hg) = (valid_write_grant_iff active level).1 hg
+    bwd_cmp Ordering.gt _ (inr hg) = (valid_write_grant_iff active level).1 hg
+
+    bwd :
+        (0 < suc c)
+          × ((suc c ≡ owner) ⊎ ((active ≡ 1) × (GRANT_WRITE ≤ level) × (level ≤ GRANT_OWNER)))
+        → can_write_layer (suc c) owner active level ≡ 1
+    bwd (_, disj) = bwd_cmp (compare (suc c) owner) refl disj
+
+-- Theorem 2: The layer owner (with caller > 0) can always write to their own layer.
+pub owner_can_write : (caller owner active level : ℕ)
+    → 0 < caller
+    → caller ≡ owner
+    → can_write_layer caller owner active level ≡ 1
+owner_can_write caller owner active level lt heq =
+    (can_write_iff_owner_or_valid_write_grant caller owner active level).1 (lt, inl heq)
+
+-- Theorem 3: Any non-zero actor holding an explicit active write grant (GRANT_WRITE <= level <= GRANT_OWNER)
+-- is allowed to write.
+pub explicit_write_grant_allows : (caller owner level : ℕ)
+    → 0 < caller
+    → GRANT_WRITE ≤ level
+    → level ≤ GRANT_OWNER
+    → can_write_layer caller owner 1 level ≡ 1
+explicit_write_grant_allows caller owner level lt h1 h2 =
+    (can_write_iff_owner_or_valid_write_grant caller owner 1 level).1 (lt, inr (refl, h1, h2))
+
+-- Theorem 4: Missing grant (GRANT_NONE = 0) ALWAYS fails closed (0) for any non-owner.
+pub missing_grant_fails_closed :
+    (caller owner active : ℕ) → caller ≢ owner → can_write_layer caller owner active GRANT_NONE ≡ 0
+missing_grant_fails_closed zero _ _ _ = refl
+missing_grant_fails_closed (suc c) owner active ne = go (compare (suc c) owner) refl active
+  where
+    go : (o : Ordering)
+        → compare (suc c) owner ≡ o
+        → (a : ℕ) → write_given_owner_cmp o a GRANT_NONE ≡ 0
+    go Ordering.eq e _ = absurd (ne (eq_by_compare (suc c) owner (subst⁻¹ IsEqOrd e tt)))
+    go Ordering.lt _ zero = refl
+    go Ordering.lt _ (suc zero) = refl
+    go Ordering.lt _ (suc (suc _)) = refl
+    go Ordering.gt _ zero = refl
+    go Ordering.gt _ (suc zero) = refl
+    go Ordering.gt _ (suc (suc _)) = refl
+
+-- Theorem 5: Inactive / revoked / unknown-state grant (active != 1) ALWAYS fails closed (0) for any non-owner.
+pub inactive_or_revoked_grant_fails_closed : (caller owner active level : ℕ)
+    → caller ≢ owner
+    → active ≢ 1
+    → can_write_layer caller owner active level ≡ 0
+inactive_or_revoked_grant_fails_closed zero _ _ _ _ _ = refl
+inactive_or_revoked_grant_fails_closed (suc c) owner active level ne hna =
+    go (compare (suc c) owner) refl active hna
+  where
+    go : (o : Ordering)
+        → compare (suc c) owner ≡ o
+        → (a : ℕ) → a ≢ 1
+        → write_given_owner_cmp o a level ≡ 0
+    go Ordering.eq e _ _ = absurd (ne (eq_by_compare (suc c) owner (subst⁻¹ IsEqOrd e tt)))
+    go Ordering.lt _ zero _ = refl
+    go Ordering.lt _ (suc zero) h1 = absurd (h1 refl)
+    go Ordering.lt _ (suc (suc _)) _ = refl
+    go Ordering.gt _ zero _ = refl
+    go Ordering.gt _ (suc zero) h1 = absurd (h1 refl)
+    go Ordering.gt _ (suc (suc _)) _ = refl
+
+-- Theorem 6: Read-only / subscriber grant (GRANT_READ = 1) ALWAYS fails closed (0) for any non-owner.
+pub read_only_grant_fails_closed :
+    (caller owner active : ℕ) → caller ≢ owner → can_write_layer caller owner active GRANT_READ ≡ 0
+read_only_grant_fails_closed zero _ _ _ = refl
+read_only_grant_fails_closed (suc c) owner active ne = go (compare (suc c) owner) refl active
+  where
+    go : (o : Ordering)
+        → compare (suc c) owner ≡ o
+        → (a : ℕ) → write_given_owner_cmp o a GRANT_READ ≡ 0
+    go Ordering.eq e _ = absurd (ne (eq_by_compare (suc c) owner (subst⁻¹ IsEqOrd e tt)))
+    go Ordering.lt _ zero = refl
+    go Ordering.lt _ (suc zero) = refl
+    go Ordering.lt _ (suc (suc _)) = refl
+    go Ordering.gt _ zero = refl
+    go Ordering.gt _ (suc zero) = refl
+    go Ordering.gt _ (suc (suc _)) = refl
+
+-- Theorem 7: Unknown / out-of-range grant level (level > GRANT_OWNER) ALWAYS fails closed (0) for any non-owner.
+pub unknown_grant_level_fails_closed : (caller owner active level : ℕ)
+    → caller ≢ owner
+    → GRANT_OWNER < level
+    → can_write_layer caller owner active level ≡ 0
+unknown_grant_level_fails_closed zero _ _ _ _ _ = refl
+unknown_grant_level_fails_closed (suc c) owner active level ne hgt =
+    go (compare (suc c) owner) refl active
+  where
+    deny_ords : (o1 o2 : Ordering) → compare level GRANT_OWNER ≡ o2 → write_level_of_ords o1 o2 ≡ 0
+    deny_ords Ordering.gt _ _ = refl
+    deny_ords Ordering.lt Ordering.gt _ = refl
+    deny_ords Ordering.eq Ordering.gt _ = refl
+    deny_ords Ordering.lt Ordering.lt e2 =
+        let le : level ≤ GRANT_OWNER = le_by_compare level GRANT_OWNER (subst⁻¹ IsLeOrd e2 tt) in
+        absurd omega
+    deny_ords Ordering.lt Ordering.eq e2 =
+        let le : level ≤ GRANT_OWNER = le_by_compare level GRANT_OWNER (subst⁻¹ IsLeOrd e2 tt) in
+        absurd omega
+    deny_ords Ordering.eq Ordering.lt e2 =
+        let le : level ≤ GRANT_OWNER = le_by_compare level GRANT_OWNER (subst⁻¹ IsLeOrd e2 tt) in
+        absurd omega
+    deny_ords Ordering.eq Ordering.eq e2 =
+        let le : level ≤ GRANT_OWNER = le_by_compare level GRANT_OWNER (subst⁻¹ IsLeOrd e2 tt) in
+        absurd omega
+
+    go : (oc : Ordering)
+        → compare (suc c) owner ≡ oc
+        → (a : ℕ) → write_given_owner_cmp oc a level ≡ 0
+    go Ordering.eq e _ = absurd (ne (eq_by_compare (suc c) owner (subst⁻¹ IsEqOrd e tt)))
+    go Ordering.lt _ zero = refl
+    go Ordering.lt _ (suc zero) =
+        deny_ords (compare GRANT_WRITE level) (compare level GRANT_OWNER) refl
+    go Ordering.lt _ (suc (suc _)) = refl
+    go Ordering.gt _ zero = refl
+    go Ordering.gt _ (suc zero) =
+        deny_ords (compare GRANT_WRITE level) (compare level GRANT_OWNER) refl
+    go Ordering.gt _ (suc (suc _)) = refl
+
+-- Theorem 8: Anonymous / missing caller (caller == 0) ALWAYS fails closed (0), even if owner == 0.
+pub zero_caller_always_fails_closed :
+    (owner active level : ℕ) → can_write_layer 0 owner active level ≡ 0
+zero_caller_always_fails_closed _ _ _ = refl
+
+-- Theorem 9: Soundness projection — write success implies caller is owner OR grant_level >= GRANT_WRITE.
+pub write_implies_owner_or_ge_write : (caller owner active level : ℕ)
+    → can_write_layer caller owner active level ≡ 1
+    → (caller ≡ owner) ⊎ (GRANT_WRITE ≤ level)
+write_implies_owner_or_ge_write caller owner active level h =
+    elim ((can_write_iff_owner_or_valid_write_grant caller owner active level).0 h).1 [
+      | inl heq ↦ inl heq
+      | inr hg ↦ inr hg.1
+    ]
+
+-- Theorem 10: Universal-actor principle — actor_kind (person, AI, script) NEVER alters the ACL verdict.
+pub actor_kind_is_not_an_auth_branch : (caller k1 k2 owner active level : ℕ)
+    → can_write_layer_for_actor caller k1 owner active level
+      ≡ can_write_layer_for_actor caller k2 owner active level
+actor_kind_is_not_an_auth_branch _ _ _ _ _ _ = refl

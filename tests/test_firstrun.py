@@ -141,20 +141,20 @@ def test_serve_dictates_with_deepseek_only_when_it_is_the_planner(monkeypatch):
 def test_serve_says_where_the_key_came_from(monkeypatch):
     _clear_keys(monkeypatch)
     monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_OR_KEY)
-    monkeypatch.setenv("FREEFALL_APP_KEYS", "OPENROUTER_API_KEY")
+    monkeypatch.setenv("XDIVE_APP_KEYS", "OPENROUTER_API_KEY")
     notes = serve_notes(Config(provider="openrouter:x/y", decider="local"))
     assert notes[-1] == "model openrouter:x/y uses OPENROUTER_API_KEY, from xdive.app (Keychain)"
     assert len(notes) == 2 and "push to talk is off" in notes[0]  # no OpenAI key for speech (public #1250)
     assert not any("sk-or" in n for n in notes)
-    monkeypatch.delenv("FREEFALL_APP_KEYS")
+    monkeypatch.delenv("XDIVE_APP_KEYS")
     assert serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1].endswith("from this environment")
 
 
 def test_serve_without_key_says_who_should_supply_it(monkeypatch):
     _clear_keys(monkeypatch)
-    monkeypatch.setenv("FREEFALL_APP_KEYS", "")  # started by the app, nothing saved
+    monkeypatch.setenv("XDIVE_APP_KEYS", "")  # started by the app, nothing saved
     assert "not saved in xdive.app" in serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1]
-    monkeypatch.delenv("FREEFALL_APP_KEYS")  # started by hand
+    monkeypatch.delenv("XDIVE_APP_KEYS")  # started by hand
     monkeypatch.setattr("sys.platform", "darwin")
     note = serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1]
     assert "export OPENROUTER_API_KEY=" in note and "reach only the brain the app starts" in note
@@ -163,7 +163,7 @@ def test_serve_without_key_says_who_should_supply_it(monkeypatch):
 @pytest.mark.parametrize("platform", ["linux", "win32"])
 def test_missing_key_advice_matches_preview_platform(monkeypatch, platform):
     _clear_keys(monkeypatch)
-    monkeypatch.delenv("FREEFALL_APP_KEYS", raising=False)
+    monkeypatch.delenv("XDIVE_APP_KEYS", raising=False)
     monkeypatch.setattr("sys.platform", platform)
     note = serve_notes(Config(provider="openrouter:x/y", decider="local"))[-1]
     assert "needs OPENROUTER_API_KEY" in note and "xdive.app" not in note
@@ -189,7 +189,7 @@ class _Run:
 
 def test_doctor_names_the_selected_model_and_its_key(monkeypatch):
     _clear_keys(monkeypatch)
-    monkeypatch.setenv("FREEFALL_KEYCHAIN_SERVICE", "ai.freefall.test")
+    monkeypatch.setenv("XDIVE_KEYCHAIN_SERVICE", "ai.freefall.test")
     run = _Run("OpenRouter", True)
     app = app_selection(run)
     assert app == ("OpenRouter", True)

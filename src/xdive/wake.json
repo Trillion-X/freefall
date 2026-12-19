@@ -1,5 +1,5 @@
 {
-  "about": "How the brain wakes an agent's chat when the person speaks to it and it is not inside freefall_listen. Each route names the environment variables its chat's MCP server inherits (needs) and the command that hands that chat a new turn, its words on standard input. The first route whose needs an agent has is used. A new kind of chat is a new row. Spoken and typed lines share the chat: the message never asks the agent to wait in freefall_listen, which held the chat and kept the person from typing (sources[0]).",
+  "about": "How the brain wakes an agent's chat when the person speaks to it and it is not inside xdive_listen. Each route names the environment variables its chat's MCP server inherits (needs) and the command that hands that chat a new turn, its words on standard input. The first route whose needs an agent has is used. A new kind of chat is a new row. Spoken and typed lines share the chat: the message never asks the agent to wait in xdive_listen, which held the chat and kept the person from typing (sources[0]).",
   "routes": [
     {
       "id": "t3-thread",
@@ -116,9 +116,9 @@
     }
   ],
   "run_limit_s": 600,
-  "message": "The person just said this to you out loud through Freefall ({heard_at}): \"{text}\"\n{seeds}\nAnswer them out loud now: call freefall_act with one say line of one or two short sentences, and keep your turn short. Do not call freefall_listen: their next spoken line reaches this chat the same way, and they may also type here at any time.",
+  "message": "The person just said this to you out loud through xdive ({heard_at}): \"{text}\"\n{seeds}\nAnswer them out loud now: call xdive_act with one say line of one or two short sentences, and keep your turn short. Do not call xdive_listen: their next spoken line reaches this chat the same way, and they may also type here at any time.",
   "seeds": {
-    "what_this_is": "The shared seeds about the person's words (V27): the reader's brief block is filled into {seeds} before the AI reads the words. The reader is this project's copy of tool read-the-newest-seeds-about-a-subject (tools/read-the-newest-seeds-about-a-subject, recorded in tools/where-each-tool-comes-from.json); a relative path is read from the project root; FREEFALL_SEEDS_READER overrides it.",
+    "what_this_is": "The shared seeds about the person's words (V27): the reader's brief block is filled into {seeds} before the AI reads the words. The reader is this project's copy of tool read-the-newest-seeds-about-a-subject (tools/read-the-newest-seeds-about-a-subject, recorded in tools/where-each-tool-comes-from.json); a relative path is read from the project root; XDIVE_SEEDS_READER overrides it.",
     "run": [
       "python3",
       "-I",
@@ -132,7 +132,7 @@
       "id": "listen-stuck",
       "who": "the person",
       "at": "Dec 17 2026 ~3:24 PM CST",
-      "words": "if i chat ur stuck on the freefall listen"
+      "words": "if i chat ur stuck on the xdive listen"
     }
   ]
 }

@@ -1,4 +1,4 @@
-"""Run the finger cursors on this Mac with Freefall's overlay (the AI pointers and the finger pointers are drawn by the
+"""Run the finger cursors on this Mac with xdive's overlay (the AI pointers and the finger pointers are drawn by the
 agent-cursor overlay in tools/agent-cursor). The tool's own commands (read, target, send, receive) are in the copy:
   python3 -I tools/share-cursors-between-people-and-computers/do-work/cli.py read
 

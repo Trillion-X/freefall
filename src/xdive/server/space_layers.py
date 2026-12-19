@@ -28,8 +28,8 @@ _MODULE_CACHE: dict[tuple[str, str], Any] = {}
 
 
 def cursor_tool_root(*, require_space_layer: bool = True) -> Path:
-    """Locate canonical tools/share-cursors-between-people-and-computers via FREEFALL_TOOL_REGISTRY or tools_root."""
-    env_reg = os.environ.get("FREEFALL_TOOL_REGISTRY")
+    """Locate canonical tools/share-cursors-between-people-and-computers via XDIVE_TOOL_REGISTRY or tools_root."""
+    env_reg = os.environ.get("XDIVE_TOOL_REGISTRY")
     bundled = tools_root.root() / _TOOL_NAME
     candidates: list[Path] = []
     if env_reg:

@@ -1,0 +1,962 @@
+{
+  "kind": "tool-rows",
+  "record_set": "drive-the-screen-tool-rows",
+  "what_this_is": "The Workshop rows for tools/drive-the-screen: look at, find on, drive, and list the actions for the person's Mac screen, as computer runs of read-data/drive-the-screen.mjs.",
+  "records": [
+    {
+      "id": "package::drive-the-screen::tool::look-at-the-screen",
+      "address": "package::drive-the-screen::tool::look-at-the-screen",
+      "path": [
+        "current-item",
+        "published-record"
+      ],
+      "payload": {
+        "uses_tools": [
+          "trillion-workshop/browse-and-upload-my-files",
+          "trillion-workshop/content-identity",
+          "trillion-workshop/formula-engine",
+          "trillion-workshop/look-at-screen",
+          "trillion-workshop/workflows"
+        ],
+        "kind": "ai-tool-descriptor",
+        "status": "active",
+        "licence_class": "licence:maker-own",
+        "placements": [
+          "placement:your-computer"
+        ],
+        "maker": "maker:drive-the-screen",
+        "needs": {
+          "expected_seconds": 15,
+          "priority": 5,
+          "network_egress": false
+        },
+        "id": "tool:look-at-the-screen",
+        "listed_on": "2026-10-19T00:00:00Z",
+        "label": "See what is on the person's computer screen",
+        "job": "Read the person's computer screen: the app in front (or one named), its controls from the accessibility tree and the text on its windows from the pixels, with where each is",
+        "description": "Returns the app, the displays, and the things on the screen (role, label, centre and size, and the actions each offers) in points from the top left of the main display, never coordinates guessed from a picture. Text from the pixels is kept to the app's own windows. Read-only. Uses this Mac's existing Accessibility and Screen Recording permissions. The person can turn on an optional grant policy in their screen-driving settings folder; calls cannot change that policy.",
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "computer": {"type":"object","description":"The capabilities this tool needs, each named with what the person grants it. The engine runs this tool only for the person's own run, and only when every capability is named here.","required":["see-the-screen","read-the-screen-text","change-a-folder"],"properties":{"see-the-screen":{"type":"object","description":"Take a picture of what this Mac's screens show.","required":[],"properties":{}},"read-the-screen-text":{"type":"object","description":"Read the words the apps on this Mac's screens show and where each one is, without taking a picture.","required":[],"properties":{}},"change-a-folder":{"type":"object","description":"Read, add, change and remove the files in one folder you choose.","required":["folder"],"properties":{"folder":{"type":"string","description":"An existing folder, by its full path"}}}}},
+            "app": {
+              "type": "string",
+              "description": "The running app to read (its name or bundle id); the app in front when left out."
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Where to read from: ax (the accessibility tree) and/or ocr (the pixels read as text)."
+            },
+            "settings_folder": {
+              "type": "string",
+              "description": "The folder the person keeps their screen-driving settings in (the one holding .trillion/screen-driving: grants, rules, places), granted to this tool as change-a-folder. Left out, the run starts from an empty folder, so only the shipped rules apply."
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object"
+        },
+        "invoke": {
+          "kind": "computer",
+          "capabilities": [
+            "see-the-screen",
+            "read-the-screen-text",
+            "change-a-folder"
+          ],
+          "max_run_ms": 120000,
+          "workdir": "/opt/drive-the-screen",
+          "stdout": "json",
+          "run": [
+            "node",
+            "/opt/workflows/do-work/run-a-function.mjs",
+            "/opt/drive-the-screen/read-data/drive-the-screen.mjs",
+            "lookAtTheScreen"
+          ],
+          "stdin": {
+            "fill": {
+              "from": "input"
+            }
+          },
+          "files": {
+            "package_files": [
+              {
+                "package": "formula-engine",
+                "paths": ["rules", "built-stored-bytes/formula-engine"],
+                "at": "/opt/formula-engine"
+              },
+              {
+                "package": "drive-the-screen",
+                "paths": [
+                  "read-data"
+                ],
+                "at": "/opt/drive-the-screen"
+              },
+              {
+                "package": "look-at-screen",
+                "paths": [
+                  "do-work",
+                  "read-data"
+                ],
+                "at": "/opt/look-at-screen"
+              },
+              {
+                "package": "workflows",
+                "paths": ["do-work/run-a-function.mjs"],
+                "at": "/opt/workflows"
+              },
+              {
+                "package": "content-identity",
+                "paths": [
+                  "read-data"
+                ],
+                "at": "/opt/content-identity"
+              },
+              {
+                "packages": ["node_modules/@noble/hashes"],
+                "paths": [
+                  "LICENSE",
+                  "package.json",
+                  "blake3.js",
+                  "blake2.js",
+                  "_blake.js",
+                  "_md.js",
+                  "_u64.js",
+                  "utils.js"
+                ],
+                "at": "/opt/node_modules/@noble/hashes"
+              },
+              {
+                "package": "browse-and-upload-my-files",
+                "paths": [
+                  "built-stored-bytes/content-chunks/content_chunks.js",
+                  "do-work/content-chunks.mjs",
+                  "do-work/namespace-client.mjs",
+                  "do-work/send-a-file-to-a-namespace.mjs",
+                  "do-work/send-retry.mjs",
+                  "do-work/send-window.mjs",
+                  "do-work/shared-file-reference.mjs",
+                  "send-settings.json"
+                ],
+                "at": "/opt/browse-and-upload-my-files"
+              }
+            ]
+          }
+        },
+        "verify": [
+          {
+            "kind": "sample-run",
+            "safety": "read-only",
+            "input": {
+              "app": "Finder",
+              "sources": [
+                "ax"
+              ]
+            },
+            "output_selector": "$.app",
+            "contains": "Finder",
+            "evidence": [
+              "tools/drive-the-screen/test/screen-driving-adoption.test.mjs"
+            ]
+          }
+        ],
+        "result_selector": "$.result",
+        "provenance": {
+          "source": "Moved from Trillion-X/trillion computer/drive-the-screen.mjs, computer/drive-the-screen.json and computer/screen-driver.swift (rows: records/workshop-screen-driving-tool-records.json, computer/mac-tools.json), 2026-11-03"
+        }
+      }
+    },
+    {
+      "id": "package::drive-the-screen::tool::find-on-the-screen",
+      "address": "package::drive-the-screen::tool::find-on-the-screen",
+      "path": [
+        "current-item",
+        "published-record"
+      ],
+      "payload": {
+        "uses_tools": [
+          "trillion-workshop/browse-and-upload-my-files",
+          "trillion-workshop/content-identity",
+          "trillion-workshop/formula-engine",
+          "trillion-workshop/look-at-screen",
+          "trillion-workshop/workflows"
+        ],
+        "kind": "ai-tool-descriptor",
+        "status": "active",
+        "licence_class": "licence:maker-own",
+        "placements": [
+          "placement:your-computer"
+        ],
+        "maker": "maker:drive-the-screen",
+        "needs": {
+          "expected_seconds": 15,
+          "priority": 5,
+          "network_egress": false
+        },
+        "id": "tool:find-on-the-screen",
+        "listed_on": "2026-10-19T00:00:00Z",
+        "label": "Find a thing on the person's computer screen",
+        "job": "Say where a described thing is on the person's screen right now (a button, a field, a line of text) without touching it",
+        "description": "Describe the target by what it is called or what kind it is, never by coordinates. Returns the ranked matches with where each is now. Read-only. Uses this Mac's existing Accessibility and Screen Recording permissions. The person can turn on an optional grant policy in their screen-driving settings folder; calls cannot change that policy.",
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "computer": {"type":"object","description":"The capabilities this tool needs, each named with what the person grants it. The engine runs this tool only for the person's own run, and only when every capability is named here.","required":["see-the-screen","read-the-screen-text","change-a-folder"],"properties":{"see-the-screen":{"type":"object","description":"Take a picture of what this Mac's screens show.","required":[],"properties":{}},"read-the-screen-text":{"type":"object","description":"Read the words the apps on this Mac's screens show and where each one is, without taking a picture.","required":[],"properties":{}},"change-a-folder":{"type":"object","description":"Read, add, change and remove the files in one folder you choose.","required":["folder"],"properties":{"folder":{"type":"string","description":"An existing folder, by its full path"}}}}},
+            "target": {
+              "description": "What to find on the screen: a label string, or { match: { label|role|title|description|value|identifier|text: a string or { equals | contains | starts_with | regex } }, source?: ax or ocr, nth? }. Never coordinates.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "app": {
+              "type": "string",
+              "description": "The running app to read (its name or bundle id); the app in front when left out."
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Where to read from: ax (the accessibility tree) and/or ocr (the pixels read as text)."
+            },
+            "settings_folder": {
+              "type": "string",
+              "description": "The folder the person keeps their screen-driving settings in (the one holding .trillion/screen-driving: grants, rules, places), granted to this tool as change-a-folder. Left out, the run starts from an empty folder, so only the shipped rules apply."
+            }
+          },
+          "required": [
+            "target"
+          ]
+        },
+        "output_schema": {
+          "type": "object"
+        },
+        "invoke": {
+          "kind": "computer",
+          "capabilities": [
+            "see-the-screen",
+            "read-the-screen-text",
+            "change-a-folder"
+          ],
+          "max_run_ms": 120000,
+          "workdir": "/opt/drive-the-screen",
+          "stdout": "json",
+          "run": [
+            "node",
+            "/opt/workflows/do-work/run-a-function.mjs",
+            "/opt/drive-the-screen/read-data/drive-the-screen.mjs",
+            "findOnTheScreen"
+          ],
+          "stdin": {
+            "fill": {
+              "from": "input"
+            }
+          },
+          "files": {
+            "package_files": [
+              {
+                "package": "formula-engine",
+                "paths": ["rules", "built-stored-bytes/formula-engine"],
+                "at": "/opt/formula-engine"
+              },
+              {
+                "package": "drive-the-screen",
+                "paths": [
+                  "read-data"
+                ],
+                "at": "/opt/drive-the-screen"
+              },
+              {
+                "package": "look-at-screen",
+                "paths": [
+                  "do-work",
+                  "read-data"
+                ],
+                "at": "/opt/look-at-screen"
+              },
+              {
+                "package": "workflows",
+                "paths": ["do-work/run-a-function.mjs"],
+                "at": "/opt/workflows"
+              },
+              {
+                "package": "content-identity",
+                "paths": [
+                  "read-data"
+                ],
+                "at": "/opt/content-identity"
+              },
+              {
+                "packages": ["node_modules/@noble/hashes"],
+                "paths": [
+                  "LICENSE",
+                  "package.json",
+                  "blake3.js",
+                  "blake2.js",
+                  "_blake.js",
+                  "_md.js",
+                  "_u64.js",
+                  "utils.js"
+                ],
+                "at": "/opt/node_modules/@noble/hashes"
+              },
+              {
+                "package": "browse-and-upload-my-files",
+                "paths": [
+                  "built-stored-bytes/content-chunks/content_chunks.js",
+                  "do-work/content-chunks.mjs",
+                  "do-work/namespace-client.mjs",
+                  "do-work/send-a-file-to-a-namespace.mjs",
+                  "do-work/send-retry.mjs",
+                  "do-work/send-window.mjs",
+                  "do-work/shared-file-reference.mjs",
+                  "send-settings.json"
+                ],
+                "at": "/opt/browse-and-upload-my-files"
+              }
+            ]
+          }
+        },
+        "verify": [
+          {
+            "kind": "sample-run",
+            "safety": "read-only",
+            "input": {
+              "app": "Finder",
+              "target": {
+                "match": {
+                  "role": "AXMenuBar"
+                }
+              },
+              "sources": [
+                "ax"
+              ]
+            },
+            "output_selector": "$.app",
+            "contains": "Finder",
+            "evidence": [
+              "tools/drive-the-screen/test/drive-the-screen-abstain.test.mjs"
+            ]
+          }
+        ],
+        "result_selector": "$.result",
+        "provenance": {
+          "source": "Moved from Trillion-X/trillion computer/drive-the-screen.mjs, computer/drive-the-screen.json and computer/screen-driver.swift (rows: records/workshop-screen-driving-tool-records.json, computer/mac-tools.json), 2026-11-03"
+        }
+      }
+    },
+    {
+      "id": "package::drive-the-screen::tool::drive-the-screen",
+      "address": "package::drive-the-screen::tool::drive-the-screen",
+      "path": [
+        "current-item",
+        "published-record"
+      ],
+      "payload": {
+        "uses_tools": [
+          "trillion-workshop/browse-and-upload-my-files",
+          "trillion-workshop/content-identity",
+          "trillion-workshop/formula-engine",
+          "trillion-workshop/look-at-screen",
+          "trillion-workshop/workflows"
+        ],
+        "kind": "ai-tool-descriptor",
+        "status": "active",
+        "licence_class": "licence:maker-own",
+        "placements": [
+          "placement:your-computer"
+        ],
+        "maker": "maker:drive-the-screen",
+        "needs": {
+          "expected_seconds": 30,
+          "priority": 5,
+          "network_egress": false
+        },
+        "id": "tool:drive-the-screen",
+        "listed_on": "2026-10-19T00:00:00Z",
+        "label": "Operate the person's computer screen",
+        "job": "Click, press, type, scroll, drag or use keys on the person's computer, finding the target by what it is called and checking afterwards what really changed",
+        "description": "One call looks at the screen, finds the target, does the action, looks again and says what changed. action is one the computer keeps (tool:screen-actions lists them; new ones are added as data on the computer). Give expect, a list of { target, min?, max? } or { changed }, and verified says whether the screen shows it; without expect, verified is null and the change seen is reported. dry_run shows the steps without doing them. Press and set_value act through the accessibility tree and do not move the person's pointer; click, type and key do. A target that moved or vanished is refused, never guessed. Uses this Mac's existing Accessibility and Screen Recording permissions. The person can turn on an optional grant policy in their screen-driving settings folder; calls cannot change that policy.",
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "computer": {"type":"object","description":"The capabilities this tool needs, each named with what the person grants it. The engine runs this tool only for the person's own run, and only when every capability is named here.","required":["see-the-screen","read-the-screen-text","drive-the-screen","change-a-folder"],"properties":{"see-the-screen":{"type":"object","description":"Take a picture of what this Mac's screens show.","required":[],"properties":{}},"read-the-screen-text":{"type":"object","description":"Read the words the apps on this Mac's screens show and where each one is, without taking a picture.","required":[],"properties":{}},"drive-the-screen":{"type":"object","description":"Move the pointer, click, scroll and press keys on this Mac's screens, in any app.","required":[],"properties":{}},"change-a-folder":{"type":"object","description":"Read, add, change and remove the files in one folder you choose.","required":["folder"],"properties":{"folder":{"type":"string","description":"An existing folder, by its full path"}}}}},
+            "action": {
+              "type": "string",
+              "description": "An action id from tool:screen-actions."
+            },
+            "target": {
+              "description": "What to find on the screen: a label string, or { match: { label|role|title|description|value|identifier|text: a string or { equals | contains | starts_with | regex } }, source?: ax or ocr, nth? }. Never coordinates.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "to": {
+              "description": "What to find on the screen: a label string, or { match: { label|role|title|description|value|identifier|text: a string or { equals | contains | starts_with | regex } }, source?: ax or ocr, nth? }. Never coordinates.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object"
+                }
+              ]
+            },
+            "text": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            },
+            "keys": {
+              "type": "string",
+              "description": "A key or combination, such as return or cmd+s."
+            },
+            "dx": {
+              "type": "integer"
+            },
+            "dy": {
+              "type": "integer"
+            },
+            "expect": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "app": {
+              "type": "string",
+              "description": "The running app to read (its name or bundle id); the app in front when left out."
+            },
+            "dry_run": {
+              "type": "boolean"
+            },
+            "settings_folder": {
+              "type": "string",
+              "description": "The folder the person keeps their screen-driving settings in (the one holding .trillion/screen-driving: grants, rules, places), granted to this tool as change-a-folder. Left out, the run starts from an empty folder, so only the shipped rules apply."
+            }
+          },
+          "required": [
+            "action"
+          ]
+        },
+        "output_schema": {
+          "type": "object"
+        },
+        "invoke": {
+          "kind": "computer",
+          "capabilities": [
+            "see-the-screen",
+            "read-the-screen-text",
+            "drive-the-screen",
+            "change-a-folder"
+          ],
+          "max_run_ms": 120000,
+          "workdir": "/opt/drive-the-screen",
+          "stdout": "json",
+          "run": [
+            "node",
+            "/opt/workflows/do-work/run-a-function.mjs",
+            "/opt/drive-the-screen/read-data/drive-the-screen.mjs",
+            "driveTheScreen"
+          ],
+          "stdin": {
+            "fill": {
+              "from": "input"
+            }
+          },
+          "files": {
+            "package_files": [
+              {
+                "package": "formula-engine",
+                "paths": ["rules", "built-stored-bytes/formula-engine"],
+                "at": "/opt/formula-engine"
+              },
+              {
+                "package": "drive-the-screen",
+                "paths": [
+                  "read-data"
+                ],
+                "at": "/opt/drive-the-screen"
+              },
+              {
+                "package": "look-at-screen",
+                "paths": [
+                  "do-work",
+                  "read-data"
+                ],
+                "at": "/opt/look-at-screen"
+              },
+              {
+                "package": "workflows",
+                "paths": ["do-work/run-a-function.mjs"],
+                "at": "/opt/workflows"
+              },
+              {
+                "package": "content-identity",
+                "paths": [
+                  "read-data"
+                ],
+                "at": "/opt/content-identity"
+              },
+              {
+                "packages": ["node_modules/@noble/hashes"],
+                "paths": [
+                  "LICENSE",
+                  "package.json",
+                  "blake3.js",
+                  "blake2.js",
+                  "_blake.js",
+                  "_md.js",
+                  "_u64.js",
+                  "utils.js"
+                ],
+                "at": "/opt/node_modules/@noble/hashes"
+              },
+              {
+                "package": "browse-and-upload-my-files",
+                "paths": [
+                  "built-stored-bytes/content-chunks/content_chunks.js",
+                  "do-work/content-chunks.mjs",
+                  "do-work/namespace-client.mjs",
+                  "do-work/send-a-file-to-a-namespace.mjs",
+                  "do-work/send-retry.mjs",
+                  "do-work/send-window.mjs",
+                  "do-work/shared-file-reference.mjs",
+                  "send-settings.json"
+                ],
+                "at": "/opt/browse-and-upload-my-files"
+              }
+            ]
+          }
+        },
+        "verify": [
+          {
+            "kind": "sample-run",
+            "safety": "dry-run",
+            "input": {
+              "action": "key",
+              "keys": "escape",
+              "app": "Finder",
+              "dry_run": true
+            },
+            "output_selector": "$.dispatched",
+            "contains": "false",
+            "evidence": [
+              "tools/drive-the-screen/test/drive-the-screen-reactions.test.mjs"
+            ]
+          }
+        ],
+        "result_selector": "$.result",
+        "provenance": {
+          "source": "Moved from Trillion-X/trillion computer/drive-the-screen.mjs, computer/drive-the-screen.json and computer/screen-driver.swift (rows: records/workshop-screen-driving-tool-records.json, computer/mac-tools.json), 2026-11-03"
+        }
+      }
+    },
+    {
+      "id": "package::drive-the-screen::tool::screen-actions",
+      "address": "package::drive-the-screen::tool::screen-actions",
+      "path": [
+        "current-item",
+        "published-record"
+      ],
+      "payload": {
+        "uses_tools": [
+          "trillion-workshop/browse-and-upload-my-files",
+          "trillion-workshop/content-identity",
+          "trillion-workshop/formula-engine",
+          "trillion-workshop/look-at-screen",
+          "trillion-workshop/workflows"
+        ],
+        "kind": "ai-tool-descriptor",
+        "status": "active",
+        "licence_class": "licence:maker-own",
+        "placements": [
+          "placement:your-computer"
+        ],
+        "maker": "maker:drive-the-screen",
+        "needs": {
+          "expected_seconds": 5,
+          "priority": 5,
+          "network_egress": false
+        },
+        "id": "tool:screen-actions",
+        "listed_on": "2026-10-19T00:00:00Z",
+        "label": "List what can be done on the person's computer screen",
+        "job": "List the actions this computer keeps for operating its screen, what each needs, and how to describe a target",
+        "description": "Read-only and needs no permission; it reads the computer's own list.",
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "settings_folder": {
+              "type": "string",
+              "description": "Ignored by this tool: the action list is the tool's own DATA."
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object"
+        },
+        "invoke": {
+          "kind": "computer",
+          "capabilities": [],
+          "workdir": "/opt/drive-the-screen",
+          "stdout": "json",
+          "run": [
+            "node",
+            "/opt/workflows/do-work/run-a-function.mjs",
+            "/opt/drive-the-screen/read-data/drive-the-screen.mjs",
+            "screenActions"
+          ],
+          "stdin": {
+            "fill": {
+              "from": "input"
+            }
+          },
+          "files": {
+            "package_files": [
+              {
+                "package": "formula-engine",
+                "paths": ["rules", "built-stored-bytes/formula-engine"],
+                "at": "/opt/formula-engine"
+              },
+              {
+                "package": "drive-the-screen",
+                "paths": [
+                  "read-data"
+                ],
+                "at": "/opt/drive-the-screen"
+              },
+              {
+                "package": "look-at-screen",
+                "paths": [
+                  "do-work",
+                  "read-data"
+                ],
+                "at": "/opt/look-at-screen"
+              },
+              {
+                "package": "workflows",
+                "paths": ["do-work/run-a-function.mjs"],
+                "at": "/opt/workflows"
+              },
+              {
+                "package": "content-identity",
+                "paths": [
+                  "read-data"
+                ],
+                "at": "/opt/content-identity"
+              },
+              {
+                "packages": ["node_modules/@noble/hashes"],
+                "paths": [
+                  "LICENSE",
+                  "package.json",
+                  "blake3.js",
+                  "blake2.js",
+                  "_blake.js",
+                  "_md.js",
+                  "_u64.js",
+                  "utils.js"
+                ],
+                "at": "/opt/node_modules/@noble/hashes"
+              },
+              {
+                "package": "browse-and-upload-my-files",
+                "paths": [
+                  "built-stored-bytes/content-chunks/content_chunks.js",
+                  "do-work/content-chunks.mjs",
+                  "do-work/namespace-client.mjs",
+                  "do-work/send-a-file-to-a-namespace.mjs",
+                  "do-work/send-retry.mjs",
+                  "do-work/send-window.mjs",
+                  "do-work/shared-file-reference.mjs",
+                  "send-settings.json"
+                ],
+                "at": "/opt/browse-and-upload-my-files"
+              }
+            ]
+          }
+        },
+        "verify": [
+          {
+            "kind": "sample-run",
+            "safety": "read-only",
+            "input": {},
+            "output_selector": "$.actions",
+            "contains": "\"press\"",
+            "evidence": [
+              "tools/drive-the-screen/test/drive-the-screen-paste.test.mjs"
+            ]
+          }
+        ],
+        "result_selector": "$.result",
+        "provenance": {
+          "source": "Moved from Trillion-X/trillion computer/drive-the-screen.mjs, computer/drive-the-screen.json and computer/screen-driver.swift (rows: records/workshop-screen-driving-tool-records.json, computer/mac-tools.json), 2026-11-03"
+        }
+      }
+    },
+    {
+      "id": "package::drive-the-screen::tool::click-on-this-macs-screen",
+      "address": "package::drive-the-screen::tool::click-on-this-macs-screen",
+      "path": [
+        "current-item",
+        "published-record"
+      ],
+      "payload": {
+        "uses_tools": [
+          "trillion-workshop/browse-and-upload-my-files",
+          "trillion-workshop/content-identity",
+          "trillion-workshop/formula-engine",
+          "trillion-workshop/look-at-screen",
+          "trillion-workshop/workflows"
+        ],
+        "kind": "ai-tool-descriptor",
+        "status": "active",
+        "licence_class": "licence:maker-own",
+        "placements": [
+          "placement:your-computer"
+        ],
+        "maker": "maker:drive-the-screen",
+        "needs": {
+          "expected_seconds": 30,
+          "priority": 5,
+          "network_egress": false
+        },
+        "id": "tool:click-on-this-macs-screen",
+        "listed_on": "2026-10-19T00:00:00Z",
+        "label": "Click on this Mac's screen",
+        "job": "Do one thing in a named app on the person's Mac: bring it to the front, click a thing found by its accessibility label or role (or a point from a fresh look), type text or press a key, with a screen capture identity before and after. Never in System Settings' Privacy & Security, a password field, a payment confirmation or the Mac's authentication sheets.",
+        "description": "Runs on the person's own Mac under the app that runs tools there, with that app's own Accessibility and Screen Recording permissions (a run whose parent is not the app is refused). `action` is open (bring the named running app to the front; with `url`, an http or https address, open it in that app first), click (needs `target`), type (`text`, after clicking `target` when given) or press_key (`keys` such as cmd+s or return). `target` is a label, { match: { label | role | title | description | value | identifier | text } }, or { at: { x, y } } in global points from a fresh look, which resolves to the smallest element under the point. Each run observes the app, finds the target, judges it against a hard deny list, acts, observes again and says what changed; `captures` holds the BLAKE3 identity of a screen capture before and after. The deny list has no switch: a click, key or text in System Settings' Privacy & Security panes, into a password, passcode or passkey field, on a payment confirmation, or into the Mac's authentication sheets (SecurityAgent, coreautha) is refused before anything is done, a rehearsal (dry_run) too, and the refusal names its rule in `refused_by_rule`. Without the Mac permission it answers the permission it needs (`permission`: ax_trusted or screen_capture) and does nothing.",
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "app"
+          ],
+          "properties": {
+            "computer": {"type":"object","description":"The capabilities this tool needs, each named with what the person grants it. The engine runs this tool only for the person's own run, and only when every capability is named here.","required":["see-the-screen","read-the-screen-text","drive-the-screen","change-a-folder","open-links-in-their-apps","open-a-local-app","read-a-folder"],"properties":{"see-the-screen":{"type":"object","description":"Take a picture of what this Mac's screens show.","required":[],"properties":{}},"read-the-screen-text":{"type":"object","description":"Read the words the apps on this Mac's screens show and where each one is, without taking a picture.","required":[],"properties":{}},"drive-the-screen":{"type":"object","description":"Move the pointer, click, scroll and press keys on this Mac's screens, in any app.","required":[],"properties":{}},"change-a-folder":{"type":"object","description":"Read, add, change and remove the files in one folder you choose.","required":["folder"],"properties":{"folder":{"type":"string","description":"An existing folder, by its full path"}}},"open-links-in-their-apps":{"type":"object","description":"Open a web or meeting link in the app this Mac opens that kind of link with.","required":[],"properties":{}},"open-a-local-app":{"type":"object","description":"Open one app you choose on this Mac and hand it a link or text to start with. Name the app to open a page in by its bundle identifier (Arc is company.thebrowser.Browser).","required":["app"],"properties":{"app":{"type":"string","description":"An app's bundle identifier"}}},"read-a-folder":{"type":"object","description":"Read the files in one folder you choose, and the folders inside it. Name the app's own folder (Arc is /Applications/Arc.app): the Mac reads it to open a link in it.","required":["folder"],"properties":{"folder":{"type":"string","description":"An existing folder, by its full path"}}}}},
+            "action": {
+              "type": "string",
+              "enum": [
+                "open",
+                "click",
+                "type",
+                "press_key"
+              ],
+              "description": "open, click, type or press_key"
+            },
+            "app": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The running app, by its name or bundle id"
+            },
+            "target": {
+              "description": "A label, { match: { field: text } }, or { at: { x, y } } from a fresh look"
+            },
+            "text": {
+              "type": "string",
+              "description": "What type types"
+            },
+            "keys": {
+              "type": "string",
+              "description": "What press_key presses, such as cmd+s or return"
+            },
+            "expect": {
+              "description": "What must be on the screen after: { target, min?, max? } or { changed: true | false }, or a list of them"
+            },
+            "dry_run": {
+              "type": "boolean",
+              "description": "Find and judge the target, do nothing"
+            },
+            "url": {
+              "type": "string",
+              "description": "With action open: an http or https address to open in the app first, as the Mac's own open -a does. A rehearsal opens nothing."
+            },
+            "settings_folder": {
+              "type": "string",
+              "description": "The folder that holds the person's screen-driving settings"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string"
+            },
+            "dispatched": {
+              "type": "boolean"
+            },
+            "verified": {},
+            "targets": {
+              "type": "object"
+            },
+            "captures": {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "type": "object"
+                },
+                "after": {
+                  "type": "object"
+                }
+              }
+            },
+            "effect": {},
+            "said": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            },
+            "refused_by_rule": {
+              "type": "string"
+            },
+            "permission": {
+              "type": "string"
+            },
+            "reaction": {
+              "type": "string"
+            }
+          }
+        },
+        "invoke": {
+          "kind": "computer",
+          "capabilities": [
+            "see-the-screen",
+            "read-the-screen-text",
+            "drive-the-screen",
+            "change-a-folder",
+            "open-links-in-their-apps",
+            "open-a-local-app",
+            "read-a-folder"
+          ],
+          "max_run_ms": 120000,
+          "workdir": "/opt/drive-the-screen",
+          "stdout": "json",
+          "run": [
+            "node",
+            "/opt/workflows/do-work/run-a-function.mjs",
+            "/opt/drive-the-screen/read-data/drive-the-screen.mjs",
+            "clickOnThisMacsScreen"
+          ],
+          "stdin": {
+            "fill": {
+              "from": "input"
+            }
+          },
+          "files": {
+            "package_files": [
+              {
+                "package": "formula-engine",
+                "paths": [
+                  "rules",
+                  "built-stored-bytes/formula-engine"
+                ],
+                "at": "/opt/formula-engine"
+              },
+              {
+                "package": "drive-the-screen",
+                "paths": [
+                  "read-data"
+                ],
+                "at": "/opt/drive-the-screen"
+              },
+              {
+                "package": "look-at-screen",
+                "paths": [
+                  "do-work",
+                  "read-data"
+                ],
+                "at": "/opt/look-at-screen"
+              },
+              {
+                "package": "workflows",
+                "paths": [
+                  "do-work/run-a-function.mjs"
+                ],
+                "at": "/opt/workflows"
+              },
+              {
+                "package": "content-identity",
+                "paths": [
+                  "read-data"
+                ],
+                "at": "/opt/content-identity"
+              },
+              {
+                "packages": [
+                  "node_modules/@noble/hashes"
+                ],
+                "paths": [
+                  "LICENSE",
+                  "package.json",
+                  "blake3.js",
+                  "blake2.js",
+                  "_blake.js",
+                  "_md.js",
+                  "_u64.js",
+                  "utils.js"
+                ],
+                "at": "/opt/node_modules/@noble/hashes"
+              },
+              {
+                "package": "browse-and-upload-my-files",
+                "paths": [
+                  "built-stored-bytes/content-chunks/content_chunks.js",
+                  "do-work/content-chunks.mjs",
+                  "do-work/namespace-client.mjs",
+                  "do-work/send-a-file-to-a-namespace.mjs",
+                  "do-work/send-retry.mjs",
+                  "do-work/send-window.mjs",
+                  "do-work/shared-file-reference.mjs",
+                  "send-settings.json"
+                ],
+                "at": "/opt/browse-and-upload-my-files"
+              }
+            ]
+          }
+        },
+        "verify": [
+          {
+            "kind": "sample-run",
+            "safety": "dry-run",
+            "input": {
+              "action": "click",
+              "app": "System Settings",
+              "target": "Screen & System Audio Recording",
+              "dry_run": true
+            },
+            "output_selector": "$.refused_by_rule",
+            "contains": "privacy-and-security-settings",
+            "evidence": [
+              "tools/drive-the-screen/test/click-on-this-macs-screen.test.mjs"
+            ]
+          }
+        ],
+        "result_selector": "$.result",
+        "provenance": {
+          "source": "Asked for 2026-11-21: the screen clicking an AI did by hand from a terminal, made a Workshop tool run by the app that runs tools on the Mac, under its own Mac permissions, over the existing screen driver, with a hard deny list (read-data/hard-deny.json)"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+#![targets("x86_64-linux")]
+
+//! Verified fail-closed space-layer ACL for `share-cursors-between-people-and-computers`.
+//! Mirrors `do-work/space_layer.py` (every actor — person, AI, script — obeys the same grants).
+
+pub const GRANT_NONE: u64 = 0;
+pub const GRANT_READ: u64 = 1;
+pub const GRANT_WRITE: u64 = 2;
+pub const GRANT_OWNER: u64 = 3;
+
+/// Fail-closed layer write check:
+/// Succeeds (`1`) ONLY when `caller > 0` AND either:
+///   - `caller == layer_owner`, OR
+///   - caller holds an explicit active write grant (`grant_active == 1` and `GRANT_WRITE <= grant_level <= GRANT_OWNER`).
+/// Missing (`0`), read-only (`1`), inactive/revoked (`grant_active != 1`), anonymous (`caller == 0`),
+/// and unknown (`grant_level > GRANT_OWNER`) grants ALWAYS fail closed (`0`).
+#[total]
+pub fn can_write_layer(
+    caller: u64,
+    layer_owner: u64,
+    grant_active: u64,
+    grant_level: u64,
+) -> u64
+    ensures { result ≡ specs.can_write_spec caller layer_owner grant_active grant_level }
+    ensures exact_iff {
+        (result ≡ 1) ↔
+            (0 < caller
+             × ((caller ≡ layer_owner)
+                ⊎ (grant_active ≡ 1 × types.GRANT_WRITE ≤ grant_level × grant_level ≤ types.GRANT_OWNER)))
+    }
+    ensures missing_fails_closed {
+        caller ≢ layer_owner → grant_level ≡ types.GRANT_NONE → result ≡ 0
+    }
+    ensures read_only_fails_closed {
+        caller ≢ layer_owner → grant_level ≡ types.GRANT_READ → result ≡ 0
+    }
+    ensures inactive_fails_closed {
+        caller ≢ layer_owner → grant_active ≢ 1 → result ≡ 0
+    }
+    ensures unknown_level_fails_closed {
+        caller ≢ layer_owner → types.GRANT_OWNER < grant_level → result ≡ 0
+    }
+    ensures zero_caller_fails_closed {
+        caller ≡ 0 → result ≡ 0
+    }
+{
+    if caller == 0 {
+        return 0;
+    }
+    if caller == layer_owner {
+        return 1;
+    }
+    if grant_active == 1 && grant_level >= GRANT_WRITE && grant_level <= GRANT_OWNER {
+        return 1;
+    }
+    0
+}
+
+/// Universal-actor wrapper: `actor_kind` is a recorded fact only, never an authorization branch.
+#[total]
+pub fn can_write_layer_for_actor(
+    caller: u64,
+    _actor_kind: u64,
+    layer_owner: u64,
+    grant_active: u64,
+    grant_level: u64,
+) -> u64
+    ensures { result ≡ specs.can_write_spec caller layer_owner grant_active grant_level }
+{
+    can_write_layer(caller, layer_owner, grant_active, grant_level)
+}

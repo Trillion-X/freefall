@@ -185,7 +185,7 @@ def test_escape_and_busy_during_replay(tmp_path, monkeypatch, waiting):
             await client.receive("input.text.append", text="run weekly report")
             await asyncio.wait_for(client.blocked.wait(), 2)
             with pytest.raises(ValueError, match="busy"):
-                await client.session.start("run weekly report", user=True)
+                await client.session.start("run weekly report", user=False)
             await client.receive("computer.input.nack", scope="escape", cmd_ids=[], released=[])
             assert client.session.job.cancelled() and not client.session.pending
             assert client.data("task.updated")[-1]["state"] == "stopped"

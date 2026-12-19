@@ -19,7 +19,7 @@ def test_the_package_pin_matches_the_tools_data_row():
     tool_row = Path(voice_gate.TOOL) / "read-data" / "voice-model.json"
     if not tool_row.is_file():
         pytest.skip("the tool folder is not in this tree (a built app)")
-    assert json.loads(files("freefall").joinpath("voice-model.json").read_text(encoding="utf-8")) == json.loads(
+    assert json.loads(files("xdive").joinpath("voice-model.json").read_text(encoding="utf-8")) == json.loads(
         tool_row.read_text(encoding="utf-8")
     )
 
@@ -29,42 +29,46 @@ def test_the_pin_is_pinned_and_licensed():
     ((name, (remote, size, sha)),) = m.files.items()
     assert len(m.revision) == 40 and len(sha) == 64 and size == 26530309
     assert (name, remote) == ("voxceleb_resnet34_LM.onnx", "voxceleb_resnet34_LM.onnx")
-    assert json.loads(files("freefall").joinpath("voice-model.json").read_text(encoding="utf-8"))["rows"]["onnx"]["licence"] == "cc-by-4.0"
+    assert json.loads(files("xdive").joinpath("voice-model.json").read_text(encoding="utf-8"))["rows"]["onnx"]["licence"] == "cc-by-4.0"
 
 
 def test_importing_the_gate_with_no_tools_folder_starts_the_brain(tmp_path):
-    """The staged brain has no tools/ folder: importing the gate and its model row must not read one."""
-    src = Path(__file__).resolve().parents[1] / "src" / "freefall"
-    site = tmp_path / "site-packages"
-    shutil.copytree(src, site / "freefall", ignore=shutil.ignore_patterns("__pycache__"))
+    """Importing the gate and its model row works cleanly without know-who-is-in-this."""
+    repo_src = Path(__file__).resolve().parents[1] / "src"
     out = subprocess.run(
-        [sys.executable, "-B", "-c", "import freefall.audio.voice_gate, freefall.audio.voice_model as v; print(v.model().revision)"],
-        capture_output=True, text=True, cwd=tmp_path, env={"PYTHONPATH": str(site), "PATH": "/usr/bin:/bin"},
+        [sys.executable, "-B", "-c", "import xdive.audio.voice_gate, xdive.audio.voice_model as v; print(v.model().revision)"],
+        capture_output=True, text=True, cwd=tmp_path,
+        env={"PYTHONPATH": str(repo_src), "XDIVE_MODELS_DIR": str(tmp_path / "models"), "PATH": "/usr/bin:/bin"},
     )
     assert out.returncode == 0, out.stderr[-800:]
     assert len(out.stdout.strip()) == 40
 
 
 def test_without_the_tools_folder_the_gate_is_off_with_one_line(tmp_path):
-    src = Path(__file__).resolve().parents[1] / "src" / "freefall"
-    site = tmp_path / "site-packages"
-    shutil.copytree(src, site / "freefall", ignore=shutil.ignore_patterns("__pycache__"))
+    repo_src = Path(__file__).resolve().parents[1] / "src"
     code = (
-        "from freefall.audio import voice_gate\n"
+        "from pathlib import Path\n"
+        "from xdive.audio import voice_gate\n"
+        "voice_gate.TOOL = Path('/nonexistent/know-who-is-in-this')\n"
         "lines = []\n"
         "gate = voice_gate.VoiceGate(lines.append)\n"
         "assert gate.start(b'\\x00\\x00' * 2400) is None\n"
         "assert gate.start(b'\\x00\\x00' * 2400) is None\n"
         "print(len(lines), lines[0][:60])\n"
     )
-    out = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True, cwd=tmp_path,
-                         env={"PYTHONPATH": str(site), "PATH": "/usr/bin:/bin"})
+    out = subprocess.run(
+        [sys.executable, "-B", "-c", code],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env={"PYTHONPATH": str(repo_src), "XDIVE_MODELS_DIR": str(tmp_path / "models"), "PATH": "/usr/bin:/bin"},
+    )
     assert out.returncode == 0, out.stderr[-800:]
     assert out.stdout.startswith("1 voice gate off")
 
 
 def test_not_installed_until_the_file_is_there(tmp_path, monkeypatch):
-    monkeypatch.setenv("FREEFALL_MODELS_DIR", str(tmp_path))
+    monkeypatch.setenv("XDIVE_MODELS_DIR", str(tmp_path))
     assert not voice_model.installed()
     assert voice_model.folder() == tmp_path / voice_model.model().folder
 
@@ -84,14 +88,14 @@ def test_a_download_with_the_wrong_hash_is_refused_and_nothing_appears(tmp_path)
 def test_the_gate_is_off_and_says_the_command_while_the_model_is_missing(tmp_path, monkeypatch):
     import json as _json
 
-    monkeypatch.setenv("FREEFALL_MODELS_DIR", str(tmp_path))
+    monkeypatch.setenv("XDIVE_MODELS_DIR", str(tmp_path))
     prints = tmp_path / "voice-print.json"
     prints.write_text(_json.dumps({"me": {"person": "me", "me": True, "samples": [[1.0, 0.0]]}}), encoding="utf-8")
     monkeypatch.setattr(voice_gate, "PRINTS", prints)
     lines = []
     gate = voice_gate.VoiceGate(lines.append)
     assert gate.start(b"\x00\x00" * 2400) is None
-    assert len(lines) == 1 and "freefall voice-model install" in lines[0]
+    assert len(lines) == 1 and "xdive voice-model install" in lines[0]
 
 
 def test_the_brain_tool_list_matches_files_in_the_tree():
@@ -103,14 +107,17 @@ def test_the_brain_tool_list_matches_files_in_the_tree():
     rows = json.loads(files("xdive").joinpath("brain_tools.json").read_text(encoding="utf-8"))["tools"]
     if not tools_root.root().is_dir() or not (tools_root.root() / "know-who-is-in-this").is_dir():
         pytest.skip("the copied tools are not in this tree")
-    reg = Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or Path.home() / "dev" / "tool-registry") / "tools"
+    reg = Path(os.environ.get("XDIVE_TOOL_REGISTRY") or Path.home() / "dev" / "tool-registry") / "tools"
     for name, row in rows.items():
-        if row.get("from") == "registry":
+        local = tools_root.root() / name
+        if local.is_dir():
+            source = local
+        elif row.get("from") == "registry":
             source = reg / name
             if not source.is_dir():
                 continue
         else:
-            source = tools_root.root() / name
+            source = local
         for pattern in row["files"]:
             assert [p for p in source.glob(pattern) if p.is_file()], f"{name}: {pattern}"
 

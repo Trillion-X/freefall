@@ -1,5 +1,5 @@
 """A caller picks a provider or decider only within what the user configured
-(public #957): MCP freefall_run_task and the client's live.start."""
+(public #957): MCP xdive_run_task and the client's live.start."""
 
 import asyncio
 
@@ -130,14 +130,14 @@ def test_a_cloned_repos_config_cannot_widen_the_allowlist(tmp_path, monkeypatch)
     (tmp_path / "xdive.toml").write_text('allowed_providers = ["openrouter"]\nallowed_deciders = ["jev"]\n')
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(config_mod, "CONFIG_PATHS", [config_mod.CWD_CONFIG])
-    monkeypatch.delenv("FREEFALL_ALLOWED_PROVIDERS", raising=False)
-    monkeypatch.delenv("FREEFALL_ALLOWED_DECIDERS", raising=False)
+    monkeypatch.delenv("XDIVE_ALLOWED_PROVIDERS", raising=False)
+    monkeypatch.delenv("XDIVE_ALLOWED_DECIDERS", raising=False)
     cfg = config_mod.load_config()
     assert cfg.allowed_providers == [] and cfg.allowed_deciders == []
 
 
 def test_the_allowlist_comes_from_the_environment(monkeypatch):
     monkeypatch.setattr(config_mod, "CONFIG_PATHS", [])
-    monkeypatch.setenv("FREEFALL_ALLOWED_PROVIDERS", "openrouter,anthropic:claude-x")
+    monkeypatch.setenv("XDIVE_ALLOWED_PROVIDERS", "openrouter,anthropic:claude-x")
     cfg = config_mod.load_config()
     assert cfg.allowed_providers == ["openrouter", "anthropic:claude-x"]

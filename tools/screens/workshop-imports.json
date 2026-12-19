@@ -1,0 +1,12 @@
+{
+  "_what": "Shared Workshop files used by this source. The Workshop projection rewrites these to sibling paths.",
+  "repository": "https://github.com/Trillion-X/trillion-workshop.git",
+  "revision": "c82dfb56a2ad33afa1581cdf4519c19faa048a1e",
+  "package": "trillion-workshop",
+  "paths": [
+    "tools/ui/show/load-later/later.ts",
+    "tools/ui/show/source-bytes-screen-mount/SourceBytesScreenMount.tsx",
+    "tools/ui/show/surface-preview/surface-glance.ts"
+  ],
+  "test_paths": []
+}

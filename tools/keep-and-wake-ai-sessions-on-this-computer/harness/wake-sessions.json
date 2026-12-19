@@ -1,0 +1,15 @@
+{
+  "_what": "Settings for harness/wake-sessions.mjs, the helper a computer keeps running for its person: it starts each module of `handlers` (paths relative to this file) that exports start, on its own timer, and keeps running while they do. `keychain_item` is the Keychain item account-key.mjs reads the account key from; `folder` is this computer's helper folder, and `settings_file` the person's own choices kept in it (chosen-ai.mjs).",
+  "keychain_item": "trillion-agent-work-key",
+  "folder": "~/.trillion/wake-sessions",
+  "settings_file": "settings.json",
+  "handlers": [
+    "./wake-handlers/take-open-work.mjs",
+    "./wake-handlers/keep-every-message.mjs",
+    "./wake-handlers/keep-web-chats.mjs",
+    "../../run-on-a-persons-computer/read-this-computer.mjs",
+    "../../run-on-a-persons-computer/report-progress.mjs",
+    "../../run-on-a-persons-computer/watch-this-mac.mjs",
+    "../../run-on-a-persons-computer/mac-tools.mjs"
+  ]
+}

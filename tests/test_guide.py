@@ -246,7 +246,8 @@ def test_wire_sink_refuses_acting_lines_in_guide_even_without_the_brain():
             return True
 
     sink = WireSink.__new__(WireSink)
-    sink.s, sink.scripted = S(), False
+    sink.s, sink.scripted, sink.agent = S(), False, "xdive"
+    sink.steps = type("_Steps", (), {"keep": lambda *a, **k: None})()
     for line in ACTING[:-1]:  # the pointer lane line never reaches a sink
         cmd = parse_line(line, width=W, height=H, elements=table(FIELD))
         res = asyncio.run(sink.execute(cmd, None))

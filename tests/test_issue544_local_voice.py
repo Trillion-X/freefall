@@ -16,7 +16,7 @@ def test_push_to_talk_without_local_whisper_names_the_missing_server(monkeypatch
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]  # closed again: no Whisper server listens
-    monkeypatch.setenv("FREEFALL_WHISPER_LOCAL_BASE_URL", f"http://127.0.0.1:{port}/v1")
+    monkeypatch.setenv("XDIVE_WHISPER_LOCAL_BASE_URL", f"http://127.0.0.1:{port}/v1")
 
     async def run():
         session = Session(Config(stt="whisper-local", provider="fake:scripted", decider="local"))

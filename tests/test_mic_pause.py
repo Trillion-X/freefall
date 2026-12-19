@@ -110,10 +110,11 @@ def test_the_voice_pause_phrase_pauses_before_the_talk_over_stop_can_cancel(monk
             held.append("hold")
 
         s.speaker = SimpleNamespace(
-            own_voice=lambda text: False,
+            own_voice=AsyncMock(return_value=False),
             busy=True,
             hold=hold,
             release=Mock(),
+            touch=Mock(),
             stop=AsyncMock(side_effect=AssertionError("a pause must not cancel the lines")),
         )
         s.hearing = None

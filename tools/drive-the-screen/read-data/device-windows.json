@@ -1,0 +1,7 @@
+{
+  "_what": "Device windows: which app on this Mac shows a device, so the screen tool resolves a device name to that window (read-data/drive-the-screen.mjs clickOn, `device` in place of `app`). A row is data; no code names a device. window_match is the window title the row expects; the tool records it in the answer and does not check it yet.",
+  "rows": [
+    { "device": "phone", "shown_by_app": "iPhone Mirroring", "window_match": "iPhone Mirroring" },
+    { "device": "other Mac", "shown_by_app": "Screen Sharing", "window_match": "" }
+  ]
+}

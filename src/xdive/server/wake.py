@@ -1,10 +1,10 @@
 """Speech never waits for an agent that is not listening: it wakes the agent's chat.
 
 When the person speaks to an agent (by name, or as the conversation they are
-in) and that agent is not inside freefall_listen, the brain hands its chat the
+in) and that agent is not inside xdive_listen, the brain hands its chat the
 words as a new turn with the chat's own command (the route rows of
 src/xdive/wake.json name each kind of chat's command). The chat answers
-out loud with freefall_act say. Freefall speaks
+out loud with xdive_act say. xdive speaks
 only what an event row reports happened (R147): no filler, no holding line.
 
 Each agent's MCP server reports which chat it belongs to: the values of the
@@ -26,10 +26,10 @@ from pathlib import Path
 
 from .. import tools_root
 
-# The person's own routes (FREEFALL_WAKE_RULES: a file of the same shape) replace the shipped ones.
+# The person's own routes (XDIVE_WAKE_RULES: a file of the same shape) replace the shipped ones.
 RULES = json.loads(
-    Path(os.environ["FREEFALL_WAKE_RULES"]).read_text(encoding="utf-8")
-    if os.environ.get("FREEFALL_WAKE_RULES")
+    Path(os.environ["XDIVE_WAKE_RULES"]).read_text(encoding="utf-8")
+    if os.environ.get("XDIVE_WAKE_RULES")
     else files("xdive").joinpath("wake.json").read_text(encoding="utf-8")
 )
 # This project's root (src/xdive/server/wake.py is three folders below it): the seeds reader's copy is read from here.
@@ -76,7 +76,7 @@ def spawn_command(
         routes = [legacy] if isinstance(legacy, dict) else []
     if not routes:
         return None
-    wanted = (harness or os.environ.get("FREEFALL_SPAWN_HARNESS") or "").strip().lower()
+    wanted = (harness or os.environ.get("XDIVE_SPAWN_HARNESS") or "").strip().lower()
     ordered = [r for r in routes if isinstance(r, dict) and r.get("run")]
     if wanted:
         exact = [r for r in ordered if str(r.get("id") or "").strip().lower() == wanted]
@@ -89,7 +89,7 @@ def spawn_command(
         program = shutil.which(spec["run"][0], path=path)
         if program is None:
             continue
-        proj = os.environ.get("FREEFALL_SPAWN_PROJECT") or project or spec.get("project_default") or str(PROJECT_ROOT)
+        proj = os.environ.get("XDIVE_SPAWN_PROJECT") or project or spec.get("project_default") or str(PROJECT_ROOT)
         vals = {"project": proj, "title": safe_title}
         return [program, *(re.sub(r"\{(\w+)\}", lambda m: vals.get(m.group(1), ""), a) for a in spec["run"][1:])]
     return None
@@ -148,8 +148,8 @@ def seeds_block(text: str) -> str:
     if run and run[0] == "python3":
         run[0] = sys.executable
     rel = run[-1]
-    if os.environ.get("FREEFALL_SEEDS_READER"):
-        run[-1] = os.environ["FREEFALL_SEEDS_READER"]
+    if os.environ.get("XDIVE_SEEDS_READER"):
+        run[-1] = os.environ["XDIVE_SEEDS_READER"]
     else:
         rel_tool = rel[len("tools/"):] if rel.startswith("tools/") else rel
         bundled = tools_root.root() / rel_tool

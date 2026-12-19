@@ -32,7 +32,7 @@ def script_path() -> Path:
     bundled = tools_root.root() / _REL
     if bundled.exists():
         return bundled
-    reg = Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
+    reg = Path(os.environ.get("XDIVE_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
     candidate = reg / "tools" / _REL
     if candidate.exists():
         return candidate
@@ -40,7 +40,7 @@ def script_path() -> Path:
 
 
 def load_tours() -> list[dict]:
-    override = os.environ.get("FREEFALL_TOURS_FILE")
+    override = os.environ.get("XDIVE_TOURS_FILE")
     raw = Path(override).read_text(encoding="utf-8") if override else files("xdive").joinpath("tours.json").read_text(encoding="utf-8")
     data = json.loads(raw)
     tours = data.get("tours") if isinstance(data, dict) else data

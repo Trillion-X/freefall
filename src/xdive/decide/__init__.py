@@ -20,7 +20,7 @@ if _TOOL_DO_WORK not in sys.path:
 
 import check_an_action as _pkg  # noqa: E402
 
-_XDIVE_WAKE_WORDS = ("freefall", "xdive")
+_XDIVE_WAKE_WORDS = ("xdive",)
 _orig_imperative = _pkg.local.imperative
 _BaseLocalDecider = _pkg.local.LocalDecider
 
@@ -38,7 +38,7 @@ _pkg.local.imperative = _xdive_imperative  # type: ignore[assignment]
 _pkg.local.LocalDecider = _XdiveLocalDecider  # type: ignore[misc]
 _pkg.LocalDecider = _XdiveLocalDecider  # type: ignore[misc]
 
-_ENV_RLCD = ("XDIVE_RLCD_MODEL_DIR", "FREEFALL_RLCD_MODEL_DIR", "RLCD_MODEL_DIR")
+_ENV_RLCD = ("XDIVE_RLCD_MODEL_DIR", "RLCD_MODEL_DIR")
 _pkg.rlcd._ENV_MODEL_DIRS = _ENV_RLCD  # type: ignore[attr-defined]
 
 # Bind xdive defaults onto create() factories so instantiate(module, "Decider", rest, config)
@@ -52,8 +52,8 @@ def _xdive_fake_create(spec_rest: str, config=None):
     return _orig_fake_create(
         spec_rest,
         config,
-        answers_env=("FREEFALL_FAKE_ANSWERS", "DECIDER_FAKE_ANSWERS"),
-        delay_env=("FREEFALL_FAKE_DECIDE_MS", "DECIDER_FAKE_DECIDE_MS"),
+        answers_env=("XDIVE_FAKE_ANSWERS", "DECIDER_FAKE_ANSWERS"),
+        delay_env=("XDIVE_FAKE_DECIDE_MS", "DECIDER_FAKE_DECIDE_MS"),
     )
 
 

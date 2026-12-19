@@ -47,7 +47,7 @@ def _silence_pcm16(seconds: float, rate: int = RATE_24K) -> bytes:
 
 
 def _registry_root() -> Path:
-    return Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
+    return Path(os.environ.get("XDIVE_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
 
 
 def _has_canonical_turn_tools() -> bool:

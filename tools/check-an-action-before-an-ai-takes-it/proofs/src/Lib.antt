@@ -1,0 +1,281 @@
+-- Formal verification of check-an-action-before-an-ai-takes-it (acting-lock mutual exclusion)
+-- Written in AnTT (the dependent type theory & proof kernel of anthropics/rattle).
+-- Zero axioms. Zero holes. Checked by `antt check --no-cache` and `antt-core`.
+
+from Prim.Native.Nat use Ordering, compare, suc, zero, ℕ, ◌<◌
+use Prim.Native.Nat.compare
+
+-- Minimal self-contained cubical path & logic vocabulary (matches std.Path / std.Logic)
+infix 4 ◌≡◌
+abbrev pub ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+
+abbrev pub refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+refl {a = a} = λ _. a
+
+abbrev pub sym {ℓ} : {A : Type ℓ} {a b : A} → a ≡ b → b ≡ a
+sym {a = a} p = λ i. hcom 0 1 a [ i = 0 ↦ j. p j | i = 1 ↦ _. a ]
+
+infixr 30 ◌∙◌
+abbrev pub ◌∙◌ {ℓ} : {A : Type ℓ} {a b c : A} → a ≡ b → b ≡ c → a ≡ c
+◌∙◌ {a = a} p q = λ i. hcom 0 1 (p i) [ i = 0 ↦ _. a | i = 1 ↦ j. q j ]
+
+abbrev pub ap {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+ap f p = λ i. f (p i)
+
+abbrev pub subst {ℓ ℓ'} : {A : Type ℓ} (P : A → Type ℓ') {a b : A} → a ≡ b → P a → P b
+subst P p x = coe 0 1 (i. P (p i)) x
+
+abbrev pub subst⁻¹ {ℓ ℓ'} : {A : Type ℓ} (P : A → Type ℓ') {a b : A} → a ≡ b → P b → P a
+subst⁻¹ P p x = coe 1 0 (i. P (p i)) x
+
+infix 4 ◌≢◌
+abbrev pub ◌≢◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+◌≢◌ a b = ¬ (a ≡ b)
+
+infix 2 ◌↔◌
+abbrev pub ◌↔◌ {ℓ ℓ'} : Type ℓ → Type ℓ' → Type (ℓ ⊔ ℓ')
+◌↔◌ A B = (A → B) × (B → A)
+
+-- Native equality bridge from Prim.Native.Nat.compare (zero axioms)
+abbrev IsEqOrd : Ordering → Type 0
+IsEqOrd Ordering.lt = ⊥
+IsEqOrd Ordering.eq = Unit
+IsEqOrd Ordering.gt = ⊥
+
+eq_by_compare : (m n : ℕ) → IsEqOrd (compare m n) → m ≡ n
+eq_by_compare zero zero _ = refl
+eq_by_compare zero (suc n) t = absurd (subst IsEqOrd (compare.zero-suc n) t)
+eq_by_compare (suc m) zero t = absurd (subst IsEqOrd (compare.suc-zero m) t)
+eq_by_compare (suc m) (suc n) t = ap suc (eq_by_compare m n (subst IsEqOrd (compare.suc-suc m n) t))
+
+compare_self : (m : ℕ) → IsEqOrd (compare m m)
+compare_self zero = subst⁻¹ IsEqOrd compare.zero-zero tt
+compare_self (suc m) = subst⁻¹ IsEqOrd (compare.suc-suc m m) (compare_self m)
+
+compare_of_eq : (m n : ℕ) → m ≡ n → IsEqOrd (compare m n)
+compare_of_eq m n p = subst (λ (k : ℕ). IsEqOrd (compare m k)) p (compare_self m)
+
+-- ============================================================================
+-- ACTING-LOCK PURE STATE & OPERATIONS (mirrors do-work/one_actor_at_a_time.py)
+-- ============================================================================
+
+-- Exclusive per-computer acting lock:
+--   holder == 0 : unlocked (no actor holds the lock)
+--   holder >  0 : actor `holder` exclusively holds the lock
+pub record ActingLock : Type 0 where
+  pub holder : ℕ
+
+pub record AcquireResult : Type 0 where
+  pub lock : ActingLock
+  pub acquired : ℕ
+
+pub record ReleaseResult : Type 0 where
+  pub lock : ActingLock
+  pub released : ℕ
+
+-- Initial unlocked state.
+abbrev pub init_lock : ActingLock
+init_lock = record { holder = 0 }
+
+-- Holding predicate: actor > 0 and lock.holder == actor.
+abbrev pub Holds : ActingLock → ℕ → Type 0
+Holds l actor = (0 < actor) × (l.holder ≡ actor)
+
+-- Non-blocking exclusive lock acquisition:
+--   Succeeds (acquired = 1, holder = caller) iff unlocked (holder == 0) and caller > 0.
+--   Fails (acquired = 0, lock unchanged) whenever another actor (or any actor) already holds
+--   the lock, or caller == 0.
+abbrev pub acquire_step : ActingLock → ℕ → ℕ → AcquireResult
+acquire_step l zero _ = record { lock = l; acquired = 0 }
+acquire_step _ (suc c) zero = record { lock = record { holder = suc c }; acquired = 1 }
+acquire_step l (suc _) (suc _) = record { lock = l; acquired = 0 }
+
+abbrev pub acquire : ActingLock → ℕ → AcquireResult
+acquire l caller = acquire_step l caller l.holder
+
+-- Holder-authenticated lock release:
+--   Clears holder to 0 and returns released = 1 ONLY when caller > 0 and caller == lock.holder.
+--   A non-holder (or caller == 0, or unlocked lock) NEVER mutates the lock.
+abbrev pub release_on_ord : ActingLock → Ordering → ReleaseResult
+release_on_ord _ Ordering.eq = record { lock = record { holder = 0 }; released = 1 }
+release_on_ord l Ordering.lt = record { lock = l; released = 0 }
+release_on_ord l Ordering.gt = record { lock = l; released = 0 }
+
+abbrev pub release_step : ActingLock → ℕ → ReleaseResult
+release_step l zero = record { lock = l; released = 0 }
+release_step l (suc c) = release_on_ord l (compare l.holder (suc c))
+
+abbrev pub release : ActingLock → ℕ → ReleaseResult
+release l caller = release_step l caller
+
+-- Action admissibility check combining acting lock + kill switch:
+--   Returns 1 (ALLOWED) ONLY when caller > 0, lock.holder == caller, AND kill_tripped == 0.
+--   Otherwise returns 0 (DENIED).
+abbrev pub ord_is_eq_nat : Ordering → ℕ
+ord_is_eq_nat Ordering.eq = 1
+ord_is_eq_nat Ordering.lt = 0
+ord_is_eq_nat Ordering.gt = 0
+
+abbrev pub can_act_step : ActingLock → ℕ → ℕ → ℕ
+can_act_step _ _ (suc _) = 0
+can_act_step _ zero zero = 0
+can_act_step l (suc c) zero = ord_is_eq_nat (compare l.holder (suc c))
+
+abbrev pub can_act : ActingLock → ℕ → ℕ → ℕ
+can_act l caller kill_tripped = can_act_step l caller kill_tripped
+
+-- ============================================================================
+-- FORMAL MUTUAL-EXCLUSION & SAFETY THEOREMS
+-- ============================================================================
+
+-- Theorem 1: Mutual exclusion — at most one actor holds the lock at any time.
+pub mutual_exclusion : (l : ActingLock) (a b : ℕ) → Holds l a → Holds l b → a ≡ b
+mutual_exclusion l a b ha hb = sym ha.1 ∙ hb.1
+
+-- Theorem 2: An unlocked lock (holder == 0) has no holder.
+pub unlocked_has_no_holder : (l : ActingLock) (a : ℕ) → l.holder ≡ 0 → ¬ (Holds l a)
+unlocked_has_no_holder l a h0 ha = let eq : a ≡ 0 = sym ha.1 ∙ h0 in let lt : 0 < a = ha.0 in omega
+
+-- Theorem 3: Acquiring a free lock with a valid actor (caller > 0) succeeds and makes caller the holder.
+pub acquire_succeeds_when_free : (l : ActingLock) (caller : ℕ)
+    → l.holder ≡ 0
+    → 0 < caller
+    → ((acquire l caller).acquired ≡ 1) × Holds (acquire l caller).lock caller
+acquire_succeeds_when_free l zero _ lt = absurd omega
+acquire_succeeds_when_free l (suc c) h0 _ = go l.holder h0
+  where
+    go : (h : ℕ)
+        → h ≡ 0
+        → ((acquire_step l (suc c) h).acquired ≡ 1) × Holds (acquire_step l (suc c) h).lock (suc c)
+    go zero _ = (refl, (omega, refl))
+    go (suc _) eq = absurd omega
+
+-- Theorem 4: Acquiring fails whenever another actor already holds the lock, preserving the owner.
+pub acquire_fails_when_other_holds : (l : ActingLock) (owner caller : ℕ)
+    → Holds l owner
+    → caller ≢ owner
+    → ((acquire l caller).acquired ≡ 0) × ((acquire l caller).lock.holder ≡ owner)
+acquire_fails_when_other_holds l owner caller ho _ = go caller l.holder ho.1 ho.0
+  where
+    go : (c h : ℕ)
+        → h ≡ owner
+        → 0 < owner
+        → ((acquire_step l c h).acquired ≡ 0) × ((acquire_step l c h).lock.holder ≡ owner)
+    go zero _ _ _ = (refl, ho.1)
+    go (suc _) zero eq _ = absurd omega
+    go (suc _) (suc _) _ _ = (refl, ho.1)
+
+-- Theorem 5: Non-blocking acquire fails for ANY caller whenever the lock is already held.
+pub acquire_fails_when_held : (l : ActingLock) (owner caller : ℕ)
+    → Holds l owner
+    → ((acquire l caller).acquired ≡ 0) × ((acquire l caller).lock.holder ≡ owner)
+acquire_fails_when_held l owner caller ho = go caller l.holder ho.1 ho.0
+  where
+    go : (c h : ℕ)
+        → h ≡ owner
+        → 0 < owner
+        → ((acquire_step l c h).acquired ≡ 0) × ((acquire_step l c h).lock.holder ≡ owner)
+    go zero _ _ _ = (refl, ho.1)
+    go (suc _) zero eq _ = absurd omega
+    go (suc _) (suc _) _ _ = (refl, ho.1)
+
+-- Theorem 6: Zero (invalid/anonymous) actor can NEVER acquire the lock.
+pub acquire_fails_for_zero_actor :
+    (l : ActingLock) → ((acquire l 0).acquired ≡ 0) × ((acquire l 0).lock.holder ≡ l.holder)
+acquire_fails_for_zero_actor l = (refl, refl)
+
+-- Theorem 7: Release by a non-holder NEVER clears or mutates another actor's lock.
+pub release_by_non_holder_preserves_lock : (l : ActingLock) (owner caller : ℕ)
+    → Holds l owner
+    → caller ≢ owner
+    → ((release l caller).released ≡ 0) × ((release l caller).lock.holder ≡ owner)
+release_by_non_holder_preserves_lock l owner zero ho _ = (refl, ho.1)
+release_by_non_holder_preserves_lock l owner (suc c) ho ne = go (compare l.holder (suc c)) refl
+  where
+    go : (o : Ordering)
+        → compare l.holder (suc c) ≡ o
+        → ((release_on_ord l o).released ≡ 0) × ((release_on_ord l o).lock.holder ≡ owner)
+    go Ordering.lt _ = (refl, ho.1)
+    go Ordering.gt _ = (refl, ho.1)
+    go Ordering.eq eq =
+        let h_eq_c : l.holder ≡ suc c = eq_by_compare l.holder (suc c) (subst⁻¹ IsEqOrd eq tt) in
+        absurd (ne (sym h_eq_c ∙ ho.1))
+
+-- Theorem 8: Release by the current holder cleanly unlocks (holder = 0, released = 1).
+pub release_by_holder_clears_lock : (l : ActingLock) (owner : ℕ)
+    → Holds l owner
+    → ((release l owner).released ≡ 1) × ((release l owner).lock.holder ≡ 0)
+release_by_holder_clears_lock l zero ho = absurd let lt : 0 < 0 = ho.0 in omega
+release_by_holder_clears_lock l (suc o) ho = go (compare l.holder (suc o)) refl
+  where
+    go : (ord : Ordering)
+        → compare l.holder (suc o) ≡ ord
+        → ((release_on_ord l ord).released ≡ 1) × ((release_on_ord l ord).lock.holder ≡ 0)
+    go Ordering.eq _ = (refl, refl)
+    go Ordering.lt eq = absurd (subst IsEqOrd eq (compare_of_eq l.holder (suc o) ho.1))
+    go Ordering.gt eq = absurd (subst IsEqOrd eq (compare_of_eq l.holder (suc o) ho.1))
+
+-- Theorem 9: Exact iff — can_act returns 1 iff caller holds the lock AND kill_tripped == 0.
+pub can_act_iff_holder_and_not_tripped : (l : ActingLock) (caller kill_tripped : ℕ)
+    → (can_act l caller kill_tripped ≡ 1) ↔ (Holds l caller × (kill_tripped ≡ 0))
+can_act_iff_holder_and_not_tripped l caller kill_tripped =
+    (fwd caller kill_tripped, bwd caller kill_tripped)
+  where
+    fwd_ord : (c : ℕ) (ord : Ordering)
+        → compare l.holder (suc c) ≡ ord
+        → ord_is_eq_nat ord ≡ 1
+        → l.holder ≡ suc c
+    fwd_ord c Ordering.eq eq _ = eq_by_compare l.holder (suc c) (subst⁻¹ IsEqOrd eq tt)
+    fwd_ord _ Ordering.lt _ h1 = absurd omega
+    fwd_ord _ Ordering.gt _ h1 = absurd omega
+
+    fwd : (c k : ℕ) → can_act_step l c k ≡ 1 → Holds l c × (k ≡ 0)
+    fwd _ (suc _) h1 = absurd omega
+    fwd zero zero h1 = absurd omega
+    fwd (suc c) zero h1 = ((omega, fwd_ord c (compare l.holder (suc c)) refl h1), refl)
+
+    bwd_ord : (c : ℕ) (ord : Ordering)
+        → compare l.holder (suc c) ≡ ord
+        → l.holder ≡ suc c
+        → ord_is_eq_nat ord ≡ 1
+    bwd_ord _ Ordering.eq _ _ = refl
+    bwd_ord c Ordering.lt eq heq = absurd (subst IsEqOrd eq (compare_of_eq l.holder (suc c) heq))
+    bwd_ord c Ordering.gt eq heq = absurd (subst IsEqOrd eq (compare_of_eq l.holder (suc c) heq))
+
+    bwd : (c k : ℕ) → Holds l c × (k ≡ 0) → can_act_step l c k ≡ 1
+    bwd _ (suc _) (_, hk) = absurd omega
+    bwd zero zero ((lt, _), _) = absurd omega
+    bwd (suc c) zero ((_, heq), _) = bwd_ord c (compare l.holder (suc c)) refl heq
+
+-- Theorem 10: Whenever the kill switch is tripped (kill_tripped != 0), can_act is ALWAYS denied (0).
+pub can_act_denied_when_tripped : (l : ActingLock) (caller kill_tripped : ℕ)
+    → kill_tripped ≢ 0
+    → can_act l caller kill_tripped ≡ 0
+can_act_denied_when_tripped l caller zero ne = absurd (ne refl)
+can_act_denied_when_tripped l caller (suc _) _ = refl
+
+-- Theorem 11: Whenever caller is not the current holder, can_act is ALWAYS denied (0).
+pub can_act_denied_for_non_holder : (l : ActingLock) (caller kill_tripped : ℕ)
+    → caller ≢ l.holder
+    → can_act l caller kill_tripped ≡ 0
+can_act_denied_for_non_holder l _ (suc _) _ = refl
+can_act_denied_for_non_holder l zero zero _ = refl
+can_act_denied_for_non_holder l (suc c) zero ne = go (compare l.holder (suc c)) refl
+  where
+    go : (ord : Ordering) → compare l.holder (suc c) ≡ ord → ord_is_eq_nat ord ≡ 0
+    go Ordering.lt _ = refl
+    go Ordering.gt _ = refl
+    go Ordering.eq eq =
+        let h_eq_c : l.holder ≡ suc c = eq_by_compare l.holder (suc c) (subst⁻¹ IsEqOrd eq tt) in
+        absurd (ne (sym h_eq_c))
+
+-- Theorem 12: Uniqueness of acting actor — if two actors are simultaneously permitted by can_act,
+-- they MUST be the exact same actor.
+pub can_act_unique_actor : (l : ActingLock) (a b kill_tripped : ℕ)
+    → can_act l a kill_tripped ≡ 1
+    → can_act l b kill_tripped ≡ 1
+    → a ≡ b
+can_act_unique_actor l a b kill_tripped ha hb =
+    mutual_exclusion l a b ((can_act_iff_holder_and_not_tripped l a kill_tripped).0 ha).0
+      ((can_act_iff_holder_and_not_tripped l b kill_tripped).0 hb).0

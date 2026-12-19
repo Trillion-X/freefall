@@ -382,7 +382,7 @@ def test_installed_harnesses_reads_catalog_filters_uninstalled_and_pins_host(tmp
     assert f"cd {str(tmp_path)}" in (res_cli["shell_command"] or "") or str(tmp_path) in (
         res_cli["shell_command"] or ""
     )
-    assert launched[-1][0] == "osascript"
+    assert launched[-1][0] == "open"
 
     # Uninstalled harness is refused cleanly
     with pytest.raises(ValueError, match="not installed"):
@@ -610,8 +610,8 @@ def test_installed_harnesses_includes_terminal_apps_and_actor_open_in_launches_t
     assert res_term["launch_kind"] == "terminal"
     assert "--resume sess-99" in (res_term["shell_command"] or "")
     assert str(work_dir) in (res_term["shell_command"] or "")
-    assert launched[-1][0] == "osascript"
-    assert 'tell application "Terminal"' in launched[-1][2]
+    assert launched[-1][0] == "open"
+    assert "Terminal" in launched[-1][2] and launched[-1][3].endswith(".command")
 
     # Plain actor without CLI host opens Ghostty at cwd
     plain_actor = {"id": "present:mcp_neon", "name": "Neon", "provider": "antigravity", "cwd": str(work_dir)}

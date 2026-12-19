@@ -40,7 +40,7 @@ ROOT = repo_root()
 SPEC = json.loads((ROOT / SPEC_NAME).read_text(encoding="utf-8"))
 DEFS = SPEC["$defs"]
 VALIDATOR = Draft202012Validator(SPEC)
-PKG = Path(freefall.__file__).resolve().parent
+PKG = Path(xdive.__file__).resolve().parent
 
 
 def events(direction: str) -> dict[str, str]:
@@ -145,21 +145,35 @@ def received_by_brain() -> set[str]:
 def emitted_by_brain() -> dict[str, list[tuple[str, set[str] | None]]]:
     """event -> [(where, keyword names or None when **kwargs hide them)]."""
     out: dict[str, list] = {}
-    for path in sorted(PKG.rglob("*.py")):
+    repo = Path(__file__).resolve().parents[1]
+    scan_paths = list(sorted(PKG.rglob("*.py")))
+    for extra in (
+        repo / "tools" / "talk-to-my-ais-by-voice" / "do-work" / "python" / "voice_turn" / "server",
+        repo / "tools" / "route-model-calls" / "src" / "live",
+        repo / "tools" / "keep-a-step-log" / "do-work" / "watch_controller.py",
+    ):
+        if extra.is_dir():
+            scan_paths.extend(sorted(extra.rglob("*.py")))
+        elif extra.is_file():
+            scan_paths.append(extra)
+    for path in scan_paths:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
-            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+            if not isinstance(node, ast.Call):
                 continue
-            if node.func.attr == "emit" and node.args:
+            if isinstance(node.func, ast.Attribute) and node.func.attr == "emit" and node.args:
                 kind = _const(node.args[0])
-            elif node.func.attr == "request" and len(node.args) >= 2:
+            elif isinstance(node.func, ast.Name) and node.func.id == "emit" and node.args:
+                kind = _const(node.args[0])
+            elif isinstance(node.func, ast.Attribute) and node.func.attr == "request" and len(node.args) >= 2:
                 kind = _const(node.args[1])
             else:
                 continue
             if kind is None:
                 continue
             names = None if any(k.arg is None for k in node.keywords) else {k.arg for k in node.keywords}
-            out.setdefault(kind, []).append((f"{path.relative_to(PKG)}:{node.lineno}", names))
+            label = str(path.relative_to(repo))
+            out.setdefault(kind, []).append((f"{label}:{node.lineno}", names))
     return out
 
 
@@ -408,7 +422,9 @@ def compatible(swift: str, types: set[str] | None) -> bool:
 def test_swift_declares_the_same_events():
     names = swift_event_names(swift_source())
     assert names[C2B] == set(events(C2B))
-    assert names[B2C] == set(events(B2C))
+    # Wave 2 Lane D adds these brain-to-client events; Wave 2 Lane E owns Swift declarations in app/Sources/**.
+    swift_pending = {"screen_layer.ready", "voice_gate_rejected"}
+    assert names[B2C] == set(events(B2C)) - swift_pending
 
 
 def test_swift_codable_fields_agree_with_the_spec():

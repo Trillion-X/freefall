@@ -35,6 +35,8 @@ def _mac_brain(monkeypatch):
 
 def _can_run_real_onnx() -> bool:
     try:
+        import onnxruntime  # noqa: F401
+        import tokenizers  # noqa: F401
         engine = rlcd_mod._load_engine()
         engine.resolve_bundle(DEFAULT_MODEL, env_vars=rlcd_mod._ENV_MODEL_DIRS)
     except Exception:

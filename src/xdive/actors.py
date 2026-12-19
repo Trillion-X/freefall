@@ -1,6 +1,6 @@
 """The actor rows: every recently active AI session on this computer, one plain row each.
 
-One data function, `actor_rows()`, feeds every screen (the `freefall actors` command, the brain's
+One data function, `actor_rows()`, feeds every screen (the `xdive actors` command, the brain's
 `actors.updated` events through `to_actor_shape()`, and the Mac panel). Its rows come from the V7.7 producer
 (tools/actor-rows-from-ai-sessions/produce_actor_rows.py; every name and field path is data in its sources.json).
 A row holds: name, chat (the row id), session, computer, model, provider, working_on, last active.
@@ -91,17 +91,17 @@ def actor_rows(producer_rows: list[dict], settings: dict | None = None, seat_of=
 
 
 def read_brain_rows(settings: dict | None = None, runner: Runner = subprocess.run, seat_of=None) -> list[dict]:
-    """The actor rows the brain uses. FREEFALL_ACTORS_FILE (a JSON array of actor rows, the shape actor_rows gives)
+    """The actor rows the brain uses. XDIVE_ACTORS_FILE (a JSON array of actor rows, the shape actor_rows gives)
     replaces the producer: the proofs start the brain with fixture actors this way, never with the sessions on this
     computer. Otherwise the producer's rows."""
-    path = os.environ.get("FREEFALL_ACTORS_FILE")
+    path = os.environ.get("XDIVE_ACTORS_FILE")
     if path:
         return json.loads(Path(path).read_text(encoding="utf-8"))
     return actor_rows(read_producer(settings, runner), settings, seat_of)
 
 
 def shape_rows(rows: list[dict]) -> list[dict]:
-    """Actor rows as the protocol's Actor (protocol/freefall-protocol.v1.json: id, name, voice, working_on, speaking).
+    """Actor rows as the protocol's Actor (protocol/xdive-protocol.v1.json: id, name, voice, working_on, speaking).
     The producer does not say when a voice is playing, so speaking is false until a voice reports it."""
     return [
         {"id": row["chat"], "name": row["name"], "voice": row["voice"], "working_on": row["working_on"], "speaking": False}

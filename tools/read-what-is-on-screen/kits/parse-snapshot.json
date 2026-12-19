@@ -1,0 +1,46 @@
+{
+  "drafted_from": "tool:parse-snapshot's own row (its words, input schema, sample runs and steps) and what its sample runs answered here; read it before relying on it",
+  "start_here": "Say to your AI: \"Turn the accessibility elements of one app's window ({ role, label }) into fields through that app's declarative parser row, with emails, card numbers and tokens removed before anything is returned\", with {\"app\":\"Notes Example\",\"elements\":[{\"role\":\"AXStaticText\",\"label\":\"Meeting notes for Ada Example\"},{\"role\":\"AXButton\",\"label\":\"Share\"}]}. It runs tool:parse-snapshot and answers {\"rows\":[{\"text\":\"Meeting notes for Ada Example\"}]}",
+  "lists": [],
+  "no_lists_because": "It names no list of yours: it takes its input and answers, and keeps no row.",
+  "workflows": [],
+  "tools": [
+    "tool:parse-snapshot"
+  ],
+  "instructions": [
+    "1. Say to your AI: \"Turn the accessibility elements of one app's window ({ role, label }) into fields through that app's declarative parser row, with emails, card numbers and tokens removed before anything is returned\", and give it elements.",
+    "2. The AI calls do_one_thing_in_my_account at @tools with method tools:run, tool tool:parse-snapshot and its input (the worked example shows one).",
+    "3. Read what comes back: Give app (its name) and elements ([{ role, label }], as the Mac app's reader takes them)."
+  ],
+  "worked_examples": [
+    {
+      "title": "Read fields out of a screen snapshot on its own sample",
+      "ask": "Turn the accessibility elements of one app's window ({ role, label }) into fields through that app's declarative parser row, with emails, card numbers and tokens removed before anything is returned",
+      "mcp": {
+        "server": "{cli}",
+        "tool": "do_one_thing_in_my_account",
+        "input": {
+          "method": "tools:run",
+          "input": {
+            "tool": "tool:parse-snapshot",
+            "input": {
+              "app": "Notes Example",
+              "elements": [
+                {
+                  "role": "AXStaticText",
+                  "label": "Meeting notes for Ada Example"
+                },
+                {
+                  "role": "AXButton",
+                  "label": "Share"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "given": "The input {\"app\":\"Notes Example\",\"elements\":[{\"role\":\"AXStaticText\",\"label\":\"Meeting notes for Ada Example\"},{\"role\":\"AXButton\",\"label\":\"Share\"}]}.",
+      "hands_back": "It answered {\"rows\":[{\"text\":\"Meeting notes for Ada Example\"}]}."
+    }
+  ]
+}

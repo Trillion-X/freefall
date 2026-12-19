@@ -30,7 +30,7 @@ class _XdiveExecutor(_BaseExecutor):
 
             killswitch = KillSwitch()
         kw.setdefault("agent", "xdive")
-        kw.setdefault("client_label", "Freefall app client")
+        kw.setdefault("client_label", "xdive app client")
         super().__init__(backend, clock, killswitch, live=live, cursor=cursor, steps=steps, **kw)
 
 
