@@ -83,6 +83,21 @@ def said_only(lines):
     return cmds if all(isinstance(c, Command) and c.verb == "say" for c in cmds) else None
 
 
+def draw_only(lines, *, width=None, height=None):
+    """The parsed commands when every line of an act is a non-element draw command
+    or `say` (with at least one draw command), else None."""
+    if (
+        not isinstance(lines, list)
+        or not lines
+        or not all(isinstance(x, str) and "\n" not in x and "\r" not in x for x in lines)
+    ):
+        return None
+    cmds = [parse_line(line, width=width, height=height) for line in lines]
+    if not all(isinstance(c, Command) and (c.verb in draw.DRAW_VERBS or c.verb == "say") for c in cmds):
+        return None
+    return cmds if any(c.verb in draw.DRAW_VERBS for c in cmds) else None
+
+
 class LiveStartError(ValueError):
     """Live mode did not start, and the client already got a live.state saying why."""
 
@@ -2497,6 +2512,46 @@ class Session:
                 if self.speaker:
                     self.speaker.say(cmd.args["text"], self.voice)
             return [f"{cmd.as_written} (ok)" for cmd in said]
+        if op == "act":
+            newest_frame = self.ring.newest()
+            fw = newest_frame.width if newest_frame is not None else None
+            fh = newest_frame.height if newest_frame is not None else None
+            if drawn := draw_only(args.get("lines"), width=fw, height=fh):
+                # Drawing acts on nothing in target apps: emit straight to the client
+                # overlay without constructing a planner/decider or waiting on API keys.
+                self.idle()
+                self.voice = args.get("voice")
+                self.said_by = args.get("by")
+                frame_seq = newest_frame.seq if newest_frame is not None else None
+                results = []
+                for cmd in drawn:
+                    if cmd.verb == "say":
+                        self.conversation.keep("ai", self.said_by, cmd.args["text"])
+                        await self.emit("say", text=cmd.args["text"])
+                        if self.speaker:
+                            self.speaker.say(cmd.args["text"], self.voice)
+                        results.append(f"{cmd.as_written} (ok)")
+                        continue
+                    if self.local:
+                        results.append(f"{cmd.as_written} (ok)")
+                        continue
+                    self.serial += 1
+                    self.cmd_id = f"c_{self.serial:012d}"
+                    item = dict(
+                        cmd_id=self.cmd_id,
+                        line=cmd.raw,
+                        mode=self.mode,
+                    )
+                    if frame_seq is not None:
+                        item["seq"] = frame_seq
+                        item["frame_seq"] = frame_seq
+                    reply = await self.request(self.cmd_id, "computer.commands", 30, cmds=[item])
+                    if not reply or reply.get("ok") is not True:
+                        err = (reply or {}).get("error") or "no acknowledgement"
+                        results.append(f"{cmd.as_written} (error: {err})")
+                    else:
+                        results.append(f"{cmd.as_written} (ok)")
+                return results
         if self.local and op == "run_task":
             self.validate_mode(args.get("mode") or self.mode)
         if self.local and op in ("observe", "run_task", "act", "decide") and not self.capture:

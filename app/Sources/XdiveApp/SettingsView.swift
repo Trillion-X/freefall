@@ -53,7 +53,7 @@ enum SettingsHelpCatalog {
     static let drawingOn = SettingHelpContent(
         id: "settings.drawing-on",
         title: "Draw on screen",
-        summary: "Lets xdive place boxes, arrows, numbered steps, and written notes directly on your screen. Press Esc to clear them, or click any mark to dismiss it."
+        summary: "Lets xdive place boxes, arrows, numbered steps, and written notes directly on your screen. Press Esc to clear them, click a mark's × button, or right-click to erase it."
     )
 
     static let modelSeesDrawings = SettingHelpContent(
@@ -225,7 +225,10 @@ enum SettingsMetrics {
     static let sidebarMaxWidth: CGFloat = 244
     static let windowWidth: CGFloat = 820
     static let windowHeight: CGFloat = 600
-    static let heroCollapseScrollOffset: CGFloat = 86
+    static let heroCollapseScrollOffset: CGFloat = 76
+    static let topFadeStartScrollOffset: CGFloat = 16
+    static let topFadeFullScrollOffset: CGFloat = 48
+    static let topFadeHeight: CGFloat = 62
 }
 
 /// Pure Back / Forward pane navigation history stack for the Settings toolbar `< >` buttons.
@@ -504,7 +507,7 @@ struct SettingsView: View {
                             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                         .buttonStyle(.plain)
-                        .listRowInsets(EdgeInsets(top: 2, leading: 6, bottom: 4, trailing: 6))
+                        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 4, trailing: 0))
                         .listRowBackground(Color.clear)
                         .accessibilityLabel("Active profile: \(sidebarProfileSummary.name). Open Profiles settings.")
                     }
@@ -557,7 +560,7 @@ struct SettingsView: View {
                             .onHover { over in
                                 hoveredSidebarPane = over ? p : (hoveredSidebarPane == p ? nil : hoveredSidebarPane)
                             }
-                            .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+                            .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
                             .listRowBackground(Color.clear)
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
@@ -1602,27 +1605,135 @@ struct SettingsPaneHeroHeader: View {
     }
 }
 
-/// Applies macOS 15+ scroll geometry collapse tracking (`heroCollapseScrollOffset`) and
-/// macOS 26+ soft top scroll edge dissolution behind the unified Liquid Glass toolbar.
+/// Raycast-grade progressive top-edge blur + window-surface opacity scrim pinned to the top
+/// of every Settings detail pane (`SettingsPaneScroll`, `ProfileSetupView`, `SettingsHistoryPane`)
+/// so scrolled headings and cards dissolve cleanly BEFORE touching `< >` or the compact pane title.
+struct SettingsTopScrollFadeScrim: View {
+    /// `0.0` at rest (`scrollOffset <= 16pt`) → `1.0` once scrolled past `48pt`.
+    let progress: Double
+    /// Optional surface color override for headless `ImageRenderer` proofs; defaults to native window surface.
+    var surfaceColor: Color? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    static func progress(forScrollOffset offset: CGFloat) -> Double {
+        let start = SettingsMetrics.topFadeStartScrollOffset
+        let full = SettingsMetrics.topFadeFullScrollOffset
+        guard full > start else { return offset > start ? 1.0 : 0.0 }
+        return min(1.0, max(0.0, Double((offset - start) / (full - start))))
+    }
+
+    /// Airy Raycast-style translucent material mask across `0...62pt` (never solid opaque):
+    /// `0.90` at top → `0.55` at `55%` → `0.00` at bottom so scrolled content softly blurs behind `< >`.
+    static let materialMaskStops: [(location: CGFloat, opacity: Double)] = [
+        (0.00, 0.90),
+        (0.55, 0.55),
+        (1.00, 0.00),
+    ]
+
+    /// Gentle translucent surface tint across `0...62pt` (never `1.0` opaque wall):
+    /// `0.76` at top → `0.48` at `45%` → `0.16` at `78%` → `0.00` at bottom so scrolled text
+    /// softly ghosts behind `< >` and the compact pane title.
+    static let gradientStops: [(location: CGFloat, opacity: Double)] = [
+        (0.00, 0.76),
+        (0.45, 0.48),
+        (0.78, 0.16),
+        (1.00, 0.00),
+    ]
+
+    private var resolvedSurface: Color {
+        if let surfaceColor { return surfaceColor }
+        return Color(nsColor: .windowBackgroundColor)
+    }
+
+    private var alphaMask: LinearGradient {
+        LinearGradient(
+            stops: Self.materialMaskStops.map {
+                Gradient.Stop(color: Color.black.opacity($0.opacity), location: $0.location)
+            },
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    private var colorGradient: LinearGradient {
+        let base = resolvedSurface
+        return LinearGradient(
+            stops: Self.gradientStops.map {
+                Gradient.Stop(color: base.opacity($0.opacity), location: $0.location)
+            },
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    var body: some View {
+        let clamped = min(1.0, max(0.0, progress))
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .mask(alphaMask)
+            colorGradient
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: SettingsMetrics.topFadeHeight)
+        .opacity(clamped)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct SettingsScrollTelemetry: Equatable {
+    var collapsed: Bool
+    var fadeProgress: Double
+}
+
+/// Applies macOS 15+ scroll geometry collapse tracking (`heroCollapseScrollOffset`),
+/// a scroll-driven progressive top-edge blur/opacity fade scrim (`SettingsTopScrollFadeScrim`),
+/// and macOS 26+ soft top scroll edge dissolution behind the unified Liquid Glass toolbar.
 struct SettingsScrollChromeModifier: ViewModifier {
     var onCompactTitleChange: ((Bool) -> Void)?
+    @ViewState private var fadeProgress: Double = 0
 
     func body(content: Content) -> some View {
         content
-            .modifier(ScrollGeometryCollapseModifier(onCompactTitleChange: onCompactTitleChange))
+            .modifier(
+                ScrollGeometryCollapseModifier(
+                    onCompactTitleChange: onCompactTitleChange,
+                    onFadeProgressChange: { next in
+                        guard abs(fadeProgress - next) > 0.01 else { return }
+                        withAnimation(Theme.Motion.snappy) {
+                            fadeProgress = next
+                        }
+                    }
+                )
+            )
             .modifier(SoftTopScrollEdgeModifier())
+            .overlay(alignment: .top) {
+                SettingsTopScrollFadeScrim(progress: fadeProgress)
+                    .ignoresSafeArea(.container, edges: .top)
+                    .allowsHitTesting(false)
+            }
     }
 }
 
 private struct ScrollGeometryCollapseModifier: ViewModifier {
     var onCompactTitleChange: ((Bool) -> Void)?
+    var onFadeProgressChange: (Double) -> Void
 
     func body(content: Content) -> some View {
-        if let onCompactTitleChange, #available(macOS 15.0, *) {
-            content.onScrollGeometryChange(for: Bool.self) { geo in
-                (geo.contentOffset.y + geo.contentInsets.top) > SettingsMetrics.heroCollapseScrollOffset
-            } action: { _, collapsed in
-                onCompactTitleChange(collapsed)
+        if #available(macOS 15.0, *) {
+            content.onScrollGeometryChange(for: SettingsScrollTelemetry.self) { geo in
+                let offset = max(0, geo.contentOffset.y + geo.contentInsets.top)
+                let rawProgress = SettingsTopScrollFadeScrim.progress(forScrollOffset: offset)
+                let quantized = (rawProgress * 20).rounded() / 20
+                return SettingsScrollTelemetry(
+                    collapsed: offset > SettingsMetrics.heroCollapseScrollOffset,
+                    fadeProgress: quantized
+                )
+            } action: { _, next in
+                onCompactTitleChange?(next.collapsed)
+                onFadeProgressChange(next.fadeProgress)
             }
         } else {
             content
@@ -2465,7 +2576,7 @@ struct SettingsSidebarColumn: View {
             }
             .buttonStyle(.plain)
             .onHover { profileHovered = $0 }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.bottom, 10)
             .accessibilityLabel("Active profile: \(profile.name). Open Profiles settings.")
 
@@ -2543,7 +2654,7 @@ struct SettingsSidebarColumn: View {
                     }
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.bottom, 12)
         }
     }

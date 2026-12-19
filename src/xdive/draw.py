@@ -89,6 +89,9 @@ MAX_STROKE_POINTS = 48
 MAX_INK_MOVES = 64
 MAX_STEP = 99
 MAX_WIDTH = 24
+MIN_TEXT_SIZE = 10
+MAX_TEXT_SIZE = 320
+MAX_FONT_NAME = 64
 SPEED_PRESETS = {"slow": 300, "normal": 700, "fast": 1600}
 MIN_SPEED, MAX_SPEED = 50, 4000
 COLORS = (
@@ -139,7 +142,10 @@ def strip_links(text: str) -> str:
 
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
 _ELEM = re.compile(r"#(\d{1,6})")
-_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|[^\s,"\']+')
+_TOKEN = re.compile(
+    r'[^\s,"\'=]+=(?:"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|(?![\'"])[^\s,"\']*)'
+    r'|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|[^\s,"\']+'
+)
 _SEP = re.compile(r"[\s,]*")
 _NUM_COUNT = {
     "box": 4,
@@ -279,6 +285,17 @@ def _options(verb: str, opts: list[str]) -> dict[str, Any] | Bad:
             if s is None or not MIN_SPEED <= s <= MAX_SPEED:
                 return Bad(f"speed must be slow, normal, fast or {MIN_SPEED}-{MAX_SPEED}")
             out["speed"] = s
+        elif key == "font" and eq and verb == "text":
+            raw_font = unquote(value) if _quoted(value) else value
+            clean = raw_font.strip()
+            if not clean or len(clean) > MAX_FONT_NAME or not clean.isprintable():
+                return Bad(f'bad font {value!r}: use 1-{MAX_FONT_NAME} printable chars like font="Comic Sans MS"')
+            out["font"] = clean
+        elif key == "size" and eq and verb == "text":
+            sz = _number(value)
+            if sz is None or not MIN_TEXT_SIZE <= sz <= MAX_TEXT_SIZE:
+                return Bad(f"size must be {MIN_TEXT_SIZE}-{MAX_TEXT_SIZE}")
+            out["size"] = sz
         else:
             return Bad(f"unknown {verb} option {o!r}")
     return out
@@ -485,6 +502,11 @@ def format_line(cmd) -> str:
         parts.append(f"width={a['width']}")
     if "speed" in a:
         parts.append(f"speed={a['speed']}")
+    if "font" in a:
+        f = a["font"]
+        parts.append(f"font={quote(f)}" if any(ch.isspace() or ch in "\"'," for ch in f) else f"font={f}")
+    if "size" in a:
+        parts.append(f"size={a['size']}")
     if a.get("straight"):
         parts.append("straight")
     if a.get("keep"):

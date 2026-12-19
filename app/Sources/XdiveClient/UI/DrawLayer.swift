@@ -6,8 +6,32 @@ import SwiftUI
 /// is drawn.
 enum DrawMetrics {
     static let labelFont = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
-    static let textFont = NSFont.systemFont(ofSize: 15, weight: .semibold)
+    static let textFont = NSFont.systemFont(ofSize: CGFloat(DrawLimits.defaultTextSize), weight: .semibold)
     static let cardFont = NSFont.systemFont(ofSize: 12.5, weight: .regular)
+
+    /// Resolves `spec.font` + `spec.size` (`10...320pt`) to a real installed `NSFont`,
+    /// accepting quoted families (`"Comic Sans MS"`), PostScript names (`ComicSansMS`), or
+    /// hyphenated names (`Comic-Sans-MS`), falling back cleanly to the system semibold font.
+    static func resolveTextFont(for spec: DrawSpec) -> NSFont {
+        let ptSize = CGFloat(spec.size ?? DrawLimits.defaultTextSize)
+        if let raw = spec.font?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+            if let exact = NSFont(name: raw, size: ptSize) { return exact }
+            let spaced = raw.replacingOccurrences(of: "-", with: " ")
+            if spaced != raw, let exactSpaced = NSFont(name: spaced, size: ptSize) { return exactSpaced }
+            let fm = NSFontManager.shared
+            for candidate in [raw, spaced] {
+                if let fam = fm.font(withFamily: candidate, traits: [], weight: 5, size: ptSize) {
+                    return fam
+                }
+            }
+            let lower = spaced.lowercased()
+            if let match = fm.availableFontFamilies.first(where: { $0.lowercased() == lower }),
+               let fam = fm.font(withFamily: match, traits: [], weight: 5, size: ptSize) {
+                return fam
+            }
+        }
+        return NSFont.systemFont(ofSize: ptSize, weight: .semibold)
+    }
     static let badge: CGFloat = 26
     static let close: CGFloat = 18
     static let cardWidth: CGFloat = 260
@@ -95,7 +119,10 @@ enum DrawMetrics {
         let corner: CGPoint
         switch item.spec.shape {
         case .arrow, .line: corner = p.points.first ?? p.anchor
-        case .step, .label, .text: corner = CGPoint(x: p.anchor.x + 14, y: p.anchor.y - 14)
+        case .step, .label: corner = CGPoint(x: p.anchor.x + 14, y: p.anchor.y - 14)
+        case .text:
+            let s = textSize(item.spec.text ?? "", font: resolveTextFont(for: item.spec), width: 4000)
+            corner = CGPoint(x: p.anchor.x + s.width + 6, y: p.anchor.y - s.height / 2)
         default: corner = CGPoint(x: p.rect.maxX, y: p.rect.minY)
         }
         return CGRect(x: corner.x - close / 2, y: corner.y - close / 2, width: close, height: close)
@@ -235,7 +262,7 @@ enum DrawRenderer {
         case .label:
             pill(item.spec.text ?? "", icon: item.spec.icon, at: item.place.anchor, color: color, in: &c)
         case .text:
-            text(item.spec.text ?? "", at: item.place.anchor, color: color, in: &c)
+            text(item, in: &c)
         default:
             guard let full = item.path else { break }
             let path = k < 1 ? full.trimmedPath(from: 0, to: k) : full
@@ -302,12 +329,19 @@ enum DrawRenderer {
         c.draw(t, at: CGPoint(x: x, y: r.midY), anchor: .leading)
     }
 
-    static func text(_ s: String, at p: CGPoint, color: Color, in c: inout GraphicsContext) {
-        mark(at: CGPoint(x: p.x + DrawMetrics.mark / 2, y: p.y), disc: color, ink: .white, in: &c)
+    /// Raw direct typography on screen — ZERO bubble, ZERO background box, ZERO pill, ZERO "F" badge.
+    static func text(_ item: DrawItem, in c: inout GraphicsContext) {
+        let s = item.spec.text ?? ""
+        guard !s.isEmpty else { return }
+        let p = item.place.anchor
+        let nsFont = DrawMetrics.resolveTextFont(for: item.spec)
+        let ptSize = nsFont.pointSize
         var l = c
-        l.addFilter(.shadow(color: .black.opacity(0.55), radius: 2))
-        l.draw(l.resolve(Text(s).font(Font(DrawMetrics.textFont)).foregroundColor(color)),
-               at: CGPoint(x: p.x + DrawMetrics.markSpan, y: p.y), anchor: .leading)
+        let shadowRadius = min(8.0, max(2.0, ptSize * 0.04))
+        let shadowY = min(4.0, max(1.0, ptSize * 0.018))
+        l.addFilter(.shadow(color: .black.opacity(0.45), radius: shadowRadius, y: shadowY))
+        l.draw(l.resolve(Text(s).font(Font(nsFont)).foregroundColor(item.color)),
+               at: p, anchor: .leading)
     }
 
     /// The Freefall mark: a small disc with an "F", the same on every drawn word.

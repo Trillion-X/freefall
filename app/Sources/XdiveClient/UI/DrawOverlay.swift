@@ -215,8 +215,8 @@ enum DrawHitTest {
         case .label:
             return [DrawMetrics.labelRect(it.spec.text ?? "", icon: it.spec.icon, at: a)]
         case .text:
-            let s = DrawMetrics.textSize(it.spec.text ?? "", font: DrawMetrics.textFont)
-            return [CGRect(x: a.x, y: a.y - s.height / 2, width: s.width + DrawMetrics.markSpan, height: s.height)]
+            let s = DrawMetrics.textSize(it.spec.text ?? "", font: DrawMetrics.resolveTextFont(for: it.spec), width: 4000)
+            return [CGRect(x: a.x, y: a.y - s.height / 2, width: s.width, height: s.height)]
         default:
             if let l = it.spec.text, !l.isEmpty {
                 return [DrawMetrics.labelRect(l, icon: nil, at: DrawMetrics.labelAnchor(for: it, bounds: bounds))]
@@ -359,7 +359,28 @@ public final class DrawOverlayController {
 
     // MARK: clicks
 
-    /// Left click: dismiss. Right click: the menu. Cards handle their own clicks.
+    enum ClickAction: Equatable {
+        case dismiss(String)
+        case menu(String)
+        case ignore
+    }
+
+    /// Pure click routing policy for the drawing overlay:
+    /// - Left-clicking a drawing NEVER deletes it (avoids accidental dismissal).
+    /// - Only clicking the explicit close `×` button dismisses directly.
+    /// - Right-clicking (or Ctrl-clicking) opens the context menu ("Erase this drawing" / "Erase all").
+    static func clickAction(for hit: DrawHit, rightClick: Bool) -> ClickAction {
+        switch hit {
+        case .card(let id):
+            return rightClick ? .menu(id) : .ignore
+        case .close(let id):
+            return .dismiss(id)
+        case .shape(let id):
+            return rightClick ? .menu(id) : .ignore
+        }
+    }
+
+    /// Close button: dismiss. Right click: the menu. Left clicks on shapes never delete them.
     func handle(_ e: NSEvent, in panel: DrawPanel) -> Bool {
         guard e.type == .leftMouseDown || e.type == .rightMouseDown || (e.type == .leftMouseDown && e.modifierFlags.contains(.control)) else {
             return false
@@ -368,16 +389,15 @@ public final class DrawOverlayController {
         guard let hit = DrawHitTest.hit(p, items: store.items, cards: store.cardFrames, hover: store.hover, time: store.now,
                                         bounds: bounds(for:)) else { return false }
         let right = e.type == .rightMouseDown || e.modifierFlags.contains(.control)
-        switch hit {
-        case .card:
-            if right { menu(for: hit.id, event: e, in: panel); return true }
-            return false
-        case .close(let id):
+        switch Self.clickAction(for: hit, rightClick: right) {
+        case .dismiss(let id):
             store.dismiss(id: id)
             return true
-        case .shape(let id):
-            if right { menu(for: id, event: e, in: panel) } else { store.dismiss(id: id) }
+        case .menu(let id):
+            menu(for: id, event: e, in: panel)
             return true
+        case .ignore:
+            return false
         }
     }
 

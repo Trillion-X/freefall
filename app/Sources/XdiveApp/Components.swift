@@ -359,9 +359,9 @@ struct UnifiedRowSecondaryAction: View {
 }
 
 /// Canonical divider-free action row shared across Settings > Profiles and Onboarding:
-/// uniform 32×32 continuous rounded-square icon tile, crisp left title + optional plain status
-/// (`Ready` / `Not set up`), subtle rounded hover well (`Theme.Radius.button`), and uniform
-/// right-aligned control slot.
+/// uniform 34×34 continuous rounded-square icon tile (`SettingsSidebarIconTile` visual system),
+/// crisp left title + optional plain status (`Ready` / `Not set up`), subtle rounded hover well
+/// (`Theme.Radius.button`), and uniform right-aligned control slot.
 struct UnifiedActionRow<Icon: View, Trailing: View>: View {
     let title: String
     var status: String? = nil
@@ -370,24 +370,71 @@ struct UnifiedActionRow<Icon: View, Trailing: View>: View {
     var horizontalPadding: CGFloat = 10
     var verticalPadding: CGFloat = 6
     var hoverHighlight: Bool = false
+    private let wrapIconInTile: Bool
     @ViewBuilder let icon: () -> Icon
     @ViewBuilder let trailing: () -> Trailing
 
     @ViewState private var hovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    init(
+        title: String,
+        status: String? = nil,
+        statusActive: Bool = false,
+        selected: Bool = false,
+        horizontalPadding: CGFloat = 10,
+        verticalPadding: CGFloat = 6,
+        hoverHighlight: Bool = false,
+        wrapIconInTile: Bool = true,
+        @ViewBuilder icon: @escaping () -> Icon,
+        @ViewBuilder trailing: @escaping () -> Trailing
+    ) {
+        self.title = title
+        self.status = status
+        self.statusActive = statusActive
+        self.selected = selected
+        self.horizontalPadding = horizontalPadding
+        self.verticalPadding = verticalPadding
+        self.hoverHighlight = hoverHighlight
+        self.wrapIconInTile = wrapIconInTile
+        self.icon = icon
+        self.trailing = trailing
+    }
 
     var body: some View {
+        let isDark = colorScheme == .dark
+        let tileSize: CGFloat = 34
+        let tileShape = RoundedRectangle(cornerRadius: round(tileSize * 0.27), style: .continuous)
+
         HStack(spacing: Theme.Space.s12) {
-            icon()
-                .frame(width: 32, height: 32)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .fill(selected ? P.canopy : P.glassElevated)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .strokeBorder(selected ? Color.clear : P.glassBorder, lineWidth: 0.5)
-                )
-                .accessibilityHidden(true)
+            if wrapIconInTile {
+                icon()
+                    .frame(width: tileSize, height: tileSize)
+                    .background(
+                        tileShape
+                            .fill(selected
+                                ? P.canopy
+                                : (isDark ? Color.white.opacity(0.09) : Color.white))
+                            .shadow(
+                                color: Color.black.opacity(isDark ? 0.14 : 0.045),
+                                radius: 1.5,
+                                y: 0.75
+                            )
+                    )
+                    .overlay(
+                        tileShape
+                            .strokeBorder(
+                                selected
+                                    ? Color.clear
+                                    : (isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)),
+                                lineWidth: 0.5
+                            )
+                    )
+                    .accessibilityHidden(true)
+            } else {
+                icon()
+                    .accessibilityHidden(true)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -424,7 +471,7 @@ struct UnifiedActionRow<Icon: View, Trailing: View>: View {
     }
 }
 
-extension UnifiedActionRow where Icon == UnifiedRowSymbolIcon, Trailing == UnifiedRowSecondaryAction {
+extension UnifiedActionRow where Icon == SettingsSidebarIconTile, Trailing == UnifiedRowSecondaryAction {
     init(
         symbol: String,
         title: String,
@@ -436,21 +483,25 @@ extension UnifiedActionRow where Icon == UnifiedRowSymbolIcon, Trailing == Unifi
         actionAccessibilityLabel: String? = nil,
         action: @escaping () -> Void
     ) {
-        self.title = title
-        self.status = status
-        self.statusActive = statusActive
-        self.selected = false
-        self.horizontalPadding = horizontalPadding
-        self.verticalPadding = 8
-        self.icon = { UnifiedRowSymbolIcon(symbol: symbol, selected: false) }
-        self.trailing = {
-            UnifiedRowSecondaryAction(
-                title: actionTitle,
-                minWidth: actionMinWidth,
-                accessibilityLabelText: actionAccessibilityLabel,
-                action: action
-            )
-        }
+        self.init(
+            title: title,
+            status: status,
+            statusActive: statusActive,
+            selected: false,
+            horizontalPadding: horizontalPadding,
+            verticalPadding: 8,
+            hoverHighlight: false,
+            wrapIconInTile: false,
+            icon: { SettingsSidebarIconTile(symbol: symbol, selected: false, size: 34) },
+            trailing: {
+                UnifiedRowSecondaryAction(
+                    title: actionTitle,
+                    minWidth: actionMinWidth,
+                    accessibilityLabelText: actionAccessibilityLabel,
+                    action: action
+                )
+            }
+        )
     }
 }
 

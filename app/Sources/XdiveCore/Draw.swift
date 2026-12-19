@@ -56,10 +56,14 @@ public struct DrawSpec: Equatable, Sendable {
     /// The layer it is drawn in: `layer=PATH`, dotted and nested. Erase: `erase layer=PATH`
     /// clears that layer and every layer under it.
     public var layer: String?
+    /// Optional font family or PostScript name on `text` (e.g. `font="Comic Sans MS"` or `font=Comic-Sans-MS`).
+    public var font: String?
+    /// Optional font size in points on `text` (`10...320`, default `16`).
+    public var size: Int?
 
     public init(shape: DrawShape, nums: [Int] = [], element: Int? = nil, step: Int? = nil, text: String? = nil,
                 id: String? = nil, color: String? = nil, keep: Bool = false, icon: String? = nil, width: Int? = nil,
-                speed: Int? = nil, straight: Bool = false) {
+                speed: Int? = nil, straight: Bool = false, font: String? = nil, size: Int? = nil) {
         self.shape = shape
         self.nums = nums
         self.element = element
@@ -72,12 +76,15 @@ public struct DrawSpec: Equatable, Sendable {
         self.width = width
         self.speed = speed
         self.straight = straight
+        self.font = font
+        self.size = size
     }
 }
 
 public enum DrawLimits {
     public static let maxLabel = 120, maxText = 120, maxCard = 600, maxAnswer = 4000
     public static let maxStrokePoints = 48, maxInkMoves = 64, maxStep = 99, maxWidth = 24
+    public static let minTextSize = 10, maxTextSize = 320, defaultTextSize = 16, maxFontName = 64
     public static let minSpeed = 50, maxSpeed = 4000
     public static let speedPresets = ["slow": 300, "normal": 700, "fast": 1600]
     /// Drawings on screen at once (the oldest one not kept goes first) and kept ones.
@@ -120,8 +127,23 @@ public enum DrawParser {
             } else {
                 var j = i
                 while j < s.count, !" \t\n,\"'".contains(s[j]) { j += 1 }
-                out.append(String(s[i..<j]))
-                i = j
+                // Keep key="quoted value" (e.g. font="Comic Sans MS") as one option token.
+                if j > i, s[j - 1] == "=", j < s.count, (s[j] == "\"" || s[j] == "'") {
+                    let q = s[j]
+                    var k = j + 1
+                    var closed = false
+                    while k < s.count {
+                        if s[k] == "\\" { k += 2; continue }
+                        if s[k] == q { closed = true; break }
+                        k += 1
+                    }
+                    guard closed, k < s.count else { return nil }
+                    out.append(String(s[i...k]))
+                    i = k + 1
+                } else {
+                    out.append(String(s[i..<j]))
+                    i = j
+                }
             }
         }
     }
@@ -250,6 +272,18 @@ public enum DrawParser {
                     throw Failure.bad("speed must be slow, normal, fast or \(DrawLimits.minSpeed)-\(DrawLimits.maxSpeed)")
                 }
                 spec.speed = s
+            } else if key == "font" && eq && spec.shape == .text {
+                let rawFont = quoted(value) ? CommandParser.unquote(value) : value
+                let clean = rawFont.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !clean.isEmpty, clean.count <= DrawLimits.maxFontName, printable(clean) else {
+                    throw Failure.bad("bad font '\(value)': use 1-\(DrawLimits.maxFontName) printable chars like font=\"Comic Sans MS\"")
+                }
+                spec.font = clean
+            } else if key == "size" && eq && spec.shape == .text {
+                guard let sz = number(value), (DrawLimits.minTextSize...DrawLimits.maxTextSize).contains(sz) else {
+                    throw Failure.bad("size must be \(DrawLimits.minTextSize)-\(DrawLimits.maxTextSize)")
+                }
+                spec.size = sz
             } else {
                 throw Failure.bad("unknown \(verb) option '\(o)'")
             }

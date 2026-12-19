@@ -58,6 +58,14 @@ def test_every_shape_parses_to_a_canonical_line():
         'step 2 40 40 "Then this"': ("step", {"n": 2, "x": 40, "y": 40, "label": "Then this"}),
         'label 30 30 "Here" icon=star.fill': ("label", {"x": 30, "y": 30, "text": "Here", "icon": "star.fill"}),
         'text 10 10 "hi" blue': ("text", {"x": 10, "y": 10, "text": "hi", "color": "blue"}),
+        'text 10 10 "GOOD MORNING" font="Comic Sans MS" size=120 color=orange keep': (
+            "text",
+            {"x": 10, "y": 10, "text": "GOOD MORNING", "font": "Comic Sans MS", "size": 120, "color": "orange", "keep": True},
+        ),
+        'text 10 10 "Yo" font=Comic-Sans-MS size=320': (
+            "text",
+            {"x": 10, "y": 10, "text": "Yo", "font": "Comic-Sans-MS", "size": 320},
+        ),
         "pen 10 10 20 0 0 20 speed=fast width=3": (
             "pen",
             {"x": 10, "y": 10, "moves": [[20, 0], [0, 20]], "speed": 1600, "width": 3},
@@ -121,6 +129,11 @@ def test_lines_are_checked():
         ("pen 1 1 2 2 speed=9", "speed must be"),
         ("box 1 1 5 5 speed=fast", "unknown box option"),
         ('label 5 5 "open', "unterminated"),
+        ('text 10 10 "hi" size=9', "size must be 10-320"),
+        ('text 10 10 "hi" size=321', "size must be 10-320"),
+        ('text 10 10 "hi" font="open', "unterminated"),
+        ('box 1 1 5 5 font="Georgia"', "unknown box option"),
+        ("box 1 1 5 5 size=40", "unknown box option"),
         ("pen 1 1 " + "1 0 " * 65, "1-64 moves"),
         ("circle 64 48 200", "larger than the screenshot"),
     ]:
@@ -450,5 +463,39 @@ def test_bad_draw_events_are_refused(bad):
         async with client(target=None) as (ws, s):
             with pytest.raises(ValueError):
                 s.draw_event(bad)
+
+    asyncio.run(run())
+
+
+def test_direct_draw_only_fast_path_needs_no_planner_or_api_key(monkeypatch):
+    """Control-socket `act` batches containing draw (and optional say) lines emit
+    straight to the connected client without calling get_provider or get_decider."""
+    from xdive.server.session import draw_only
+
+    assert draw_only(['circle 40 30 15 color=yellow width=6', 'text 10 20 "Hi" font="Comic Sans MS" size=88', 'say "yo"']) is not None
+    assert draw_only(['say "only say"']) is None
+    assert draw_only(["click 10 10"]) is None
+
+    def boom(*_a, **_kw):
+        raise AssertionError("direct draw fast-path must not instantiate provider or decider")
+
+    monkeypatch.setattr("xdive.server.session.get_provider", boom)
+    monkeypatch.setattr("xdive.server.session.get_decider", boom)
+
+    async def run():
+        async with client(target=None) as (ws, s):
+            lines = [
+                "circle 40 30 15 color=yellow width=6",
+                'text 10 20 "GOOD MORNING" font="Comic Sans MS" size=96 color=orange keep',
+                'say "Good morning"',
+            ]
+            task = asyncio.create_task(s.call("act", lines=lines))
+            sent = await answer_all(ws, 2)
+            out = await task
+            assert sent == [
+                "circle 40 30 15 color=yellow width=6",
+                'text 10 20 "GOOD MORNING" color=orange font="Comic Sans MS" size=96 keep',
+            ]
+            assert out == [f"{line} (ok)" for line in lines]
 
     asyncio.run(run())
