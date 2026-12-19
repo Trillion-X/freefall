@@ -81,7 +81,7 @@ struct Keycap: View {
 struct ModeSegments: View {
     @Binding var mode: InputMode
     var driveAllowed: Bool
-    @State private var hovered: InputMode?
+    @ViewState private var hovered: InputMode?
 
     private let modes: [InputMode] = [.background, .guide, .drive]
 
@@ -162,17 +162,6 @@ extension InputMode {
     }
 }
 
-/// Tactile press scale (0.96, 140ms ease-out), respecting Reduce Motion.
-struct TactilePressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
-            .opacity(configuration.isPressed ? 0.86 : 1)
-            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
-    }
-}
-
 /// Compact glass icon-or-pill button with hover highlight, press scale, tooltip and a11y label.
 struct GlassActionButton: View {
     let icon: String
@@ -180,7 +169,7 @@ struct GlassActionButton: View {
     let tooltip: String
     var destructive = false
     let action: () -> Void
-    @State private var hovered = false
+    @ViewState private var hovered = false
 
     var body: some View {
         Button(action: action) {
@@ -256,106 +245,6 @@ struct SectionHeader: View {
     }
 }
 
-/// ONE canonical Liquid Glass surface primitive: tonal depth first, zero double borders.
-/// Quiet controls rely on clean tonal separation alone; elevated/selected controls add
-/// a whisper-soft top-only specular catchlight (fading to clear by 35% height) + contact shadow.
-/// Canonical Trillion `one-button-face` surface anatomy (`tools/ui/show/button/Button.tsx`):
-/// ONE identical 5-layer tactile structure shared by Primary, Secondary, and lifted cards —
-/// only the color tokens change (base fill, sheen, 1pt inset top highlight/bevel, 1pt outer edge, contact + drop shadow).
-/// Never turns white light-mode controls yellow/beige: light-mode Secondary stays pure crisp `#FFFFFF`
-/// with a subtle neutral-gray inset rim and outer edge.
-struct TactileButtonFace: View {
-    var primary: Bool = false
-    var pressed: Bool = false
-    var cornerRadius: CGFloat = Theme.Radius.button
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let isDark = colorScheme == .dark
-
-        let fillColor: Color = {
-            if primary {
-                return pressed ? P.canopyDeep : P.canopy
-            }
-            if isDark {
-                return pressed ? Color(white: 0.17) : Color(white: 0.21)
-            }
-            // Light mode secondary stays pure crisp white (never yellow/beige)
-            return pressed ? Color(white: 0.96) : Color.white
-        }()
-
-        let sheenTop: Color = primary ? P.buttonSheenTop : (isDark ? Color.white.opacity(0.06) : Color.white.opacity(0.0))
-        let sheenBottom: Color = primary ? P.buttonSheenBottom : (isDark ? Color.black.opacity(0.08) : Color.black.opacity(0.025))
-
-        // Identical 1pt inset top bevel anatomy as PrimaryButton, using crisp neutral-gray on pure white in light mode
-        let insetHighlight: Color = {
-            if primary {
-                return pressed ? P.buttonPressedHighlight : P.buttonHighlight
-            }
-            if isDark {
-                return pressed ? Color.white.opacity(0.10) : Color.white.opacity(0.24)
-            }
-            return pressed ? Color.black.opacity(0.04) : Color.black.opacity(0.09)
-        }()
-
-        let outerEdge: Color = {
-            if primary { return P.buttonEdge }
-            return isDark ? Color.black.opacity(0.45) : Color.black.opacity(0.14)
-        }()
-
-        let contactShadow: Color = primary ? P.buttonContact : (isDark ? Color.black.opacity(0.45) : Color.black.opacity(0.07))
-        let dropShadow: Color = primary ? P.buttonShadow : (isDark ? Color.black.opacity(0.30) : Color.black.opacity(0.06))
-
-        ZStack {
-            shape.fill(fillColor)
-                .shadow(color: contactShadow, radius: 0.5, y: 1)
-                .shadow(color: dropShadow, radius: 4, y: 3)
-            shape.fill(LinearGradient(colors: [sheenTop, sheenBottom], startPoint: .top, endPoint: .bottom))
-            shape.inset(by: 0.5).stroke(insetHighlight, lineWidth: 1)
-                .offset(y: 1)
-                .mask(shape)
-            shape.strokeBorder(outerEdge, lineWidth: 1)
-        }
-    }
-}
-
-struct GlassSurfaceBackground: View {
-    var elevated: Bool = false
-    var hovered: Bool = false
-    var cornerRadius: CGFloat = Theme.Radius.button
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        if elevated {
-            // Elevated glass controls & lifted selection cards share the exact canonical one-button-face Secondary anatomy
-            TactileButtonFace(primary: false, pressed: false, cornerRadius: cornerRadius)
-        } else {
-            shape.fill(hovered ? P.glassHover : P.glassWell)
-        }
-    }
-}
-
-/// Shared Trillion `screen-look` one-button-face (`tools/ui/show/button/Button.tsx`):
-/// continuous rounded rectangle (never a capsule), fill, top-to-bottom sheen, 1pt outer edge,
-/// 1pt inset top bevel (`offset(y: 1)`), and contact + soft drop shadow — identical for Primary & Secondary.
-extension View {
-    func glassControlFace(elevated: Bool = false, hovered: Bool = false, cornerRadius: CGFloat = Theme.Radius.button) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return self
-            .background(GlassSurfaceBackground(elevated: elevated, hovered: hovered, cornerRadius: cornerRadius))
-            .contentShape(shape)
-    }
-
-    func buttonFace(primary: Bool, pressed: Bool, cornerRadius: CGFloat = Theme.Radius.button) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return self
-            .background(TactileButtonFace(primary: primary, pressed: pressed, cornerRadius: cornerRadius))
-            .contentShape(shape)
-    }
-}
-
 /// Shared structural metrics for `PrimaryButton` and `SecondaryButton` so it is
 /// structurally impossible for Primary and Secondary buttons to ever diverge in height,
 /// horizontal padding, or tactile anatomy — only color tokens change.
@@ -392,13 +281,6 @@ struct SecondaryButton: ButtonStyle {
     static var horizontalPadding: CGFloat { TactileButtonStyle.horizontalPadding }
     func makeBody(configuration: Configuration) -> some View {
         TactileButtonStyle(primary: false).makeBody(configuration: configuration)
-    }
-}
-
-struct LinkButton: ButtonStyle {
-    var color: Color = P.ink2
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(T.callout).foregroundStyle(color).opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
@@ -478,7 +360,7 @@ struct UnifiedActionRow<Icon: View, Trailing: View>: View {
     @ViewBuilder let icon: () -> Icon
     @ViewBuilder let trailing: () -> Trailing
 
-    @State private var hovered = false
+    @ViewState private var hovered = false
 
     var body: some View {
         HStack(spacing: Theme.Space.s12) {

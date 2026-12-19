@@ -1,0 +1,1527 @@
+import AppKit
+import Combine
+import SwiftUI
+import XdiveCore
+
+// MARK: - Unified Tactile Surface Primitives (shared by Menu Bar & Floating Cursors)
+
+/// Canonical Trillion `one-button-face` surface anatomy (`tools/ui/show/button/Button.tsx`):
+/// ONE identical 5-layer tactile structure shared by Primary, Secondary, and lifted cards —
+/// only the color tokens change (base fill, sheen, 1pt inset top highlight/bevel, 1pt outer edge, contact + drop shadow).
+/// Never turns white light-mode controls yellow/beige: light-mode Secondary stays pure crisp `#FFFFFF`
+/// with a subtle neutral-gray inset rim and outer edge.
+public struct TactileButtonFace: View {
+    public var primary: Bool
+    public var pressed: Bool
+    public var cornerRadius: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(primary: Bool = false, pressed: Bool = false, cornerRadius: CGFloat = Theme.Radius.button) {
+        self.primary = primary
+        self.pressed = pressed
+        self.cornerRadius = cornerRadius
+    }
+
+    public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let isDark = colorScheme == .dark
+
+        let fillColor: Color = {
+            if primary {
+                return pressed ? Theme.Palette.canopyDeep : Theme.Palette.canopy
+            }
+            if isDark {
+                return pressed ? Color(white: 0.17) : Color(white: 0.21)
+            }
+            // Light mode secondary stays pure crisp white (never yellow/beige)
+            return pressed ? Color(white: 0.96) : Color.white
+        }()
+
+        let sheenTop: Color = primary ? Theme.Palette.buttonSheenTop : (isDark ? Color.white.opacity(0.06) : Color.white.opacity(0.0))
+        let sheenBottom: Color = primary ? Theme.Palette.buttonSheenBottom : (isDark ? Color.black.opacity(0.08) : Color.black.opacity(0.025))
+
+        // Identical 1pt inset top bevel anatomy as PrimaryButton, using crisp neutral-gray on pure white in light mode
+        let insetHighlight: Color = {
+            if primary {
+                return pressed ? Theme.Palette.buttonPressedHighlight : Theme.Palette.buttonHighlight
+            }
+            if isDark {
+                return pressed ? Color.white.opacity(0.10) : Color.white.opacity(0.24)
+            }
+            return pressed ? Color.black.opacity(0.04) : Color.black.opacity(0.09)
+        }()
+
+        let outerEdge: Color = {
+            if primary { return Theme.Palette.buttonEdge }
+            return isDark ? Color.black.opacity(0.45) : Color.black.opacity(0.14)
+        }()
+
+        let contactShadow: Color = primary ? Theme.Palette.buttonContact : (isDark ? Color.black.opacity(0.45) : Color.black.opacity(0.07))
+        let dropShadow: Color = primary ? Theme.Palette.buttonShadow : (isDark ? Color.black.opacity(0.30) : Color.black.opacity(0.06))
+
+        ZStack {
+            shape.fill(fillColor)
+                .shadow(color: contactShadow, radius: 0.5, y: 1)
+                .shadow(color: dropShadow, radius: 4, y: 3)
+            shape.fill(LinearGradient(colors: [sheenTop, sheenBottom], startPoint: .top, endPoint: .bottom))
+            shape.inset(by: 0.5).stroke(insetHighlight, lineWidth: 1)
+                .offset(y: 1)
+                .mask(shape)
+            shape.strokeBorder(outerEdge, lineWidth: 1)
+        }
+    }
+}
+
+public struct GlassSurfaceBackground: View {
+    public var elevated: Bool
+    public var hovered: Bool
+    public var cornerRadius: CGFloat
+
+    public init(elevated: Bool = false, hovered: Bool = false, cornerRadius: CGFloat = Theme.Radius.button) {
+        self.elevated = elevated
+        self.hovered = hovered
+        self.cornerRadius = cornerRadius
+    }
+
+    public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if elevated {
+            TactileButtonFace(primary: false, pressed: false, cornerRadius: cornerRadius)
+        } else {
+            shape.fill(hovered ? Theme.Palette.glassHover : Theme.Palette.glassWell)
+        }
+    }
+}
+
+/// Tactile press scale (0.96, 140ms ease-out), respecting Reduce Motion.
+public struct TactilePressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.86 : 1)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+    }
+}
+
+public struct LinkButton: ButtonStyle {
+    public var color: Color
+
+    public init(color: Color = Theme.Palette.ink2) {
+        self.color = color
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.Typography.callout)
+            .foregroundStyle(color)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+public extension View {
+    func glassControlFace(
+        elevated: Bool = false,
+        hovered: Bool = false,
+        cornerRadius: CGFloat = Theme.Radius.button
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return self
+            .background(GlassSurfaceBackground(elevated: elevated, hovered: hovered, cornerRadius: cornerRadius))
+            .contentShape(shape)
+    }
+
+    func buttonFace(
+        primary: Bool,
+        pressed: Bool,
+        cornerRadius: CGFloat = Theme.Radius.button
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return self
+            .background(TactileButtonFace(primary: primary, pressed: pressed, cornerRadius: cornerRadius))
+            .contentShape(shape)
+    }
+}
+
+// MARK: - Active Actors Filtering & Ranking (Single Source of Truth)
+
+/// Filters and caps the actor list so both the menu-bar popover and floating on-screen
+/// actor cursors only show live active agents (never dead historical session transcripts).
+public enum ActiveActors {
+    /// Maximum visual chips shown in a single horizontal strip.
+    public static let maxVisible = 6
+
+    public struct Strip: Equatable {
+        public let visible: [ActorSeen]
+        public let overflowCount: Int
+
+        public init(visible: [ActorSeen], overflowCount: Int) {
+            self.visible = visible
+            self.overflowCount = overflowCount
+        }
+    }
+
+    /// True when an agent is actively connected to the live xdive call (`present` / MCP / socket)
+    /// rather than merely discovered passively on disk.
+    public static func isOnCall(_ actor: ActorSeen, connectedNames: Set<String> = []) -> Bool {
+        if let explicit = actor.on_call {
+            return explicit || actor.speaking
+        }
+        if actor.speaking || actor.id.hasPrefix("present:") {
+            return true
+        }
+        return connectedNames.contains(actor.name)
+    }
+
+    /// True when a row looks like a cold historical transcript dump scraped from disk
+    /// (not speaking, not on the call, no voice seat, not currently connected to the brain).
+    public static func isHistoricalTranscript(_ actor: ActorSeen, connectedNames: Set<String>) -> Bool {
+        if actor.speaking { return false }
+        if actor.on_call == true { return false }
+        if let voice = actor.voice, !voice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+        if connectedNames.contains(actor.name) { return false }
+        if actor.id.hasPrefix("actor:") { return true }
+        return hasGenericSessionPattern(actor.name)
+    }
+
+    /// Generic "<Harness> in <folder>" naming used for unnamed disk session files.
+    private static func hasGenericSessionPattern(_ name: String) -> Bool {
+        guard let range = name.range(of: " in ") else { return false }
+        let prefix = name[..<range.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        let suffix = name[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        return !prefix.isEmpty && !suffix.isEmpty
+    }
+
+    /// Compact chip label: preserves named seats ("Ada"), condenses generic
+    /// "<Harness> in <project>" names to "<project>", and trims session suffixes
+    /// like "Claude Code · ai-command-center" or "Antigravity · 7540c7ed" to the
+    /// concise actor name ("Claude Code", "Antigravity").
+    public static func shortName(for name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let range = trimmed.range(of: " in ") {
+            let folder = trimmed[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !folder.isEmpty { return folder }
+        }
+        if let range = trimmed.range(of: " · ") {
+            let prefix = trimmed[..<range.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !prefix.isEmpty { return prefix }
+        }
+        return trimmed
+    }
+
+    /// Lowercased bare provider / harness names that duplicate the overlapping provider logo
+    /// and are omitted from compact chips until the actor has a real/custom name.
+    private static let bareProviderLabels: Set<String> = [
+        "claude", "claude code", "claude-code", "anthropic",
+        "antigravity", "agy",
+        "codex", "openai", "chatgpt", "chatgpt plan", "gpt",
+        "gemini", "google", "google gemini", "google-gemini",
+        "t3", "t3 code", "t3-code", "t3code",
+        "opencode", "open-code",
+        "hermes",
+        "cursor", "cursor-agent",
+        "windsurf", "codeium",
+        "pi", "pi-agent",
+        "aider",
+        "goose",
+        "zed", "zed-acp", "zed (acp)",
+        "ollama",
+        "mlx", "mlx-local", "mlx local", "apple-mlx",
+        "openrouter", "open-router",
+        "deepseek",
+        "groq",
+        "local", "lm studio", "lm-studio", "lmstudio", "on-device",
+    ]
+
+    /// True when `name` is just a bare provider/harness identifier with no custom actor name.
+    public static func isBareProviderName(_ name: String) -> Bool {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return !cleaned.isEmpty && bareProviderLabels.contains(cleaned)
+    }
+
+    /// Optional text label shown beside `[Avatar]⫘[Logo]` inside an `ActorChip`.
+    public static func chipLabel(for actor: ActorSeen) -> String? {
+        let short = shortName(for: actor.name)
+        guard !short.isEmpty else { return nil }
+
+        guard let slug = provider(for: actor),
+              let brand = ProviderBrand.resolve(slug),
+              brand != .custom,
+              brand.assetName != nil else {
+            return short
+        }
+
+        if isBareProviderName(short) {
+            return nil
+        }
+
+        let trimmed = actor.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let range = trimmed.range(of: " in ") {
+            let prefix = String(trimmed[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if isBareProviderName(prefix) {
+                return nil
+            }
+        }
+
+        return short
+    }
+
+    /// Resolves the avatar status ring state for an actor.
+    public static func status(for actor: ActorSeen, needsAttention: Bool = false) -> ActorAvatarStatus {
+        if actor.speaking { return .speaking }
+        if needsAttention { return .needsYou }
+        if let explicitOnCall = actor.on_call {
+            return explicitOnCall ? .working : .idle
+        }
+        if let work = actor.working_on, !work.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .working
+        }
+        return .idle
+    }
+
+    /// Unmistakable call status copy for the selected agent detail strip.
+    public static func callStatusLabel(for actor: ActorSeen, connectedNames: Set<String> = []) -> String {
+        isOnCall(actor, connectedNames: connectedNames) ? "On the call" : "Not on call yet"
+    }
+
+    /// Resolves the provider/harness slug for an actor (explicit `actor.provider`,
+    /// else inferred from `actor.id` or `actor.name`).
+    public static func provider(for actor: ActorSeen, fallback: String? = nil) -> String? {
+        if let brand = ProviderBrand.infer(actorId: actor.id, actorName: actor.name, explicitProvider: actor.provider) {
+            return brand.rawValue
+        }
+        if let fallback, let brand = ProviderBrand.resolve(fallback) {
+            return brand.rawValue
+        }
+        return nil
+    }
+
+    /// Returns at most `limit` live active actors: speaking first, then agents ON the call,
+    /// then active disk work, deduplicated by id and display name so the strip stays calm and single-line.
+    public static func strip(
+        from actors: [ActorSeen],
+        connectedNames: Set<String> = [],
+        limit: Int = maxVisible
+    ) -> Strip {
+        let live = actors.filter { !isHistoricalTranscript($0, connectedNames: connectedNames) }
+        guard !live.isEmpty, limit > 0 else { return Strip(visible: [], overflowCount: 0) }
+
+        let ranked = live.enumerated().sorted { lhs, rhs in
+            let lp = priority(lhs.element, connectedNames: connectedNames)
+            let rp = priority(rhs.element, connectedNames: connectedNames)
+            return lp != rp ? lp < rp : lhs.offset < rhs.offset
+        }.map(\.element)
+
+        var seenIDs = Set<String>()
+        var seenNames = Set<String>()
+        var unique: [ActorSeen] = []
+        for actor in ranked {
+            guard seenIDs.insert(actor.id).inserted else { continue }
+            let key = shortName(for: actor.name).lowercased()
+            if !actor.speaking && !seenNames.insert(key).inserted { continue }
+            seenNames.insert(key)
+            unique.append(actor)
+        }
+
+        let capped = Array(unique.prefix(limit))
+        return Strip(visible: capped, overflowCount: max(0, unique.count - capped.count))
+    }
+
+    private static func priority(_ actor: ActorSeen, connectedNames: Set<String>) -> Int {
+        if actor.speaking { return 0 }
+        if isOnCall(actor, connectedNames: connectedNames) { return 1 }
+        if let work = actor.working_on, !work.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return 2 }
+        return 3
+    }
+}
+
+// MARK: - Shared Open-In Popover (Menu Bar + Floating Cursor)
+
+/// Reusable scrollable popover listing ONLY harnesses actually installed on this Mac,
+/// each with its official `ProviderLogoView` and the actor's live host harness pinned first.
+/// Shared 1:1 by both Menu Bar `TeammatesView` and floating on-screen actor cursors/avatars.
+public struct AgentOpenInPopover: View {
+    public let actorName: String
+    public let harnesses: [InstalledHarnessItem]
+    public var loading: Bool
+    public var staticRender: Bool
+    public let onSelect: (InstalledHarnessItem) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.livingAvatarStatic) private var avatarStatic
+
+    public init(
+        actorName: String,
+        harnesses: [InstalledHarnessItem],
+        loading: Bool = false,
+        staticRender: Bool = false,
+        onSelect: @escaping (InstalledHarnessItem) -> Void
+    ) {
+        self.actorName = actorName
+        self.harnesses = harnesses
+        self.loading = loading
+        self.staticRender = staticRender
+        self.onSelect = onSelect
+    }
+
+    private var surfaceFill: Color {
+        colorScheme == .dark ? Color(red: 0.10, green: 0.10, blue: 0.11) : Color.white
+    }
+
+    @ViewBuilder
+    private var harnessList: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(harnesses) { item in
+                HarnessPickerRow(item: item) {
+                    onSelect(item)
+                }
+            }
+        }
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Open \(ActiveActors.shortName(for: actorName)) in")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.Palette.ink2)
+                .padding(.horizontal, 8)
+                .padding(.top, 2)
+
+            if loading && harnesses.isEmpty {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Checking installed apps…")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.ink3)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            } else if harnesses.isEmpty {
+                Text("No installed harnesses found")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.ink3)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+            } else if staticRender || avatarStatic {
+                // ImageRenderer skips AppKit-backed NSScrollView; render the exact capped viewport directly for PNG proof.
+                harnessList
+                    .frame(maxHeight: 220, alignment: .top)
+                    .clipped()
+            } else {
+                ScrollView(.vertical, showsIndicators: true) {
+                    harnessList
+                }
+                .frame(maxHeight: 220)
+            }
+        }
+        .padding(8)
+        .frame(width: 220)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .fill(surfaceFill)
+        )
+    }
+}
+
+private struct HarnessPickerRow: View {
+    let item: InstalledHarnessItem
+    let action: () -> Void
+    @ViewState private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                ProviderLogoView(provider: item.provider, size: 15)
+                    .frame(width: 16, height: 16)
+                Text(item.name)
+                    .font(.system(size: 12, weight: item.is_host ? .semibold : .medium))
+                    .foregroundStyle(Theme.Palette.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                if item.is_host {
+                    Text("Live")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(Theme.Palette.landed)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(Theme.Palette.landedSoft)
+                        )
+                } else if item.launch_kind == "terminal" {
+                    Text("CLI")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(Theme.Palette.ink3)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                    .fill(hovered ? Theme.Palette.glassHover : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+        }
+        .buttonStyle(TactilePressStyle())
+        .onHover { hovered = $0 }
+        .accessibilityLabel("Open in \(item.name)")
+    }
+}
+
+// MARK: - Shared Actor Detail Strip (Menu Bar + Floating Cursor)
+
+/// Reusable compact detail strip for a selected agent, shared by BOTH the Menu Bar
+/// and Floating On-Screen Actor Cursors/Avatars:
+/// - Unmistakable **`On the call`** (emerald dot + `Leave`) vs **`Not on call yet`** (muted dot + 1-click `Invite`)
+/// - **`Open in ⌄`** button presenting the scrollable `AgentOpenInPopover` (`Button` + `.popover`, never `Menu`)
+/// - Collapsible **`Message`** toggle revealing a single-line inline composer (`actor_steer`) with zero clutter when collapsed
+/// - Pure `#FFFFFF` white light mode with unified `TactileButtonFace` controls and zero colored borders/checkmarks
+public struct FocusedActorDetailStrip: View {
+    public let actor: ActorSeen
+    public var connectedNames: Set<String>
+    public var installedHarnesses: [InstalledHarnessItem]
+    public var loadingHarnesses: Bool
+    public var inviteCopied: Bool
+    @Binding public var openInPresented: Bool
+    @Binding public var messageExpanded: Bool
+    public var showActorNameInRow: Bool
+    public var embeddedInCard: Bool
+    public var initialMessageDraft: String
+    public var onLoadHarnesses: (() -> Void)?
+    public var onOpenIn: ((ActorSeen, InstalledHarnessItem) -> Void)?
+    public var onSendMessage: ((ActorSeen, String) async -> Bool)?
+    public var onDidSendMessage: (() -> Void)?
+    public var onInvite: ((ActorSeen) -> Void)?
+    public var onLeave: ((ActorSeen) -> Void)?
+    public var onRename: ((ActorSeen) -> Void)?
+
+    @ViewState private var messageDraft: String
+    @ViewState private var sending: Bool = false
+    @ViewState private var sentNotice: Bool = false
+    @ViewState private var openInHovered: Bool = false
+    @ViewState private var msgHovered: Bool = false
+    @ViewState private var callActionHovered: Bool = false
+    @FocusState private var composerFocused: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.livingAvatarStatic) private var avatarStatic
+
+    public init(
+        actor: ActorSeen,
+        connectedNames: Set<String> = [],
+        installedHarnesses: [InstalledHarnessItem] = [],
+        loadingHarnesses: Bool = false,
+        inviteCopied: Bool = false,
+        openInPresented: Binding<Bool>,
+        messageExpanded: Binding<Bool>,
+        showActorNameInRow: Bool = true,
+        embeddedInCard: Bool = false,
+        initialMessageDraft: String = "",
+        onLoadHarnesses: (() -> Void)? = nil,
+        onOpenIn: ((ActorSeen, InstalledHarnessItem) -> Void)? = nil,
+        onSendMessage: ((ActorSeen, String) async -> Bool)? = nil,
+        onDidSendMessage: (() -> Void)? = nil,
+        onInvite: ((ActorSeen) -> Void)? = nil,
+        onLeave: ((ActorSeen) -> Void)? = nil,
+        onRename: ((ActorSeen) -> Void)? = nil
+    ) {
+        self.actor = actor
+        self.connectedNames = connectedNames
+        self.installedHarnesses = installedHarnesses
+        self.loadingHarnesses = loadingHarnesses
+        self.inviteCopied = inviteCopied
+        self._openInPresented = openInPresented
+        self._messageExpanded = messageExpanded
+        self.showActorNameInRow = showActorNameInRow
+        self.embeddedInCard = embeddedInCard
+        self.initialMessageDraft = initialMessageDraft
+        self.onLoadHarnesses = onLoadHarnesses
+        self.onOpenIn = onOpenIn
+        self.onSendMessage = onSendMessage
+        self.onDidSendMessage = onDidSendMessage
+        self.onInvite = onInvite
+        self.onLeave = onLeave
+        self.onRename = onRename
+        self._messageDraft = ViewState(initialValue: initialMessageDraft)
+    }
+
+    private var onCall: Bool {
+        ActiveActors.isOnCall(actor, connectedNames: connectedNames)
+    }
+
+    private var shortName: String {
+        ActiveActors.shortName(for: actor.name)
+    }
+
+    private var inputFieldFill: Color {
+        colorScheme == .dark ? Color.white.opacity(0.07) : Color.black.opacity(0.04)
+    }
+
+    private var stripWellFill: Color {
+        colorScheme == .dark ? Color.white.opacity(0.055) : Color.black.opacity(0.032)
+    }
+
+    private func submitMessage() {
+        let trimmed = messageDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !sending, let onSendMessage else { return }
+        sending = true
+        let target = actor
+        Task { @MainActor in
+            let ok = await onSendMessage(target, trimmed)
+            sending = false
+            if ok {
+                messageDraft = ""
+                sentNotice = true
+                try? await Task.sleep(for: .milliseconds(900))
+                sentNotice = false
+                withAnimation(Theme.Motion.snappy) {
+                    messageExpanded = false
+                }
+                onDidSendMessage?()
+            }
+        }
+    }
+
+    public var body: some View {
+        let content = VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(onCall ? Theme.Palette.landed : Theme.Palette.ink3.opacity(0.65))
+                    .frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        if showActorNameInRow {
+                            Text(shortName)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Theme.Palette.ink)
+                                .lineLimit(1)
+                            Text("·")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(Theme.Palette.ink3)
+                        }
+                        Text(ActiveActors.callStatusLabel(for: actor, connectedNames: connectedNames))
+                            .font(.system(size: 10.5, weight: onCall ? .semibold : .medium))
+                            .foregroundStyle(onCall ? Theme.Palette.landed : Theme.Palette.ink3)
+                            .lineLimit(1)
+                    }
+                    if showActorNameInRow,
+                       let work = actor.working_on?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !work.isEmpty {
+                        Text(work)
+                            .font(.system(size: 10, weight: .regular))
+                            .foregroundStyle(Theme.Palette.ink2)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+                .layoutPriority(0)
+
+                Spacer(minLength: 6)
+
+                HStack(spacing: 4) {
+                    if onOpenIn != nil {
+                        Button {
+                            onLoadHarnesses?()
+                            openInPresented.toggle()
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text("Open in")
+                                    .font(.system(size: 11, weight: .medium))
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 8, weight: .semibold))
+                            }
+                            .foregroundStyle(openInPresented || openInHovered ? Theme.Palette.ink : Theme.Palette.ink2)
+                            .padding(.horizontal, 7)
+                            .frame(height: 24)
+                            .buttonFace(primary: false, pressed: openInPresented, cornerRadius: Theme.Radius.chip)
+                        }
+                        .buttonStyle(TactilePressStyle())
+                        .onHover { openInHovered = $0 }
+                        .popover(isPresented: $openInPresented, arrowEdge: .bottom) {
+                            AgentOpenInPopover(
+                                actorName: actor.name,
+                                harnesses: installedHarnesses,
+                                loading: loadingHarnesses
+                            ) { chosen in
+                                openInPresented = false
+                                onOpenIn?(actor, chosen)
+                            }
+                        }
+                        .help("Open \(shortName) in an installed app or terminal")
+                        .accessibilityLabel("Open \(shortName) in")
+                    }
+
+                    if onSendMessage != nil {
+                        Button {
+                            withAnimation(Theme.Motion.snappy) {
+                                messageExpanded.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "bubble.left")
+                                    .font(.system(size: 10, weight: .semibold))
+                                if embeddedInCard {
+                                    Text(sentNotice ? "Sent" : "Message")
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                            }
+                            .foregroundStyle(messageExpanded || msgHovered ? Theme.Palette.ink : Theme.Palette.ink2)
+                            .padding(.horizontal, embeddedInCard ? 7 : 0)
+                            .frame(minWidth: 26, minHeight: 24)
+                            .frame(height: 24)
+                            .buttonFace(primary: false, pressed: messageExpanded, cornerRadius: Theme.Radius.chip)
+                        }
+                        .buttonStyle(TactilePressStyle())
+                        .onHover { msgHovered = $0 }
+                        .help("Message \(shortName)")
+                        .accessibilityLabel("Message \(shortName)")
+                    }
+
+                    if onCall {
+                        if let onLeave {
+                            Button {
+                                onLeave(actor)
+                            } label: {
+                                Text("Leave")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(callActionHovered ? Theme.Palette.cutaway : Theme.Palette.ink2)
+                                    .padding(.horizontal, 7)
+                                    .frame(height: 24)
+                                    .buttonFace(primary: false, pressed: false, cornerRadius: Theme.Radius.chip)
+                            }
+                            .buttonStyle(TactilePressStyle())
+                            .onHover { callActionHovered = $0 }
+                            .help("Disconnect \(shortName) from this live call")
+                            .accessibilityLabel("Leave call for \(shortName)")
+                        } else if let onRename {
+                            Button("Rename") { onRename(actor) }
+                                .buttonStyle(LinkButton(color: Theme.Palette.ink2))
+                                .help("Rename \(actor.name)")
+                        }
+                    } else if let onInvite {
+                        Button {
+                            onInvite(actor)
+                        } label: {
+                            Text(inviteCopied ? "Copied invite" : "Invite")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Theme.Palette.ink)
+                                .padding(.horizontal, 8)
+                                .frame(height: 24)
+                                .buttonFace(primary: false, pressed: false, cornerRadius: Theme.Radius.chip)
+                        }
+                        .buttonStyle(TactilePressStyle())
+                        .help("Copy 1-line call invite and attach installed harnesses")
+                        .accessibilityLabel(inviteCopied ? "Copied invite" : "Invite \(shortName) to call")
+                    }
+                }
+                .fixedSize()
+                .layoutPriority(1)
+            }
+
+            if messageExpanded, onSendMessage != nil {
+                HStack(spacing: 6) {
+                    Group {
+                        if avatarStatic {
+                            let display = messageDraft.isEmpty ? "Message \(shortName)…" : messageDraft
+                            Text(display)
+                                .font(.system(size: 12))
+                                .foregroundStyle(messageDraft.isEmpty ? Theme.Palette.ink3 : Theme.Palette.ink)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            TextField("Message \(shortName)…", text: $messageDraft)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.Palette.ink)
+                                .focused($composerFocused)
+                                .onSubmit(submitMessage)
+                                .disabled(sending)
+                        }
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 28)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                            .fill(inputFieldFill)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                            .strokeBorder(Theme.Palette.glassBorder, lineWidth: 0.5)
+                    )
+
+                    Button(action: submitMessage) {
+                        Text(sending ? "…" : (sentNotice ? "Sent" : "Send"))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(Theme.Palette.ink)
+                            .padding(.horizontal, 10)
+                            .frame(height: 28)
+                            .buttonFace(primary: false, pressed: false, cornerRadius: Theme.Radius.chip)
+                    }
+                    .buttonStyle(TactilePressStyle())
+                    .disabled(sending || messageDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel("Send message to \(shortName)")
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+                .onAppear {
+                    DispatchQueue.main.async {
+                        composerFocused = true
+                    }
+                }
+            }
+        }
+
+        Group {
+            if embeddedInCard {
+                content
+            } else {
+                content
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                            .fill(stripWellFill)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                            .strokeBorder(Theme.Palette.glassBorder, lineWidth: 0.5)
+                    )
+            }
+        }
+        .transition(.opacity.combined(with: .move(edge: .top)))
+    }
+}
+
+// MARK: - Floating On-Screen Actor Quick Action Card (wraps FocusedActorDetailStrip)
+
+/// Floating quick-action card anchored directly next to an on-screen actor cursor/avatar pill.
+/// Pure `#FFFFFF` white in Light mode, obsidian dark in Dark mode, zero yellow/beige, zero colored borders,
+/// embedding the exact shared `FocusedActorDetailStrip` so Menu Bar and Floating Cursors stay 100% unified.
+public struct ActorQuickActionCard: View {
+    public static let fixedWidth: CGFloat = 372
+
+    public let actor: ActorSeen
+    public var connectedNames: Set<String>
+    public var installedHarnesses: [InstalledHarnessItem]
+    public var loadingHarnesses: Bool
+    public var inviteCopied: Bool
+    @Binding public var openInPresented: Bool
+    @Binding public var messageExpanded: Bool
+    public var speechLevel: Double
+    public var initialMessageDraft: String
+    public var onLoadHarnesses: (() -> Void)?
+    public var onOpenIn: ((ActorSeen, InstalledHarnessItem) -> Void)?
+    public var onSendMessage: ((ActorSeen, String) async -> Bool)?
+    public var onDidSendMessage: (() -> Void)?
+    public var onInvite: ((ActorSeen) -> Void)?
+    public var onLeave: ((ActorSeen) -> Void)?
+    public var onRename: ((ActorSeen) -> Void)?
+    public var onDismiss: (() -> Void)?
+
+    @ViewState private var closeHovered: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    public init(
+        actor: ActorSeen,
+        connectedNames: Set<String> = [],
+        installedHarnesses: [InstalledHarnessItem] = [],
+        loadingHarnesses: Bool = false,
+        inviteCopied: Bool = false,
+        openInPresented: Binding<Bool>,
+        messageExpanded: Binding<Bool>,
+        speechLevel: Double = 0,
+        initialMessageDraft: String = "",
+        onLoadHarnesses: (() -> Void)? = nil,
+        onOpenIn: ((ActorSeen, InstalledHarnessItem) -> Void)? = nil,
+        onSendMessage: ((ActorSeen, String) async -> Bool)? = nil,
+        onDidSendMessage: (() -> Void)? = nil,
+        onInvite: ((ActorSeen) -> Void)? = nil,
+        onLeave: ((ActorSeen) -> Void)? = nil,
+        onRename: ((ActorSeen) -> Void)? = nil,
+        onDismiss: (() -> Void)? = nil
+    ) {
+        self.actor = actor
+        self.connectedNames = connectedNames
+        self.installedHarnesses = installedHarnesses
+        self.loadingHarnesses = loadingHarnesses
+        self.inviteCopied = inviteCopied
+        self._openInPresented = openInPresented
+        self._messageExpanded = messageExpanded
+        self.speechLevel = speechLevel
+        self.initialMessageDraft = initialMessageDraft
+        self.onLoadHarnesses = onLoadHarnesses
+        self.onOpenIn = onOpenIn
+        self.onSendMessage = onSendMessage
+        self.onDidSendMessage = onDidSendMessage
+        self.onInvite = onInvite
+        self.onLeave = onLeave
+        self.onRename = onRename
+        self.onDismiss = onDismiss
+    }
+
+    private var shortName: String { ActiveActors.shortName(for: actor.name) }
+    private var resolvedProvider: String? { ActiveActors.provider(for: actor) }
+    private var actorStatus: ActorAvatarStatus { ActiveActors.status(for: actor) }
+
+    private var cardFill: Color {
+        colorScheme == .dark ? Color(red: 0.09, green: 0.09, blue: 0.10) : Color.white
+    }
+
+    private var cardBorder: Color {
+        colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.11)
+    }
+
+    public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        VStack(alignment: .leading, spacing: 10) {
+            // Compact actor identity header
+            HStack(spacing: 9) {
+                ActorIdentityStack(
+                    actorId: shortName,
+                    size: 24,
+                    status: actorStatus,
+                    speechLevel: speechLevel,
+                    provider: resolvedProvider
+                )
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(shortName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.Palette.ink)
+                        .lineLimit(1)
+                    if let work = actor.working_on?.trimmingCharacters(in: .whitespacesAndNewlines), !work.isEmpty {
+                        Text(work)
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(Theme.Palette.ink2)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+
+                Spacer(minLength: 6)
+
+                if let onDismiss {
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(closeHovered ? Theme.Palette.ink : Theme.Palette.ink3)
+                            .frame(width: 22, height: 22)
+                            .background(
+                                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                                    .fill(closeHovered ? Theme.Palette.glassHover : Color.clear)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+                    }
+                    .buttonStyle(TactilePressStyle())
+                    .onHover { closeHovered = $0 }
+                    .help("Close (Esc)")
+                    .accessibilityLabel("Close \(shortName) actions")
+                }
+            }
+
+            // Shared single-source-of-truth action strip (On the call / Open in ⌄ / Message / Leave or Invite)
+            FocusedActorDetailStrip(
+                actor: actor,
+                connectedNames: connectedNames,
+                installedHarnesses: installedHarnesses,
+                loadingHarnesses: loadingHarnesses,
+                inviteCopied: inviteCopied,
+                openInPresented: $openInPresented,
+                messageExpanded: $messageExpanded,
+                showActorNameInRow: false,
+                embeddedInCard: true,
+                initialMessageDraft: initialMessageDraft,
+                onLoadHarnesses: onLoadHarnesses,
+                onOpenIn: onOpenIn,
+                onSendMessage: onSendMessage,
+                onDidSendMessage: onDidSendMessage,
+                onInvite: onInvite,
+                onLeave: onLeave,
+                onRename: onRename
+            )
+        }
+        .padding(12)
+        .frame(width: Self.fixedWidth, alignment: .leading)
+        .background {
+            ZStack(alignment: .top) {
+                shape.fill(cardFill)
+                LinearGradient(
+                    colors: [
+                        Color.clear,
+                        (colorScheme == .dark ? Color.white.opacity(0.16) : Color.white.opacity(0.9)),
+                        Color.clear,
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(height: 0.75)
+                .padding(.horizontal, 14)
+                .allowsHitTesting(false)
+            }
+            .clipShape(shape)
+        }
+        .overlay(shape.strokeBorder(cardBorder, lineWidth: 0.5))
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.14), radius: 18, y: 8)
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.24 : 0.06), radius: 3, y: 1)
+    }
+}
+
+// MARK: - Action Handlers, Observable State & Floating Panel Controller
+
+/// Clean callback bridge from `OverlayController` floating actor cursors/avatars to `AppState` (or tests).
+public struct FloatingActorActionHandlers {
+    public var onLoadHarnesses: ((ActorSeen) async -> [InstalledHarnessItem])?
+    public var onOpenIn: ((ActorSeen, InstalledHarnessItem) -> Void)?
+    public var onSendMessage: ((ActorSeen, String) async -> Bool)?
+    public var onInvite: ((ActorSeen) -> Void)?
+    public var onLeave: ((ActorSeen) -> Void)?
+    public var onRename: ((ActorSeen) -> Void)?
+
+    public init(
+        onLoadHarnesses: ((ActorSeen) async -> [InstalledHarnessItem])? = nil,
+        onOpenIn: ((ActorSeen, InstalledHarnessItem) -> Void)? = nil,
+        onSendMessage: ((ActorSeen, String) async -> Bool)? = nil,
+        onInvite: ((ActorSeen) -> Void)? = nil,
+        onLeave: ((ActorSeen) -> Void)? = nil,
+        onRename: ((ActorSeen) -> Void)? = nil
+    ) {
+        self.onLoadHarnesses = onLoadHarnesses
+        self.onOpenIn = onOpenIn
+        self.onSendMessage = onSendMessage
+        self.onInvite = onInvite
+        self.onLeave = onLeave
+        self.onRename = onRename
+    }
+}
+
+/// Observable presentation state for the floating on-screen actor action card.
+public final class FloatingActorActionState: ObservableObject {
+    @Published public var actor: ActorSeen?
+    @Published public var anchorRect: CGRect?
+    @Published public var connectedNames: Set<String> = []
+    @Published public var installedHarnesses: [InstalledHarnessItem] = []
+    @Published public var loadingHarnesses: Bool = false
+    @Published public var inviteCopied: Bool = false
+    @Published public var openInPresented: Bool = false
+    @Published public var messageExpanded: Bool = false
+    @Published public var isPresented: Bool = false
+    @Published public var speechLevel: Double = 0
+
+    public init() {}
+
+    public func reset() {
+        isPresented = false
+        actor = nil
+        anchorRect = nil
+        openInPresented = false
+        messageExpanded = false
+        loadingHarnesses = false
+        inviteCopied = false
+    }
+}
+
+/// Pure, deterministic Quartz <-> AppKit placement calculator for the floating actor action panel.
+/// Places the card directly below the clicked cursor/avatar badge (or flips cleanly above near the screen bottom),
+/// clamping strictly inside `visibleFrameQuartz` with `edgeMargin`.
+public struct FloatingActorPopoverPlacement: Equatable {
+    public static let shadowHorizontal: CGFloat = 22
+    public static let shadowTop: CGFloat = 12
+    public static let shadowBottom: CGFloat = 28
+    public static let anchorGap: CGFloat = 8
+    public static let screenEdgeMargin: CGFloat = 10
+
+    /// Visual card frame in Quartz global coordinates (origin top-left).
+    public let cardFrameQuartz: CGRect
+    /// Transparent `NSPanel` frame in AppKit global screen coordinates (origin bottom-left), including shadow bleed.
+    public let panelFrameAppKit: CGRect
+    /// True when the card flipped above the anchor because placing below would clip the bottom edge.
+    public let flippedAbove: Bool
+
+    public static func compute(
+        cardSize: CGSize,
+        anchorQuartzRect: CGRect,
+        visibleFrameQuartz: CGRect,
+        mainDisplayHeight: CGFloat,
+        edgeMargin: CGFloat = screenEdgeMargin
+    ) -> FloatingActorPopoverPlacement {
+        let minX = visibleFrameQuartz.minX + edgeMargin
+        let maxX = visibleFrameQuartz.maxX - edgeMargin - cardSize.width
+        let rawX = (anchorQuartzRect.midX - cardSize.width * 0.5).rounded()
+        let clampedX = minX <= maxX ? min(max(rawX, minX), maxX) : visibleFrameQuartz.minX
+
+        let belowY = (anchorQuartzRect.maxY + anchorGap).rounded()
+        let aboveY = (anchorQuartzRect.minY - anchorGap - cardSize.height).rounded()
+        let minY = visibleFrameQuartz.minY + edgeMargin
+        let maxY = visibleFrameQuartz.maxY - edgeMargin - cardSize.height
+
+        let flipped: Bool
+        let chosenY: CGFloat
+        if belowY <= maxY {
+            flipped = false
+            chosenY = max(minY, belowY)
+        } else if aboveY >= minY {
+            flipped = true
+            chosenY = min(maxY, aboveY)
+        } else {
+            flipped = aboveY >= minY
+            chosenY = minY <= maxY ? min(max(belowY, minY), maxY) : visibleFrameQuartz.minY
+        }
+
+        let cardQuartz = CGRect(x: clampedX, y: chosenY, width: cardSize.width, height: cardSize.height)
+        let panelQuartz = CGRect(
+            x: cardQuartz.minX - shadowHorizontal,
+            y: cardQuartz.minY - shadowTop,
+            width: cardQuartz.width + shadowHorizontal * 2,
+            height: cardQuartz.height + shadowTop + shadowBottom
+        )
+        let panelAppKit = CGRect(
+            x: panelQuartz.minX,
+            y: mainDisplayHeight - panelQuartz.maxY,
+            width: panelQuartz.width,
+            height: panelQuartz.height
+        )
+        return FloatingActorPopoverPlacement(
+            cardFrameQuartz: cardQuartz,
+            panelFrameAppKit: panelAppKit,
+            flippedAbove: flipped
+        )
+    }
+}
+
+/// Borderless, transparent, non-activating `NSPanel` for a clicked floating actor badge.
+/// Becomes key ONLY while opened so typing in the inline `Message` box works cleanly,
+/// and never captures clicks outside its compact card frame.
+final class FloatingActorActionPanel: NSPanel {
+    var onDismiss: (() -> Void)?
+
+    init(contentRect: CGRect) {
+        super.init(
+            contentRect: contentRect,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        isReleasedWhenClosed = false
+        hidesOnDeactivate = false
+        becomesKeyOnlyIfNeeded = false
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        sharingType = .none
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    override func cancelOperation(_ sender: Any?) {
+        onDismiss?()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { // Escape
+            onDismiss?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "w" {
+            onDismiss?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if OverlayPanel.dropsInjected(event.type, event.cgEvent) { return }
+        super.sendEvent(event)
+    }
+}
+
+/// Internal SwiftUI host bridging `FloatingActorActionState` into `ActorQuickActionCard` inside the padded `NSPanel`.
+private struct FloatingActorActionHostView: View {
+    @ObservedObject var state: FloatingActorActionState
+    let onLoadHarnesses: () -> Void
+    let onOpenIn: (ActorSeen, InstalledHarnessItem) -> Void
+    let onSendMessage: (ActorSeen, String) async -> Bool
+    let onDidSendMessage: () -> Void
+    let onInvite: (ActorSeen) -> Void
+    let onLeave: (ActorSeen) -> Void
+    let onRename: ((ActorSeen) -> Void)?
+    let onDismiss: () -> Void
+    let onCardSizeChange: (CGSize) -> Void
+
+    var body: some View {
+        Group {
+            if let actor = state.actor {
+                ActorQuickActionCard(
+                    actor: actor,
+                    connectedNames: state.connectedNames,
+                    installedHarnesses: state.installedHarnesses,
+                    loadingHarnesses: state.loadingHarnesses,
+                    inviteCopied: state.inviteCopied,
+                    openInPresented: $state.openInPresented,
+                    messageExpanded: $state.messageExpanded,
+                    speechLevel: state.speechLevel,
+                    onLoadHarnesses: onLoadHarnesses,
+                    onOpenIn: onOpenIn,
+                    onSendMessage: onSendMessage,
+                    onDidSendMessage: onDidSendMessage,
+                    onInvite: onInvite,
+                    onLeave: onLeave,
+                    onRename: onRename,
+                    onDismiss: onDismiss
+                )
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: FloatingCardSizeKey.self, value: g.size)
+                })
+                .padding(.top, FloatingActorPopoverPlacement.shadowTop)
+                .padding(.bottom, FloatingActorPopoverPlacement.shadowBottom)
+                .padding(.horizontal, FloatingActorPopoverPlacement.shadowHorizontal)
+            }
+        }
+        .onPreferenceChange(FloatingCardSizeKey.self) { size in
+            guard size.width > 10, size.height > 10 else { return }
+            onCardSizeChange(size)
+        }
+    }
+}
+
+private struct FloatingCardSizeKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let next = nextValue()
+        if next.width > 0 && next.height > 0 { value = next }
+    }
+}
+
+/// Owns the lifecycle, focus, dismissal, and placement of the floating actor action panel.
+/// When closed, zero panels exist and desktop focus is completely untouched.
+public final class FloatingActorActionController {
+    public let state = FloatingActorActionState()
+    var panel: FloatingActorActionPanel?
+    private var handlers = FloatingActorActionHandlers()
+    private var lastCardSize = CGSize(width: ActorQuickActionCard.fixedWidth, height: 108)
+    private var monitors: [Any] = []
+    private var spaceObserver: NSObjectProtocol?
+    private var visibleToCapture = false
+    private var loadTask: Task<Void, Never>?
+    /// Optional predicate returning true when a Quartz global point lies inside an on-screen actor badge
+    /// so the badge's own click handler handles toggling/switching cleanly without double-toggling.
+    public var isPointInActorBadge: ((CGPoint) -> Bool)?
+
+    public var isPresented: Bool { state.isPresented }
+    public var windowNumber: Int? { panel?.isVisible == true ? panel?.windowNumber : nil }
+
+    public init() {}
+
+    deinit {
+        removeMonitors()
+    }
+
+    public func setVisibleToCapture(_ on: Bool) {
+        visibleToCapture = on
+        panel?.sharingType = on ? .readOnly : .none
+    }
+
+    /// Presents the floating quick-action card anchored to `anchorRect` (Quartz global points).
+    /// Left-clicking the same actor while already open toggles it closed cleanly; right-clicking expands inline message.
+    public func present(
+        actor: ActorSeen,
+        anchorRect: CGRect,
+        connectedNames: Set<String> = [],
+        speechLevel: Double = 0,
+        expandMessage: Bool = false,
+        handlers: FloatingActorActionHandlers,
+        openPanelWindow: Bool = true
+    ) {
+        if state.isPresented, state.actor?.id == actor.id, !expandMessage {
+            dismiss()
+            return
+        }
+
+        self.handlers = handlers
+        state.actor = actor
+        state.anchorRect = anchorRect
+        state.connectedNames = connectedNames
+        state.speechLevel = speechLevel
+        state.openInPresented = false
+        state.messageExpanded = expandMessage
+        state.inviteCopied = false
+        state.isPresented = true
+
+        loadHarnesses(for: actor)
+
+        guard openPanelWindow else { return }
+        showOrUpdatePanel(anchorRect: anchorRect)
+    }
+
+    /// Refreshes the displayed actor metadata in place when `actors.updated` arrives while open.
+    public func syncActors(_ actors: [ActorSeen], connectedNames: Set<String>) {
+        guard state.isPresented, let currentID = state.actor?.id else { return }
+        state.connectedNames = connectedNames
+        if let updated = actors.first(where: { $0.id == currentID }) {
+            state.actor = updated
+        }
+    }
+
+    /// Triggers installed-only harness discovery for the currently presented actor.
+    public func loadHarnesses(for actor: ActorSeen) {
+        loadTask?.cancel()
+        guard let loader = handlers.onLoadHarnesses else {
+            state.loadingHarnesses = false
+            return
+        }
+        state.loadingHarnesses = true
+        let actorID = actor.id
+        loadTask = Task { @MainActor [weak self] in
+            let items = await loader(actor)
+            guard let self, !Task.isCancelled, self.state.actor?.id == actorID else { return }
+            self.state.installedHarnesses = items
+            self.state.loadingHarnesses = false
+        }
+    }
+
+    /// Invokes `actor_open_in` for the chosen harness and dismisses the floating panel.
+    public func selectHarness(_ harness: InstalledHarnessItem) {
+        guard let actor = state.actor else { return }
+        state.openInPresented = false
+        handlers.onOpenIn?(actor, harness)
+        dismiss()
+    }
+
+    /// Sends a quick inline message via `actor_steer` (non-blocking).
+    public func sendMessage(_ text: String) async -> Bool {
+        guard let actor = state.actor, let sender = handlers.onSendMessage else { return false }
+        return await sender(actor, text)
+    }
+
+    /// Invokes the 1-click call invite flow.
+    public func inviteCurrentActor() {
+        guard let actor = state.actor else { return }
+        handlers.onInvite?(actor)
+        state.inviteCopied = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            self?.state.inviteCopied = false
+        }
+    }
+
+    /// Disconnects the current actor from the call and dismisses the panel.
+    public func leaveCurrentActor() {
+        guard let actor = state.actor else { return }
+        handlers.onLeave?(actor)
+        dismiss()
+    }
+
+    public func dismiss() {
+        loadTask?.cancel()
+        loadTask = nil
+        removeMonitors()
+        if let p = panel {
+            p.orderOut(nil)
+            OwnWindows.set(p.windowNumber, ignoresMouseEvents: true)
+            panel = nil
+        }
+        state.reset()
+    }
+
+    private func showOrUpdatePanel(anchorRect: CGRect) {
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { return }
+
+        let mainH = CGDisplayBounds(CGMainDisplayID()).height
+        let targetScreen = Self.screenContaining(quartzPoint: CGPoint(x: anchorRect.midX, y: anchorRect.midY), screens: screens, mainDisplayHeight: mainH)
+            ?? screens[0]
+        let visibleQuartz = Self.quartzVisibleFrame(for: targetScreen, mainDisplayHeight: mainH)
+
+        let placement = FloatingActorPopoverPlacement.compute(
+            cardSize: lastCardSize,
+            anchorQuartzRect: anchorRect,
+            visibleFrameQuartz: visibleQuartz,
+            mainDisplayHeight: mainH
+        )
+
+        if let existing = panel {
+            existing.setFrame(placement.panelFrameAppKit, display: true)
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let p = FloatingActorActionPanel(contentRect: placement.panelFrameAppKit)
+        p.sharingType = visibleToCapture ? .readOnly : .none
+        p.onDismiss = { [weak self] in self?.dismiss() }
+
+        let hostView = FloatingActorActionHostView(
+            state: state,
+            onLoadHarnesses: { [weak self] in
+                guard let self, let actor = self.state.actor else { return }
+                self.loadHarnesses(for: actor)
+            },
+            onOpenIn: { [weak self] _, chosen in
+                self?.selectHarness(chosen)
+            },
+            onSendMessage: { [weak self] _, text in
+                guard let self else { return false }
+                return await self.sendMessage(text)
+            },
+            onDidSendMessage: { [weak self] in
+                self?.dismiss()
+            },
+            onInvite: { [weak self] _ in
+                self?.inviteCurrentActor()
+            },
+            onLeave: { [weak self] _ in
+                self?.leaveCurrentActor()
+            },
+            onRename: handlers.onRename.map { cb in
+                { [weak self] actor in
+                    self?.dismiss()
+                    cb(actor)
+                }
+            },
+            onDismiss: { [weak self] in
+                self?.dismiss()
+            },
+            onCardSizeChange: { [weak self] newSize in
+                self?.reposition(cardSize: newSize)
+            }
+        )
+        let host = NSHostingController(rootView: hostView)
+        host.sizingOptions = [.preferredContentSize]
+        host.view.wantsLayer = true
+        host.view.layer?.backgroundColor = NSColor.clear.cgColor
+        p.contentViewController = host
+
+        let measured = host.sizeThatFits(in: CGSize(
+            width: ActorQuickActionCard.fixedWidth + FloatingActorPopoverPlacement.shadowHorizontal * 2,
+            height: 400
+        ))
+        let cardW = ActorQuickActionCard.fixedWidth
+        let cardH = max(92, measured.height - FloatingActorPopoverPlacement.shadowTop - FloatingActorPopoverPlacement.shadowBottom)
+        lastCardSize = CGSize(width: cardW, height: cardH)
+        let refined = FloatingActorPopoverPlacement.compute(
+            cardSize: lastCardSize,
+            anchorQuartzRect: anchorRect,
+            visibleFrameQuartz: visibleQuartz,
+            mainDisplayHeight: mainH
+        )
+        p.setFrame(refined.panelFrameAppKit, display: false)
+        p.makeKeyAndOrderFront(nil)
+        OwnWindows.set(p.windowNumber, ignoresMouseEvents: false)
+        panel = p
+        installDismissMonitors()
+    }
+
+    private func reposition(cardSize: CGSize) {
+        guard let p = panel, let anchorRect = state.anchorRect else { return }
+        if abs(cardSize.width - lastCardSize.width) < 0.5 && abs(cardSize.height - lastCardSize.height) < 0.5 {
+            return
+        }
+        lastCardSize = cardSize
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { return }
+        let mainH = CGDisplayBounds(CGMainDisplayID()).height
+        let screen = Self.screenContaining(quartzPoint: CGPoint(x: anchorRect.midX, y: anchorRect.midY), screens: screens, mainDisplayHeight: mainH)
+            ?? screens[0]
+        let visibleQuartz = Self.quartzVisibleFrame(for: screen, mainDisplayHeight: mainH)
+        let placement = FloatingActorPopoverPlacement.compute(
+            cardSize: cardSize,
+            anchorQuartzRect: anchorRect,
+            visibleFrameQuartz: visibleQuartz,
+            mainDisplayHeight: mainH
+        )
+        p.setFrame(placement.panelFrameAppKit, display: true)
+    }
+
+    private func installDismissMonitors() {
+        removeMonitors()
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, self.isPresented else { return }
+                let loc = NSEvent.mouseLocation
+                if !self.isScreenPointInsidePanelOrPopover(loc) {
+                    self.dismiss()
+                }
+            }
+        }) {
+            monitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            guard let self, self.isPresented else { return event }
+            if !self.isLocalEventInsidePanelOrPopover(event) {
+                self.dismiss()
+            }
+            return event
+        }) {
+            monitors.append(local)
+        }
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.dismiss()
+        }
+    }
+
+    private func removeMonitors() {
+        for m in monitors { NSEvent.removeMonitor(m) }
+        monitors.removeAll()
+        if let obs = spaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(obs)
+            spaceObserver = nil
+        }
+    }
+
+    private func isScreenPointInsidePanelOrPopover(_ screenPoint: NSPoint) -> Bool {
+        guard let p = panel, p.isVisible else { return false }
+        if p.frame.contains(screenPoint) { return true }
+        if let children = p.childWindows, children.contains(where: { $0.isVisible && $0.frame.contains(screenPoint) }) {
+            return true
+        }
+        return false
+    }
+
+    private func isLocalEventInsidePanelOrPopover(_ event: NSEvent) -> Bool {
+        guard let p = panel, p.isVisible else { return false }
+        if let w = event.window {
+            if w === p || w.parent === p { return true }
+            if let children = p.childWindows, children.contains(where: { $0 === w }) { return true }
+        }
+        let loc = NSEvent.mouseLocation
+        if isScreenPointInsidePanelOrPopover(loc) { return true }
+        if let hitBadge = isPointInActorBadge {
+            let mainH = CGDisplayBounds(CGMainDisplayID()).height
+            let quartzPt = CGPoint(x: loc.x, y: mainH - loc.y)
+            if hitBadge(quartzPt) { return true }
+        }
+        return false
+    }
+
+    private static func quartzVisibleFrame(for screen: NSScreen, mainDisplayHeight: CGFloat) -> CGRect {
+        let vf = screen.visibleFrame
+        return CGRect(
+            x: vf.minX,
+            y: mainDisplayHeight - vf.maxY,
+            width: vf.width,
+            height: vf.height
+        )
+    }
+
+    private static func screenContaining(quartzPoint: CGPoint, screens: [NSScreen], mainDisplayHeight: CGFloat) -> NSScreen? {
+        let appKitPoint = CGPoint(x: quartzPoint.x, y: mainDisplayHeight - quartzPoint.y)
+        return screens.first { $0.frame.contains(appKitPoint) }
+    }
+}
