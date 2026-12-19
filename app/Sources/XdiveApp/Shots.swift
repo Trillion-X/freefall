@@ -156,6 +156,46 @@ enum Shots {
             }
         }
 
+        if let outPath, name == "holo-card" {
+            let cgImage: CGImage? = MainActor.assumeIsolated {
+                let sampleModel = HoloMembershipCardModel.previewSample()
+                let panel = MembershipCardSheet(model: sampleModel, isStatic: true, showCloseButton: false)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.window, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.Radius.window, style: .continuous)
+                            .strokeBorder(P.glassBorder, lineWidth: 0.75)
+                    )
+                    .shadow(color: srgb(0x000000, opacity: isDark ? 0.55 : 0.14), radius: 22, y: 12)
+                    .padding(24)
+                    .background(isDark ? srgb(0x08090C) : srgb(0xE8E2D6))
+                    .environment(\.profileShotStatic, true)
+                    .environment(\.colorScheme, scheme)
+
+                let renderer = ImageRenderer(content: panel)
+                renderer.scale = 2
+                var rendered: CGImage?
+                (appearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                    rendered = renderer.cgImage
+                }
+                return rendered
+            }
+            guard let cgImage,
+                  let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else {
+                fputs("failed to render shot \(name)\n", stderr)
+                exit(1)
+            }
+            let url = URL(fileURLWithPath: outPath)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try png.write(to: url)
+                print(url.path)
+                exit(0)
+            } catch {
+                fputs("failed to write \(outPath): \(error)\n", stderr)
+                exit(1)
+            }
+        }
+
         if let outPath, name == "profiles" {
             let cgImage: CGImage? = MainActor.assumeIsolated {
                 let controller = ProfileSetupController.previewSample()
@@ -254,6 +294,14 @@ enum Shots {
             w.isOpaque = false
             w.backgroundColor = .clear
             w.hasShadow = false
+            w.contentView = host
+        case "holo-card":
+            let sampleModel = MainActor.assumeIsolated { HoloMembershipCardModel.previewSample() }
+            let host = NSHostingView(rootView: MembershipCardSheet(model: sampleModel, isStatic: false, showCloseButton: false)
+                .environment(\.colorScheme, scheme))
+            let size = host.fittingSize
+            w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            w.title = "xdive Membership Card"
             w.contentView = host
         case _ where name == "onboarding" || name.hasPrefix("onboarding-"):
             // onboarding (agent), onboarding-share, -permissions, -voice, -practice (old names still work)

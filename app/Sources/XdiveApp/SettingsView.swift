@@ -31,6 +31,7 @@ struct SettingsView: View {
     @ViewState var noteText = ""
     /// The app whose notes Remove is about to delete (asks first).
     @ViewState var removeNotesApp: String?
+    @ViewState private var showingMembershipCard = false
 
     var body: some View {
         NavigationSplitView {
@@ -575,8 +576,11 @@ struct SettingsView: View {
                         Text("xdive").font(T.title)
                         Text("Version \(Freefall.version). Open source, model-agnostic.").font(T.callout).foregroundStyle(P.ink2)
                     }
+                    Spacer()
+                    Button("Membership Card") { showingMembershipCard = true }.buttonStyle(SecondaryButton())
                 }
             }
+            .sheet(isPresented: $showingMembershipCard) { MembershipCardSheet(state: state) }
             Section(header: FormHeader("Something not working?")) {
                 HStack {
                     Button("Copy a report") { reportNote = state.pasteboard.write(state.diagnosticReport()) ? "Copied" : "Could not copy" }
