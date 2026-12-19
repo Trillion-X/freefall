@@ -131,4 +131,63 @@ import Testing
             isDraggingPill: false
         ) == false)
     }
+
+    @Test func smoothDragComputesLiveDeltaWithoutMutatingModelAndCommitsOnceOnEnd() throws {
+        let suite = "ai.xdive.floating-pill-smooth-drag-tests.\(UUID().uuidString)"
+        let store = try #require(UserDefaults(suiteName: suite))
+        store.removePersistentDomain(forName: suite)
+        defer { store.removePersistentDomain(forName: suite) }
+
+        let model = BuddyModel(defaults: store)
+        var offsetChangeEvents = 0
+        model.onFloatingPillOffsetChanged = { _ in offsetChangeEvents += 1 }
+
+        let visibleFrame = CGRect(x: 0, y: 25, width: 1440, height: 815)
+        let pillSize = CGSize(width: 124, height: 30)
+        let anchor = BuddyModel.defaultFloatingPillAnchor(in: visibleFrame)
+        let startOffset = model.floatingPillOffset
+
+        // Simulate 120fps drag frames without touching BuddyModel or UserDefaults.
+        var lastUpdate = OverlayRootView.clampedDragUpdate(
+            startOffset: startOffset,
+            translation: .zero,
+            anchor: anchor,
+            pillSize: pillSize,
+            in: visibleFrame
+        )
+        for step in 1...60 {
+            let tx = CGSize(width: CGFloat(step) * 3.0, height: -CGFloat(step) * 4.0)
+            lastUpdate = OverlayRootView.clampedDragUpdate(
+                startOffset: startOffset,
+                translation: tx,
+                anchor: anchor,
+                pillSize: pillSize,
+                in: visibleFrame
+            )
+            #expect(abs(lastUpdate.liveDelta.width - tx.width) < 1e-6)
+            #expect(abs(lastUpdate.liveDelta.height - tx.height) < 1e-6)
+        }
+        // Zero @Published mutations and zero UserDefaults writes during drag.
+        #expect(model.floatingPillOffset == .zero)
+        #expect(offsetChangeEvents == 0)
+        #expect(store.dictionary(forKey: BuddyModel.floatingPillOffsetKey) == nil)
+
+        // Clamping beyond the screen edge bounds liveDelta cleanly inside visibleFrame.
+        let extreme = OverlayRootView.clampedDragUpdate(
+            startOffset: startOffset,
+            translation: CGSize(width: 9000, height: -9000),
+            anchor: anchor,
+            pillSize: pillSize,
+            in: visibleFrame
+        )
+        #expect(extreme.committedCenter.x + pillSize.width * 0.5 <= visibleFrame.maxX - BuddyModel.floatingPillEdgeMargin + 1e-6)
+        #expect(extreme.committedCenter.y - pillSize.height * 0.5 >= visibleFrame.minY + BuddyModel.floatingPillEdgeMargin - 1e-6)
+
+        // Single commit on drag end persists once and matches final delta.
+        model.setFloatingPillOffset(lastUpdate.committedOffset, persist: true)
+        #expect(offsetChangeEvents == 1)
+        #expect(abs(model.floatingPillOffset.width - 180) < 1e-6)
+        #expect(abs(model.floatingPillOffset.height + 240) < 1e-6)
+        #expect(store.dictionary(forKey: BuddyModel.floatingPillOffsetKey) != nil)
+    }
 }

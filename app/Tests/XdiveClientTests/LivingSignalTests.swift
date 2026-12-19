@@ -447,4 +447,37 @@ import Testing
         #expect(velvetOrb.strandCount == 6)
         #expect(velvetOrb.auroraCurrentCount == 6)
     }
+
+    @Test func audioLevelPerceptualScalingGatesSilenceAndLiftsConversationalSpeech() {
+        // Dead silence and quiet room floor stay strictly 0.0 (calm taut filament).
+        for quietRMS in [0.0, 0.0005, 0.001, 0.002, 0.003] {
+            let lv = AudioLevel.perceptualLevel(rms: quietRMS)
+            #expect(lv == 0.0, "expected 0.0 for silence/room floor rms \(quietRMS), got \(lv)")
+            #expect(LivingSignalMath.voiceEnergy(level: lv) == 0.0)
+        }
+
+        // Typical MacBook Pro / AirPods conversational speech (RMS 0.01–0.08) lifts cleanly
+        // into 0.25–0.85 so living silk waves dance responsively in hands-free and PTT modes.
+        let conversationalRMS: [Double] = [0.01, 0.02, 0.04, 0.08]
+        var prev = 0.0
+        for rms in conversationalRMS {
+            let lv = AudioLevel.perceptualLevel(rms: rms)
+            #expect(lv >= 0.25 && lv <= 0.85, "conversational rms \(rms) should map into 0.25...0.85, got \(lv)")
+            #expect(lv > prev, "perceptual curve must be strictly monotonic (\(lv) > \(prev))")
+            #expect(LivingSignalMath.voiceEnergy(level: lv) > 0.30, "conversational speech must drive visible silk wave energy")
+            prev = lv
+        }
+
+        // Loud speech saturates cleanly at 1.0 without exceeding bounds.
+        let loud = AudioLevel.perceptualLevel(rms: 0.35)
+        #expect(loud == 1.0)
+
+        // Hands-free restingState returns overlay to `.listening` after transient `.done` clears.
+        let model = BuddyModel()
+        model.restingState = { .listening }
+        model.set(state: .done)
+        #expect(model.state == .done)
+        model.advance(pointer: .zero, now: BuddyModel.now + 5.0)
+        #expect(model.state == .listening)
+    }
 }

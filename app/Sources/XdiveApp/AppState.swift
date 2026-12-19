@@ -320,7 +320,7 @@ final class AppState: ObservableObject {
     }
 
     /// Every way to talk: the app's rows and the person's own (TalkModes).
-    let talkModes = TalkModes.load(shipped: Bundle.main.url(forResource: "talk-modes", withExtension: "json"))
+    var talkModes = TalkModes.load(shipped: Bundle.main.url(forResource: "talk-modes", withExtension: "json"))
     /// The talk mode in use. The app always ships its rows, so one is there.
     var talkMode: TalkMode { oldTalkMode(companion) }
     private func oldTalkMode(_ c: CompanionSettings) -> TalkMode {
@@ -614,6 +614,10 @@ final class AppState: ObservableObject {
         overlay.model.onFloatingPillOffsetChanged = { [weak self] _ in
             guard let self else { return }
             self.hasCustomFloatingPillOffset = self.overlay.model.hasCustomFloatingPillOffset
+        }
+        overlay.model.restingState = { [weak self] in
+            guard let self else { return .idle }
+            return (self.listening || self.live) ? .listening : .idle
         }
     }
 
@@ -1516,10 +1520,24 @@ final class AppState: ObservableObject {
     /// The talk mode keeps the microphone open between utterances (no key needed).
     var handsFree: Bool { talkMode.keeps_listening == true }
     /// Hands-free on: the first hands-free row that answers everything; off: the first row the talk key starts.
+    /// Ensures the microphone actively opens (with live `mic.onLevel` metering) even when the talk mode
+    /// was already set to a hands-free row (e.g. after Stop or reconnect).
     func setHandsFree(_ on: Bool) {
         let row = on ? talkModes.first { $0.keeps_listening == true && $0.addressed_only != true }
                      : talkModes.first { $0.starts.contains(.keyDown) && $0.keeps_listening != true }
+        let changed = row != nil && companion.talkMode != row?.id
         if let row { companion.talkMode = row.id }
+        if on {
+            if !changed {
+                if status == .connected {
+                    if !listening { startListening() }
+                } else if status != .connecting {
+                    connect()
+                }
+            }
+        } else if listening {
+            stopListening()
+        }
     }
 
     func endLive(notify: Bool) {

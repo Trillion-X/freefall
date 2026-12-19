@@ -15,6 +15,8 @@ extension EnvironmentValues {
 /// Menu-bar popover: ultra-calm, zero-repetition Liquid Glass command jewel.
 /// Width 360, height <= 420.
 struct PopoverView: View {
+    /// Fixed horizontal width so no child can ever widen or clip the menu-bar popover.
+    static let fixedWidth: CGFloat = 360
     /// Hard compact ceiling so the popover never overflows the screen.
     static let maxCompactHeight: CGFloat = 420
 
@@ -97,6 +99,8 @@ struct PopoverView: View {
             // Subtle optical prism refraction along the active glass edge;
             // restrained and calm at rest, deepens smoothly while actively listening/acting.
             prismaticEdgeRefraction
+                .frame(width: Self.fixedWidth)
+                .clipped()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
 
@@ -135,13 +139,32 @@ struct PopoverView: View {
                 footer
             }
             .padding(16)
+            .frame(width: Self.fixedWidth)
+            .clipped()
         }
-        .frame(width: 360)
+        .frame(width: Self.fixedWidth)
         .frame(maxHeight: effectiveMaxHeight)
         .fixedSize(horizontal: false, vertical: true)
-        .background(P.surface.opacity(Theme.Accessibility.reduceTransparency ? 1 : 0))
+        .background(popoverGlassBacking)
+        .clipped()
         .animation(.easeOut(duration: 0.18), value: stepsExpanded)
         .animation(Theme.Motion.snappy, value: focusedActorID)
+    }
+
+    /// Crisp high-contrast Liquid Glass backing with a subtle top specular hairline
+    /// so text remains razor-sharp over both bright white webpages and dark terminals.
+    private var popoverGlassBacking: some View {
+        let solid = Theme.Accessibility.reduceTransparency || Theme.Accessibility.increaseContrast
+        return ZStack(alignment: .top) {
+            solid ? P.surface : P.popoverGlassBacking
+            LinearGradient(
+                colors: [Color.clear, P.glassRim.opacity(0.60), Color.clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: 1)
+            .allowsHitTesting(false)
+        }
     }
 
     /// Subtle optical glass prism refraction along the top-right edge.
@@ -397,7 +420,8 @@ struct PopoverView: View {
                 Text(text)
                     .font(T.body)
                     .foregroundStyle(P.ink)
-                    .lineLimit(5)
+                    .lineLimit(6)
+                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button { state.answer = nil } label: {
@@ -424,6 +448,7 @@ struct PopoverView: View {
             }
         }
         .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(P.glassWell))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(state.answerIsProblem ? P.cutaway.opacity(0.4) : P.glassBorder, lineWidth: 0.5))
     }
@@ -689,14 +714,17 @@ struct PopoverView: View {
                         showFocusedDetail: false,
                         onRename: { state.promptRenameActor($0) }
                     )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(0)
                 } else {
                     Text("Hold \(state.companion.talk.display) to talk")
                         .font(.system(size: 11.5, weight: .regular))
                         .foregroundStyle(P.ink3)
                         .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .layoutPriority(0)
                 }
-
-                Spacer(minLength: 6)
 
                 FooterLiveButton(
                     icon: "waveform",
@@ -706,7 +734,10 @@ struct PopoverView: View {
                 ) {
                     state.setLive(!isLiveOn)
                 }
+                .fixedSize()
+                .layoutPriority(1)
             }
+            .frame(maxWidth: .infinity)
 
             if let selected = focusedActor {
                 let work = selected.working_on?.trimmingCharacters(in: .whitespacesAndNewlines)

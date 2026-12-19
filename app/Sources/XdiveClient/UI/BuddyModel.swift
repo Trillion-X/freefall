@@ -143,6 +143,10 @@ public final class BuddyModel: ObservableObject {
 
     public var onStop: (() -> Void)?
     public var onConfirm: ((String, Bool) -> Void)?
+    /// State to return to when a transient `.done` or `.error` badge clears after 4 s.
+    /// Defaults to `.idle`; `AppState` returns `.listening` while the mic remains open
+    /// in hands-free always-on local Live or Live mode.
+    public var restingState: () -> BuddyState = { .idle }
 
     private let defaults: UserDefaults
     var flight: Flight?
@@ -521,7 +525,11 @@ public final class BuddyModel: ObservableObject {
         } else {
             p.shake = 0
         }
-        if let r = stateReset, t > r { stateReset = nil; set(state: .idle, text: "") }
+        if let r = stateReset, t > r {
+            stateReset = nil
+            let target = restingState()
+            set(state: target, text: target == .idle ? "" : target.word)
+        }
         if let b = bubble, b.expired(at: t) { bubble = nil }
         if let c = confirm, c.remaining(at: t) <= 0 { answerConfirm(false) }  // time-out means no
         if ink.contains(where: { $0.until < t }) { ink.removeAll { $0.until < t } }

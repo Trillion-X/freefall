@@ -79,8 +79,18 @@ public struct PCMChunker {
     }
 }
 
-/// RMS level in 0...1 (dBFS -50...0 mapped linearly), drives the listening rings.
+/// Perceptual RMS level in 0...1 driving the living silk waves and listening rings.
+/// Noise floor at -50 dBFS stays strictly 0.0 (calm taut filament in room silence),
+/// while typical conversational MacBook Pro / AirPods speech (RMS 0.01–0.08, -40 to -22 dBFS)
+/// lifts smoothly into 0.35–0.85 for lively 60fps reactivity without clipping.
 public enum AudioLevel {
+    /// Noise-floor gate in dBFS (~0.00316 RMS). Audio at or below this floor returns 0.0.
+    public static let noiseFloorDB: Double = -50.0
+    /// Speech ceiling in dBFS (~0.25 RMS) mapped to 1.0.
+    public static let speechCeilingDB: Double = -12.0
+    /// Perceptual power curve exponent lifting conversational speech smoothly above the floor.
+    public static let perceptualExponent: Double = 0.72
+
     public static func rms(_ s: [Int16]) -> Double {
         guard !s.isEmpty else { return 0 }
         var sum = 0.0
@@ -88,11 +98,17 @@ public enum AudioLevel {
         return (sum / Double(s.count)).squareRoot()
     }
 
-    public static func level(_ s: [Int16]) -> Double {
-        let r = rms(s)
-        guard r > 0 else { return 0 }
+    public static func perceptualLevel(rms r: Double) -> Double {
+        guard r.isFinite, r > 0 else { return 0 }
         let db = 20 * log10(r)
-        return min(1, max(0, (db + 50) / 50))
+        guard db > noiseFloorDB else { return 0 }
+        let span = max(1.0, speechCeilingDB - noiseFloorDB)
+        let norm = min(1.0, max(0.0, (db - noiseFloorDB) / span))
+        return min(1.0, max(0.0, pow(norm, perceptualExponent)))
+    }
+
+    public static func level(_ s: [Int16]) -> Double {
+        perceptualLevel(rms: rms(s))
     }
 }
 
