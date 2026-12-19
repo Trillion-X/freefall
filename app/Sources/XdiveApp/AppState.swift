@@ -132,11 +132,18 @@ enum AppAppearanceMode: String, CaseIterable, Hashable, Sendable {
     }
 
     func applyToApp() {
+        let target = nsAppearance
+        let apply = {
+            NSApp?.appearance = target
+            for window in NSApp?.windows ?? [] {
+                window.appearance = target
+            }
+        }
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { NSApp?.appearance = self.nsAppearance }
+            DispatchQueue.main.async(execute: apply)
             return
         }
-        NSApp?.appearance = nsAppearance
+        apply()
     }
 }
 

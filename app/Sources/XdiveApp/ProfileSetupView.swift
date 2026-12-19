@@ -1302,6 +1302,7 @@ enum ProfileNicknameStore {
 
 struct ProfileSetupView: View {
     @ObservedObject var state: AppState
+    var onCompactTitleChange: ((Bool) -> Void)? = nil
     @StateObject private var controller: ProfileSetupController
     @ViewState private var showingSwitchPopover = false
     @ViewState private var hoveredSwitchProfileID: String?
@@ -1317,8 +1318,13 @@ struct ProfileSetupView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.profileShotStatic) private var isStatic
 
-    init(state: AppState, controller: ProfileSetupController? = nil) {
+    init(
+        state: AppState,
+        controller: ProfileSetupController? = nil,
+        onCompactTitleChange: ((Bool) -> Void)? = nil
+    ) {
         self.state = state
+        self.onCompactTitleChange = onCompactTitleChange
         _controller = StateObject(wrappedValue: controller ?? ProfileSetupController(appState: state))
     }
 
@@ -1329,9 +1335,10 @@ struct ProfileSetupView: View {
             if isStatic {
                 contentBody
             } else {
-                ScrollView {
+                ScrollView(.vertical, showsIndicators: false) {
                     contentBody
                 }
+                .modifier(SettingsScrollChromeModifier(onCompactTitleChange: onCompactTitleChange))
             }
         }
         .task {
@@ -1358,11 +1365,14 @@ struct ProfileSetupView: View {
 
     private var contentBody: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
-            profilesHeaderRow
-            if showingNewProfileField {
-                newProfileInlineCard
+            SettingsPaneHeroHeader(pane: .profiles)
+            VStack(alignment: .leading, spacing: Theme.Space.s8) {
+                profilesHeaderRow
+                if showingNewProfileField {
+                    newProfileInlineCard
+                }
+                activeProfileCard
             }
-            activeProfileCard
             returnableSetupsSection
             liveListeningSection
             if let error = controller.errorMessage {
@@ -1377,18 +1387,18 @@ struct ProfileSetupView: View {
             }
         }
         .padding(.horizontal, SettingsMetrics.contentHorizontalPadding)
-        .padding(.top, 16)
+        .padding(.top, 8)
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: 1. Top Profiles Header Row (Title + Switch + New profile)
+    // MARK: 1. Active Profile Section Header (Label + Switch + New profile)
 
     private var profilesHeaderRow: some View {
         HStack(alignment: .center, spacing: Theme.Space.s8) {
-            Text("Profiles")
-                .font(T.title)
-                .foregroundStyle(P.ink)
+            Text("Active profile")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(P.ink3)
 
             Spacer(minLength: Theme.Space.s8)
 
@@ -1420,9 +1430,7 @@ struct ProfileSetupView: View {
             .buttonStyle(SecondaryButton())
             .accessibilityLabel("New profile")
         }
-        // Transparent container matching `SettingsGroupCard`'s exact 16pt horizontal inset
-        // so "+ New profile" aligns pixel-exact on the same vertical right edge as "Edit profile" & row buttons.
-        .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
+        .padding(.horizontal, Theme.Space.s4)
     }
 
     private var profileSwitcherPopover: some View {

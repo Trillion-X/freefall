@@ -258,6 +258,337 @@ import XdiveCore
             #expect(cg.width >= 1000 && cg.height >= 260)
         }
     }
+
+    // MARK: - 6. Native macOS 26 Tahoe Settings Window Chrome, Hero Subtitles, Back/Forward Stack & Zero Row Hover
+
+    @MainActor
+    @Test func settingsNativeWindowChromeHeroSubtitlesHistoryStackAndZeroRowHover() throws {
+        _ = NSApplication.shared
+
+        // 1. SettingsRow must carry ZERO hover background state (non-clickable rows never turn gray on hover).
+        let row = SettingsRow(title: "Theme") { Text("System") }
+        let rowMirror = Mirror(reflecting: row)
+        let rowFieldNames = Set(rowMirror.children.compactMap(\.label))
+        #expect(!rowFieldNames.contains("_hovered"), "SettingsRow must not track hover state")
+        #expect(!rowFieldNames.contains("hovered"), "SettingsRow must not track hover state")
+
+        // 2. Every Pane has a concise 1-line plain-English subtitle.
+        let expectedSubtitles: [SettingsView.Pane: String] = [
+            .general: "Appearance, avatars, and how xdive behaves on your Mac.",
+            .history: "Recent tasks, steps, and timings from this Mac.",
+            .profiles: "Voiceprint, face, silent speech, and custom gestures.",
+            .voice: "Microphone, on-device speech, and spoken replies.",
+            .models: "Providers, custom models, harnesses, and agent names.",
+            .safety: "Confirmations, emergency stop, and direct control.",
+            .shortcuts: "Hotkeys for talking, typing, and stopping everything.",
+            .privacy: "Screen sharing scope, local memory, and permissions.",
+            .about: "Version, membership card, and diagnostics.",
+        ]
+        for pane in SettingsView.Pane.allCases {
+            #expect(!pane.subtitle.isEmpty)
+            #expect(pane.subtitle == expectedSubtitles[pane])
+        }
+
+        // 3. Back / Forward pane navigation stack works cleanly (visit, dedupe, back, forward, branch truncate).
+        var history = SettingsPaneHistory(initial: .general)
+        #expect(history.current == .general)
+        #expect(!history.canGoBack)
+        #expect(!history.canGoForward)
+
+        history.visit(.general) // visiting current pane is a no-op
+        #expect(history.entries == [.general])
+
+        history.visit(.voice)
+        history.visit(.models)
+        #expect(history.current == .models)
+        #expect(history.canGoBack)
+        #expect(!history.canGoForward)
+
+        #expect(history.goBack() == .voice)
+        #expect(history.canGoBack)
+        #expect(history.canGoForward)
+
+        #expect(history.goBack() == .general)
+        #expect(!history.canGoBack)
+        #expect(history.canGoForward)
+        #expect(history.goBack() == nil)
+
+        #expect(history.goForward() == .voice)
+        // Branching to a new pane after going back discards forward history.
+        history.visit(.safety)
+        #expect(history.current == .safety)
+        #expect(history.entries == [.general, .voice, .safety])
+        #expect(!history.canGoForward)
+
+        // 4. AppWindows.make configures TRUE native macOS 26 Tahoe unified split-view toolbar chrome
+        // without activating or showing any window on screen.
+        let suite = "ai.xdive.tests.settings-window-chrome.\(UUID().uuidString)"
+        let store = try #require(UserDefaults(suiteName: suite))
+        store.removePersistentDomain(forName: suite)
+        defer { store.removePersistentDomain(forName: suite) }
+        let state = AppState(store: store)
+        state.keyIsSaved = { _ in true }
+
+        for name in ["settings", "history"] {
+            let w = AppWindows.make(name, state: state)
+            #expect(w.title == "", "\(name) window title must be empty so macOS 26 draws zero titlebar strip")
+            #expect(w.titleVisibility == .hidden)
+            #expect(w.titlebarAppearsTransparent == true)
+            #expect(w.toolbarStyle == .unified)
+            #expect(w.isMovableByWindowBackground == true)
+            #expect(w.styleMask.contains(.fullSizeContentView))
+            #expect(w.styleMask.contains(.resizable))
+        }
+    }
+
+    // MARK: - 7. Headless ImageRenderer Visual Proofs (Light + Dark, Top Hero + Scrolled Compact Toolbar)
+
+    @MainActor
+    @Test func renderSettingsRaycastHeroAndScrolledVisualProofs() throws {
+        _ = NSApplication.shared
+        let outDir = URL(fileURLWithPath: "/tmp/v80-settings-raycast-shots", isDirectory: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+        let suite = "ai.xdive.tests.settings-raycast-shots.\(UUID().uuidString)"
+        let store = try #require(UserDefaults(suiteName: suite))
+        store.removePersistentDomain(forName: suite)
+        defer { store.removePersistentDomain(forName: suite) }
+        let state = AppState(store: store)
+        state.keyIsSaved = { _ in true }
+        state.provider = "OpenAI"
+        state.model = "gpt-5.4"
+        state.status = .connected
+        state.activeProfileName = "Alex Mercer"
+
+        let specs: [(pane: SettingsView.Pane, scheme: ColorScheme, scrolled: Bool, filename: String)] = [
+            (.general, .light, false, "general-top-light.png"),
+            (.general, .dark, false, "general-top-dark.png"),
+            (.general, .light, true, "general-scrolled-light.png"),
+            (.general, .dark, true, "general-scrolled-dark.png"),
+            (.profiles, .light, false, "profiles-top-light.png"),
+            (.profiles, .dark, false, "profiles-top-dark.png"),
+            (.safety, .light, false, "safety-top-light.png"),
+            (.about, .light, false, "about-top-light.png"),
+        ]
+
+        for spec in specs {
+            let canvas = SettingsRaycastWindowProof(
+                state: state,
+                pane: spec.pane,
+                scheme: spec.scheme,
+                scrolled: spec.scrolled
+            )
+            .environment(\.colorScheme, spec.scheme)
+            .environment(\.livingAvatarStatic, true)
+            .environment(\.profileShotStatic, true)
+
+            let renderer = ImageRenderer(content: canvas)
+            renderer.scale = 2
+            let cg = try #require(renderer.cgImage, "failed to render \(spec.filename)")
+            #expect(cg.width >= 1500 && cg.height >= 1100)
+
+            let rep = NSBitmapImageRep(cgImage: cg)
+            let png = try #require(rep.representation(using: .png, properties: [:]))
+            let url = outDir.appendingPathComponent(spec.filename)
+            try png.write(to: url)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+}
+
+/// Headless macOS 26 Tahoe Settings window proof showing:
+/// - Floating Liquid Glass sidebar with traffic lights INSIDE the top of the sidebar, search pill,
+///   active profile orb, and crisp pure-white (light) / lifted-neutral (dark) icon tiles
+/// - Unified top bar with `< >` Back/Forward glass capsule (plus compact 15pt semibold title when `scrolled == true`)
+/// - Large centered 52×52 Hero Header (icon + 24pt bold title + 13pt subtitle) at top-of-scroll
+/// - Real pane content below (`SettingsSection`, `SettingsGroupCard`, `SettingsRow`, `ProfileSetupView`)
+private struct SettingsRaycastWindowProof: View {
+    @ObservedObject var state: AppState
+    let pane: SettingsView.Pane
+    let scheme: ColorScheme
+    let scrolled: Bool
+
+    private func srgb(_ hex: UInt32, opacity: Double = 1.0) -> Color {
+        Color(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255.0,
+            green: Double((hex >> 8) & 0xFF) / 255.0,
+            blue: Double(hex & 0xFF) / 255.0,
+            opacity: opacity
+        )
+    }
+
+    var body: some View {
+        let isDark = scheme == .dark
+        let windowSurface = isDark ? srgb(0x16171A) : srgb(0xF6F6F7)
+        let windowStroke = isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)
+        let settings = SettingsView(state: state, initialPane: pane)
+        let profileController = ProfileSetupController.previewSample()
+
+        let windowHeight: CGFloat = pane == .profiles ? 840 : 640
+
+        ZStack {
+            HStack(alignment: .top, spacing: 0) {
+                SettingsSidebarColumn(
+                    selectedPane: .constant(pane),
+                    searchText: .constant(""),
+                    profile: settings.sidebarProfileSummary,
+                    showTrafficLights: true
+                )
+                .frame(width: SettingsMetrics.sidebarIdealWidth)
+                .padding(.vertical, 10)
+                .padding(.leading, 10)
+
+                ZStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
+                        if !scrolled && pane != .profiles {
+                            SettingsPaneHeroHeader(pane: pane)
+                        }
+                        paneBody(settings: settings, profileController: profileController)
+                    }
+                    .padding(.horizontal, pane == .profiles ? 0 : SettingsMetrics.contentHorizontalPadding)
+                    .padding(.top, pane == .profiles ? 44 : (scrolled ? 56 : 52))
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .toggleStyle(CanopySwitch())
+
+                    VStack(spacing: 0) {
+                        SettingsStaticToolbarHeader(
+                            title: pane.rawValue,
+                            canGoBack: pane != .general || scrolled,
+                            canGoForward: false,
+                            showCompactTitle: scrolled
+                        )
+                        .background(
+                            LinearGradient(
+                                colors: [
+                                    windowSurface.opacity(scrolled ? 0.96 : 0.0),
+                                    windowSurface.opacity(scrolled ? 0.85 : 0.0),
+                                    windowSurface.opacity(0.0),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        Spacer(minLength: 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
+            }
+            .frame(width: SettingsMetrics.windowWidth, height: windowHeight)
+            .background(windowSurface)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(windowStroke, lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(isDark ? 0.50 : 0.14), radius: 22, y: 10)
+            .padding(24)
+        }
+        .background(isDark ? srgb(0x0B0C10) : srgb(0xE6E5E3))
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func paneBody(settings: SettingsView, profileController: ProfileSetupController) -> some View {
+        switch pane {
+        case .general:
+            if scrolled {
+                SettingsSection(title: "Behavior") {
+                    SettingsRow(title: "Input mode", help: SettingsHelpCatalog.inputMode) {
+                        ModeSegments(mode: .constant(.background), driveAllowed: true)
+                            .frame(width: 296)
+                    }
+                    SettingsRow(title: "Action speed", help: SettingsHelpCatalog.actionSpeed) {
+                        SettingsSegmentedControl(
+                            selection: .constant(1),
+                            options: [(0, "Careful"), (1, "Normal"), (2, "Fast")],
+                            accessibilityLabel: "Action speed"
+                        )
+                        .frame(width: 216)
+                    }
+                    SettingsToggleRow(title: "Show the buddy", help: SettingsHelpCatalog.showBuddy, isOn: .constant(true))
+                    SettingsToggleRow(title: "Follow my cursor when idle", help: SettingsHelpCatalog.followCursor, isOn: .constant(false))
+                }
+                SettingsSection(title: "Drawing on screen") {
+                    SettingsToggleRow(title: "Let xdive draw on my screen", help: SettingsHelpCatalog.drawingOn, isOn: .constant(true))
+                    SettingsToggleRow(title: "Let the model see its drawings", help: SettingsHelpCatalog.modelSeesDrawings, isOn: .constant(true))
+                }
+            } else {
+                VStack(alignment: .leading, spacing: Theme.Space.s8) {
+                    Text("Appearance")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(P.ink3)
+                        .padding(.horizontal, Theme.Space.s4)
+                    SettingsGroupCard {
+                        SettingsRow(title: "Theme") {
+                            SettingsSegmentedControl(
+                                selection: .constant(scheme == .dark ? AppAppearanceMode.dark : AppAppearanceMode.light),
+                                options: [(.system, "System"), (.light, "Light"), (.dark, "Dark")],
+                                accessibilityLabel: "Theme"
+                            )
+                            .frame(width: 216)
+                        }
+                    }
+                    AvatarStylePickerRow(overrideSelection: .agentShape)
+                }
+                SettingsSection(title: "Behavior") {
+                    SettingsRow(title: "Input mode", help: SettingsHelpCatalog.inputMode) {
+                        ModeSegments(mode: .constant(.background), driveAllowed: true)
+                            .frame(width: 296)
+                    }
+                }
+            }
+        case .profiles:
+            ProfileSetupView(state: state, controller: profileController)
+        case .safety:
+            SettingsSection(title: "Confirmations") {
+                SettingsToggleRow(title: "Ask before risky actions", help: SettingsHelpCatalog.confirmRisky, isOn: .constant(true))
+                SettingsRow(title: "Countdown", help: SettingsHelpCatalog.countdown) {
+                    SettingsStepperControl(value: .constant(3), range: 1...10, valueText: "3 s", accessibilityLabel: "Confirmation countdown")
+                }
+            }
+            SettingsSection(title: "Direct control") {
+                SettingsToggleRow(title: "Allow Drive mode", help: SettingsHelpCatalog.allowDrive, isOn: .constant(false))
+                SettingsRow(title: "Emergency stop") {
+                    HStack(spacing: 8) {
+                        Text("Always on").font(T.caption).foregroundStyle(P.ink3)
+                        Keycap(text: "Esc Esc")
+                    }
+                }
+                SettingsRow(title: "Pointer tolerance", help: SettingsHelpCatalog.pointerTolerance) {
+                    SettingsSegmentedControl(
+                        selection: .constant(PointerTolerance.standard),
+                        options: PointerTolerance.allCases.map { ($0, $0.title) },
+                        accessibilityLabel: "Pointer tolerance"
+                    )
+                    .frame(width: 216)
+                }
+            }
+        case .about:
+            SettingsGroupCard {
+                HStack(spacing: 12) {
+                    DropMark(size: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("xdive").font(.system(size: 15, weight: .semibold)).foregroundStyle(P.ink)
+                        Text("Version \(Freefall.version) · Open source, model-agnostic").font(T.callout).foregroundStyle(P.ink2)
+                    }
+                    Spacer(minLength: 12)
+                    Button("Membership Card") {}.buttonStyle(SecondaryButton())
+                }
+                .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
+                .padding(.vertical, 12)
+            }
+            SettingsSection(title: "Diagnostics") {
+                SettingsRow(title: "Diagnostic report", help: SettingsHelpCatalog.diagnosticReport) {
+                    Button("Copy report") {}.buttonStyle(SecondaryButton())
+                }
+            }
+        default:
+            settings.detailContent(for: pane)
+        }
+    }
 }
 
 /// Self-contained 2× visual proof sheet rendering the REAL Settings components:

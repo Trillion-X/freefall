@@ -225,6 +225,45 @@ enum SettingsMetrics {
     static let sidebarMaxWidth: CGFloat = 244
     static let windowWidth: CGFloat = 820
     static let windowHeight: CGFloat = 600
+    static let heroCollapseScrollOffset: CGFloat = 86
+}
+
+/// Pure Back / Forward pane navigation history stack for the Settings toolbar `< >` buttons.
+struct SettingsPaneHistory: Equatable {
+    private(set) var entries: [SettingsView.Pane]
+    private(set) var index: Int
+
+    init(initial: SettingsView.Pane = .general) {
+        self.entries = [initial]
+        self.index = 0
+    }
+
+    var current: SettingsView.Pane { entries[index] }
+    var canGoBack: Bool { index > 0 }
+    var canGoForward: Bool { index + 1 < entries.count }
+
+    mutating func visit(_ pane: SettingsView.Pane) {
+        guard pane != current else { return }
+        if index + 1 < entries.count {
+            entries.removeSubrange((index + 1)...)
+        }
+        entries.append(pane)
+        index = entries.count - 1
+    }
+
+    @discardableResult
+    mutating func goBack() -> SettingsView.Pane? {
+        guard canGoBack else { return nil }
+        index -= 1
+        return current
+    }
+
+    @discardableResult
+    mutating func goForward() -> SettingsView.Pane? {
+        guard canGoForward else { return nil }
+        index += 1
+        return current
+    }
 }
 
 /// Settings: Native macOS 26 Liquid Glass `NavigationSplitView` sidebar + unified
@@ -271,6 +310,21 @@ struct SettingsView: View {
             }
         }
 
+        /// Concise 1-line Grade-5 plain-English subtitle rendered under the centered Hero Header.
+        var subtitle: String {
+            switch self {
+            case .general: return "Appearance, avatars, and how xdive behaves on your Mac."
+            case .history: return "Recent tasks, steps, and timings from this Mac."
+            case .profiles: return "Voiceprint, face, silent speech, and custom gestures."
+            case .voice: return "Microphone, on-device speech, and spoken replies."
+            case .models: return "Providers, custom models, harnesses, and agent names."
+            case .safety: return "Confirmations, emergency stop, and direct control."
+            case .shortcuts: return "Hotkeys for talking, typing, and stopping everything."
+            case .privacy: return "Screen sharing scope, local memory, and permissions."
+            case .about: return "Version, membership card, and diagnostics."
+            }
+        }
+
         /// Plain-language search terms matched by the sidebar filter.
         var searchKeywords: [String] {
             switch self {
@@ -309,6 +363,8 @@ struct SettingsView: View {
 
     @ObservedObject var state: AppState
     @ViewState var pane: Pane?
+    @ViewState var paneHistory: SettingsPaneHistory
+    @ViewState private var showCompactToolbarTitle = false
     @ViewState var sidebarSearch = ""
     @StateObject var mic = MicrophonePermission()
     @StateObject var appNotes = AppNotesModel()
@@ -333,6 +389,53 @@ struct SettingsView: View {
     init(state: AppState, initialPane: Pane = .general) {
         self.state = state
         _pane = ViewState(initialValue: initialPane)
+        _paneHistory = ViewState(initialValue: SettingsPaneHistory(initial: initialPane))
+    }
+
+    private var activePane: Pane { pane ?? .general }
+
+    private func selectPane(_ next: Pane) {
+        withAnimation(Theme.Motion.snappy) {
+            pane = next
+            paneHistory.visit(next)
+            showCompactToolbarTitle = false
+        }
+    }
+
+    private func navigateBack() {
+        guard let previous = paneHistory.goBack() else { return }
+        withAnimation(Theme.Motion.snappy) {
+            pane = previous
+            showCompactToolbarTitle = false
+        }
+    }
+
+    private func navigateForward() {
+        guard let next = paneHistory.goForward() else { return }
+        withAnimation(Theme.Motion.snappy) {
+            pane = next
+            showCompactToolbarTitle = false
+        }
+    }
+
+    private func handleCompactTitleChange(_ collapsed: Bool) {
+        guard showCompactToolbarTitle != collapsed else { return }
+        withAnimation(Theme.Motion.snappy) {
+            showCompactToolbarTitle = collapsed
+        }
+    }
+
+    private var compactToolbarTitleView: some View {
+        Text(activePane.rawValue)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(P.ink)
+            .lineLimit(1)
+            .padding(.leading, 4)
+            .opacity(showCompactToolbarTitle ? 1 : 0)
+            .scaleEffect(showCompactToolbarTitle ? 1.0 : 0.96, anchor: .leading)
+            .offset(y: showCompactToolbarTitle ? 0 : 4)
+            .animation(Theme.Motion.snappy, value: showCompactToolbarTitle)
+            .accessibilityHidden(!showCompactToolbarTitle)
     }
 
     private var activeProfileDisplayName: String {
@@ -371,9 +474,7 @@ struct SettingsView: View {
                 if sidebarSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Section {
                         Button {
-                            withAnimation(Theme.Motion.snappy) {
-                                pane = .profiles
-                            }
+                            selectPane(.profiles)
                         } label: {
                             HStack(spacing: 10) {
                                 PersonalSignatureOrb(profile: sidebarProfileSummary, size: 30)
@@ -396,7 +497,7 @@ struct SettingsView: View {
                             .padding(.vertical, 6)
                             .background(
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill((pane ?? .general) == .profiles
+                                    .fill(activePane == .profiles
                                         ? (isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.065))
                                         : Color.clear)
                             )
@@ -423,12 +524,10 @@ struct SettingsView: View {
                 } else {
                     Section {
                         ForEach(filteredPanes) { p in
-                            let isSelected = (pane ?? .general) == p
+                            let isSelected = activePane == p
                             let isHovered = hoveredSidebarPane == p
                             Button {
-                                withAnimation(Theme.Motion.snappy) {
-                                    pane = p
-                                }
+                                selectPane(p)
                             } label: {
                                 HStack(spacing: 9) {
                                     SettingsSidebarIconTile(
@@ -467,28 +566,50 @@ struct SettingsView: View {
             }
             .listStyle(.sidebar)
             .searchable(text: $sidebarSearch, placement: .sidebar, prompt: "Search settings")
+            .toolbar(removing: .sidebarToggle)
             .navigationSplitViewColumnWidth(
                 min: SettingsMetrics.sidebarMinWidth,
                 ideal: SettingsMetrics.sidebarIdealWidth,
                 max: SettingsMetrics.sidebarMaxWidth
             )
         } detail: {
-            detailContent(for: pane ?? .general)
+            detailContent(for: activePane, onCompactTitleChange: handleCompactTitleChange)
+                .id(activePane)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .toggleStyle(CanopySwitch())
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if (pane ?? .general) != .profiles {
-                        Text((pane ?? .general).rawValue)
-                            .font(T.title)
-                            .foregroundStyle(P.ink)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, SettingsMetrics.contentHorizontalPadding)
-                            .padding(.top, 16)
-                            .padding(.bottom, 8)
-                    }
-                }
         }
         .navigationSplitViewStyle(.balanced)
+        .navigationTitle("")
+        .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Button(action: navigateBack) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .disabled(!paneHistory.canGoBack)
+                .help("Back")
+                .accessibilityLabel("Back")
+
+                Button(action: navigateForward) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .disabled(!paneHistory.canGoForward)
+                .help("Forward")
+                .accessibilityLabel("Forward")
+            }
+
+            if #available(macOS 26.0, *) {
+                ToolbarItem(placement: .navigation) {
+                    compactToolbarTitleView
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .navigation) {
+                    compactToolbarTitleView
+                }
+            }
+        }
         .tint(P.canopy)
         .frame(
             minWidth: 740,
@@ -500,17 +621,20 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    func detailContent(for selectedPane: Pane) -> some View {
+    func detailContent(
+        for selectedPane: Pane,
+        onCompactTitleChange: ((Bool) -> Void)? = nil
+    ) -> some View {
         switch selectedPane {
-        case .general: general
-        case .history: SettingsHistoryPane(state: state)
-        case .profiles: ProfileSetupView(state: state)
-        case .voice: voice
-        case .models: models
-        case .safety: safety
-        case .shortcuts: shortcuts
-        case .privacy: privacy
-        case .about: about
+        case .general: general(onCompactTitleChange: onCompactTitleChange)
+        case .history: SettingsHistoryPane(state: state, onCompactTitleChange: onCompactTitleChange)
+        case .profiles: ProfileSetupView(state: state, onCompactTitleChange: onCompactTitleChange)
+        case .voice: voice(onCompactTitleChange: onCompactTitleChange)
+        case .models: models(onCompactTitleChange: onCompactTitleChange)
+        case .safety: safety(onCompactTitleChange: onCompactTitleChange)
+        case .shortcuts: shortcuts(onCompactTitleChange: onCompactTitleChange)
+        case .privacy: privacy(onCompactTitleChange: onCompactTitleChange)
+        case .about: about(onCompactTitleChange: onCompactTitleChange)
         }
     }
 
@@ -540,8 +664,8 @@ struct SettingsView: View {
         }
     }
 
-    var general: some View {
-        SettingsPaneScroll {
+    func general(onCompactTitleChange: ((Bool) -> Void)? = nil) -> some View {
+        SettingsPaneScroll(pane: .general, onCompactTitleChange: onCompactTitleChange) {
             VStack(alignment: .leading, spacing: Theme.Space.s8) {
                 Text("Appearance")
                     .font(.system(size: 12, weight: .semibold))
@@ -663,8 +787,8 @@ struct SettingsView: View {
 
     // MARK: - Safety
 
-    var safety: some View {
-        SettingsPaneScroll {
+    func safety(onCompactTitleChange: ((Bool) -> Void)? = nil) -> some View {
+        SettingsPaneScroll(pane: .safety, onCompactTitleChange: onCompactTitleChange) {
             SettingsSection(title: "Confirmations") {
                 SettingsToggleRow(
                     title: "Ask before risky actions",
@@ -906,8 +1030,8 @@ struct SettingsView: View {
         .fixedSize(horizontal: true, vertical: false)
     }
 
-    var models: some View {
-        SettingsPaneScroll {
+    func models(onCompactTitleChange: ((Bool) -> Void)? = nil) -> some View {
+        SettingsPaneScroll(pane: .models, onCompactTitleChange: onCompactTitleChange) {
             yourAISection
             HarnessesAndBYOModelsSection()
             SettingsSection(title: "API keys") {
@@ -961,8 +1085,8 @@ struct SettingsView: View {
 
     // MARK: - Privacy
 
-    var privacy: some View {
-        SettingsPaneScroll {
+    func privacy(onCompactTitleChange: ((Bool) -> Void)? = nil) -> some View {
+        SettingsPaneScroll(pane: .privacy, onCompactTitleChange: onCompactTitleChange) {
             SettingsSection(title: "Screen sharing") {
                 SettingsRow(
                     title: "Share",
@@ -1060,8 +1184,8 @@ struct SettingsView: View {
 
     // MARK: - Shortcuts
 
-    var shortcuts: some View {
-        SettingsPaneScroll {
+    func shortcuts(onCompactTitleChange: ((Bool) -> Void)? = nil) -> some View {
+        SettingsPaneScroll(pane: .shortcuts, onCompactTitleChange: onCompactTitleChange) {
             SettingsSection(title: "Keyboard shortcuts") {
                 SettingsRow(
                     title: "Push to talk (hold)",
@@ -1132,8 +1256,8 @@ struct SettingsView: View {
 
     // MARK: - Voice
 
-    var voice: some View {
-        SettingsPaneScroll {
+    func voice(onCompactTitleChange: ((Bool) -> Void)? = nil) -> some View {
+        SettingsPaneScroll(pane: .voice, onCompactTitleChange: onCompactTitleChange) {
             SettingsSection(title: "Microphone") {
                 SettingsRow(
                     title: "Input device",
@@ -1398,8 +1522,8 @@ struct SettingsView: View {
 
     // MARK: - About
 
-    var about: some View {
-        SettingsPaneScroll {
+    func about(onCompactTitleChange: ((Bool) -> Void)? = nil) -> some View {
+        SettingsPaneScroll(pane: .about, onCompactTitleChange: onCompactTitleChange) {
             SettingsGroupCard {
                 HStack(spacing: 12) {
                     DropMark(size: 36)
@@ -1444,23 +1568,99 @@ struct SettingsView: View {
 
 // MARK: - Unified Settings Primitives (ONE Card, ONE Row, ONE Segmented Control, ZERO Card-in-Card)
 
+/// Raycast-style large centered Hero Header rendered at the top of every Settings pane:
+/// 52×52 crisp squircle icon (`XdiveMark` for About, `SettingsSidebarIconTile` for all other panes),
+/// 24pt bold centered title, and 13pt `P.ink3` 1-line plain-English subtitle.
+struct SettingsPaneHeroHeader: View {
+    let pane: SettingsView.Pane
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if pane == .about {
+                XdiveMark(size: 52)
+            } else {
+                SettingsSidebarIconTile(symbol: pane.iconSymbol, selected: true, size: 52)
+            }
+
+            VStack(spacing: 4) {
+                Text(pane.rawValue)
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(P.ink)
+                    .multilineTextAlignment(.center)
+
+                Text(pane.subtitle)
+                    .font(.system(size: 13))
+                    .foregroundStyle(P.ink3)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Applies macOS 15+ scroll geometry collapse tracking (`heroCollapseScrollOffset`) and
+/// macOS 26+ soft top scroll edge dissolution behind the unified Liquid Glass toolbar.
+struct SettingsScrollChromeModifier: ViewModifier {
+    var onCompactTitleChange: ((Bool) -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(ScrollGeometryCollapseModifier(onCompactTitleChange: onCompactTitleChange))
+            .modifier(SoftTopScrollEdgeModifier())
+    }
+}
+
+private struct ScrollGeometryCollapseModifier: ViewModifier {
+    var onCompactTitleChange: ((Bool) -> Void)?
+
+    func body(content: Content) -> some View {
+        if let onCompactTitleChange, #available(macOS 15.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { geo in
+                (geo.contentOffset.y + geo.contentInsets.top) > SettingsMetrics.heroCollapseScrollOffset
+            } action: { _, collapsed in
+                onCompactTitleChange(collapsed)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct SoftTopScrollEdgeModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            content
+        }
+    }
+}
+
 struct SettingsPaneScroll<Content: View>: View {
+    let pane: SettingsView.Pane
+    var onCompactTitleChange: ((Bool) -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
+                SettingsPaneHeroHeader(pane: pane)
                 content()
             }
             .padding(.horizontal, SettingsMetrics.contentHorizontalPadding)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
+        .modifier(SettingsScrollChromeModifier(onCompactTitleChange: onCompactTitleChange))
     }
 }
 
 /// Canonical divider-free Settings card container:
-/// - Pure crisp `#FFFFFF` in Light mode with neutral `1pt` outer border & top catchlight (ZERO yellow/beige!)
+/// - Pure crisp `#FFFFFF` in Light mode with neutral `0.75pt` outer border & subtle contact shadow (ZERO yellow/beige!)
 /// - Calm lifted neutral surface in Dark mode with subtle specular rim
 /// - ZERO horizontal padding on the container itself: every child `SettingsRow` enforces
 ///   the exact canonical `16pt` left/right horizontal inset so every right-edge control aligns pixel-exact.
@@ -1475,12 +1675,13 @@ struct SettingsGroupCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             content()
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .clipShape(shape)
         .background {
             ZStack {
                 shape.fill(isDark ? Color.white.opacity(0.055) : Color.white)
-                    .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.04), radius: 2.5, y: 1)
+                    .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.045), radius: 2.5, y: 1)
                 shape.inset(by: 0.5)
                     .stroke(Color.white.opacity(isDark ? 0.08 : 0.90), lineWidth: 1)
                     .offset(y: 0.5)
@@ -1491,7 +1692,6 @@ struct SettingsGroupCard<Content: View>: View {
                 )
             }
         }
-        .clipShape(shape)
     }
 }
 
@@ -1517,7 +1717,7 @@ struct SettingsSection<Content: View>: View {
 /// Canonical Settings row inside `SettingsGroupCard`:
 /// uniform `16pt` left and right padding, `10pt` vertical padding, `44pt` min height,
 /// clean 1-line title + optional `?` help popover button, and right-aligned control slot.
-/// Zero nested card boxes!
+/// Zero hover background mutation on non-clickable rows, zero nested card boxes!
 struct SettingsRow<Trailing: View>: View {
     let title: String
     var subtitle: String? = nil
@@ -1525,11 +1725,7 @@ struct SettingsRow<Trailing: View>: View {
     var help: SettingHelpContent? = nil
     @ViewBuilder let trailing: () -> Trailing
 
-    @ViewState private var hovered = false
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let isDark = colorScheme == .dark
         HStack(alignment: .center, spacing: Theme.Space.s12) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
@@ -1555,9 +1751,6 @@ struct SettingsRow<Trailing: View>: View {
         .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
         .padding(.vertical, SettingsMetrics.rowVerticalPadding)
         .frame(minHeight: SettingsMetrics.rowMinHeight)
-        .background(hovered ? (isDark ? Color.white.opacity(0.04) : Color.black.opacity(0.025)) : Color.clear)
-        .contentShape(Rectangle())
-        .onHover { hovered = $0 }
     }
 }
 
@@ -2029,10 +2222,13 @@ private struct HarnessesAndBYOModelsSection: View {
     }
 }
 
-// MARK: - Restrained Monochrome Sidebar Icon Tile (Zero Candy-Colored Rainbow Blobs)
+// MARK: - Crisp Monochrome Icon Tile (Pure White in Light Mode, Lifted Neutral in Dark Mode)
 
-/// Restrained, grown-up monochrome rounded-square icon tile for Settings sidebar rows:
-/// neutral frosted glass surface, subtle `1pt` top highlight, crisp monochrome SF Symbol.
+/// Crisp monochrome squircle icon tile shared by Settings sidebar rows (`22pt`) and centered
+/// Hero Headers (`52pt`):
+/// - Light mode (both selected & unselected): pure `Color.white` fill + subtle neutral outer border
+///   and ultra-subtle contact shadow — ZERO inverted muddy gray fill.
+/// - Dark mode: clean lifted neutral fill (`Color.white.opacity(0.16 / 0.09)`) + subtle outer hairline.
 struct SettingsSidebarIconTile: View {
     let symbol: String
     var selected: Bool = false
@@ -2042,40 +2238,92 @@ struct SettingsSidebarIconTile: View {
 
     var body: some View {
         let isDark = colorScheme == .dark
+        let isHero = size >= 40
         let corner = max(5, round(size * 0.27))
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
 
-        let fill: Color = {
-            if isDark {
-                return selected ? Color.white.opacity(0.16) : Color.white.opacity(0.075)
-            }
-            return selected ? Color.white : Color.black.opacity(0.055)
-        }()
+        let fill: Color = isDark
+            ? Color.white.opacity(selected ? 0.16 : 0.09)
+            : Color.white
 
-        let border: Color = {
-            if isDark {
-                return selected ? Color.white.opacity(0.16) : Color.white.opacity(0.08)
-            }
-            return selected ? Color.black.opacity(0.12) : Color.black.opacity(0.06)
-        }()
+        let border: Color = isDark
+            ? Color.white.opacity(selected ? 0.18 : 0.11)
+            : Color.black.opacity(selected ? 0.14 : 0.09)
+
+        let shadowOpacity: Double = isDark
+            ? (selected ? 0.24 : 0.14)
+            : (selected ? 0.08 : 0.04)
 
         ZStack {
             shape
                 .fill(fill)
-                .shadow(color: Color.black.opacity(selected ? (isDark ? 0.22 : 0.06) : 0), radius: 1, y: 0.5)
+                .shadow(
+                    color: Color.black.opacity(shadowOpacity),
+                    radius: isHero ? 4 : 1,
+                    y: isHero ? 2 : 0.5
+                )
             shape
-                .inset(by: 0.5)
-                .stroke(Color.white.opacity(isDark ? 0.14 : (selected ? 0.90 : 0.60)), lineWidth: 0.75)
-                .offset(y: 0.5)
-                .mask(shape)
-            shape
-                .strokeBorder(border, lineWidth: 0.5)
+                .strokeBorder(border, lineWidth: isHero ? 0.75 : 0.5)
             Image(systemName: symbol)
-                .font(.system(size: round(size * 0.50), weight: selected ? .semibold : .medium))
+                .font(.system(size: round(size * 0.48), weight: selected ? .semibold : .medium))
                 .foregroundStyle(selected ? P.ink : P.ink2)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// Static toolbar header used in headless `ImageRenderer` proofs (where AppKit's `NSToolbar` is
+/// absent) showing the macOS 26 `< >` Liquid Glass Back/Forward capsule and the scroll-collapsed
+/// 15pt semibold pane title right beside it.
+struct SettingsStaticToolbarHeader: View {
+    let title: String
+    var canGoBack: Bool = false
+    var canGoForward: Bool = false
+    var showCompactTitle: Bool = false
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let capsuleFill = isDark ? Color.white.opacity(0.08) : Color.white.opacity(0.88)
+        let capsuleBorder = isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.09)
+
+        HStack(spacing: 10) {
+            HStack(spacing: 0) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(canGoBack ? P.ink : P.ink3.opacity(0.45))
+                    .frame(width: 28, height: 26)
+                Rectangle()
+                    .fill(isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08))
+                    .frame(width: 0.5, height: 14)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(canGoForward ? P.ink : P.ink3.opacity(0.45))
+                    .frame(width: 28, height: 26)
+            }
+            .background(
+                Capsule(style: .continuous)
+                    .fill(capsuleFill)
+                    .shadow(color: Color.black.opacity(isDark ? 0.24 : 0.06), radius: 2, y: 1)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(capsuleBorder, lineWidth: 0.5)
+            )
+
+            if showCompactTitle {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(P.ink)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, SettingsMetrics.contentHorizontalPadding)
+        .frame(height: 44)
     }
 }
 
@@ -2135,6 +2383,7 @@ struct SettingsSidebarColumn: View {
     @Binding var selectedPane: SettingsView.Pane?
     @Binding var searchText: String
     let profile: PersonProfileSummary
+    var showTrafficLights: Bool = false
 
     @ViewState private var hoveredPane: SettingsView.Pane?
     @ViewState private var profileHovered = false
@@ -2153,6 +2402,18 @@ struct SettingsSidebarColumn: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
         VStack(alignment: .leading, spacing: 0) {
+            if showTrafficLights {
+                HStack(spacing: 8) {
+                    Circle().fill(Color(.sRGB, red: 1.0, green: 0.373, blue: 0.337, opacity: 1)).frame(width: 12, height: 12)
+                    Circle().fill(Color(.sRGB, red: 0.996, green: 0.737, blue: 0.180, opacity: 1)).frame(width: 12, height: 12)
+                    Circle().fill(Color(.sRGB, red: 0.157, green: 0.784, blue: 0.251, opacity: 1)).frame(width: 12, height: 12)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
+                .padding(.bottom, 6)
+            }
+
             SettingsSidebarSearchPill(
                 searchText: $searchText,
                 isStatic: isStatic,
@@ -2163,7 +2424,7 @@ struct SettingsSidebarColumn: View {
                 }
             )
             .padding(.horizontal, 10)
-            .padding(.top, 10)
+            .padding(.top, showTrafficLights ? 6 : 10)
             .padding(.bottom, 10)
 
             let profileSelected = (selectedPane ?? .general) == .profiles
@@ -2308,11 +2569,11 @@ struct AvatarStylePickerRow: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s12) {
+        VStack(alignment: .leading, spacing: Theme.Space.s8) {
             HStack(spacing: 5) {
                 Text("Agent avatars")
-                    .font(T.headline)
-                    .foregroundStyle(P.ink)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(P.ink3)
                 SettingHelpButton(SettingsHelpCatalog.agentAvatars)
             }
             .padding(.horizontal, Theme.Space.s4)
