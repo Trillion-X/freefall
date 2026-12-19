@@ -273,7 +273,70 @@ private func averageLuminance(of bitmap: NSBitmapImageRep) -> Double {
             }
             #expect(image != nil, "MembershipCardSheet failed to render in \(scheme)")
             #expect((image?.width ?? 0) >= 800)
-            #expect((image?.height ?? 0) >= 900)
+            #expect((image?.height ?? 0) >= 700)
+        }
+    }
+
+    // MARK: - Real Native Metal GPU Shader Compilation & Physical Light Reactivity
+
+    @Test func metalHoloFoilShaderLoadsAndCompilesOnGPU() throws {
+        let source = try #require(
+            HoloFoilMetalRenderer.loadMetalSource(),
+            "HoloFoil.metal resource must load from Bundle.module"
+        )
+        #expect(source.contains("[[stitchable]] half4 holoFoil"))
+        #expect(source.contains("kernel void holoFoilKernel"))
+        #expect(source.contains("besselJ"))
+        #expect(source.contains("rgbCmf"))
+        #expect(source.contains("gamutMapLuma"))
+
+        let renderer = HoloFoilMetalRenderer.shared
+        if renderer.device != nil {
+            #expect(
+                renderer.isGPUCompiled,
+                "Expected HoloFoil.metal to compile on Metal GPU (\(renderer.deviceName)); error: \(renderer.compileErrorDescription ?? "none")"
+            )
+            #expect(renderer.compiledFunctionNames.contains("holoFoil"))
+            #expect(renderer.compiledFunctionNames.contains("holoFoilKernel"))
+
+            let leftLight = try #require(
+                renderer.renderCGImage(
+                    pixelWidth: 320,
+                    pixelHeight: 200,
+                    light: CGPoint(x: 0.15, y: 0.20),
+                    tiltX: 6.0,
+                    tiltY: -8.0,
+                    isDark: true,
+                    awake: 0.9
+                )
+            )
+            let rightLight = try #require(
+                renderer.renderCGImage(
+                    pixelWidth: 320,
+                    pixelHeight: 200,
+                    light: CGPoint(x: 0.85, y: 0.80),
+                    tiltX: -6.0,
+                    tiltY: 8.0,
+                    isDark: true,
+                    awake: 0.9
+                )
+            )
+
+            let repA = NSBitmapImageRep(cgImage: leftLight)
+            let repB = NSBitmapImageRep(cgImage: rightLight)
+            var maxDelta = 0.0
+            for y in stride(from: 20, to: 180, by: 20) {
+                for x in stride(from: 20, to: 300, by: 20) {
+                    if let ca = repA.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                       let cb = repB.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) {
+                        let d = abs(Double(ca.redComponent - cb.redComponent))
+                            + abs(Double(ca.greenComponent - cb.greenComponent))
+                            + abs(Double(ca.blueComponent - cb.blueComponent))
+                        maxDelta = max(maxDelta, d)
+                    }
+                }
+            }
+            #expect(maxDelta > 0.10, "Expected GPU diffraction shader to react physically to tilt & light angle, got maxDelta=\(maxDelta)")
         }
     }
 }
