@@ -370,3 +370,95 @@ def test_reply_playback_fast_timeout_and_graceful_local_fallback(tmp_path: Path)
     assert nxt is not None and nxt["text"] == "Hello there"
     acked = rp.ack("r1", 0, "mac")
     assert acked["ok"] is True
+
+
+def test_tour_items_are_ephemeral_and_stale_tour_items_pruned_on_board_load(tmp_path: Path, monkeypatch):
+    from xdive.server import placed_items
+
+    # Pure unit checks on pruning rules
+    assert placed_items.is_ephemeral_or_tour_item({"item_id": "tour:active", "persistence": "persistent"}) is True
+    assert placed_items.is_ephemeral_or_tour_item({"item_id": "tour:demo", "persistence": "persistent"}) is True
+    assert placed_items.is_ephemeral_or_tour_item({"item_id": "tour:demo-card", "persistence": "persistent"}) is True
+    assert placed_items.is_ephemeral_or_tour_item({"item_id": "proactive:tour-demo-suggestion", "persistence": "persistent"}) is True
+    assert placed_items.is_ephemeral_or_tour_item({"item_id": "custom:temp", "persistence": "ephemeral"}) is True
+    assert placed_items.is_ephemeral_or_tour_item({"item_id": "custom:temp", "persistence": "session"}) is True
+    assert placed_items.is_ephemeral_or_tour_item({"item_id": "note:keep-me", "persistence": "persistent"}) is False
+
+    # Stub put_item/export_board/restore_board so test runs cleanly even without external registry checkout
+    def fake_put(items, req):
+        placed = {
+            "item_id": req["item_id"],
+            "space": req.get("space", "screen"),
+            "kind": req.get("item_kind", "card"),
+            "persistence": req.get("persistence", "persistent"),
+            "made_by": req.get("made_by", "xdive"),
+            "payload": {"text": req.get("text", "")},
+        }
+        nxt = [it for it in items if it.get("item_id") != placed["item_id"]] + [placed]
+        return placed, nxt
+
+    def fake_export(items, meta=None):
+        return {"type": "record:screen-board", "items": list(items)}
+
+    def fake_restore(record):
+        return list(record.get("items") or [])
+
+    monkeypatch.setattr(placed_items, "put_item", fake_put)
+    monkeypatch.setattr(placed_items, "export_board", fake_export)
+    monkeypatch.setattr(placed_items, "restore_board", fake_restore)
+
+    board_file = tmp_path / "screen-board.json"
+    # Pre-seed stale tour:* items alongside one legitimate persistent user note
+    board_file.write_text(
+        json.dumps(
+            {
+                "type": "record:screen-board",
+                "items": [
+                    {"item_id": "tour:active", "kind": "card", "persistence": "persistent", "made_by": "xdive-guide"},
+                    {"item_id": "tour:demo", "kind": "text", "persistence": "persistent", "made_by": "xdive-guide"},
+                    {"item_id": "tour:demo-card", "kind": "text", "persistence": "persistent", "made_by": "xdive-guide"},
+                    {"item_id": "proactive:tour-demo-suggestion", "kind": "card", "persistence": "persistent", "made_by": "proactive-next-step"},
+                    {"item_id": "user:pinned-note", "kind": "text", "persistence": "persistent", "made_by": "person"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Loading Hub automatically prunes every stale tour:* item and re-saves cleaned board
+    hub = Hub(cfg=None, board_path=board_file)
+    assert [it["item_id"] for it in hub.placed_items] == ["user:pinned-note"]
+    rewritten = json.loads(board_file.read_text(encoding="utf-8"))
+    assert [it["item_id"] for it in rewritten["items"]] == ["user:pinned-note"]
+
+    # Rendering active tour + demo cards during a session keeps them ephemeral (never written to screen-board.json)
+    async def run():
+        tour = {"id": "xdive-quickstart", "title": "Meet xdive"}
+        step = {
+            "id": "put-persistent-card",
+            "title": "2/6",
+            "body": "Body",
+            "demonstrate": {"kind": "put_demo_note", "item_id": "tour:demo-card", "text": "Demo"},
+        }
+        placed_active = await hub._render_tour_card(tour, step, {"status": "active"})
+        assert placed_active is not None and placed_active["persistence"] == "ephemeral"
+        demo_out = await hub._run_tour_demo(step)
+        assert demo_out is not None and demo_out["placed"]["persistence"] == "ephemeral"
+        proactive_out = await hub._run_tour_demo({"demonstrate": {"kind": "proactive_demo_card", "suggestion_text": "Demo"}})
+        assert proactive_out is not None and proactive_out["placed"]["persistence"] == "ephemeral"
+
+        # Live session sees all 4 items, but screen-board.json ONLY persists user:pinned-note!
+        assert {it["item_id"] for it in hub.placed_items} == {
+            "user:pinned-note",
+            "tour:active",
+            "tour:demo-card",
+            "proactive:tour-demo-suggestion",
+        }
+        on_disk = json.loads(board_file.read_text(encoding="utf-8"))
+        assert [it["item_id"] for it in on_disk["items"]] == ["user:pinned-note"]
+
+        # Restarting Hub sees ONLY user:pinned-note
+        hub2 = Hub(cfg=None, board_path=board_file)
+        assert [it["item_id"] for it in hub2.placed_items] == ["user:pinned-note"]
+
+    asyncio.run(run())

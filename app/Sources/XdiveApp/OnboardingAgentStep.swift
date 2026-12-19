@@ -90,9 +90,9 @@ extension OnboardingView {
                     .font(.callout).foregroundStyle(OB.ink2)
                     .obLabel("No signed-in agent found on this Mac. Set one up below.")
             } else {
-                // ONE uniform row list for every provider and installed harness —
-                // zero second-class mini-card grid, zero headings, zero subtitles, zero badges, zero dividers.
-                VStack(spacing: 2) {
+                // ONE canonical divider-free `UnifiedActionCard` + `UnifiedActionRow` list
+                // shared with Settings > Profiles — zero headings, zero subtitles, zero badges, zero dividers.
+                UnifiedActionCard(spacing: 4, showBorder: true) {
                     ForEach(signedInCLIs, id: \.self) { cli in
                         accountRow(cli)
                     }
@@ -100,9 +100,6 @@ extension OnboardingView {
                         installedHarnessRow(harness)
                     }
                 }
-                .padding(.vertical, 6)
-                .padding(.horizontal, 6)
-                .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
             }
             if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.codex]) || state.chatgptSigningIn != .idle {
                 VStack(alignment: .leading, spacing: 8) {
@@ -134,10 +131,9 @@ extension OnboardingView {
         }
     }
 
-    /// Single shared row layout used by EVERY provider and installed harness:
+    /// Single shared `UnifiedActionRow` used by EVERY provider and installed harness:
     /// same height, same alignment, real official logo on left, name beside it, clean Use / Add key on right.
     private func uniformAgentRow(
-        rowID: String,
         logoKey: String,
         name: String,
         buttonTitle: String,
@@ -146,27 +142,17 @@ extension OnboardingView {
         selected: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        let hovered = hoveredAgentRow == rowID
-        return HStack(spacing: 12) {
+        UnifiedActionRow(
+            title: name,
+            selected: selected,
+            verticalPadding: 5
+        ) {
             ProviderLogoView(
                 provider: logoKey,
                 size: 18,
                 foreground: selected ? OB.actionText : nil
             )
-            .frame(width: 32, height: 32)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                    .fill(selected ? P.canopy : P.glassElevated)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                    .strokeBorder(selected ? Color.clear : P.glassBorder, lineWidth: 0.5)
-            )
-            Text(name)
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(P.ink)
-                .lineLimit(1)
-            Spacer(minLength: 10)
+        } trailing: {
             if selected {
                 Label("Selected", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(OB.accentText).labelStyle(.titleAndIcon)
@@ -180,15 +166,6 @@ extension OnboardingView {
                 .obControl(controlLabel, hint: hint)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                .fill(hovered ? P.glassHover : Color.clear)
-        )
-        .onHover { isOver in
-            hoveredAgentRow = isOver ? rowID : (hoveredAgentRow == rowID ? nil : hoveredAgentRow)
-        }
     }
 
     func accountRow(_ cli: AgentCLI) -> some View {
@@ -201,7 +178,6 @@ extension OnboardingView {
             }
         }()
         return uniformAgentRow(
-            rowID: "cli:\(cli.rawValue)",
             logoKey: accountProviderKey(cli),
             name: info.name,
             buttonTitle: info.button,
@@ -216,7 +192,6 @@ extension OnboardingView {
         let isLocalRuntime = item.id == "ollama" || item.id == "mlx"
         let selected = selectedHarnessID == item.id || (selectedHarnessID == nil && isLocalRuntime && state.provider == "Local")
         return uniformAgentRow(
-            rowID: "harness:\(item.id)",
             logoKey: item.id,
             name: item.definition.name,
             buttonTitle: "Use",

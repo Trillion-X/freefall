@@ -98,30 +98,45 @@ private func sampleProfilesReply(activeID: String = "human:alex-mercer", samples
         let state = makeTestAppState()
         let controller = ProfileSetupController.previewSample()
 
-        for scheme in [ColorScheme.dark, ColorScheme.light] {
-            let view = ProfileSetupView(state: state, controller: controller)
-                .frame(width: 560)
-                .environment(\.profileShotStatic, true)
-                .environment(\.colorScheme, scheme)
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 1
-            let image = renderer.cgImage
-            #expect(image != nil, "ProfileSetupView failed to render in \(scheme)")
-            #expect((image?.width ?? 0) >= 500)
-            #expect((image?.height ?? 0) >= 280)
+        // Render both static screenshot mode AND live interactive mode (verifying Switch button
+        // renders cleanly without any Menu/NSPopUpButton yellow-box fallback in both 1-profile and 2-profile states).
+        for profileCount in [2, 1] {
+            let scoped = ProfileSetupController.previewSample()
+            if profileCount == 1 {
+                scoped.profiles = Array(scoped.profiles.prefix(1))
+            }
+            for isStatic in [true, false] {
+                for scheme in [ColorScheme.dark, ColorScheme.light] {
+                    let view = ProfileSetupView(state: state, controller: scoped)
+                        .frame(width: 560)
+                        .environment(\.profileShotStatic, isStatic)
+                        .environment(\.colorScheme, scheme)
+                    let renderer = ImageRenderer(content: view)
+                    renderer.scale = 1
+                    let image = renderer.cgImage
+                    #expect(image != nil, "ProfileSetupView failed to render (profiles=\(profileCount), static=\(isStatic), \(scheme))")
+                    #expect((image?.width ?? 0) >= 500)
+                    #expect((image?.height ?? 0) >= 280)
+                }
+            }
         }
+        #expect(controller.activeProfile?.activeStatusLine == "Active profile · 3 of 4 ready")
         #expect(SettingsView.Pane.allCases.contains(.profiles))
     }
 
     @MainActor
-    @Test func canopySwitchMatchesCanonicalTrillionPillThumbGeometry() {
+    @Test func canopySwitchMatchesConcentricRoundedSquareGeometry() {
         _ = NSApplication.shared
         #expect(CanopySwitch.trackWidth == 44)
-        #expect(CanopySwitch.trackHeight == 20)
-        #expect(CanopySwitch.thumbWidth == 25)
+        #expect(CanopySwitch.trackHeight == 22)
+        #expect(CanopySwitch.trackCornerRadius == 7)
+        #expect(CanopySwitch.thumbWidth == 22)
         #expect(CanopySwitch.thumbHeight == 18)
-        #expect(CanopySwitch.trackInset == 1)
-        #expect(CanopySwitch.thumbTravel == 17)
+        #expect(CanopySwitch.thumbCornerRadius == 5)
+        #expect(CanopySwitch.trackInset == 2)
+        #expect(CanopySwitch.trackCornerRadius - CanopySwitch.thumbCornerRadius == CanopySwitch.trackInset)
+        #expect(CanopySwitch.trackHeight - CanopySwitch.thumbHeight == CanopySwitch.trackInset * 2)
+        #expect(CanopySwitch.thumbTravel == 18)
         #expect(CanopySwitch.gradientScale == 2.8)
         #expect(CanopySwitch.onDuration == 0.25)
         #expect(CanopySwitch.offDuration == 0.125)
@@ -140,6 +155,92 @@ private func sampleProfilesReply(activeID: String = "human:alex-mercer", samples
                 #expect(image != nil, "CanopySwitchTrack failed to render (isOn=\(isOn), \(scheme))")
                 #expect((image?.width ?? 0) >= 88)
             }
+        }
+    }
+
+    @MainActor
+    @Test func personalSignatureOrbIsDeterministicAcrossAllFourPillars() {
+        _ = NSApplication.shared
+        let base = ProfileSetupController.previewSample().activeProfile!
+
+        // Deterministic across repeated evaluations (zero randomness)
+        let g1 = PersonalSignatureGeometry.compute(for: base)
+        let g2 = PersonalSignatureGeometry.compute(for: base)
+        #expect(g1 == g2)
+        #expect(g1.voiceReady == true)
+        #expect(g1.faceReady == true)
+        #expect(g1.silentSpeechReady == false)
+        #expect(g1.customGesturesReady == true)
+        #expect(g1.readyCount == 3)
+        #expect(g1.voiceContour.count == 64)
+        #expect(!g1.spectrumTones.isEmpty)
+
+        // Pillar 1: Voice bands shape the smooth radial Nuraphone contour wave
+        var voiceChanged = base
+        voiceChanged.voiceBands = [0.95, 0.15, 0.90, 0.20, 0.85, 0.10, 0.80, 0.25, 0.70, 0.15, 0.60, 0.10]
+        #expect(PersonalSignatureGeometry.compute(for: voiceChanged).voiceContour != g1.voiceContour)
+
+        // Pillar 2: Face vector tunes the aurora spectrum & phase balance
+        var faceChanged = base
+        faceChanged.faceVector = [0.25, 0.30, 0.28, 0.32, 0.25, 0.30, 0.28, 0.32, 0.25, 0.30, 0.28, 0.32]
+        let gFace = PersonalSignatureGeometry.compute(for: faceChanged)
+        #expect(gFace.spectrumTones != g1.spectrumTones || gFace.harmonicPhase != g1.harmonicPhase)
+
+        // Pillar 3: Silent speech setup tunes harmonic phase & adds emerald aurora tone
+        var silentChanged = base
+        silentChanged.silentSpeech = .ready
+        silentChanged.silentSpeechCues = ["yes", "stop", "next"]
+        let gSilent = PersonalSignatureGeometry.compute(for: silentChanged)
+        #expect(gSilent.silentSpeechReady == true)
+        #expect(gSilent.harmonicPhase != g1.harmonicPhase)
+        #expect(gSilent.spectrumTones.contains(.landed))
+
+        // Pillar 4: Changing active gestures modulates aurora luminous depth & glow strength
+        var gestureChanged = base
+        gestureChanged.gestures[0].enabled = false
+        let gGest = PersonalSignatureGeometry.compute(for: gestureChanged)
+        #expect(gGest.glowStrength < g1.glowStrength)
+
+        // Visual render sanity in both color schemes
+        for scheme in [ColorScheme.dark, ColorScheme.light] {
+            let renderer = ImageRenderer(
+                content: PersonalSignatureOrb(profile: silentChanged, size: 64)
+                    .padding(6)
+                    .environment(\.profileShotStatic, true)
+                    .environment(\.colorScheme, scheme)
+            )
+            renderer.scale = 2
+            let image = renderer.cgImage
+            #expect(image != nil, "PersonalSignatureOrb failed to render in \(scheme)")
+            #expect((image?.width ?? 0) >= 128)
+        }
+    }
+
+    @MainActor
+    @Test func unifiedActionCardAndRowRenderCleanly() {
+        _ = NSApplication.shared
+        for scheme in [ColorScheme.dark, ColorScheme.light] {
+            let view = UnifiedActionCard(spacing: 4) {
+                UnifiedActionRow(
+                    symbol: "waveform",
+                    title: "Voice",
+                    status: "Ready",
+                    statusActive: true,
+                    actionTitle: "Update"
+                ) {}
+                UnifiedActionRow(
+                    symbol: "faceid",
+                    title: "Face",
+                    status: "Not set up",
+                    statusActive: false,
+                    actionTitle: "Add face"
+                ) {}
+            }
+            .frame(width: 480)
+            .environment(\.colorScheme, scheme)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            #expect(renderer.cgImage != nil, "UnifiedActionCard failed to render in \(scheme)")
         }
     }
 

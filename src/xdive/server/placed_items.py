@@ -91,12 +91,29 @@ def restore_board(record: dict) -> list[dict]:
     return out["items"]
 
 
+def is_ephemeral_or_tour_item(item: dict) -> bool:
+    """Return True for ephemeral/session items or interactive Guide overlays that must never survive restarts."""
+    if not isinstance(item, dict):
+        return False
+    persistence = str(item.get("persistence") or "").strip().lower()
+    if persistence in ("ephemeral", "session"):
+        return True
+    item_id = str(item.get("item_id") or "")
+    return item_id.startswith("tour:") or item_id == "proactive:tour-demo-suggestion"
+
+
+def prune_ephemeral_and_tour_items(items: list[dict]) -> list[dict]:
+    """Drop ephemeral/session items and stale interactive Guide (`tour:*`) items."""
+    return [it for it in items if not is_ephemeral_or_tour_item(it)]
+
+
 def default_board_path() -> Path:
     return Path.home() / ".xdive" / "screen-board.json"
 
 
 def save_board_file(path: Path, items: list[dict], meta: dict | None = None) -> dict:
-    board = export_board(items, meta or {"board_id": "xdive-screen-board", "made_by": "xdive"})
+    persistent_items = prune_ephemeral_and_tour_items(items)
+    board = export_board(persistent_items, meta or {"board_id": "xdive-screen-board", "made_by": "xdive"})
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(board, indent=2), encoding="utf-8")
@@ -108,4 +125,11 @@ def load_board_file(path: Path) -> list[dict]:
     if not path.exists():
         return []
     record = json.loads(path.read_text(encoding="utf-8"))
-    return restore_board(record)
+    restored = restore_board(record)
+    cleaned = prune_ephemeral_and_tour_items(restored)
+    if len(cleaned) != len(restored):
+        try:
+            save_board_file(path, cleaned)
+        except Exception:
+            pass
+    return cleaned
