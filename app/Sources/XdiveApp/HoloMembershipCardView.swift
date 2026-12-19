@@ -26,6 +26,17 @@ enum CollectibleBadge: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
+    /// Short punchy trophy caption displayed neatly underneath each 3D sculpted medallion.
+    var shortTitle: String {
+        switch self {
+        case .firstVoice: return "First Voice"
+        case .zeroMouseFlow: return "Zero-Mouse"
+        case .multiAgentConductor: return "Conductor"
+        case .voiceSignature: return "Voiceprint"
+        case .liveSurfaceHost: return "Live Host"
+        }
+    }
+
     var milestoneDescription: String {
         switch self {
         case .firstVoice: return "Spoke your first live command"
@@ -39,21 +50,56 @@ enum CollectibleBadge: String, CaseIterable, Identifiable, Codable, Sendable {
     var symbol: String {
         switch self {
         case .firstVoice: return "waveform"
-        case .zeroMouseFlow: return "square.stack"
-        case .multiAgentConductor: return "person.3"
-        case .voiceSignature: return "person.wave.2"
+        case .zeroMouseFlow: return "square.stack.3d.up.fill"
+        case .multiAgentConductor: return "person.3.fill"
+        case .voiceSignature: return "person.wave.2.fill"
         case .liveSurfaceHost: return "display.2"
         }
     }
 
-    /// Canonical spectral hue position matching `HoloCard.jsx`'s `hue(t)` spectrum.
-    var spectralPhase: Double {
+    /// Metallic jewel finish palette for unlocked 3D sculpted trophy medallions.
+    var medallionColors: (highlight: Color, core: Color, deep: Color, glow: Color) {
         switch self {
-        case .firstVoice: return 0.95          // electric cobalt-indigo
-        case .zeroMouseFlow: return 0.72       // ice cyan
-        case .multiAgentConductor: return 0.35 // warm champagne gold
-        case .voiceSignature: return 0.06      // prismatic rose-coral
-        case .liveSurfaceHost: return 0.84     // azure cyan-cobalt
+        case .firstVoice:
+            // Electric Cobalt & Ice Cyan
+            return (
+                highlight: Color(.sRGB, red: 0.62, green: 0.88, blue: 1.00, opacity: 1),
+                core:      Color(.sRGB, red: 0.22, green: 0.54, blue: 0.98, opacity: 1),
+                deep:      Color(.sRGB, red: 0.10, green: 0.22, blue: 0.56, opacity: 1),
+                glow:      Color(.sRGB, red: 0.28, green: 0.68, blue: 1.00, opacity: 1)
+            )
+        case .zeroMouseFlow:
+            // Iridescent Emerald & Seafoam Mint
+            return (
+                highlight: Color(.sRGB, red: 0.66, green: 0.98, blue: 0.88, opacity: 1),
+                core:      Color(.sRGB, red: 0.14, green: 0.74, blue: 0.58, opacity: 1),
+                deep:      Color(.sRGB, red: 0.06, green: 0.34, blue: 0.28, opacity: 1),
+                glow:      Color(.sRGB, red: 0.18, green: 0.85, blue: 0.68, opacity: 1)
+            )
+        case .multiAgentConductor:
+            // Champagne Gold & Warm Amber
+            return (
+                highlight: Color(.sRGB, red: 1.00, green: 0.92, blue: 0.64, opacity: 1),
+                core:      Color(.sRGB, red: 0.90, green: 0.66, blue: 0.22, opacity: 1),
+                deep:      Color(.sRGB, red: 0.48, green: 0.30, blue: 0.08, opacity: 1),
+                glow:      Color(.sRGB, red: 0.96, green: 0.76, blue: 0.30, opacity: 1)
+            )
+        case .voiceSignature:
+            // Prismatic Rose-Violet & Orchid
+            return (
+                highlight: Color(.sRGB, red: 1.00, green: 0.72, blue: 0.94, opacity: 1),
+                core:      Color(.sRGB, red: 0.78, green: 0.34, blue: 0.76, opacity: 1),
+                deep:      Color(.sRGB, red: 0.38, green: 0.12, blue: 0.46, opacity: 1),
+                glow:      Color(.sRGB, red: 0.92, green: 0.42, blue: 0.84, opacity: 1)
+            )
+        case .liveSurfaceHost:
+            // Arctic Sapphire & Liquid Silver
+            return (
+                highlight: Color(.sRGB, red: 0.78, green: 0.86, blue: 1.00, opacity: 1),
+                core:      Color(.sRGB, red: 0.40, green: 0.48, blue: 0.92, opacity: 1),
+                deep:      Color(.sRGB, red: 0.18, green: 0.20, blue: 0.50, opacity: 1),
+                glow:      Color(.sRGB, red: 0.52, green: 0.62, blue: 1.00, opacity: 1)
+            )
         }
     }
 }
@@ -169,15 +215,14 @@ enum CollectibleBadgeEngine {
     }
 }
 
-// MARK: - Holographic Physics & Canonical React Bits Tokens
+// MARK: - Holographic 3D Tilt Physics
 
-/// Pure tilt, light, and spectral foil math faithful to our merged
-/// `tools/ui/show/react-bits/HoloCard.jsx` reference.
+/// Pure 3D tilt and dynamic contact-shadow math driving our Metal GPU diffraction shader.
 enum HoloTiltPhysics {
     static let maxTiltDegrees: Double = 12.0
     static let perspective: CGFloat = 0.52
-    static let restingLight = CGPoint(x: 0.34, y: 0.24)
-    static let showcaseLight = CGPoint(x: 0.26, y: 0.20)
+    static let restingLight = CGPoint(x: 0.32, y: 0.26)
+    static let showcaseLight = CGPoint(x: 0.28, y: 0.22)
     static let cardSize = CGSize(width: 320, height: 200)
     static let cardCornerRadius: CGFloat = 20
 
@@ -199,39 +244,9 @@ enum HoloTiltPhysics {
         )
     }
 
-    /// Dynamic drop shadow offset matching `HoloCard.jsx`:
-    /// `translate(-tiltY * 0.7, tiltX * 0.7)`.
+    /// Dynamic drop shadow offset matching physical card elevation: `(-tiltY * 0.7, tiltX * 0.7)`.
     static func shadowOffset(tiltX: Double, tiltY: Double) -> CGSize {
         CGSize(width: -tiltY * 0.7, height: tiltX * 0.7)
-    }
-
-    /// Smoothstep helper matching GLSL `smoothstep(edge0, edge1, x)`.
-    static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
-        let t = clamp((x - edge0) / (edge1 - edge0), min: 0.0, max: 1.0)
-        return t * t * (3.0 - 2.0 * t)
-    }
-
-    /// Canonical spectral ramp ported directly from `HoloCard.jsx`'s `vec3 hue(float t)`:
-    /// Cobalt → Cyan → Mint → Warm Gold → Amber → Rose.
-    static func spectralRGB(_ t: Double) -> (r: Double, g: Double, b: Double) {
-        let half = (t * 0.5) - floor(t * 0.5)
-        let u = abs(half * 2.0 - 1.0)
-
-        func mix(_ a: (Double, Double, Double), _ b: (Double, Double, Double), _ k: Double) -> (Double, Double, Double) {
-            (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k, a.2 + (b.2 - a.2) * k)
-        }
-
-        var c = mix((0.10, 0.25, 1.00), (0.00, 0.85, 1.00), smoothstep(0.00, 0.25, u))
-        c = mix(c, (0.25, 1.00, 0.20), smoothstep(0.25, 0.45, u))
-        c = mix(c, (1.00, 0.92, 0.05), smoothstep(0.45, 0.65, u))
-        c = mix(c, (1.00, 0.45, 0.05), smoothstep(0.65, 0.85, u))
-        c = mix(c, (0.95, 0.12, 0.30), smoothstep(0.85, 1.00, u))
-        return c
-    }
-
-    static func spectralColor(_ t: Double, opacity: Double = 1.0) -> Color {
-        let rgb = spectralRGB(t)
-        return Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b, opacity: opacity)
     }
 
     static func clamp(_ value: Double, min lo: Double, max hi: Double) -> Double {
@@ -244,7 +259,6 @@ enum HoloTiltPhysics {
 struct HoloMembershipCardModel: Equatable, Sendable {
     var memberName: String
     var memberNumber: Int
-    var hardwareTier: String
     var profile: PersonProfileSummary?
     var unlockedBadges: Set<CollectibleBadge>
 
@@ -260,15 +274,6 @@ struct HoloMembershipCardModel: Equatable, Sendable {
     static func formatMemberNumber(_ number: Int) -> String {
         let normalized = max(1, number)
         return String(format: "#%04d", normalized)
-    }
-
-    /// Detects the host Mac's real local compute tier.
-    static func detectHardwareTier() -> String {
-        #if arch(arm64)
-        return "Apple Silicon · Neural Engine"
-        #else
-        return "Mac · Local Engine"
-        #endif
     }
 
     /// Builds a live model from `AppState`, optional `PersonProfileSummary`, and local defaults store.
@@ -287,7 +292,6 @@ struct HoloMembershipCardModel: Equatable, Sendable {
         return HoloMembershipCardModel(
             memberName: resolvedName,
             memberNumber: CollectibleBadgeEngine.memberNumber(in: store),
-            hardwareTier: detectHardwareTier(),
             profile: profile,
             unlockedBadges: unlocked
         )
@@ -302,177 +306,24 @@ struct HoloMembershipCardModel: Equatable, Sendable {
         return HoloMembershipCardModel(
             memberName: sampleProfile?.name ?? "Alex Mercer",
             memberNumber: 1,
-            hardwareTier: "Apple Silicon · Neural Engine",
             profile: sampleProfile,
             unlockedBadges: unlocked
         )
     }
 }
 
-// MARK: - Holographic Foil Surface Layers
+// MARK: - Minimalist GPU Holographic Membership Card View
 
-/// Multi-layer iridescent foil specular sheen + micro-grain holographic diagonal refraction
-/// driven live by normalized pointer/light coordinates and tilt angle.
-private struct HoloFoilOverlayCanvas: View {
-    let light: CGPoint
-    let tiltX: Double
-    let tiltY: Double
-    let isDark: Bool
-    let awake: Double
-
-    var body: some View {
-        Canvas { ctx, size in
-            let w = size.width
-            let h = size.height
-            let lx = Double(light.x)
-            let ly = Double(light.y)
-
-            // Sweep vector echoing HoloCard.jsx (`dot(sweep, vec2(0.8, 0.6))`)
-            let sweepX = (lx - 0.5) * 1.45 + tiltY * 0.045
-            let sweepY = (ly - 0.5) * 1.45 - tiltX * 0.045
-            // Bias phase so resting showcase hits cobalt -> cyan -> rose-violet prism instead of green/olive
-            let basePhase = 1.12 + sweepX * 0.8 + sweepY * 0.6
-
-            // 1. Primary narrow diagonal holographic prism band — spans full cobalt/cyan/violet/rose/gold
-            //    iridescence across the specular sweep while keeping dark obsidian / crisp pearl pure outside.
-            let peakRibbon = isDark ? (0.14 + 0.12 * awake) : (0.12 + 0.10 * awake)
-            let ribbonStops: [Gradient.Stop] = [
-                .init(color: .clear, location: 0.00),
-                .init(color: .clear, location: 0.14),
-                .init(color: HoloTiltPhysics.spectralColor(basePhase + 0.00, opacity: peakRibbon * 0.65), location: 0.26), // cobalt
-                .init(color: HoloTiltPhysics.spectralColor(basePhase + 0.28, opacity: peakRibbon * 0.92), location: 0.38), // cyan
-                .init(color: Color.white.opacity(isDark ? (0.08 + 0.08 * awake) : (0.34 + 0.16 * awake)), location: 0.48), // specular core
-                .init(color: HoloTiltPhysics.spectralColor(basePhase + 0.92, opacity: peakRibbon * 0.86), location: 0.60), // rose-magenta
-                .init(color: HoloTiltPhysics.spectralColor(basePhase + 1.18, opacity: peakRibbon * 0.60), location: 0.74), // amber-violet edge
-                .init(color: .clear, location: 0.90),
-                .init(color: .clear, location: 1.00),
-            ]
-            let diagonalShift = CGFloat((lx - 0.5) * 0.48 * Double(w))
-            ctx.fill(
-                Path(CGRect(origin: .zero, size: size)),
-                with: .linearGradient(
-                    Gradient(stops: ribbonStops),
-                    startPoint: CGPoint(x: -w * 0.06 + diagonalShift, y: -h * 0.15),
-                    endPoint: CGPoint(x: w * 1.04 + diagonalShift, y: h * 1.15)
-                )
-            )
-
-            // 2. Secondary counter-diagonal interference sheen (subtle cool-prism cross-refraction)
-            let peakCross = isDark ? (0.09 + 0.07 * awake) : (0.09 + 0.06 * awake)
-            let secondaryStops: [Gradient.Stop] = [
-                .init(color: .clear, location: 0.00),
-                .init(color: .clear, location: 0.26),
-                .init(color: HoloTiltPhysics.spectralColor(basePhase + 0.08, opacity: peakCross), location: 0.40),
-                .init(color: Color.white.opacity(isDark ? (0.06 + 0.06 * awake) : (0.28 + 0.12 * awake)), location: 0.50),
-                .init(color: HoloTiltPhysics.spectralColor(basePhase + 0.98, opacity: peakCross * 0.9), location: 0.60),
-                .init(color: .clear, location: 0.76),
-                .init(color: .clear, location: 1.00),
-            ]
-            let sweepOffset = CGFloat((lx - 0.5) * 0.55 + (ly - 0.5) * 0.35)
-            ctx.fill(
-                Path(CGRect(origin: .zero, size: size)),
-                with: .linearGradient(
-                    Gradient(stops: secondaryStops),
-                    startPoint: CGPoint(x: w * (-0.18 + sweepOffset), y: h * 0.95),
-                    endPoint: CGPoint(x: w * (0.95 + sweepOffset), y: h * -0.15)
-                )
-            )
-
-            // 3. Subtle micro-grain holographic diagonal etch lines (precision diffraction grating)
-            var grating = Path()
-            let spacing: CGFloat = 5.0
-            let span = w + h
-            var x: CGFloat = -h
-            while x < span {
-                grating.move(to: CGPoint(x: x, y: 0))
-                grating.addLine(to: CGPoint(x: x + h * 0.72, y: h))
-                x += spacing
-            }
-            ctx.stroke(
-                grating,
-                with: .linearGradient(
-                    Gradient(colors: [
-                        Color.white.opacity(isDark ? 0.012 : 0.03),
-                        Color.white.opacity(isDark ? (0.055 + 0.03 * awake) : (0.12 + 0.05 * awake)),
-                        HoloTiltPhysics.spectralColor(basePhase + 0.24, opacity: isDark ? 0.065 : 0.055),
-                        Color.white.opacity(isDark ? 0.012 : 0.025),
-                    ]),
-                    startPoint: CGPoint(x: w * CGFloat(lx), y: 0),
-                    endPoint: CGPoint(x: w * CGFloat(1.0 - lx), y: h)
-                ),
-                lineWidth: 0.45
-            )
-
-            // 4. Focused specular sheen + tight crystalline hotspot following pointer (`sheen` + `shine`)
-            let lightPoint = CGPoint(x: w * CGFloat(lx), y: h * CGFloat(ly))
-            let sheenRadius = max(w, h) * 0.38
-            ctx.fill(
-                Path(CGRect(origin: .zero, size: size)),
-                with: .radialGradient(
-                    Gradient(colors: [
-                        Color.white.opacity(isDark ? (0.14 + 0.09 * awake) : (0.46 + 0.14 * awake)),
-                        HoloTiltPhysics.spectralColor(basePhase + 0.16, opacity: isDark ? 0.08 : 0.07),
-                        Color.clear,
-                    ]),
-                    center: lightPoint,
-                    startRadius: 0,
-                    endRadius: sheenRadius
-                )
-            )
-
-            let hotspotRadius = max(w, h) * 0.13
-            ctx.fill(
-                Path(CGRect(origin: .zero, size: size)),
-                with: .radialGradient(
-                    Gradient(colors: [
-                        Color.white.opacity(isDark ? (0.18 + 0.10 * awake) : (0.56 + 0.14 * awake)),
-                        Color.clear,
-                    ]),
-                    center: lightPoint,
-                    startRadius: 0,
-                    endRadius: hotspotRadius
-                )
-            )
-
-            // 5. Micro-foil crystalline glints along the outer bezel (inspired by HoloCard's `sparkles`)
-            let sparkleCount = 26
-            for i in 0..<sparkleCount {
-                let seed = Double(i) * 1.61803398875
-                let fracX = (sin(seed * 12.9898) * 43758.5453).truncatingRemainder(dividingBy: 1.0)
-                let fracY = (sin(seed * 78.233) * 19341.1234).truncatingRemainder(dividingBy: 1.0)
-                let ux = abs(fracX)
-                let uy = abs(fracY)
-                // Keep glints gently concentrated toward upper/outer metallic zones
-                let px = CGFloat(0.05 + ux * 0.90) * w
-                let py = CGFloat(0.06 + uy * 0.88) * h
-                let dx = Double(px / w) - lx
-                let dy = Double(py / h) - ly
-                let dist = sqrt(dx * dx + dy * dy)
-                let flash = max(0.0, 1.0 - dist * 2.2)
-                if flash > 0.05 {
-                    let dotR = CGFloat(0.65 + 0.75 * flash)
-                    let tint = HoloTiltPhysics.spectralColor(basePhase + seed, opacity: (isDark ? 0.55 : 0.42) * flash * (0.45 + 0.55 * awake))
-                    ctx.fill(
-                        Path(ellipseIn: CGRect(x: px - dotR, y: py - dotR, width: dotR * 2, height: dotR * 2)),
-                        with: .color(tint)
-                    )
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-// MARK: - Holographic 3D Membership Card View
-
-/// 320×200pt credit-card aspect ratio, continuous 20pt corners, 60fps pointer-tracking 3D tilt
-/// (±12° on X/Y, respecting `accessibilityReduceMotion`), Dark Obsidian Foil & Light Pearl Foil,
-/// living `PersonalSignatureOrb` watermark, Name, Member Number, Hardware Tier, and Badges row.
+/// 320×200pt luxury minimalist holographic membership card powered by our real macOS Metal GPU
+/// `HoloFoil.metal` shader (ported from `dmitrykurash/holospot`'s CIE 1931 spectral diffraction,
+/// Bessel thin-phase grating efficiencies, clear-coat dielectric Fresnel, and unified 3D metallic
+/// embossing for the touching `X` emblem, Member Name, and `#0001`).
 struct HoloMembershipCard: View {
     let model: HoloMembershipCardModel
     var isStatic: Bool = false
     var enable3DTransform: Bool = true
     var overrideLight: CGPoint? = nil
+    var metalRenderScale: CGFloat = 2.0
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -494,11 +345,11 @@ struct HoloMembershipCard: View {
     }
 
     private var foilAwake: Double {
-        if isStatic { return 0.78 }
-        if reduceMotion { return 0.42 }
-        if !isHovering { return 0.34 }
+        if isStatic { return 0.85 }
+        if reduceMotion { return 0.50 }
+        if !isHovering { return 0.45 }
         let mag = sqrt(activeTilt.x * activeTilt.x + activeTilt.y * activeTilt.y) / HoloTiltPhysics.maxTiltDegrees
-        return 0.45 + 0.55 * min(1.0, mag)
+        return 0.55 + 0.45 * min(1.0, mag)
     }
 
     var body: some View {
@@ -506,122 +357,67 @@ struct HoloMembershipCard: View {
         let tilt = activeTilt
         let shadowShift = HoloTiltPhysics.shadowOffset(tiltX: tilt.x, tiltY: tilt.y)
         let primaryInk: Color = isDark
-            ? Color(.sRGB, red: 0.98, green: 0.98, blue: 0.99, opacity: 1)
-            : Color(.sRGB, red: 0.10, green: 0.10, blue: 0.12, opacity: 1)
-        let secondaryInk: Color = isDark
-            ? Color(.sRGB, red: 0.92, green: 0.94, blue: 0.98, opacity: 0.68)
-            : Color(.sRGB, red: 0.12, green: 0.12, blue: 0.15, opacity: 0.64)
-        let subtleBorder: Color = isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10)
+            ? Color(.sRGB, red: 0.985, green: 0.988, blue: 1.0, opacity: 0.96)
+            : Color(.sRGB, red: 0.08, green: 0.085, blue: 0.105, opacity: 0.94)
 
         ZStack {
-            // Layer 1: Dark Obsidian Foil or Light Pearl Foil metallic substrate
-            shape.fill(baseFoilGradient)
-
-            // Layer 2: Subtle architectural concentric micro-ring + living PersonalSignatureOrb watermark
-            orbWatermarkLayer
-
-            // Layer 3: Multi-layer iridescent foil specular sheen + micro-grain diagonal refraction
-            HoloFoilOverlayCanvas(
+            // Layer 1: Real macOS Metal GPU physically-based holo.spot spectral diffraction +
+            // unified 3D metallic embossing for the touching X emblem, Member Name, and #0001
+            HoloFoilMetalSurface(
+                size: HoloTiltPhysics.cardSize,
                 light: activeLight,
                 tiltX: tilt.x,
                 tiltY: tilt.y,
                 isDark: isDark,
-                awake: foilAwake
+                awake: foilAwake,
+                memberName: model.memberName,
+                memberNumber: model.formattedMemberNumber,
+                renderScale: metalRenderScale
             )
 
-            // Layer 4: Crisp card typography & collectible badge row
+            // Layer 2: Crisp top-left `X xdive` brand mark (Member Name and #0001 are
+            // 3D-embossed directly inside the Metal GPU foil heightmap/normal-map!)
             VStack(alignment: .leading, spacing: 0) {
-                // Header row: xdive brand mark + deterministic member number
                 HStack(alignment: .center, spacing: 8) {
-                    XdiveMark(size: 22)
+                    XdiveMark(size: 20)
                     Text("xdive")
                         .font(.system(size: 14, weight: .semibold))
                         .tracking(-0.2)
                         .foregroundStyle(primaryInk)
 
                     Spacer(minLength: 8)
-
-                    Text(model.formattedMemberNumber)
-                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(primaryInk.opacity(0.92))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(isDark ? Color.white.opacity(0.08) : Color.white.opacity(0.72))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .strokeBorder(subtleBorder, lineWidth: 0.75)
-                        )
                 }
 
-                Spacer(minLength: 10)
-
-                // Member identity + local compute tier
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.memberName)
-                        .font(.system(size: 19, weight: .semibold))
-                        .tracking(-0.3)
-                        .foregroundStyle(primaryInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-
-                    HStack(spacing: 5) {
-                        Image(systemName: "cpu")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(secondaryInk)
-                        Text(model.hardwareTier)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(secondaryInk)
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.bottom, 14)
-
-                // Footer: Earned collectible badges row + count
-                HStack(alignment: .center, spacing: 6) {
-                    HStack(spacing: 5) {
-                        ForEach(CollectibleBadge.allCases) { badge in
-                            let earned = model.unlockedBadges.contains(badge)
-                            cardBadgeGlyph(badge: badge, earned: earned, primaryInk: primaryInk, secondaryInk: secondaryInk)
-                        }
-                    }
-
-                    Spacer(minLength: 8)
-
-                    Text("\(model.unlockedCount)/\(CollectibleBadge.allCases.count) BADGES")
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .tracking(0.6)
-                        .monospacedDigit()
-                        .foregroundStyle(secondaryInk)
-                }
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 16)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 18)
 
-            // Layer 5: Top bevel catchlight + dynamic prismatic foil outer rim
-            shape.inset(by: 0.75)
+            // Layer 3: Precision machined metallic rim catchlight
+            shape.inset(by: 0.5)
                 .stroke(
                     LinearGradient(
                         colors: [
-                            Color.white.opacity(isDark ? 0.30 : 0.90),
-                            Color.white.opacity(0.0),
+                            Color.white.opacity(isDark ? 0.34 : 0.85),
+                            Color.white.opacity(isDark ? 0.06 : 0.18),
+                            Color.white.opacity(isDark ? 0.14 : 0.42),
                         ],
-                        startPoint: .top,
-                        endPoint: .center
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     ),
-                    lineWidth: 0.9
+                    lineWidth: 0.85
                 )
-            shape.strokeBorder(prismaticRimGradient, lineWidth: 1.0)
+            shape.strokeBorder(
+                isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.10),
+                lineWidth: 0.75
+            )
         }
         .frame(width: HoloTiltPhysics.cardSize.width, height: HoloTiltPhysics.cardSize.height)
         .clipShape(shape)
         .background {
             if enable3DTransform {
                 shape
-                    .fill(Color.black.opacity(isDark ? 0.45 : 0.14))
+                    .fill(Color.black.opacity(isDark ? 0.48 : 0.16))
                     .blur(radius: isHovering ? 18 : 13)
                     .scaleEffect(isHovering ? 0.94 : 0.91)
                     .offset(
@@ -664,111 +460,263 @@ struct HoloMembershipCard: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            "xdive membership card for \(model.memberName), member \(model.formattedMemberNumber), \(model.hardwareTier), \(model.unlockedCount) of \(CollectibleBadge.allCases.count) collectible badges unlocked"
+            "xdive membership card for \(model.memberName), member \(model.formattedMemberNumber)"
         )
     }
+}
 
-    private var baseFoilGradient: LinearGradient {
-        if isDark {
-            // Deep Dark Obsidian Foil
-            return LinearGradient(
-                stops: [
-                    .init(color: Color(.sRGB, red: 0.055, green: 0.062, blue: 0.090, opacity: 1), location: 0.0),
-                    .init(color: Color(.sRGB, red: 0.035, green: 0.040, blue: 0.058, opacity: 1), location: 0.50),
-                    .init(color: Color(.sRGB, red: 0.074, green: 0.082, blue: 0.118, opacity: 1), location: 1.0),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        } else {
-            // Luminous Light Pearl Foil
-            return LinearGradient(
-                stops: [
-                    .init(color: Color(.sRGB, red: 0.996, green: 0.994, blue: 0.988, opacity: 1), location: 0.0),
-                    .init(color: Color(.sRGB, red: 0.952, green: 0.950, blue: 0.946, opacity: 1), location: 0.52),
-                    .init(color: Color(.sRGB, red: 0.976, green: 0.974, blue: 0.970, opacity: 1), location: 1.0),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+// MARK: - 3D Dimensional Collectible Trophy Medallion
+
+/// Sculpted smooth-cornered hexagonal/octagonal trophy coin silhouette inspired by
+/// Apple Fitness+ & Game Center collectible awards.
+private struct SculptedMedallionShape: InsettableShape {
+    var sides: Int = 8
+    var cornerRadiusRatio: CGFloat = 0.22
+    var insetAmount: CGFloat = 0
+
+    func inset(by amount: CGFloat) -> Self {
+        var copy = self
+        copy.insetAmount += amount
+        return copy
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let insetRect = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        let count = max(3, sides)
+        let center = CGPoint(x: insetRect.midX, y: insetRect.midY)
+        let radius = max(1, min(insetRect.width, insetRect.height) * 0.5)
+        let startAngle = -Double.pi / 2.0 + Double.pi / Double(count)
+
+        var vertices: [CGPoint] = []
+        vertices.reserveCapacity(count)
+        for i in 0..<count {
+            let angle = startAngle + (Double(i) / Double(count)) * (2.0 * Double.pi)
+            vertices.append(CGPoint(
+                x: center.x + CGFloat(cos(angle)) * radius,
+                y: center.y + CGFloat(sin(angle)) * radius
+            ))
         }
-    }
 
-    private var orbWatermarkLayer: some View {
-        ZStack {
-            // Living PersonalSignatureOrb watermark gracefully set into the right optical field
-            PersonalSignatureOrb(
-                profile: model.profile,
-                fallbackBands: [0.42, 0.72, 0.88, 0.76, 0.61, 0.54, 0.68, 0.44],
-                size: 132
-            )
-            .environment(\.profileShotStatic, isStatic || reduceMotion)
-            .opacity(isDark ? 0.52 : 0.44)
-            .offset(x: 92, y: 12)
-            .allowsHitTesting(false)
-        }
-    }
+        var path = Path()
+        for i in 0..<count {
+            let prev = vertices[(i + count - 1) % count]
+            let curr = vertices[i]
+            let next = vertices[(i + 1) % count]
 
-    private var prismaticRimGradient: AngularGradient {
-        let angleDegrees = -35.0 + Double(activeLight.x - 0.5) * 90.0 - Double(activeLight.y - 0.5) * 60.0
-        let alpha = isDark ? 0.58 : 0.46
-        return AngularGradient(
-            colors: [
-                Color.white.opacity(isDark ? 0.42 : 0.85),
-                HoloTiltPhysics.spectralColor(0.16, opacity: alpha),
-                HoloTiltPhysics.spectralColor(0.46, opacity: alpha * 0.88),
-                HoloTiltPhysics.spectralColor(0.76, opacity: alpha),
-                Color.white.opacity(isDark ? 0.22 : 0.55),
-                Color.white.opacity(isDark ? 0.42 : 0.85),
-            ],
-            center: .center,
-            angle: .degrees(angleDegrees)
-        )
-    }
+            let v1 = CGPoint(x: prev.x - curr.x, y: prev.y - curr.y)
+            let v2 = CGPoint(x: next.x - curr.x, y: next.y - curr.y)
+            let len1 = hypot(v1.x, v1.y)
+            let len2 = hypot(v2.x, v2.y)
+            let trim = min(len1, len2) * cornerRadiusRatio
 
-    private func cardBadgeGlyph(
-        badge: CollectibleBadge,
-        earned: Bool,
-        primaryInk: Color,
-        secondaryInk: Color
-    ) -> some View {
-        let tile = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        return ZStack {
-            if earned {
-                tile.fill(isDark ? Color.white.opacity(0.11) : Color.white.opacity(0.84))
-                tile.fill(
-                    LinearGradient(
-                        colors: [
-                            HoloTiltPhysics.spectralColor(badge.spectralPhase, opacity: isDark ? 0.24 : 0.16),
-                            Color.clear,
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                tile.strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            HoloTiltPhysics.spectralColor(badge.spectralPhase, opacity: isDark ? 0.70 : 0.52),
-                            Color.white.opacity(isDark ? 0.22 : 0.45),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.85
-                )
+            let pStart = CGPoint(x: curr.x + v1.x / len1 * trim, y: curr.y + v1.y / len1 * trim)
+            let pEnd = CGPoint(x: curr.x + v2.x / len2 * trim, y: curr.y + v2.y / len2 * trim)
+
+            if i == 0 {
+                path.move(to: pStart)
             } else {
-                tile.fill(isDark ? Color.white.opacity(0.03) : Color.black.opacity(0.035))
-                tile.strokeBorder(isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.10), lineWidth: 0.65)
+                path.addLine(to: pStart)
             }
-
-            Image(systemName: badge.symbol)
-                .font(.system(size: 10.5, weight: earned ? .semibold : .regular))
-                .foregroundStyle(earned ? primaryInk : secondaryInk.opacity(0.42))
+            path.addQuadCurve(to: pEnd, control: curr)
         }
-        .frame(width: 24, height: 24)
-        .help("\(badge.title) — \(badge.milestoneDescription)\(earned ? " (Unlocked)" : " (Locked)")")
-        .accessibilityHidden(true)
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Interactive 3D dimensional sculpted collectible coin:
+/// - Unlocked: gleaming multi-layer embossed metallic jewel coin with iridescent bevel rim,
+///   diagonal specular glare, recessed enamel core, and lifted metallic glyph
+/// - Locked: mysterious dark frosted/etched matte silhouette awaiting discovery
+private struct CollectibleMedallionTile: View {
+    let badge: CollectibleBadge
+    let unlocked: Bool
+    let selected: Bool
+    let isDark: Bool
+    let onHoverChanged: (Bool) -> Void
+    let onTap: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewState private var hovered: Bool = false
+
+    var body: some View {
+        let coin = SculptedMedallionShape(sides: 8, cornerRadiusRatio: 0.24)
+        let palette = badge.medallionColors
+        let activeLift = hovered || selected
+
+        VStack(spacing: 8) {
+            ZStack {
+                if unlocked {
+                    // 1. Subtle jewel ambient glow beneath the coin
+                    coin
+                        .fill(palette.glow.opacity(isDark ? (activeLift ? 0.34 : 0.20) : (activeLift ? 0.24 : 0.14)))
+                        .frame(width: 58, height: 58)
+                        .blur(radius: activeLift ? 10 : 7)
+                        .offset(y: 4)
+
+                    // 2. Sculpted outer metallic coin body + 3D extruded bottom lip
+                    coin
+                        .fill(palette.deep)
+                        .frame(width: 58, height: 58)
+                        .offset(y: 2.5)
+                        .shadow(color: Color.black.opacity(isDark ? 0.52 : 0.18), radius: activeLift ? 10 : 6, y: activeLift ? 6 : 4)
+
+                    // 3. Machined iridescent beveled metallic outer rim
+                    coin
+                        .fill(
+                            AngularGradient(
+                                colors: [
+                                    palette.highlight,
+                                    palette.core,
+                                    Color.white.opacity(0.92),
+                                    palette.deep,
+                                    palette.core,
+                                    palette.highlight,
+                                ],
+                                center: .center,
+                                angle: .degrees(-42)
+                            )
+                        )
+                        .frame(width: 58, height: 58)
+
+                    // 4. Recessed sculpted jewel enamel face
+                    coin
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    palette.highlight.opacity(0.95),
+                                    palette.core,
+                                    palette.deep,
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 49, height: 49)
+
+                    // 5. Diagonal liquid-glass specular sweep across the medallion face
+                    coin
+                        .fill(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color.white.opacity(0.42), location: 0.00),
+                                    .init(color: Color.white.opacity(0.14), location: 0.36),
+                                    .init(color: Color.clear, location: 0.54),
+                                    .init(color: palette.highlight.opacity(0.22), location: 1.00),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 49, height: 49)
+
+                    // 6. Crisp inner chamfered specular ring
+                    coin
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.75),
+                                    Color.white.opacity(0.10),
+                                    palette.highlight.opacity(0.45),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.0
+                        )
+                        .frame(width: 49, height: 49)
+
+                    // 7. Outer precision specular edge catchlight
+                    coin
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.78),
+                                    Color.white.opacity(0.12),
+                                    Color.black.opacity(0.22),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.85
+                        )
+                        .frame(width: 58, height: 58)
+
+                    // 8. Embossed platinum icon glyph with sculpted depth shadow
+                    Image(systemName: badge.symbol)
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [
+                                    Color.white,
+                                    Color.white.opacity(0.86),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .shadow(color: palette.deep.opacity(0.70), radius: 2, y: 1.5)
+                } else {
+                    // Mysterious dark frosted / etched matte coin silhouette (locked)
+                    coin
+                        .fill(
+                            LinearGradient(
+                                colors: isDark
+                                    ? [Color.white.opacity(0.055), Color.white.opacity(0.020)]
+                                    : [Color.black.opacity(0.055), Color.black.opacity(0.025)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 58, height: 58)
+
+                    coin
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: isDark
+                                    ? [Color.white.opacity(0.14), Color.white.opacity(0.04)]
+                                    : [Color.black.opacity(0.12), Color.black.opacity(0.04)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.9
+                        )
+                        .frame(width: 58, height: 58)
+
+                    // Recessed etched inner track
+                    coin
+                        .stroke(
+                            isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.08),
+                            style: StrokeStyle(lineWidth: 0.75, dash: [2.5, 2.5])
+                        )
+                        .frame(width: 47, height: 47)
+
+                    Image(systemName: badge.symbol)
+                        .font(.system(size: 17, weight: .regular))
+                        .foregroundStyle(isDark ? Color.white.opacity(0.22) : Color.black.opacity(0.22))
+                }
+            }
+            .frame(width: 64, height: 64)
+            .scaleEffect(activeLift && !reduceMotion ? 1.07 : 1.0)
+            .offset(y: activeLift && !reduceMotion ? -2 : 0)
+            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.72), value: activeLift)
+
+            Text(badge.shortTitle)
+                .font(.system(size: 11, weight: unlocked ? .semibold : .medium))
+                .foregroundStyle(unlocked ? P.ink : P.ink3.opacity(0.75))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onHover { isOver in
+            hovered = isOver
+            onHoverChanged(isOver)
+        }
+        .onTapGesture(perform: onTap)
+        .help("\(badge.title) — \(badge.milestoneDescription)")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(badge.title): \(badge.milestoneDescription), \(unlocked ? "unlocked" : "locked")")
     }
 }
 
@@ -789,7 +737,8 @@ enum HoloMembershipCardExporter {
             model: model,
             isStatic: true,
             enable3DTransform: false,
-            overrideLight: HoloTiltPhysics.showcaseLight
+            overrideLight: HoloTiltPhysics.showcaseLight,
+            metalRenderScale: scale
         )
         .environment(\.colorScheme, colorScheme)
         .environment(\.profileShotStatic, true)
@@ -844,11 +793,13 @@ enum HoloMembershipCardExporter {
     }
 }
 
-// MARK: - Membership Card Sheet & Collectible Badge Shelf
+// MARK: - Membership Card Showcase Sheet & 3D Trophy Medallions
 
-/// Full Membership Card modal & showcase view: interactive 3D holographic card,
-/// 1-click 3× Retina PNG share/copy actions using our unified `TactileButtonFace`
-/// (`PrimaryButton` / `SecondaryButton`), and crisp monochrome/iridescent badge shelf.
+/// Pure iconic Membership Card modal:
+/// - Zero header clutter above the card (no title, no "Tilt to inspect", no "local on this Mac")
+/// - Front-and-center 3D Metal GPU embossed holographic metallic card
+/// - Structurally identical-height, equal-width `Copy` & `Share` buttons on `TactileButtonFace`
+/// - Tactile 5-medal 3D Trophy Showcase underneath with hover/tap detail reveal
 struct MembershipCardSheet: View {
     let model: HoloMembershipCardModel
     var isStatic: Bool = false
@@ -858,6 +809,8 @@ struct MembershipCardSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @ViewState private var feedbackNote: String?
+    @ViewState private var hoveredBadge: CollectibleBadge?
+    @ViewState private var selectedBadge: CollectibleBadge?
 
     init(model: HoloMembershipCardModel, isStatic: Bool = false, showCloseButton: Bool = true) {
         self.model = model
@@ -872,162 +825,133 @@ struct MembershipCardSheet: View {
         self.showCloseButton = true
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s16) {
-            // Top bar
-            HStack(alignment: .center, spacing: Theme.Space.s12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Membership Card")
-                        .font(T.title)
-                        .foregroundStyle(P.ink)
-                    Text("Tilt to inspect · Earned locally on this Mac")
-                        .font(T.callout)
-                        .foregroundStyle(P.ink2)
-                }
-
-                Spacer(minLength: Theme.Space.s8)
-
-                if showCloseButton {
-                    Button("Done") { dismiss() }
-                        .buttonStyle(SecondaryButton())
-                }
-            }
-
-            // Centered 320×200pt holographic card showcase stage
-            VStack(spacing: Theme.Space.s16) {
-                HoloMembershipCard(model: model, isStatic: isStatic)
-                    .padding(.vertical, 6)
-
-                // 1-Click Shareable 3× PNG export actions — ONE unified TactileButtonFace
-                HStack(spacing: Theme.Space.s8) {
-                    Button {
-                        let copied = HoloMembershipCardExporter.copyToPasteboard(model: model, colorScheme: colorScheme)
-                        feedbackNote = copied ? "Copied 960×600 PNG to clipboard" : "Could not copy image"
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "doc.on.doc")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text("Copy Image")
-                        }
-                    }
-                    .buttonStyle(PrimaryButton())
-
-                    Button {
-                        if let url = HoloMembershipCardExporter.saveToDesktop(model: model, colorScheme: colorScheme) {
-                            feedbackNote = "Saved \(url.lastPathComponent) to Desktop"
-                            NSWorkspace.shared.activateFileViewerSelecting([url])
-                        } else {
-                            feedbackNote = "Could not save card"
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 11, weight: .medium))
-                            Text("Share Card")
-                        }
-                    }
-                    .buttonStyle(SecondaryButton())
-                }
-
-                if let feedbackNote {
-                    Text(feedbackNote)
-                        .font(T.caption)
-                        .foregroundStyle(P.ink2)
-                        .transition(.opacity)
-                }
-            }
-            .frame(maxWidth: .infinity)
-
-            // Crisp monochrome/iridescent Collectible Badges shelf
-            VStack(alignment: .leading, spacing: Theme.Space.s8) {
-                SectionHeader(
-                    text: "COLLECTIBLE BADGES",
-                    trailing: AnyView(
-                        Text("\(model.unlockedCount) of \(CollectibleBadge.allCases.count) unlocked")
-                            .font(T.mono)
-                            .foregroundStyle(P.ink3)
-                    )
-                )
-
-                UnifiedActionCard(spacing: 2, showBorder: true) {
-                    ForEach(CollectibleBadge.allCases) { badge in
-                        badgeShelfRow(badge: badge, unlocked: model.unlockedBadges.contains(badge))
-                    }
-                }
-            }
-        }
-        .padding(Theme.Space.s20)
-        .frame(width: 516, alignment: .topLeading)
-        .background(P.surface)
+    private var inspectedBadge: CollectibleBadge? {
+        hoveredBadge ?? selectedBadge
     }
 
-    private func badgeShelfRow(badge: CollectibleBadge, unlocked: Bool) -> some View {
+    var body: some View {
         let isDark = colorScheme == .dark
-        let tile = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
 
-        return HStack(spacing: Theme.Space.s12) {
-            ZStack {
-                if unlocked {
-                    tile.fill(P.glassElevated)
-                    tile.fill(
-                        LinearGradient(
-                            colors: [
-                                HoloTiltPhysics.spectralColor(badge.spectralPhase, opacity: isDark ? 0.24 : 0.16),
-                                Color.clear,
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    tile.strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                HoloTiltPhysics.spectralColor(badge.spectralPhase, opacity: isDark ? 0.65 : 0.45),
-                                P.glassBorder,
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.9
-                    )
-                } else {
-                    tile.fill(P.glassWell)
-                    tile.strokeBorder(P.glassBorder.opacity(0.75), lineWidth: 0.5)
+        ZStack(alignment: .topTrailing) {
+            VStack(spacing: 22) {
+                // Hero 320×200pt Metal GPU embossed holographic card — front and center, ZERO clutter above
+                HoloMembershipCard(model: model, isStatic: isStatic)
+                    .padding(.top, 4)
+
+                // Structurally identical height (TactileButtonStyle) & equal width `Copy` and `Share` actions
+                VStack(spacing: 8) {
+                    HStack(spacing: 10) {
+                        Button {
+                            let copied = HoloMembershipCardExporter.copyToPasteboard(model: model, colorScheme: colorScheme)
+                            feedbackNote = copied ? "Copied PNG to clipboard" : "Could not copy image"
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                Text("Copy")
+                            }
+                            .frame(minWidth: 92)
+                        }
+                        .buttonStyle(PrimaryButton())
+
+                        Button {
+                            if let url = HoloMembershipCardExporter.saveToDesktop(model: model, colorScheme: colorScheme) {
+                                feedbackNote = "Saved \(url.lastPathComponent) to Desktop"
+                                NSWorkspace.shared.activateFileViewerSelecting([url])
+                            } else {
+                                feedbackNote = "Could not save card"
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                Text("Share")
+                            }
+                            .frame(minWidth: 92)
+                        }
+                        .buttonStyle(SecondaryButton())
+                    }
+
+                    if let feedbackNote {
+                        Text(feedbackNote)
+                            .font(T.caption)
+                            .foregroundStyle(P.ink2)
+                            .transition(.opacity)
+                    }
                 }
 
-                Image(systemName: badge.symbol)
-                    .font(.system(size: 13.5, weight: unlocked ? .semibold : .regular))
-                    .foregroundStyle(unlocked ? P.ink : P.ink3.opacity(0.55))
+                // Fun tactile 5-medal 3D sculpted Trophy Showcase (zero settings rows, zero ALL-CAPS header)
+                VStack(spacing: 10) {
+                    HStack(spacing: 8) {
+                        ForEach(CollectibleBadge.allCases) { badge in
+                            let unlocked = model.unlockedBadges.contains(badge)
+                            CollectibleMedallionTile(
+                                badge: badge,
+                                unlocked: unlocked,
+                                selected: selectedBadge == badge,
+                                isDark: isDark,
+                                onHoverChanged: { over in
+                                    if over {
+                                        hoveredBadge = badge
+                                    } else if hoveredBadge == badge {
+                                        hoveredBadge = nil
+                                    }
+                                },
+                                onTap: {
+                                    selectedBadge = (selectedBadge == badge) ? nil : badge
+                                }
+                            )
+                        }
+                    }
+
+                    if let badge = inspectedBadge {
+                        let unlocked = model.unlockedBadges.contains(badge)
+                        HStack(spacing: 6) {
+                            Image(systemName: unlocked ? "checkmark.seal.fill" : "lock.fill")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(unlocked ? badge.medallionColors.core : P.ink3)
+                            Text("\(badge.title) · \(badge.milestoneDescription)")
+                                .font(T.caption)
+                                .foregroundStyle(P.ink2)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.045))
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(P.glassBorder, lineWidth: 0.6)
+                        )
+                        .transition(.opacity)
+                    }
+                }
             }
-            .frame(width: 32, height: 32)
-            .accessibilityHidden(true)
+            .padding(.horizontal, 26)
+            .padding(.top, 26)
+            .padding(.bottom, 24)
+            .frame(width: 496)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(badge.title)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(unlocked ? P.ink : P.ink3)
-                    .lineLimit(1)
-
-                Text(badge.milestoneDescription)
-                    .font(T.caption)
-                    .foregroundStyle(unlocked ? P.ink2 : P.ink3.opacity(0.75))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: Theme.Space.s8)
-
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(unlocked ? P.landed : P.ink3.opacity(0.32))
-                    .frame(width: 6, height: 6)
-                Text(unlocked ? "Unlocked" : "Locked")
-                    .font(T.caption)
-                    .foregroundStyle(unlocked ? P.ink : P.ink3)
+            if showCloseButton {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(P.ink2)
+                        .frame(width: 24, height: 24)
+                        .background(
+                            Circle()
+                                .fill(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
+                        )
+                }
+                .buttonStyle(.plain)
+                .padding(12)
+                .accessibilityLabel("Close")
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(badge.title): \(badge.milestoneDescription), \(unlocked ? "unlocked" : "locked")")
+        .background(P.surface)
     }
 }
