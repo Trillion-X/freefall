@@ -248,6 +248,10 @@ final class AppState: ObservableObject {
     @Published var voiceLocal: Bool { didSet { defaults.set(voiceLocal, forKey: "voiceLocal") } }
     /// Spoken language, ISO 639-1 ("" = detect).
     @Published var voiceLanguage: String { didSet { defaults.set(voiceLanguage, forKey: "voiceLanguage") } }
+    /// "Only my voice" speaker-ID lock in Always-On Live mode (synced with brain `voice_gate_set`).
+    @Published var voiceGateEnabled: Bool { didSet { defaults.set(voiceGateEnabled, forKey: "voiceGateEnabled") } }
+    /// Display name of the active personal profile (Settings > Profiles).
+    @Published var activeProfileName: String { didSet { defaults.set(activeProfileName, forKey: "activeProfileName") } }
     /// How much pointer motion counts as "you took control" in Drive and Dry-run.
     @Published var pointerTolerance: PointerTolerance {
         didSet {
@@ -589,6 +593,8 @@ final class AppState: ObservableObject {
         updateDaily = d.bool(forKey: "updateDailyCheck")  // off unless turned on
         voiceLocal = d.bool(forKey: "voiceLocal")
         voiceLanguage = d.string(forKey: "voiceLanguage") ?? ""
+        voiceGateEnabled = d.object(forKey: "voiceGateEnabled") as? Bool ?? true
+        activeProfileName = d.string(forKey: "activeProfileName") ?? ""
         // Answers are written on screen; speaking them is opt-in (off until turned on).
         voiceOn = d.object(forKey: "voiceOn") as? Bool ?? false
         voiceEngine = SpeechSettings.Engine(rawValue: d.string(forKey: "voiceEngine") ?? "") ?? .voiceServer  // cloud is opt-in
