@@ -56,54 +56,31 @@ struct LightspeedProofView: View {
             endPoint: .trailing
         )
 
-        let beamFadeMask = LinearGradient(
-            stops: [
-                .init(color: .black, location: 0.0),
-                .init(color: .black, location: 0.56),
-                .init(color: .black.opacity(0.50), location: 0.82),
-                .init(color: .clear, location: 1.0),
-            ],
-            startPoint: .leading,
-            endPoint: .trailing
-        )
+        let barH: CGFloat = 14
+        let rowH: CGFloat = 24
+        let bleedLeft: CGFloat = 24
+        let bleedRight: CGFloat = 24
+        let bleedY: CGFloat = 20
 
-        let legacyFadeMask = LinearGradient(
-            stops: [
-                .init(color: .black, location: 0.0),
-                .init(color: .black, location: 0.48),
-                .init(color: .black.opacity(0.45), location: 0.78),
-                .init(color: .clear, location: 1.0),
-            ],
-            startPoint: .leading,
-            endPoint: .trailing
-        )
-
-        return VStack(alignment: .leading, spacing: 9) {
+        return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    XdiveMark(size: 16)
-                    Text("Lightspeed")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(P.ink)
-                }
-                Text("Sub-second voice + parallel agents")
-                    .font(.system(size: 11.5))
+                Text("Lightspeed")
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(P.ink2)
-                    .lineLimit(1)
                 Spacer(minLength: 6)
                 Button {
                     cycleEpoch = Date()
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         Image(systemName: "bolt.fill")
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(P.landed)
                         Text("50× faster")
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(P.ink)
                     }
-                    .padding(.horizontal, 8)
-                    .frame(height: 22)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
                     .glassControlFace(elevated: true, hovered: replayHover, cornerRadius: Theme.Radius.chip)
                 }
                 .buttonStyle(TactilePressStyle())
@@ -111,24 +88,42 @@ struct LightspeedProofView: View {
                 .accessibilityHidden(true)
             }
 
-            // Lane 1: xdive — one single sleek luminous prismatic gradient bar fading smoothly to opacity 0 on the right.
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 8) {
+            // Lane 1: xdive — luminous prismatic gradient bar with unclipped outer bloom
+            // and trailing right-edge fade starting past 65% width.
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
                     Text("xdive")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(P.ink)
-                        .frame(width: 92, alignment: .leading)
+                        .frame(width: 96, alignment: .leading)
 
                     GeometryReader { geo in
-                        let fullW = max(16, geo.size.width)
-                        let beamW = max(16, fullW * CGFloat(xdiveProgress))
+                        let fullW = max(24, geo.size.width)
+                        let beamW = max(24, fullW * CGFloat(xdiveProgress))
+                        let totalW = beamW + bleedLeft + bleedRight
+                        let totalH = barH + bleedY * 2
+                        let fadeStart = (bleedLeft + beamW * 0.65) / totalW
+                        let fadeMid = (bleedLeft + beamW * 0.85) / totalW
+                        let fadeEnd = (bleedLeft + beamW) / totalW
+                        let beamFadeMask = LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0.0),
+                                .init(color: .black, location: fadeStart),
+                                .init(color: .black.opacity(0.42), location: fadeMid),
+                                .init(color: .clear, location: fadeEnd),
+                                .init(color: .clear, location: 1.0),
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+
                         ZStack(alignment: .leading) {
-                            // Soft ambient outer bloom
+                            // Soft ambient outer bloom — generous padding prevents left/top/bottom clipping
                             Capsule()
                                 .fill(prismGradient)
-                                .frame(width: beamW, height: 12)
-                                .opacity(0.36)
-                                .blur(radius: 5)
+                                .frame(width: beamW, height: barH)
+                                .opacity(0.38)
+                                .blur(radius: 6)
 
                             // Single sleek luminous prismatic gradient bar
                             Capsule()
@@ -143,63 +138,66 @@ struct LightspeedProofView: View {
                                             )
                                         )
                                 )
-                                .frame(width: beamW, height: 12)
+                                .frame(width: beamW, height: barH)
                         }
-                        .frame(width: beamW, height: 20, alignment: .leading)
+                        .padding(.leading, bleedLeft)
+                        .padding(.trailing, bleedRight)
+                        .padding(.vertical, bleedY)
+                        .frame(width: totalW, height: totalH, alignment: .leading)
                         .mask(beamFadeMask)
+                        .offset(x: -bleedLeft, y: -(totalH - rowH) / 2)
                     }
-                    .frame(height: 20)
+                    .frame(height: rowH)
 
                     HStack(spacing: 4) {
                         if xdiveDone {
                             Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 11.5, weight: .bold))
                                 .foregroundStyle(P.landed)
                         }
                         Text(xdiveDone ? "0.3 s" : String(format: "%.1f s", t))
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
                             .foregroundStyle(xdiveDone ? P.landed : P.ink)
                     }
-                    .frame(width: 58, alignment: .trailing)
+                    .frame(width: 62, alignment: .trailing)
                 }
 
-                // Lane 2: Copy-paste AI — matching containerless gray capsule fading smoothly to opacity 0 on its trailing right end.
-                HStack(spacing: 8) {
+                // Lane 2: Copy-paste AI — solid gray capsule all the way to its rounded right edge (no fade).
+                HStack(spacing: 12) {
                     Text("Copy-paste AI")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(P.ink3)
-                        .frame(width: 92, alignment: .leading)
+                        .frame(width: 96, alignment: .leading)
 
                     GeometryReader { geo in
-                        let fullW = max(16, geo.size.width)
-                        let grayW = max(24, fullW * CGFloat(legacyProgress))
+                        let fullW = max(24, geo.size.width)
+                        let grayW = max(32, fullW * CGFloat(legacyProgress))
                         ZStack(alignment: .leading) {
                             Capsule()
-                                .fill(P.ink3.opacity(0.38))
-                                .frame(width: grayW, height: 12)
-                                .mask(legacyFadeMask)
+                                .fill(P.ink3.opacity(0.36))
+                                .frame(width: grayW, height: barH)
 
                             Text(legacyStage)
-                                .font(.system(size: 9.5, weight: .medium))
+                                .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(P.ink2)
-                                .padding(.leading, 8)
+                                .padding(.leading, 9)
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(height: 20)
+                        .frame(height: rowH)
                     }
-                    .frame(height: 20)
+                    .frame(height: rowH)
 
                     Text("~18 s")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(P.ink3)
-                        .frame(width: 58, alignment: .trailing)
+                        .frame(width: 62, alignment: .trailing)
                 }
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
-        .obLabel("Lightspeed comparison: xdive finishes in 0.3 seconds with voice and parallel agents compared to about 18 seconds in copy-paste chat.")
+        .obLabel("Lightspeed comparison: xdive finishes in 0.3 seconds compared to about 18 seconds in copy-paste AI.")
     }
 }
 
