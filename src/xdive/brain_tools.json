@@ -165,6 +165,18 @@
         "read-data/*"
       ]
     },
+    "share-live-screens-and-surfaces": {
+      "from": "registry",
+      "files": [
+        "do-work/surface_coords.py",
+        "do-work/surface_coords.mjs",
+        "do-work/surface_room.mjs",
+        "do-work/signal_server.mjs",
+        "do-work/capture_bridge.py",
+        "read-data/surface-policies.json",
+        "show/viewer.html"
+      ]
+    },
     "decide-when-a-person-finished-talking": {
       "from": "registry",
       "files": [
