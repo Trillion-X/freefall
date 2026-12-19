@@ -1724,21 +1724,35 @@ class Session:
         """planning=True: the provider writes the lines (a task), not the owner (`act`).
         model: a provider object to use instead of building one (instant commands)."""
         cfg = self.cfg
-        if model is None:
+        if planning and model is None:
             decision = get_decider(decider or cfg.decider, cfg)
         else:
             try:
                 decision = get_decider(decider or cfg.decider, cfg)
             except Exception:
-                decision = None  # no key yet: the gate's offline checker answers
+                decision = None  # no key yet (e.g. external MCP agent calling `act`): the gate's offline checker answers
         sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
         sink.held.keys = list(self.state.get("held", []))
         if not sink.scripted:
             # The acting AI's visible pointer on this Mac (tools/agent-cursor); a scripted run acts on nothing.
             sink.cursor = _AgentCursor()
         guide = self.mode == "guide"
+        if model is not None:
+            resolved_provider = model
+        elif planning:
+            resolved_provider = get_provider(provider or cfg.provider, cfg)
+        else:
+            try:
+                resolved_provider = get_provider(provider or cfg.provider, cfg)
+            except Exception:
+                # External MCP agents (Claude Code, Codex, Antigravity, Cursor, T3 Code) pass exact
+                # lines to `SessionBrain.raw()`, which never calls `provider` and must work with zero API keys.
+                class _DirectActProvider:
+                    name = "direct-mcp-act"
+
+                resolved_provider = _DirectActProvider()
         b = SessionBrain(
-            provider=model or get_provider(provider or cfg.provider, cfg),
+            provider=resolved_provider,
             decider=decision,
             ring=self.ring,
             executor=sink,
