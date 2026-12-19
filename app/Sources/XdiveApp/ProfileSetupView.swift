@@ -1464,16 +1464,10 @@ struct ProfileSetupView: View {
                     size: 64
                 )
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(activeProfile?.name ?? "Primary Profile")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(P.ink)
-                        .lineLimit(1)
-                    Text(activeProfile?.activeStatusLine ?? "Active profile · 0 of 4 ready")
-                        .font(T.callout)
-                        .foregroundStyle(P.ink2)
-                        .lineLimit(1)
-                }
+                Text(activeProfile?.name ?? "Primary Profile")
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(P.ink)
+                    .lineLimit(1)
 
                 Spacer(minLength: Theme.Space.s8)
 

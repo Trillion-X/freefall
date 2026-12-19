@@ -375,7 +375,7 @@ struct OnboardingView: View {
                 ? Copy(title: "All allowed", subtitle: "xdive can see, hear and act. Nothing more to do here.")
                 : Copy(title: "Let xdive see, hear and act", subtitle: "Allowed ones fold away. Each button opens the right page in System Settings.")
         case .voice: return Copy(title: "Talk to it", subtitle: "Private on this Mac, or instant in the cloud.")
-        case .personalize: return Copy(title: "Personalize xdive", subtitle: "Voice, face, silent speech, and gestures — update or practice anytime in Settings > Profiles.")
+        case .personalize: return Copy(title: "Personalize xdive", subtitle: "")
         case .practice: return Copy(title: "Try it safely", subtitle: "Optional. A practice app, right here; nothing on your Mac is touched.")
         }
     }
