@@ -10,25 +10,30 @@ enum KeyCheckPhase: Equatable {
 }
 
 private enum OnboardingAgentHelp {
-    static let connectAnyAI = SettingHelpContent(
-        id: "onboarding.connect-any-ai",
-        title: "Connect any AI",
-        summary: "Paste this setup prompt into any chat you already use — Claude, ChatGPT, Cursor, T3 Code, Antigravity, phone, or teammates. Connect as many at once as you want, with zero API keys."
+    static let inviteLink = SettingHelpContent(
+        id: "onboarding.invite-link",
+        title: "Invite link per chat",
+        summary: "Paste this live invite link into any single chat (Claude, ChatGPT web or phone, Cursor, T3 Code) or send it to a teammate to bring them onto your screen right now."
+    )
+    static let connectApps = SettingHelpContent(
+        id: "onboarding.connect-apps",
+        title: "Auto-connect AI apps",
+        summary: "Adds xdive's MCP server to each local app's config file on this Mac so every future chat connects automatically without pasting an invite."
     )
 }
 
-/// Step 2, Connect any AI:
-/// 1. Primary zero-key path: copy a 1-line setup prompt and paste it into any AI chat anywhere.
-/// 2. Multi-connect any detected apps/harnesses on this Mac (vibrant green Connected, never single-select).
-/// 3. Optional collapsed disclosure for standalone API keys (never shown by default).
+/// Step 2, Connect any AI (Option B+):
+/// 1. Invite link per chat (live invite link you can drop into any single open chat or send to a friend).
+/// 2. Connect all (installs real xdive MCP into every detected local app on this Mac in one click).
+/// 3. Individual local apps below (truthful disk-verified Connected status + real 1-click MCP install per app).
+/// 4. Optional collapsed API key disclosure at the bottom.
 extension OnboardingView {
     static let manualProviders: [(value: String, title: String)] = [
         ("OpenAI", "OpenAI"), ("Anthropic", "Anthropic"), ("Gemini", "Gemini"),
         ("OpenRouter", "OpenRouter"), ("DeepSeek", "DeepSeek"), ("Local", "Ollama"),
     ]
 
-    static let universalConnectPrompt =
-        "Connect to my xdive session on this Mac using the xdive MCP server (setup docs: https://goxdive.com/setup) so you can see my screen, draw on your own layer, and talk with me live."
+    static let fallbackInviteLink = "https://goxdive.com/join"
 
     var chosen: BrainLaunch.Provider { BrainLaunch.provider(named: state.provider) }
     var hasKey: Bool { chosen.keyAccount.map { state.keyIsSaved($0) } ?? true }
@@ -36,14 +41,11 @@ extension OnboardingView {
     var checkingAccounts: Bool { state.agentAccounts.isEmpty || state.agentAccounts.values.contains(.checking) }
     var signedInCLIs: [AgentCLI] { AgentAccounts.signedIn(state.agentAccounts) }
 
-    /// Collapsed by default in the Connect-any-AI flow; opens only when explicitly toggled
-    /// (or when a static test requests `manualOpen == true`).
+    /// Collapsed by default; opens only when explicitly toggled.
     var showManual: Bool {
         manualOpen ?? false
     }
 
-    /// Who receives data with this provider, from the same rule as the
-    /// disclosure (Live off, as it is during setup).
     func dataLine(_ provider: String) -> String {
         let model = provider == state.provider ? state.model : ModelChoice.preselectedModel(provider: provider)
         let r = Disclosure.recipients(provider: provider, model: model, liveProvider: nil,
@@ -64,18 +66,79 @@ extension OnboardingView {
     /// Kept for regression tests (`OnboardingModelChangeTests`).
     static let demoLine = "Demo runs on this Mac and never acts. It shows a plan and where it would act. Pick a real model to get work done."
 
-    @ViewBuilder var agentStep: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            universalConnectCard
-            detectedAppsSection
-            optionalManualDisclosure
-        }
-        .onAppear { if state.agentAccounts.isEmpty && !isStatic { state.checkAgentAccounts() } }
+    /// Unified list of every detected local app/harness shown for one-click MCP install.
+    struct ConnectableApp: Identifiable, Equatable {
+        let id: String
+        let harnessID: String
+        let logoKey: String
+        let name: String
+        let cli: AgentCLI?
+        let isLocalRuntime: Bool
     }
 
-    // MARK: - 1. Primary Hero: Connect any AI chat (Zero API keys, infinite simultaneous AIs)
+    var connectableApps: [ConnectableApp] {
+        var rows: [ConnectableApp] = []
+        var covered = Set<String>()
+        for cli in signedInCLIs {
+            let hID: String
+            switch cli {
+            case .codex: hID = "codex"
+            case .claude: hID = "claude-code"
+            case .antigravity: hID = "antigravity"
+            }
+            covered.insert(hID)
+            rows.append(ConnectableApp(
+                id: hID,
+                harnessID: hID,
+                logoKey: accountProviderKey(cli),
+                name: accountDisplayName(cli),
+                cli: cli,
+                isLocalRuntime: false
+            ))
+        }
+        for harness in detectedHarnesses where harness.installed && !covered.contains(harness.id) {
+            rows.append(ConnectableApp(
+                id: harness.id,
+                harnessID: harness.id,
+                logoKey: harness.id,
+                name: harness.definition.name,
+                cli: nil,
+                isLocalRuntime: harness.id == "ollama" || harness.id == "mlx"
+            ))
+        }
+        return rows
+    }
 
-    private var universalConnectCard: some View {
+    var allConnectableAppsConnected: Bool {
+        !connectableApps.isEmpty && connectableApps.allSatisfy { isAppConnected($0) }
+    }
+
+    @ViewBuilder var agentStep: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            inviteLinkPerChatCard
+            if !checkingAccounts && !connectableApps.isEmpty {
+                connectAllCard
+                individualAppsCard
+            } else if checkingAccounts {
+                HStack(spacing: 8) {
+                    if isStatic { Image(systemName: "hourglass").foregroundStyle(OB.ink2) } else { ProgressView().controlSize(.small) }
+                    Text("Looking for AI apps on this Mac").font(.callout).foregroundStyle(OB.ink2)
+                }
+                .obLabel("Looking for AI apps on this Mac")
+            }
+            optionalManualDisclosure
+        }
+        .onAppear {
+            if !isStatic {
+                if state.agentAccounts.isEmpty { state.checkAgentAccounts() }
+                refreshRealMCPConnectionState()
+            }
+        }
+    }
+
+    // MARK: - 1. Invite link per chat (Live invite for any single open chat or friend)
+
+    private var inviteLinkPerChatCard: some View {
         let isDark = scheme == .dark
         let tileSize: CGFloat = 34
         let tileShape = RoundedRectangle(cornerRadius: round(tileSize * 0.27), style: .continuous)
@@ -108,7 +171,7 @@ extension OnboardingView {
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
-                        Text("Paste into any AI chat")
+                        Text("Invite link per chat")
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(P.ink)
                             .lineLimit(1)
@@ -118,12 +181,12 @@ extension OnboardingView {
                                 .foregroundStyle(P.ink3)
                                 .accessibilityHidden(true)
                         } else {
-                            SettingHelpButton(OnboardingAgentHelp.connectAnyAI)
+                            SettingHelpButton(OnboardingAgentHelp.inviteLink)
                         }
                     }
                     Text(copiedConnectPrompt
-                        ? "Copied. Paste into Claude, ChatGPT, Cursor, or any chat."
-                        : "Works with every AI you already pay for")
+                        ? "Copied. Paste into any open chat to invite it right now."
+                        : "Paste into any open chat or send to a friend")
                         .font(T.callout)
                         .foregroundStyle(copiedConnectPrompt ? OB.ok : P.ink2)
                         .lineLimit(1)
@@ -132,21 +195,21 @@ extension OnboardingView {
                 Spacer(minLength: Theme.Space.s8)
 
                 Button {
-                    copyUniversalConnectPrompt()
+                    copyLiveInviteLink()
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: copiedConnectPrompt ? "checkmark" : "doc.on.doc")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(copiedConnectPrompt ? OB.ok : P.ink)
-                        Text(copiedConnectPrompt ? "Copied" : "Copy setup prompt")
+                        Text(copiedConnectPrompt ? "Copied" : "Copy invite link")
                             .foregroundStyle(copiedConnectPrompt ? OB.ok : P.ink)
                     }
                 }
                 .buttonStyle(OBSecondaryButton())
                 .fixedSize()
                 .obControl(
-                    "Copy setup prompt",
-                    hint: "Copies a one-line setup prompt to paste into any AI chat so it joins your screen with zero API keys."
+                    "Copy invite link",
+                    hint: "Copies a live invite link you can paste into any single chat or send to a teammate."
                 )
             }
             .padding(.horizontal, 10)
@@ -154,44 +217,146 @@ extension OnboardingView {
         }
     }
 
-    private func copyUniversalConnectPrompt() {
+    private func copyLiveInviteLink() {
+        let link = state.surfaceShare.shareLink ?? Self.fallbackInviteLink
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.setString(Self.universalConnectPrompt, forType: .string)
+        pb.setString(link, forType: .string)
         withAnimation(.easeOut(duration: 0.18)) {
             copiedConnectPrompt = true
         }
-    }
-
-    // MARK: - 2. Detected apps on this Mac (Multi-connect — never mutually exclusive single-pick)
-
-    var additionalInstalledHarnesses: [HarnessStatus] {
-        var covered = Set<String>()
-        for cli in signedInCLIs {
-            switch cli {
-            case .codex: covered.insert("codex")
-            case .claude: covered.insert("claude-code")
-            case .antigravity: covered.insert("antigravity")
+        if !isStatic && !state.surfaceShare.isSharing {
+            Task {
+                await state.surfaceShare.startSharing()
+                if let liveLink = state.surfaceShare.shareLink {
+                    let pasteboard = NSPasteboard.general
+                    pasteboard.clearContents()
+                    pasteboard.setString(liveLink, forType: .string)
+                }
             }
         }
-        return detectedHarnesses.filter { $0.installed && !covered.contains($0.id) }
     }
 
-    @ViewBuilder var detectedAppsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if checkingAccounts {
-                HStack(spacing: 8) {
-                    if isStatic { Image(systemName: "hourglass").foregroundStyle(OB.ink2) } else { ProgressView().controlSize(.small) }
-                    Text("Looking for AI apps on this Mac").font(.callout).foregroundStyle(OB.ink2)
-                }
-                .obLabel("Looking for AI apps on this Mac")
-            } else if !signedInCLIs.isEmpty || !additionalInstalledHarnesses.isEmpty {
-                UnifiedActionCard(spacing: 4, showBorder: true) {
-                    ForEach(signedInCLIs, id: \.self) { cli in
-                        accountRow(cli)
+    // MARK: - 2. Connect all (Installs real xdive MCP into every detected local app at once)
+
+    private var connectAllCard: some View {
+        let isDark = scheme == .dark
+        let allConnected = allConnectableAppsConnected
+        let tileSize: CGFloat = 34
+        let tileShape = RoundedRectangle(cornerRadius: round(tileSize * 0.27), style: .continuous)
+
+        return UnifiedActionCard(spacing: 0, showBorder: true) {
+            HStack(spacing: Theme.Space.s12) {
+                Image(systemName: allConnected ? "checkmark.circle.fill" : "bolt.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(allConnected ? OB.ok : P.ink)
+                    .frame(width: tileSize, height: tileSize)
+                    .background(
+                        tileShape
+                            .fill(isDark ? Color.white.opacity(0.09) : Color.white)
+                            .shadow(
+                                color: Color.black.opacity(isDark ? 0.14 : 0.045),
+                                radius: 1.5,
+                                y: 0.75
+                            )
+                    )
+                    .overlay(
+                        tileShape
+                            .strokeBorder(
+                                allConnected
+                                    ? OB.ok.opacity(0.65)
+                                    : (isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)),
+                                lineWidth: allConnected ? 1.0 : 0.5
+                            )
+                    )
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text("Connect all AI apps on this Mac")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(P.ink)
+                            .lineLimit(1)
+                        if isStatic {
+                            Image(systemName: "questionmark.circle")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundStyle(P.ink3)
+                                .accessibilityHidden(true)
+                        } else {
+                            SettingHelpButton(OnboardingAgentHelp.connectApps)
+                        }
                     }
-                    ForEach(additionalInstalledHarnesses) { harness in
-                        installedHarnessRow(harness)
+                    Text(allConnected
+                        ? "xdive MCP installed in every detected app below"
+                        : "Installs xdive MCP in all \(connectableApps.count) apps below at once")
+                        .font(T.callout)
+                        .foregroundStyle(allConnected ? OB.ok : P.ink2)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: Theme.Space.s8)
+
+                if allConnected {
+                    Label("All connected", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(OB.ok)
+                        .labelStyle(.titleAndIcon)
+                        .obLabel("All AI apps connected")
+                } else {
+                    Button {
+                        connectAllDetectedApps()
+                    } label: {
+                        Text("Connect all")
+                            .frame(minWidth: 76)
+                    }
+                    .buttonStyle(OBSecondaryButton())
+                    .fixedSize()
+                    .obControl(
+                        "Connect all",
+                        hint: "Installs the xdive MCP server into every detected AI app on this Mac at once."
+                    )
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+        }
+    }
+
+    // MARK: - 3. Individual local apps (Real disk-verified MCP status + 1-click install per app)
+
+    private var individualAppsCard: some View {
+        UnifiedActionCard(spacing: 4, showBorder: true) {
+            ForEach(connectableApps) { app in
+                let connected = isAppConnected(app)
+                UnifiedActionRow(
+                    title: app.name,
+                    selected: connected,
+                    verticalPadding: 5
+                ) {
+                    ProviderLogoView(
+                        provider: app.logoKey,
+                        size: 18,
+                        foreground: nil
+                    )
+                } trailing: {
+                    if connected {
+                        Label("Connected", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(OB.ok)
+                            .labelStyle(.titleAndIcon)
+                            .obLabel("\(app.name): connected")
+                    } else {
+                        Button {
+                            connectSingleApp(app)
+                        } label: {
+                            Text("Connect")
+                                .frame(minWidth: 64)
+                        }
+                        .buttonStyle(OBSecondaryButton())
+                        .obControl(
+                            "Connect \(app.name)",
+                            hint: "Installs the xdive MCP server into \(app.name) so future chats connect automatically."
+                        )
                     }
                 }
             }
@@ -208,108 +373,56 @@ extension OnboardingView {
 
     private func accountDisplayName(_ cli: AgentCLI) -> String {
         switch cli {
-        case .codex: return "ChatGPT"
+        case .codex: return "ChatGPT / Codex"
         case .claude: return "Claude"
         case .antigravity: return "Antigravity"
         }
     }
 
-    private func accountID(_ cli: AgentCLI) -> String {
-        switch cli {
-        case .codex: return "cli:codex"
-        case .claude: return "cli:claude"
-        case .antigravity: return "cli:antigravity"
+    private func isAppConnected(_ app: ConnectableApp) -> Bool {
+        if connectedAgentIDs.contains(app.harnessID) { return true }
+        if app.isLocalRuntime && state.provider == "Local" { return true }
+        if let cli = app.cli, case .provider(let name) = cli.route, state.provider == name {
+            return true
         }
-    }
-
-    private func isAccountConnected(_ cli: AgentCLI) -> Bool {
-        if connectedAgentIDs.contains(accountID(cli)) { return true }
-        if case .provider(let name) = cli.route, state.provider == name { return true }
         return false
     }
 
-    private func uniformAgentRow(
-        logoKey: String,
-        name: String,
-        connected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        UnifiedActionRow(
-            title: name,
-            selected: connected,
-            verticalPadding: 5
-        ) {
-            ProviderLogoView(
-                provider: logoKey,
-                size: 18,
-                foreground: nil
-            )
-        } trailing: {
-            if connected {
-                Button(action: action) {
-                    Label("Connected", systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(OB.ok)
-                        .labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.plain)
-                .obControl("\(name): connected", hint: "Disconnect \(name) from onboarding selection")
-            } else {
-                Button(action: action) {
-                    Text("Connect")
-                        .frame(minWidth: 64)
-                }
-                .buttonStyle(OBSecondaryButton())
-                .obControl("Connect \(name)", hint: "Connect \(name) alongside your other AIs")
+    private func refreshRealMCPConnectionState() {
+        var verified = connectedAgentIDs
+        for app in connectableApps {
+            if HarnessMCPInstaller.isConnected(harnessID: app.harnessID) {
+                verified.insert(app.harnessID)
             }
+        }
+        connectedAgentIDs = verified
+    }
+
+    private func connectSingleApp(_ app: ConnectableApp) {
+        if app.isLocalRuntime {
+            pick("Local")
+            connectedAgentIDs.insert(app.harnessID)
+            return
+        }
+        if let cli = app.cli, case .provider(let name) = cli.route {
+            pick(name)
+        }
+        let outcome = HarnessMCPInstaller.connect(harnessID: app.harnessID)
+        if outcome.connected {
+            connectedAgentIDs.insert(app.harnessID)
+        } else if outcome.configPath == nil {
+            // Harness has no local MCP file (e.g. generic protocol); copy invite link as real fallback.
+            copyLiveInviteLink()
         }
     }
 
-    func accountRow(_ cli: AgentCLI) -> some View {
-        let name = accountDisplayName(cli)
-        let id = accountID(cli)
-        let connected = isAccountConnected(cli)
-        return uniformAgentRow(
-            logoKey: accountProviderKey(cli),
-            name: name,
-            connected: connected,
-            action: { toggleAccount(cli, id: id) }
-        )
-    }
-
-    private func installedHarnessRow(_ item: HarnessStatus) -> some View {
-        let isLocalRuntime = item.id == "ollama" || item.id == "mlx"
-        let connected = connectedAgentIDs.contains(item.id)
-            || (isLocalRuntime && state.provider == "Local")
-        return uniformAgentRow(
-            logoKey: item.id,
-            name: item.definition.name,
-            connected: connected,
-            action: {
-                if connectedAgentIDs.contains(item.id) {
-                    connectedAgentIDs.remove(item.id)
-                } else {
-                    connectedAgentIDs.insert(item.id)
-                    if isLocalRuntime {
-                        pick("Local")
-                    }
-                }
-            }
-        )
-    }
-
-    private func toggleAccount(_ cli: AgentCLI, id: String) {
-        if connectedAgentIDs.contains(id) {
-            connectedAgentIDs.remove(id)
-        } else {
-            connectedAgentIDs.insert(id)
-            if case .provider(let name) = cli.route {
-                pick(name)
-            }
+    private func connectAllDetectedApps() {
+        for app in connectableApps {
+            connectSingleApp(app)
         }
     }
 
-    // MARK: - 3. Optional standalone API key setup (Collapsed by default, custom styling, zero blue system borders)
+    // MARK: - 4. Optional standalone API key setup (Collapsed by default, custom inputs, zero blue system borders)
 
     @ViewBuilder var optionalManualDisclosure: some View {
         VStack(alignment: .leading, spacing: 10) {

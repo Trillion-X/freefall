@@ -78,7 +78,7 @@ func spoken(_ step: OnboardingStep, _ state: AppState) async -> [OBAccessibility
 /// What each screen must give VoiceOver, controls and text.
 let expectedLabels: [OnboardingStep: [String]] = [
     .welcome: ["Step 1 of 5: Welcome", "Meet xdive", "Lightspeed comparison", "Continue"],
-    .agent: ["Step 2 of 5: Agent", "Connect any AI", "Copy setup prompt", "Use your own API key instead", "Back", "Continue"],
+    .agent: ["Step 2 of 5: Agent", "Connect any AI", "Copy invite link", "Connect all", "Use your own API key instead", "Back", "Continue"],
     .share: ["Step 2 of 5: Agent, what is sent", "What is sent, and to whom", "xdive sends your screen",
              "Share: Whole screen", "Share: Private mode: one app", "Back", "I understand"],
     .permissions: ["Step 3 of 5: Permissions", "Let xdive see, hear and act", "Accessibility: ", "Screen Recording: ",
@@ -128,11 +128,12 @@ let expectedLabels: [OnboardingStep: [String]] = [
 }
 
 @MainActor
-@Test func theAgentPagePrioritizesUniversalConnectAndMultiConnectOverApiKeys() async {
+@Test func theAgentPagePrioritizesUniversalConnectAndMultiConnectOverApiKeys() async throws {
     let state = onboardingState()
     var labels = await spoken(.agent, state).map(\.label)
     #expect(labels.contains("Connect any AI"))
-    #expect(labels.contains("Copy setup prompt"))
+    #expect(labels.contains("Copy invite link"))
+    #expect(labels.contains("Connect all"))
     #expect(labels.contains("Use your own API key instead"))
     // Stripped legacy Freefall clutter must never reappear on Connect any AI.
     for forbidden in ["Pick your agent", "Add Anthropic key", "Add Gemini key", "Signed in on this Mac",
@@ -144,11 +145,29 @@ let expectedLabels: [OnboardingStep: [String]] = [
     #expect(!labels.contains("OpenAI API key"))
     state.agentAccounts = [.codex: .signedOut, .claude: .missing, .antigravity: .timedOut]
     labels = await spoken(.agent, state).map(\.label)
-    #expect(labels.contains("Copy setup prompt"))
+    #expect(labels.contains("Copy invite link"))
     #expect(!labels.contains("OpenAI API key"))
-    // Detected Claude shows Connect (multi-connect), never "Add Anthropic key".
+    // Detected Claude shows Connect (real MCP install), never "Add Anthropic key".
     state.agentAccounts = [.codex: .missing, .claude: .signedIn, .antigravity: .missing]
     labels = await spoken(.agent, state).map(\.label)
     #expect(labels.contains("Connect Claude"))
     #expect(!labels.contains("Add Anthropic key"))
+
+    // Verify HarnessMCPInstaller writes & verifies real on-disk MCP configs across all major harnesses.
+    let tmpHome = FileManager.default.temporaryDirectory.appendingPathComponent("xdive-mcp-test-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: tmpHome) }
+    try FileManager.default.createDirectory(at: tmpHome, withIntermediateDirectories: true)
+    let ids = ["claude-code", "codex", "antigravity", "t3-code", "cursor", "opencode", "windsurf"]
+    for id in ids {
+        #expect(!HarnessMCPInstaller.isConnected(harnessID: id, home: tmpHome.path))
+    }
+    let outcomes = HarnessMCPInstaller.connectAll(
+        harnessIDs: ids,
+        home: tmpHome.path,
+        commandOverride: ("/usr/bin/python3", ["-I", "-m", "xdive.cli", "mcp"])
+    )
+    #expect(outcomes.allSatisfy { $0.connected })
+    for id in ids {
+        #expect(HarnessMCPInstaller.isConnected(harnessID: id, home: tmpHome.path))
+    }
 }
