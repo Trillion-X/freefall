@@ -270,7 +270,13 @@ struct PopoverView: View {
         // Always gently undulating and breathing at rest; paused only under Reduce Motion or static PNG shots.
         let paused = reduceMotion || shotStatic
         return Button {
-            state.listening ? state.stopListening() : state.startListening()
+            if state.live {
+                state.setLive(false)
+            } else if state.listening {
+                state.stopListening()
+            } else {
+                state.startListening()
+            }
         } label: {
             TimelineView(.animation(paused: paused)) { ctx in
                 popoverWaveContent(at: ctx.date, active: active)
@@ -288,14 +294,13 @@ struct PopoverView: View {
     @ViewBuilder
     private func popoverWaveContent(at date: Date, active: Bool) -> some View {
         let t = reduceMotion ? 0.0 : (shotStatic ? 1.45 : date.timeIntervalSinceReferenceDate)
-        let raw = max(0.0, min(1.0, state.overlay.model.micLevel))
-        let base = active ? max(0.54, raw) : (micHovered ? 0.24 : 0.12)
+        let rawMic = LivingSignalMath.clamp01(state.overlay.model.micLevel)
+        // Live app reads pure real microphone energy (zero fake undulation when silent);
+        // static `--shot` preview renders may supply a fixture level so active screenshots stay crisp.
+        let level: Double = (shotStatic && active && rawMic < LivingSignalTokens.silenceThreshold) ? 0.45 : rawMic
         let bands: [Double] = (0..<12).map { i in
             let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
-            let ripple = active
-                ? (0.72 + 0.28 * sin(t * 5.8 + Double(i) * 0.65))
-                : (0.75 + 0.25 * sin(t * 1.4 + Double(i) * 0.5))
-            return max(0.0, min(1.0, base * spread * ripple))
+            return LivingSignalMath.clamp01(level * (0.65 + 0.35 * spread))
         }
 
         CenterWaveView(

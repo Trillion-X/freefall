@@ -253,8 +253,23 @@ import Testing
         #expect(actorWave.barCount == 21)
     }
 
-    @Test func silkRibbonPointsBreathesAtRestSurgesWhenActiveAndLocksInReduceMotion() {
-        let idleT0 = LivingSignalMath.silkRibbonPoints(
+    @Test func silkRibbonPointsStaysCalmAtSilenceScalesWithVoiceAndLocksInReduceMotion() {
+        func maxDisplacement(level: Double, active: Bool, time: Double) -> Double {
+            (0..<14).map { idx in
+                LivingSignalMath.silkRibbonPoints(
+                    ribbonIndex: idx,
+                    ribbonCount: 14,
+                    sampleCount: 64,
+                    bands: [level, level * 0.85, level * 0.7],
+                    level: level,
+                    time: time,
+                    active: active,
+                    reduceMotion: false
+                ).points.map { abs($0.offsetY) }.max() ?? 0
+            }.max() ?? 0
+        }
+
+        let silentIdleT0 = LivingSignalMath.silkRibbonPoints(
             ribbonIndex: 6,
             ribbonCount: 14,
             sampleCount: 64,
@@ -264,7 +279,7 @@ import Testing
             active: false,
             reduceMotion: false
         )
-        let idleT1 = LivingSignalMath.silkRibbonPoints(
+        let silentIdleT1 = LivingSignalMath.silkRibbonPoints(
             ribbonIndex: 6,
             ribbonCount: 14,
             sampleCount: 64,
@@ -274,34 +289,65 @@ import Testing
             active: false,
             reduceMotion: false
         )
-        let activeT1 = LivingSignalMath.silkRibbonPoints(
+        let speakingT1 = LivingSignalMath.silkRibbonPoints(
             ribbonIndex: 6,
             ribbonCount: 14,
             sampleCount: 64,
             bands: [0.85, 0.70, 0.55],
-            level: 0.82,
+            level: 0.80,
             time: 1.35,
             active: true,
             reduceMotion: false
         )
 
-        #expect(idleT0.points.count == 64)
-        #expect(abs((idleT0.points.first?.offsetY ?? 1)) < 1e-6)
-        #expect(abs((idleT0.points.last?.offsetY ?? 1)) < 1e-6)
+        #expect(silentIdleT0.points.count == 64)
+        #expect(abs((silentIdleT0.points.first?.offsetY ?? 1)) < 1e-6)
+        #expect(abs((silentIdleT0.points.last?.offsetY ?? 1)) < 1e-6)
 
         // Smoothness across consecutive samples.
-        let maxStepDelta = zip(activeT1.points, activeT1.points.dropFirst())
+        let maxStepDelta = zip(speakingT1.points, speakingT1.points.dropFirst())
             .map { abs($1.offsetY - $0.offsetY) }
             .max() ?? 1.0
         #expect(maxStepDelta < 0.2)
 
-        // Idle breathing motion > 0 (gentle living silk glide even at rest).
-        let idlePeak = idleT1.points.map { abs($0.offsetY) }.max() ?? 0
-        let activePeak = activeT1.points.map { abs($0.offsetY) }.max() ?? 0
-        let idleDrift = zip(idleT0.points, idleT1.points).reduce(0.0) { $0 + abs($1.0.offsetY - $1.1.offsetY) }
-        #expect(idlePeak > 0.05)
-        #expect(idleDrift > 0.5)
-        #expect(activePeak > idlePeak * 1.6)
+        // Silent (level == 0, both idle and listening-in-silence): calm resting filament with near-zero drift.
+        let silentPeakIdle = maxDisplacement(level: 0.0, active: false, time: 1.35)
+        let silentPeakListening = maxDisplacement(level: 0.0, active: true, time: 1.35)
+        let silentSubThreshold = maxDisplacement(level: 0.02, active: true, time: 1.35)
+        let speakingPeak = maxDisplacement(level: 0.80, active: true, time: 1.35)
+        let maxSilentDriftPerPoint = zip(silentIdleT0.points, silentIdleT1.points)
+            .map { abs($1.offsetY - $0.offsetY) }
+            .max() ?? 1.0
+
+        #expect(silentPeakIdle < 0.04, "silent idle filament must stay calm (< 0.04), got \(silentPeakIdle)")
+        #expect(silentPeakListening < 0.04, "silent listening filament must not flap (< 0.04), got \(silentPeakListening)")
+        #expect(silentSubThreshold < 0.04, "sub-threshold (<0.025) audio must stay calm, got \(silentSubThreshold)")
+        #expect(maxSilentDriftPerPoint < 0.01, "silent drift must be near-zero, got \(maxSilentDriftPerPoint)")
+        #expect(silentPeakListening < speakingPeak * 0.12, "silent displacement must be < 12% of active speaking displacement")
+        #expect(speakingPeak > silentPeakListening * 4.0, "speaking displacement at level 0.8 must be > 4x silent displacement")
+
+        // Strict monotonic scaling with real voice energy across speaking levels.
+        let levels = [0.0, 0.2, 0.45, 0.65, 0.80, 1.0]
+        let peaks = levels.map { maxDisplacement(level: $0, active: true, time: 1.35) }
+        for i in 1..<peaks.count {
+            #expect(peaks[i] > peaks[i - 1], "expected peak at level \(levels[i]) (\(peaks[i])) > level \(levels[i - 1]) (\(peaks[i - 1]))")
+        }
+
+        // Phase velocity in LivingSignalSmoother stays near-still during silence and accelerates during speech.
+        let silentSmoother = LivingSignalSmoother()
+        _ = silentSmoother.sample(level: 0, bands: [0, 0, 0], active: true, now: 1.0, initialTime: 0)
+        var silentSnap = silentSmoother.sample(level: 0, bands: [0, 0, 0], active: true, now: 1.0)
+        for step in 1...60 {
+            silentSnap = silentSmoother.sample(level: 0, bands: [0, 0, 0], active: true, now: 1.0 + Double(step) / 60.0)
+        }
+        let voiceSmoother = LivingSignalSmoother()
+        _ = voiceSmoother.sample(level: 0.8, bands: [0.8, 0.8, 0.8], active: true, now: 1.0, initialTime: 0)
+        var voiceSnap = voiceSmoother.sample(level: 0.8, bands: [0.8, 0.8, 0.8], active: true, now: 1.0)
+        for step in 1...60 {
+            voiceSnap = voiceSmoother.sample(level: 0.8, bands: [0.8, 0.8, 0.8], active: true, now: 1.0 + Double(step) / 60.0)
+        }
+        #expect(silentSnap.phaseTime < 0.08, "silent phase drift over 1s must be tiny, got \(silentSnap.phaseTime)")
+        #expect(voiceSnap.phaseTime > 1.0, "speaking phase velocity over 1s must be energetic, got \(voiceSnap.phaseTime)")
 
         // Reduce Motion is strictly deterministic across timestamps.
         let reducedA = LivingSignalMath.silkRibbonPoints(
@@ -326,7 +372,9 @@ import Testing
         )
         #expect(reducedA == reducedB)
 
-        let silkWave = CenterWaveView(signal: [0.6, 0.4, 0.2], active: true, time: 1.2, ribbonCount: 14)
+        let silentWave = CenterWaveView(signal: [0, 0, 0], active: true, time: 1.2, ribbonCount: 14)
+        let silkWave = CenterWaveView(signal: [0.8, 0.7, 0.6], active: true, time: 1.2, ribbonCount: 14)
+        #expect(silentWave.level == 0)
         #expect(silkWave.ribbonCount == 14)
     }
 

@@ -73,10 +73,19 @@ public struct BuddyView: View {
 
     public var body: some View {
         let reduce = Theme.Motion.reduce
-        let level = LivingSignalMath.clamp01(state == .listening ? max(0.32, micLevel) : (state == .working || state == .thinking ? 0.28 : 0.10))
+        let level: Double = {
+            switch state {
+            case .listening:
+                return LivingSignalMath.clamp01(micLevel)
+            case .working, .thinking:
+                return 0.24
+            default:
+                return 0.0
+            }
+        }()
         let bands: [Double] = (0..<12).map { i in
-            let wave = reduce ? 0.7 : (0.65 + 0.35 * sin(time * 4.6 + Double(i) * 0.55))
-            return LivingSignalMath.clamp01(level * wave)
+            let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
+            return LivingSignalMath.clamp01(level * (0.65 + 0.35 * spread))
         }
         ZStack {
             if let b = burst, b < 0.6 {
@@ -180,11 +189,10 @@ public struct LabelPill: View {
 
     public var body: some View {
         let reduce = Theme.Motion.reduce
-        let level = LivingSignalMath.clamp01(max(0.36, micLevel))
+        let level = LivingSignalMath.clamp01(micLevel)
         let bands: [Double] = (0..<12).map { i in
             let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
-            let ripple = reduce ? 0.75 : (0.70 + 0.30 * sin(time * 6.2 + Double(i) * 0.65))
-            return LivingSignalMath.clamp01(level * spread * ripple)
+            return LivingSignalMath.clamp01(level * (0.65 + 0.35 * spread))
         }
 
         HStack(spacing: 8) {
@@ -220,6 +228,7 @@ public struct LabelPill: View {
         .padding(.trailing, 5)
         .frame(height: state == .listening ? 30 : 28)
         .modifier(LiquidOverlaySurface(shape: Capsule(), material: .ultraThinMaterial, radius: state == .listening ? 15 : 14))
+        .contentShape(Capsule())
         .fixedSize()
         .accessibilityElement(children: .combine)
         .accessibilityLabel("xdive, \(text)")

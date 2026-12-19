@@ -124,9 +124,27 @@ public final class BuddyModel: ObservableObject {
     public var followPointer = false
     /// Global frame of the visible pill (for click routing), set by the view.
     public var pillRect: CGRect?
+    private var pillRectsByDisplay: [CGDirectDisplayID: CGRect] = [:]
+
+    /// UserDefaults key for the user-dragged floating listening pill offset.
+    public static let floatingPillOffsetKey = "xdive.floatingPillOffset"
+    public static let floatingPillEdgeMargin: CGFloat = 12
+    public static let floatingPillDefaultBottomInset: CGFloat = 44
+
+    /// User-chosen screen offset from the floating listening pill's default anchor, persisted across launches.
+    @Published public var floatingPillOffset: CGSize = .zero
+    /// True while the user is actively dragging the floating pill so the overlay panel stays mouse-capturing.
+    @Published public var isDraggingPill = false
+    public var onFloatingPillOffsetChanged: ((CGSize) -> Void)?
+
+    public var hasCustomFloatingPillOffset: Bool {
+        abs(floatingPillOffset.width) > 0.5 || abs(floatingPillOffset.height) > 0.5
+    }
+
     public var onStop: (() -> Void)?
     public var onConfirm: ((String, Bool) -> Void)?
 
+    private let defaults: UserDefaults
     var flight: Flight?
     var landing: [(Double, () -> Void)] = []
     var velocity = CGPoint.zero
@@ -137,9 +155,102 @@ public final class BuddyModel: ObservableObject {
     var rawLevel: Double = 0
     var micStage1: Double = 0
 
-    public init() {
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        self.floatingPillOffset = Self.loadFloatingPillOffset(from: defaults)
         let p = Displays.pointer
         pose.tip = CGPoint(x: p.x + Theme.Buddy.restOffset.width, y: p.y + Theme.Buddy.restOffset.height)
+    }
+
+    // MARK: - Floating pill layout, clamping & persistence
+
+    public static func loadFloatingPillOffset(from defaults: UserDefaults) -> CGSize {
+        guard let dict = defaults.dictionary(forKey: floatingPillOffsetKey),
+              let dx = (dict["dx"] as? NSNumber)?.doubleValue,
+              let dy = (dict["dy"] as? NSNumber)?.doubleValue,
+              dx.isFinite, dy.isFinite else {
+            return .zero
+        }
+        return CGSize(width: dx, height: dy)
+    }
+
+    public static func saveFloatingPillOffset(_ offset: CGSize, to defaults: UserDefaults) {
+        if abs(offset.width) <= 0.5 && abs(offset.height) <= 0.5 {
+            defaults.removeObject(forKey: floatingPillOffsetKey)
+        } else {
+            defaults.set(["dx": Double(offset.width), "dy": Double(offset.height)], forKey: floatingPillOffsetKey)
+        }
+    }
+
+    /// Default screen-local anchor center for the floating listening pill inside `visibleFrame`.
+    public static func defaultFloatingPillAnchor(in visibleFrame: CGRect) -> CGPoint {
+        CGPoint(
+            x: visibleFrame.midX,
+            y: visibleFrame.maxY - floatingPillDefaultBottomInset
+        )
+    }
+
+    /// Clamps a candidate pill center inside `visibleFrame` so the entire pill stays comfortably on screen.
+    public static func clampFloatingPillCenter(
+        _ proposed: CGPoint,
+        pillSize: CGSize,
+        in visibleFrame: CGRect,
+        margin: CGFloat = floatingPillEdgeMargin
+    ) -> CGPoint {
+        let halfW = max(0, pillSize.width * 0.5)
+        let halfH = max(0, pillSize.height * 0.5)
+        let minX = visibleFrame.minX + halfW + margin
+        let maxX = visibleFrame.maxX - halfW - margin
+        let minY = visibleFrame.minY + halfH + margin
+        let maxY = visibleFrame.maxY - halfH - margin
+
+        let clampedX = minX <= maxX ? min(maxX, max(minX, proposed.x)) : visibleFrame.midX
+        let clampedY = minY <= maxY ? min(maxY, max(minY, proposed.y)) : visibleFrame.midY
+        return CGPoint(x: clampedX, y: clampedY)
+    }
+
+    /// Computes both the clamped screen-local center and effective offset from `anchor`.
+    public static func clampedFloatingPillPosition(
+        anchor: CGPoint,
+        offset: CGSize,
+        pillSize: CGSize,
+        in visibleFrame: CGRect,
+        margin: CGFloat = floatingPillEdgeMargin
+    ) -> (center: CGPoint, offset: CGSize) {
+        let proposed = CGPoint(x: anchor.x + offset.width, y: anchor.y + offset.height)
+        let clamped = clampFloatingPillCenter(proposed, pillSize: pillSize, in: visibleFrame, margin: margin)
+        return (
+            center: clamped,
+            offset: CGSize(width: clamped.x - anchor.x, height: clamped.y - anchor.y)
+        )
+    }
+
+    public func setFloatingPillOffset(_ offset: CGSize, persist: Bool = true) {
+        let clean = CGSize(
+            width: offset.width.isFinite ? offset.width : 0,
+            height: offset.height.isFinite ? offset.height : 0
+        )
+        if floatingPillOffset != clean {
+            floatingPillOffset = clean
+            onFloatingPillOffsetChanged?(clean)
+        }
+        if persist {
+            Self.saveFloatingPillOffset(clean, to: defaults)
+        }
+    }
+
+    public func resetFloatingPillPosition() {
+        setFloatingPillOffset(.zero, persist: true)
+    }
+
+    /// Updates the hit-test rectangle reported by a single display without letting another display clobber it.
+    public func setPillRect(_ rect: CGRect?, for displayID: CGDirectDisplayID) {
+        if let rect, !rect.isNull, !rect.isEmpty {
+            pillRectsByDisplay[displayID] = rect
+        } else {
+            pillRectsByDisplay.removeValue(forKey: displayID)
+        }
+        pillRect = pillRectsByDisplay.values.first
     }
 
     public static var now: Double { CACurrentMediaTime() }
@@ -349,11 +460,11 @@ public final class BuddyModel: ObservableObject {
         lastAdvance = t
         var p = pose
         p.time = t
-        // Dual-stage smooth mic envelope (35 ms attack / 140 ms release -> 45 ms velocity-smooth follow),
-        // zero quantization deadband so 60/120 Hz visual signals glide continuously without steps.
-        let tau1 = rawLevel > micStage1 ? 0.035 : 0.140
+        // Dual-stage smooth mic envelope (30 ms fast attack / 155 ms natural release -> 38 ms velocity-smooth follow),
+        // zero quantization deadband so 60/120 Hz visual signals track spoken syllables responsively without steps.
+        let tau1 = rawLevel > micStage1 ? 0.030 : 0.155
         micStage1 += (rawLevel - micStage1) * (1 - exp(-dt / tau1))
-        let tau2 = 0.045
+        let tau2 = 0.038
         let lv = micLevel + (micStage1 - micLevel) * (1 - exp(-dt / tau2))
         if abs(lv - micLevel) > 1e-5 {
             micLevel = lv
