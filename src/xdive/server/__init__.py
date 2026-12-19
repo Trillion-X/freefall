@@ -168,7 +168,8 @@ class Hub:
         self.placed_items: list[dict] = []  # canonical screen-layer placed items (put-item.mjs)
         if self.board_path is not None:
             try:
-                self.placed_items = placed_items.load_board_file(self.board_path)
+                loaded = placed_items.load_board_file(self.board_path)
+                self.placed_items = placed_items.prune_ephemeral_and_tour_items(loaded)
             except Exception as exc:
                 log(f"screen board restore skipped: {exc}")
         self.actor_filter: dict | None = None  # canonical filterActorSurfaces filter (dispatch-or-spawn.mjs)
@@ -615,7 +616,7 @@ class Hub:
             "item_id": "tour:active",
             "title": str(step.get("title") or tour.get("title") or "xdive Guide"),
             "text": "\n".join(line for line in lines if line),
-            "persistence": "persistent",
+            "persistence": "ephemeral",
             "made_by": "xdive-guide",
             "metadata": {"tour_id": tour.get("id"), "step_id": step.get("id")},
         }
@@ -638,7 +639,7 @@ class Hub:
                     "item_kind": "text",
                     "item_id": item_id,
                     "text": str(demo.get("text") or "xdive demo note"),
-                    "persistence": "persistent",
+                    "persistence": "ephemeral",
                     "made_by": "xdive-guide",
                 },
             )
@@ -670,7 +671,7 @@ class Hub:
                     "item_id": f"proactive:{sid}",
                     "title": suggestion["title"],
                     "text": suggestion["summary"],
-                    "persistence": "persistent",
+                    "persistence": "ephemeral",
                     "made_by": "proactive-next-step",
                 },
             )
@@ -814,6 +815,45 @@ class Hub:
         gest_done = enabled_gestures > 0 or bool(gest_cal and gest_cal.get("completed_at"))
         gest_summary = "Ready" if gest_done else "Not set up"
 
+        def _samples_to_bands(samples: object, count: int = 12) -> list[float]:
+            if not isinstance(samples, list) or not samples:
+                return []
+            valid = [row for row in samples if isinstance(row, list) and row]
+            if not valid:
+                return []
+            dim = min(len(row) for row in valid)
+            if dim <= 0:
+                return []
+            mean = [sum(float(row[i]) for row in valid) / len(valid) for i in range(dim)]
+            buckets: list[float] = []
+            for b in range(count):
+                lo = (b * dim) // count
+                hi = max(lo + 1, ((b + 1) * dim) // count)
+                energy = sum(abs(v) for v in mean[lo:hi]) / max(1, hi - lo)
+                buckets.append(energy)
+            peak = max(buckets) if buckets else 0.0
+            if peak <= 1e-9:
+                return []
+            return [round(min(1.0, max(0.0, 0.22 + 0.78 * (val / peak))), 4) for val in buckets]
+
+        voice_sig_bands: list[float] = []
+        raw_harmonics = voice_cal.get("harmonic_bands") if isinstance(voice_cal, dict) else None
+        if isinstance(raw_harmonics, list) and any(abs(float(v)) > 1e-6 for v in raw_harmonics if isinstance(v, (int, float))):
+            voice_sig_bands = [
+                round(min(1.0, max(0.0, (float(v) + 6.0) / 12.0)), 4)
+                for v in raw_harmonics
+                if isinstance(v, (int, float))
+            ]
+        elif isinstance(v_rec, dict):
+            voice_sig_bands = _samples_to_bands(v_rec.get("samples"), count=12)
+
+        face_sig_vector = _samples_to_bands(f_rec.get("samples"), count=12) if isinstance(f_rec, dict) else []
+        silent_cues = (
+            [str(w) for w in (silent_cal.get("trained_words") or []) if str(w).strip()]
+            if isinstance(silent_cal, dict)
+            else []
+        )
+
         return {
             "id": pid,
             "actor_id": pid,
@@ -824,6 +864,11 @@ class Hub:
             "voice_samples_count": voice_samples,
             "face_samples_count": face_samples,
             "voice_gate_enabled": self.voice_gate_enabled,
+            "signature": {
+                "voice_bands": voice_sig_bands,
+                "face_vector": face_sig_vector,
+                "silent_speech_cues": silent_cues,
+            },
             "setups": {
                 "voice_signature": {
                     "status": "complete" if voice_done else "needs_calibration",
