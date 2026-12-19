@@ -366,52 +366,35 @@ public struct ProviderLogoView: View {
     }
 }
 
-/// Crisp circular mini provider badge anchored at `.bottomTrailing` of a `LivingActorAvatar`.
-/// Carries a clean high-contrast cutout halo ring so the brand mark pops at 9–12pt.
+/// Full-bleed razor-sharp circular provider badge anchored at `.bottomTrailing` of a `LivingActorAvatar`.
+/// Lets the official bundled mark fill 90% of the circle with only a crisp 1pt cutout halo matching
+/// `Theme.Palette.popoverGlassBacking` (zero thick border ring or wasteful inner padding).
 public struct ProviderCornerBadge: View {
+    public static let logoFillFraction: CGFloat = 0.90
+
     public let brand: ProviderBrand
     public let badgeSize: CGFloat
-
-    @Environment(\.colorScheme) private var colorScheme
 
     public init(brand: ProviderBrand, badgeSize: CGFloat) {
         self.brand = brand
         self.badgeSize = badgeSize
     }
 
-    private var isDark: Bool { colorScheme == .dark }
-
-    private static func srgb(_ hex: UInt32, opacity: Double = 1.0) -> Color {
-        Color(
-            .sRGB,
-            red: Double((hex >> 16) & 0xFF) / 255.0,
-            green: Double((hex >> 8) & 0xFF) / 255.0,
-            blue: Double(hex & 0xFF) / 255.0,
-            opacity: opacity
-        )
-    }
-
     public var body: some View {
-        let fillSurface = isDark ? Self.srgb(0x17181E) : Self.srgb(0xFFFDF9)
-        let cutoutRing = isDark ? Self.srgb(0x0E0F14) : Self.srgb(0xF6F2EA)
-        let hairline = isDark ? Color.white.opacity(0.22) : Self.srgb(0x1C1917, opacity: 0.18)
-        let logoSize = max(6.2, badgeSize * 0.68)
+        let logoSize = badgeSize * Self.logoFillFraction
 
         ZStack {
             Circle()
-                .fill(fillSurface)
+                .fill(Theme.Palette.surface)
             ProviderLogoView(brand: brand, size: logoSize)
         }
         .frame(width: badgeSize, height: badgeSize)
-        .overlay(
-            Circle()
-                .strokeBorder(hairline, lineWidth: 0.5)
-        )
+        .clipShape(Circle())
         .background(
+            // Centered 2pt stroke behind the opaque badge circle yields an exact 1pt outer cutout halo.
             Circle()
-                .stroke(cutoutRing, lineWidth: max(1.4, badgeSize * 0.22))
+                .stroke(Theme.Palette.popoverGlassBacking, lineWidth: 2)
         )
-        .shadow(color: .black.opacity(isDark ? 0.45 : 0.12), radius: 1.5, y: 0.5)
         .accessibilityHidden(true)
     }
 }

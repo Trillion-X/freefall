@@ -334,34 +334,107 @@ public struct BubbleShape: Shape {
     }
 }
 
-/// Floating Screen Layer speech/transcript card — borderless Trillion X Liquid Glass matching `PlacedItemCard` (no comic-book speech tail).
+/// Caps proposed width without greedily stretching short text, so single-line
+/// bubbles hug naturally while multi-line bubbles wrap cleanly at `maxWidth`.
+private struct CappedWidthLayout: Layout {
+    let maxWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let sub = subviews.first else { return .zero }
+        let capped = ProposedViewSize(
+            width: min(proposal.width ?? maxWidth, maxWidth),
+            height: proposal.height
+        )
+        return sub.sizeThatFits(capped)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let sub = subviews.first else { return }
+        sub.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// Floating Screen Layer speech/transcript card — crisp Trillion X Liquid Glass
+/// matching `PopoverView` 1:1 in both dark obsidian (`#141414`) and warm alabaster (`#FFFDF8`).
 public struct SpeechBubble: View {
+    public static let maxBubbleWidth: CGFloat = 296
+    public static let cornerRadius: CGFloat = 16
+
     public let bubble: BuddyModel.Bubble
     public let time: Double
     public let tailOnLeft: Bool
 
+    public init(bubble: BuddyModel.Bubble, time: Double, tailOnLeft: Bool = true) {
+        self.bubble = bubble
+        self.time = time
+        self.tailOnLeft = tailOnLeft
+    }
+
     public var body: some View {
         let shown = String(bubble.text.prefix(bubble.visible(at: time)))
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-        HStack(spacing: 4) {
-            Text(shown)
-                .font(Theme.Typography.bubble)
-                .foregroundStyle(bubble.style == .transcript ? Theme.Palette.ink2 : Theme.Palette.ink)
-            if bubble.style == .transcript {
-                Capsule(style: .continuous)
-                    .fill(Theme.Palette.canopy)
-                    .frame(width: 2, height: 14)
-                    .opacity(time.truncatingRemainder(dividingBy: 1) < 0.5 ? 0.9 : 0.15)
-            }
+        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        let solid = Theme.Accessibility.reduceTransparency || Theme.Accessibility.increaseContrast
+            || ProcessInfo.processInfo.environment["FREEFALL_SOLID"] == "1"
+        let textColor = bubble.style == .transcript
+            ? Theme.Palette.ink2
+            : Theme.Palette.ink.opacity(0.92)
+        let pulse = Theme.Motion.reduce
+            ? 0.85
+            : 0.32 + 0.58 * (0.5 + 0.5 * cos(time * 4.2))
+        let bubbleOpacity = bubble.opacity(at: time)
+
+        CappedWidthLayout(maxWidth: Self.maxBubbleWidth) {
+            bubbleText(shown: shown, color: textColor, pulse: pulse)
+                .lineSpacing(4.5)
+                .multilineTextAlignment(.leading)
+                .allowsTightening(false)
+                .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background {
+                    ZStack(alignment: .top) {
+                        shape.fill(solid ? Theme.Palette.surface : Theme.Palette.popoverGlassBacking)
+                        LinearGradient(
+                            colors: [
+                                Color.clear,
+                                Theme.Palette.glassRim.opacity(0.65),
+                                Color.clear,
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .frame(height: 1)
+                        .padding(.horizontal, 14)
+                        .allowsHitTesting(false)
+                    }
+                    .clipShape(shape)
+                }
+                .overlay(
+                    shape.strokeBorder(
+                        Theme.Accessibility.increaseContrast ? Theme.Palette.ink.opacity(0.35) : Theme.Palette.glassBorder,
+                        lineWidth: Theme.Accessibility.increaseContrast ? 1 : 0.5
+                    )
+                )
+                .shadow(color: Color.black.opacity(0.16), radius: 18, y: 8)
+                .shadow(color: Color.black.opacity(0.08), radius: 3, y: 1)
         }
-        .lineLimit(4)
-        .frame(maxWidth: 260, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 13)
-        .padding(.vertical, 9)
-        .modifier(LiquidOverlaySurface(shape: shape, material: .regularMaterial, radius: Theme.Radius.card))
-        .opacity(bubble.opacity(at: time))
-        .offset(y: -4 * (1 - bubble.opacity(at: time)))
+        .opacity(bubbleOpacity)
+        .offset(y: -4 * (1 - bubbleOpacity))
         .accessibilityHidden(true)
+    }
+
+    private func bubbleText(shown: String, color: Color, pulse: Double) -> Text {
+        let base = Text(shown)
+            .font(.system(size: 13.5, weight: .regular))
+            .tracking(-0.08)
+            .foregroundStyle(color)
+        guard bubble.style == .transcript else { return base }
+        let sep = shown.isEmpty ? Text("") : Text("\u{00A0}")
+        let dot = Text(Image(systemName: "circle.fill"))
+            .font(.system(size: 5.5, weight: .regular))
+            .baselineOffset(2.0)
+            .foregroundStyle(Theme.Palette.canopy.opacity(pulse))
+        return base + sep + dot
     }
 }

@@ -342,11 +342,16 @@ public struct LivingActorAvatar: View {
         ProviderBrand.infer(actorId: actorId, actorName: nil, explicitProvider: provider)
     }
 
+    /// Corner provider badge diameter: 46% of avatar size, minimum 13pt so official marks stay razor-sharp.
+    public static func cornerBadgeSize(for avatarSize: CGFloat) -> CGFloat {
+        max(13, round(avatarSize * 0.46))
+    }
+
     public var body: some View {
         let paused = reduceMotion || staticShot
         let tTraits = traits
         let badgeBrand = resolvedBrand
-        let badgeSize = max(8.5, round(size * 0.44))
+        let badgeSize = Self.cornerBadgeSize(for: size)
 
         return TimelineView(.animation(paused: paused)) { ctx in
             let now = ctx.date.timeIntervalSinceReferenceDate
@@ -371,7 +376,7 @@ public struct LivingActorAvatar: View {
         .overlay(alignment: .bottomTrailing) {
             if let badgeBrand, size >= 15 {
                 ProviderCornerBadge(brand: badgeBrand, badgeSize: badgeSize)
-                    .offset(x: size * 0.08, y: size * 0.08)
+                    .offset(x: size * 0.12, y: size * 0.10)
             }
         }
         .background {
