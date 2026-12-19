@@ -131,12 +131,24 @@ enum AppAppearanceMode: String, CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// True for AppKit's system-owned menu bar windows (`NSStatusBarWindow`), which must
+    /// always follow the real macOS system menu bar appearance — never the app's Light/Dark setting.
+    static func isSystemStatusBarWindow(_ window: NSWindow) -> Bool {
+        NSStringFromClass(type(of: window)).contains("StatusBar")
+    }
+
     func applyToApp() {
         let target = nsAppearance
         let apply = {
-            NSApp?.appearance = target
+            // Keep NSApp.appearance nil so NSStatusBar.system always renders the menu bar icon
+            // in the real macOS system appearance (auto-adapting to wallpaper & system theme).
+            NSApp?.appearance = nil
             for window in NSApp?.windows ?? [] {
-                window.appearance = target
+                if Self.isSystemStatusBarWindow(window) {
+                    window.appearance = nil
+                } else {
+                    window.appearance = target
+                }
             }
         }
         guard Thread.isMainThread else {

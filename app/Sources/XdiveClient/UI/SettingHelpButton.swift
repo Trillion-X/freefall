@@ -398,6 +398,7 @@ private final class SettingHelpWindowPresenter {
             targetPanel = p
         }
 
+        targetPanel.appearance = parentWindow.appearance
         hostingView.layoutSubtreeIfNeeded()
         let fitting = hostingView.fittingSize
         let panelSize = NSSize(
