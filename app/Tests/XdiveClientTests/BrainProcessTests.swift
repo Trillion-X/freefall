@@ -105,7 +105,7 @@ import Testing
 
     @Test func userRunBrainGetsNoKeys() {
         let b = BrainProcess()
-        b.isFreefallBrain = { _, _ in true }  // a Freefall brain someone else started
+        b.isXdiveBrain = { _, _ in true }  // a xdive brain someone else started
         b.logURL = scratchLog("foreign")
         let port = freePort()
         let fd = foreignListener(port: port)
@@ -159,7 +159,7 @@ import Testing
         b.logURL = scratchLog("taken")
         b.install = BrainLaunch.Install(python: "/nonexistent/python", root: "/nonexistent")
         b.bundlePath = "/nonexistent/app/build/xdive.app"
-        b.isFreefallBrain = { _, _ in false }
+        b.isXdiveBrain = { _, _ in false }
         let port = freePortPair()
         let fd = foreignListener(port: port)
         defer { close(fd) }

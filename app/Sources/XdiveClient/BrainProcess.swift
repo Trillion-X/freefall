@@ -31,8 +31,8 @@ public final class BrainProcess {
     /// `port`: where the brain listens. `requested`: the port of the brain
     /// URL; they differ when another program held it (public #1048).
     private var owner: (token: String, host: String, port: Int, requested: Int)?
-    /// Is the program on host:port a Freefall brain? Replaced in tests.
-    public var isFreefallBrain: (String, Int) -> Bool = { BrainProcess.probe(host: $0, port: $1) }
+    /// Is the program on host:port a xdive brain? Replaced in tests.
+    public var isXdiveBrain: (String, Int) -> Bool = { BrainProcess.probe(host: $0, port: $1) }
     /// How many ports after the brain URL's port are tried when another
     /// program holds it (8766 to 8775 for the default 8765).
     public static let fallbackPorts = 10
@@ -53,8 +53,11 @@ public final class BrainProcess {
 
     /// ~/Library/Application Support/xdive/brain.json, written by `make app`.
     public static var installURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Freefall/brain.json")
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let primary = appSupport.appendingPathComponent("xdive/brain.json")
+        if FileManager.default.fileExists(atPath: primary.path) { return primary }
+        let legacy = XdiveDataMove.legacyBrainInstallURL(appSupport: appSupport)
+        return FileManager.default.fileExists(atPath: legacy.path) ? legacy : primary
     }
 
     public static func readInstall() -> BrainLaunch.Install? {
@@ -67,7 +70,7 @@ public final class BrainProcess {
         return [home + "/.local/bin/uv", "/opt/homebrew/bin/uv", "/usr/local/bin/uv", home + "/.cargo/bin/uv"]
     }
 
-    /// A `freefall` subcommand run with the installed brain's Python.
+    /// A `xdive` subcommand run with the installed brain's Python.
     public static func tool(_ arguments: [String]) throws -> BrainLaunch.Command {
         try BrainLaunch.tool(install: readInstall(), bundlePath: Bundle.main.bundlePath, uvCandidates: uvCandidates,
                              arguments: arguments, exists: { FileManager.default.fileExists(atPath: $0) })
@@ -168,8 +171,8 @@ public final class BrainProcess {
             }
             var port = ep.port
             if Self.listening(host: ep.host, port: ep.port) {
-                if isFreefallBrain(ep.host, ep.port) {
-                    // A Freefall brain someone else runs: never given our keys.
+                if isXdiveBrain(ep.host, ep.port) {
+                    // A xdive brain someone else runs: never given our keys.
                     DispatchQueue.main.async { done(.alreadyRunning) }
                     return
                 }
@@ -197,7 +200,7 @@ public final class BrainProcess {
         return (port + 1...min(port + count, 65535)).first(where: isFree)
     }
 
-    /// A Freefall brain upgrades a WebSocket on any path and closes one on a
+    /// A xdive brain upgrades a WebSocket on any path and closes one on a
     /// path other than /v1/session with 1008 "expected /v1/session"
     /// (server/__init__.py `websocket`), before any session exists. So a
     /// request to another path tells it apart from Docker Desktop, a web
@@ -205,7 +208,7 @@ public final class BrainProcess {
     /// Never through a proxy; `timeout` caps the whole check.
     public static func probe(host: String, port: Int, timeout: TimeInterval = 1) -> Bool {
         let h = host.contains(":") ? "[\(host)]" : host
-        guard let url = URL(string: "ws://\(h):\(port)/v1/freefall-probe") else { return false }
+        guard let url = URL(string: "ws://\(h):\(port)/v1/xdive-probe") else { return false }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = timeout
         config.connectionProxyDictionary = [:]

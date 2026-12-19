@@ -1,8 +1,8 @@
 import Foundation
 
-/// Built-in updates, the app's half of the check (design: src/freefall/update.py). The
+/// Built-in updates, the app's half of the check (design: src/xdive/update.py). The
 /// network, the signed manifest and the SHA-256 live in the brain
-/// (`freefall/update.py`); the app runs it as
+/// (`xdive/update.py`); the app runs it as
 /// `python -I -m xdive.cli update check|download --json` and reads one
 /// JSON object. Everything here except `Runner` is pure and unit tested.
 public enum UpdateCheck {

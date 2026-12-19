@@ -2,7 +2,7 @@ import AppKit
 import XdiveClient
 import XdiveCore
 
-// xdive-client: headless Freefall client. Same stack as the app, no menu-bar UI.
+// xdive-client: headless xdive client. Same stack as the app, no menu-bar UI.
 //
 //   xdive-client connect [--brain URL] [--mode background|dry-run|drive|guide] [--target-app NAME] [--capture screen|app]
 //               [--confirmations on|off] [--fps 4] [--text "task"] [--overlay] [--drive-consent] [--once SECONDS]
@@ -14,7 +14,6 @@ import XdiveCore
 //   xdive-client read --app NAME --id IDENT                        element value or title
 //   xdive-client elements --app NAME [--mode ...] [LINE...]        the element table; run `press #N` lines on it
 //   xdive-client overlay-demo [--seconds N] [--state all|...]      show the overlay states
-//   xdive-client draw-shots --fixture PNG [--fixture-dark PNG] --out DIR   render every drawing offscreen
 //   xdive-client doctor                                            permissions and displays
 //   xdive-client update check|install|brain|rollback --app APP [--profile DIR] [--python PY]   built-in updates, no UI
 
@@ -65,9 +64,6 @@ usage: xdive-client <command> [options]
   read          print an element's value
   elements      print the element table the client sends; act on it by id
   overlay-demo  show the overlay states (companion, bubble, pill, ink)
-  draw-host     draw every line appended to --lines PATH on the real screen (by=SEAT, layer=PATH)
-  draw-layers   show, hide, opacity, who, region, labels: the rules that show or hide AI drawings
-  draw-shots    render every drawing over FixtureApp offscreen (PNG files)
   doctor       check permissions and displays
   update       check, download, install or roll back an update
 """
@@ -127,12 +123,6 @@ case "connect":
     Connect.run(args)
 case "overlay-demo":
     OverlayDemo.run(args)
-case "draw-shots":
-    DrawShotsCommand.run(args)
-case "draw-host":
-    DrawHost.run(args)
-case "draw-layers":
-    DrawLayersCommand.run(args)
 case "update":
     UpdateCommand.run(args)
 case "-h", "--help", "help":

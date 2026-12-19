@@ -235,17 +235,16 @@ final class AppState: ObservableObject {
     @Published var showBuddy: Bool { didSet { defaults.set(showBuddy, forKey: "showBuddy"); overlay.model.visible = showBuddy } }
     @Published var followCursor: Bool { didSet { defaults.set(followCursor, forKey: "followCursor"); overlay.model.followPointer = followCursor } }
     @Published var speed: Double { didSet { defaults.set(speed, forKey: "speed") } }
-    @Published var letModelSeeFreefall: Bool { didSet { defaults.set(letModelSeeFreefall, forKey: "seeFreefall") } }
-    /// Drawings (Settings > General): the model may draw on screen, sees its
-    /// own drawings in the frames (on by default, so it can check them), and
-    /// the companion glides at this speed.
+    @Published var letModelSeeXdive: Bool { didSet { defaults.set(letModelSeeXdive, forKey: "seeXdive") } }
+    /// Screen Layer (Settings > General): the model may draw marks on screen, sees
+    /// the Screen Layer in full-screen frames (on by default), and the companion glides at this speed.
     @Published var drawingOn: Bool {
-        didSet { defaults.set(drawingOn, forKey: "drawingOn"); overlay.drawing.store.setPaused(!drawingOn) }
+        didSet { defaults.set(drawingOn, forKey: "drawingOn"); overlay.screenLayer.setPaused(!drawingOn) }
     }
     @Published var drawingsVisible: Bool {
         didSet {
             defaults.set(drawingsVisible, forKey: "drawingsVisible")
-            overlay.drawing.setVisibleToModel(drawingsVisible)
+            overlay.screenLayer.setVisibleToModel(drawingsVisible)
             captureChanged(oldValue != drawingsVisible)
         }
     }
@@ -676,7 +675,7 @@ final class AppState: ObservableObject {
         showBuddy = d.object(forKey: "showBuddy") as? Bool ?? true
         followCursor = d.object(forKey: "followCursor") as? Bool ?? false
         speed = d.object(forKey: "speed") as? Double ?? 0.5
-        letModelSeeFreefall = d.bool(forKey: "seeFreefall")
+        letModelSeeXdive = d.object(forKey: "seeXdive") as? Bool ?? d.bool(forKey: "seeOwnWindows")
         drawingOn = d.object(forKey: "drawingOn") as? Bool ?? true
         drawingsVisible = d.object(forKey: "drawingsVisible") as? Bool ?? true
         cursorSpeed = Theme.Buddy.Speed(rawValue: d.string(forKey: "cursorSpeed") ?? "") ?? .normal
@@ -711,8 +710,8 @@ final class AppState: ObservableObject {
         }
         if talkMoved { talkMovedNote = SystemShortcuts.movedNote() }
         Theme.Buddy.speed = cursorSpeed  // didSet does not run in init
-        overlay.drawing.setVisibleToModel(drawingsVisible)
-        if !drawingOn { overlay.drawing.store.setPaused(true) }
+        overlay.screenLayer.setVisibleToModel(drawingsVisible)
+        if !drawingOn { overlay.screenLayer.setPaused(true) }
         hasCustomFloatingPillOffset = overlay.model.hasCustomFloatingPillOffset
         overlay.model.onFloatingPillOffsetChanged = { [weak self] _ in
             guard let self else { return }
@@ -823,8 +822,10 @@ final class AppState: ObservableObject {
     }
 
     var brainConfigText: String? {
-        let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/freefall/config.toml")
-        return try? String(contentsOf: config, encoding: .utf8)
+        let primary = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".xdive/config.toml")
+        if let text = try? String(contentsOf: primary, encoding: .utf8) { return text }
+        let legacy = XdiveDataMove.legacyConfigURL(fileName: "config.toml")
+        return try? String(contentsOf: legacy, encoding: .utf8)
     }
 
     /// A vendor's custom base URL as the brain will read it (environment, then
@@ -1140,10 +1141,10 @@ final class AppState: ObservableObject {
         cfg.confirmCountdown = Double(countdown)
         cfg.captureEnabled = disclosureAccepted
         cfg.pointerTolerance = pointerTolerance
-        cfg.capture.includeOwnWindows = letModelSeeFreefall
-        overlay.setVisibleToCapture(letModelSeeFreefall)
+        cfg.capture.includeOwnWindows = letModelSeeXdive
+        overlay.setVisibleToCapture(letModelSeeXdive)
         cfg.drawingsVisible = drawingsVisible
-        overlay.drawing.setVisibleToModel(drawingsVisible)
+        overlay.screenLayer.setVisibleToModel(drawingsVisible)
         cfg.speakLive = liveVoice
         cfg.endOnSilenceMs = talkMode.end_on_silence_ms
         cfg.addressedOnly = talkMode.addressed_only == true
@@ -2213,7 +2214,7 @@ extension Step {
         case .focusElement: return "Focused"
         case .open(let name): return "Opened \(name)"
         case .pointAt(_, _, let l), .pointElement(_, let l): return l.isEmpty ? "Pointed" : "Pointed at \"\(l)\""
-        case .draw(let d): return DrawWords.done(d)
+        case .screenLayer(let op): return op.historySummary
         case .clearInk: return "Cleared the drawings"
         default: return line
         }
@@ -2232,10 +2233,10 @@ enum HistoryStore {
         return dir.appendingPathComponent("history.json")
     }
 
-    /// Legacy Freefall Application Support history path kept for read fallback during migration.
+    /// Legacy Application Support history path kept for read fallback during migration.
     static var legacyURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Freefall/history.json")
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return XdiveDataMove.legacyHistoryURL(appSupport: appSupport)
     }
 
     static func load() -> [TaskRecord] {
@@ -2244,7 +2245,7 @@ enum HistoryStore {
     }
 
     /// Reads tasks from `primary` (`xdive/history.json`) and merges any unique records
-    /// still present at `legacy` (`Freefall/history.json`), ordered newest-first.
+    /// still present at `legacy`, ordered newest-first.
     static func load(from primary: URL, legacy: URL? = nil) -> [TaskRecord] {
         let primaryTasks = decodeTasks(at: primary)
         guard let legacy, legacy != primary else { return primaryTasks }

@@ -4,7 +4,7 @@ import Foundation
 /// request that lists models or describes the key. No screenshot, no prompt,
 /// nothing billed. The request goes where the brain will send that key: the
 /// company's own API, or the base URL the user set for it (a gateway or a
-/// proxy, `FREEFALL_<VENDOR>_BASE_URL` or `[base_urls]` in the brain's
+/// proxy, `XDIVE_<VENDOR>_BASE_URL` or `[base_urls]` in the brain's
 /// config). A base URL the brain itself would refuse never gets the key; the
 /// key is then saved without a check and shown as not verified, so a gateway
 /// user can always finish setup.
@@ -36,7 +36,7 @@ public enum KeyCheck {
         }
     }
 
-    /// The brain's vendor and default base URL for a provider (src/freefall/config.py
+    /// The brain's vendor and default base URL for a provider (src/xdive/config.py
     /// DEFAULT_BASE_URLS), the check's path under it and the key's header.
     struct Route {
         let vendor: String
@@ -65,9 +65,9 @@ public enum KeyCheck {
     public static func vendor(provider: String) -> String? { route(provider)?.vendor }
 
     /// Would the brain send keys to this base URL? The same rule as
-    /// `check_base_url` in src/freefall/config.py: http or https with a
+    /// `check_base_url` in src/xdive/config.py: http or https with a
     /// host, no credentials in the URL, and cleartext http only to this Mac
-    /// (or with FREEFALL_ALLOW_CLEARTEXT_BASE_URL=1).
+    /// (or with XDIVE_ALLOW_CLEARTEXT_BASE_URL=1).
     public static func brainAllows(baseURL: String, allowCleartext: Bool = false) -> Bool {
         guard let c = URLComponents(string: baseURL), let scheme = c.scheme?.lowercased(),
               let host = c.host, !host.isEmpty, c.user == nil, c.password == nil,

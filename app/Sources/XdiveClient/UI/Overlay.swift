@@ -5,8 +5,8 @@ import XdiveCore
 /// Transparent panel covering one screen at screen-saver level. Click-through
 /// everywhere except over a pill (stop, cancel, now): `OverlayController`
 /// turns mouse events on only while the pointer is over one. Never activates
-/// Freefall. `sharingType = .none` keeps it out of ScreenCaptureKit unless the
-/// user lets the model see Freefall.
+/// xdive. `sharingType = .none` keeps it out of ScreenCaptureKit unless the
+/// user lets the model see xdive.
 final class OverlayPanel: NSPanel {
     let displayID: CGDirectDisplayID
 
@@ -32,7 +32,7 @@ final class OverlayPanel: NSPanel {
     override var canBecomeKey: Bool { true }  // Esc on the confirmation pill
     override var canBecomeMain: Bool { false }
 
-    /// Input Freefall posted itself never reaches the pill: the agent cannot
+    /// Input xdive posted itself never reaches the pill: the agent cannot
     /// answer its own question.
     override func sendEvent(_ event: NSEvent) {
         if Self.dropsInjected(event.type, event.cgEvent) { return }
@@ -257,9 +257,6 @@ struct OverlayRootView: View {
                 hideForCapture: model.hideForCapture
             )
             if !model.ink.isEmpty { InkLayer(inks: model.ink, origin: origin, time: pose.time) }
-            if !model.visiblePlacedItems.isEmpty {
-                PlacedItemsLayer(items: model.visiblePlacedItems, origin: origin, size: size)
-            }
             if !pose.trail.isEmpty && !Theme.Motion.reduce {
                 Canvas { ctx, _ in
                     for d in pose.trail {
@@ -566,79 +563,6 @@ struct InkLayer: View {
     }
 }
 
-/// Renders canonical screen-layer placed items (tools/drive-the-screen put-item.mjs) independently of the
-/// orange buddy cursor: persistent on-screen text, notes, badges, and cards stay readable on screen until cleared.
-struct PlacedItemsLayer: View {
-    let items: [PlacedItem]
-    let origin: CGPoint
-    let size: CGSize
-
-    private var dockedItems: [PlacedItem] { items.filter { $0.at == nil } }
-    private var pinnedItems: [PlacedItem] { items.filter { $0.at != nil } }
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            // Docked persistent stack (top-right safe area on primary screen)
-            if !dockedItems.isEmpty && origin == .zero {
-                VStack(alignment: .trailing, spacing: 8) {
-                    ForEach(dockedItems) { item in
-                        PlacedItemCard(item: item)
-                    }
-                }
-                .frame(maxWidth: 360, alignment: .trailing)
-                .position(x: max(200, size.width - 200), y: min(max(90, CGFloat(dockedItems.count) * 44 + 44), size.height - 60))
-            }
-            // Pinned items at explicit global coordinates
-            ForEach(pinnedItems) { item in
-                if let pt = item.at {
-                    let lx = CGFloat(pt.x) - origin.x
-                    let ly = CGFloat(pt.y) - origin.y
-                    if lx >= -40 && lx <= size.width + 40 && ly >= -40 && ly <= size.height + 40 {
-                        PlacedItemCard(item: item)
-                            .position(
-                                x: min(max(170, lx), max(170, size.width - 170)),
-                                y: min(max(44, ly), max(44, size.height - 44))
-                            )
-                    }
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-struct PlacedItemCard: View {
-    let item: PlacedItem
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Text(item.made_by)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.Palette.canopy)
-                Text("· \(item.kind)")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Theme.Palette.ink.opacity(0.6))
-                Spacer(minLength: 4)
-            }
-            if let title = item.displayTitle {
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.Palette.ink)
-            }
-            Text(item.displayText)
-                .font(.system(size: 13, weight: .regular))
-                .foregroundStyle(Theme.Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .frame(maxWidth: 340, alignment: .leading)
-        .floatingSurface(RoundedRectangle(cornerRadius: 12, style: .continuous), material: .regularMaterial)
-        .livingMaterialize(visible: true, active: false)
-    }
-}
-
 /// Sleek floating status/listening/confirmation pill (never dumps a horizontal train of idle/background agents beside it).
 struct PillContent: View {
     @ObservedObject var model: BuddyModel
@@ -669,8 +593,8 @@ struct PillContent: View {
 /// Owns the overlay windows and steps the model at 60 Hz.
 public final class OverlayController {
     public let model: BuddyModel
-    /// The drawing layer: shapes, ink and the answer card (DrawOverlay.swift).
-    public let drawing = DrawOverlayController()
+    /// Canonical Screen-Layer WKWebView host (marks, GraphCanvas, layers, placed items, A2UI screens).
+    public let screenLayer = ScreenLayerHostController()
     /// Lightweight anchored floating `NSPanel` for clicking/right-clicking on-screen actor badges.
     public let floatingActorActions = FloatingActorActionController()
     /// Callback bridge from floating on-screen actor badges to `AppState` (or tests).
@@ -716,7 +640,7 @@ public final class OverlayController {
     }
 
     public func show() {
-        drawing.show()
+        screenLayer.show()
         rebuild()
         timer?.invalidate()
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.step() }
@@ -726,7 +650,7 @@ public final class OverlayController {
             observer = NotificationCenter.default.addObserver(
                 forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
             ) { [weak self] _ in
-                self?.drawing.rebuild()
+                self?.screenLayer.rebuild()
                 self?.rebuild()
             }
         }
@@ -738,10 +662,10 @@ public final class OverlayController {
         floatingActorActions.dismiss()
         panels.forEach { $0.orderOut(nil) }
         OwnWindows.setTakingClicks([])
-        drawing.hide()
+        screenLayer.hide()
     }
 
-    /// Let the model see Freefall: include the overlay in screen capture.
+    /// Let the model see xdive: include the overlay in screen capture.
     public func setVisibleToCapture(_ on: Bool) {
         visibleToCapture = on
         model.hideForCapture = on
@@ -749,7 +673,7 @@ public final class OverlayController {
         floatingActorActions.setVisibleToCapture(on)
     }
 
-    /// True when the user lets the model see Freefall: then anything on the
+    /// True when the user lets the model see xdive: then anything on the
     /// pill can reach the model through a frame.
     public private(set) var visibleToCapture = false
 
@@ -865,7 +789,6 @@ public final class OverlayController {
     func step() {
         let pointer = Displays.pointer
         model.advance(pointer: pointer)
-        drawing.step(pointer: pointer, now: model.lastAdvance > 0 ? model.lastAdvance : BuddyModel.now)
         if floatingActorActions.isPresented {
             floatingActorActions.state.speechLevel = model.micLevel
         }

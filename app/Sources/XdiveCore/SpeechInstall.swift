@@ -7,11 +7,11 @@ extension LocalSpeechModel {
 }
 
 /// The on-device speech model installer as a pure state machine: one model
-/// at a time, fed by the lines of `freefall speech-model` (status, install).
+/// at a time, fed by the lines of `xdive speech-model` (status, install).
 /// Nothing is downloaded until the user picks a model; a download that
 /// stops before `ready` is a failure, a cancelled one is back to missing,
 /// and a finished one is the model to use. The brain checks every file's
-/// SHA-256 before it counts (src/freefall/audio/local_speech.py).
+/// SHA-256 before it counts (src/xdive/audio/local_speech.py).
 public struct SpeechInstall: Equatable, Sendable {
     public private(set) var states: [String: SpeechModelState] = [:]
     /// The model being downloaded, nil when idle.

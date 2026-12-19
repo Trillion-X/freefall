@@ -319,7 +319,11 @@ final class SpaceLayersController: ObservableObject {
     }
 
     func openDrawingToolbar() {
-        appState?.openDrawingAndLayersToolbar()
+        if let appState {
+            appState.openDrawingAndLayersToolbar()
+        } else {
+            NotificationCenter.default.post(name: ScreenLayerHostController.toggleDrawingToolsNotification, object: nil)
+        }
     }
 
     private func syncOverlayActorFilter() async throws {
@@ -639,20 +643,26 @@ struct SpaceLayersView: View {
         }
     }
 
+    private static let layersHelp = SettingHelpContent(
+        id: "settings.space-layers",
+        title: "On-screen layers",
+        summary: "Organize marks, notes, and placed items into stacked layers. Solo a layer to focus on it, or toggle Drawing tools (⌘⇧D) to draw and edit live on screen."
+    )
+
     private var workspaceControlsSection: some View {
         let visibleCount = controller.layers.filter(\.visible).count
         let totalCount = controller.layers.count
-        let subtitle: String = {
+        let subtitle: String? = {
             if let note = controller.statusNote, !note.isEmpty { return note }
             if let soloID = controller.soloLayerID, let solo = controller.layers.first(where: { $0.id == soloID }) {
-                return "Soloing \(solo.title) · Click Solo again to show all"
+                return "Soloing \(solo.title)"
             }
-            if totalCount == 0 { return "Add a layer to organize notes and callouts on screen." }
-            return "\(visibleCount) of \(totalCount) \(totalCount == 1 ? "layer" : "layers") visible on screen"
+            if totalCount == 0 { return nil }
+            return "\(visibleCount) of \(totalCount) visible"
         }()
 
         return SettingsSection(title: "Workspace") {
-            SettingsRow(title: "On-screen layers", subtitle: subtitle) {
+            SettingsRow(title: "On-screen layers", subtitle: subtitle, help: Self.layersHelp) {
                 HStack(spacing: 8) {
                     Button {
                         withAnimation(Theme.Motion.snappy) {
@@ -759,14 +769,10 @@ struct SpaceLayersView: View {
                     Text("No layers yet")
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(P.ink)
-                    Text("Create your first layer to organize drawings, notes, and callouts on screen.")
-                        .font(T.callout)
-                        .foregroundStyle(P.ink2)
-                        .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
-                .padding(.vertical, 28)
+                .padding(.vertical, 24)
             } else {
                 ForEach(controller.layers) { layer in
                     SpaceLayerItemRow(
@@ -791,11 +797,6 @@ struct SpaceLayersView: View {
                     Text("Layers are paused while offline")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(P.ink)
-                    Text("Connect xdive to view and manage live layers on screen, or open Drawing tools anytime.")
-                        .font(T.callout)
-                        .foregroundStyle(P.ink2)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 380)
                 }
                 HStack(spacing: 8) {
                     Button("Try again") {

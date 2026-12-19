@@ -1,7 +1,7 @@
 import Foundation
 
 /// How talking starts and ends. Every talk mode is a row of data (the app's talk-modes.json, plus any rows in
-/// ~/.config/freefall/talk-modes.json), never a case in code: code knows only the events a Mac can observe, and a
+/// ~/.xdive/talk-modes.json), never a case in code: code knows only the events a Mac can observe, and a
 /// mode is any pairing of them, so a new way to talk is a new row.
 public struct TalkMode: Codable, Equatable, Identifiable, Sendable {
     /// What the app observes to open or close the microphone.
@@ -72,7 +72,10 @@ public enum TalkModes {
     public static let fileName = "talk-modes.json"
     /// The person's own rows: added to the app's, and one with the same id replaces the app's.
     public static var userFile: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/freefall/\(fileName)")
+        let primary = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".xdive/\(fileName)")
+        if FileManager.default.fileExists(atPath: primary.path) { return primary }
+        let legacy = XdiveDataMove.legacyConfigURL(fileName: fileName)
+        return FileManager.default.fileExists(atPath: legacy.path) ? legacy : primary
     }
 
     public struct File: Codable, Sendable { public var modes: [TalkMode] }

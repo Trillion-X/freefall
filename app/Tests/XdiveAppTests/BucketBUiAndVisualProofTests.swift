@@ -222,6 +222,25 @@ import XdiveCore
         let upgradedJoin = try #require(recordedPayloads.last(where: { ($0["op"] as? String) == "surface_join" }))
         #expect(upgradedJoin["acl_mode"] as? String == "control")
 
+        // Supports Custom… target, Custom… end rule, Group and Anyone audiences!
+        #expect(controller.availableScopes.contains(where: { $0.id == LiveSurfaceShareController.customScopeID }))
+        #expect(controller.availableEndRules.contains(where: { $0.id == LiveSurfaceShareController.customEndRuleID }))
+        let groupRule = await controller.addActorGrant(
+            name: "Design team",
+            audienceKind: .group,
+            scopeID: LiveSurfaceShareController.customScopeID,
+            scopeTarget: "Safari + Notes",
+            endRuleID: LiveSurfaceShareController.customEndRuleID,
+            customEndRule: "30 minutes"
+        )
+        #expect(groupRule?.principal == "group:design-team")
+        #expect(controller.scopeTargetLabel(scopeID: LiveSurfaceShareController.customScopeID, target: "Safari + Notes") == "Safari + Notes")
+        #expect(controller.endRuleLabel(for: LiveSurfaceShareController.customEndRuleID, customText: "30 minutes") == "30 minutes")
+        let anyoneRule = await controller.addActorGrant(name: "", audienceKind: .anyone)
+        #expect(anyoneRule?.displayName == "Anyone")
+        await controller.stopActorGrant("group:design-team")
+        await controller.stopActorGrant("anyone:anyone")
+
         // Instant stop revokes actor via space_layer_revoke
         await controller.stopActorGrant("actor:maya")
         #expect(controller.actorGrants.isEmpty)
@@ -383,14 +402,17 @@ import XdiveCore
             try writePNG(canvas, filename: "space-layers-settings-\(suffix).png", minWidth: 1500, minHeight: 1100)
         }
 
-        // 2. Settings > Sharing (Granular Master Default + Per-Actor Grants, Light & Dark)
+        // 2. Settings > Sharing (Plain-language Everyone with a link + Custom access + Custom… presets, Light & Dark)
+        let wave2Dir = URL(fileURLWithPath: "/tmp/wave2-laneE-shots", isDirectory: true)
+        try FileManager.default.createDirectory(at: wave2Dir, withIntermediateDirectories: true)
+
         for (scheme, suffix) in [(ColorScheme.light, "light"), (ColorScheme.dark, "dark")] {
             let shareCtrl = LiveSurfaceShareController.previewSample(active: true)
             let canvas = BucketBSettingsWindowProof(
                 state: state,
                 pane: .sharing,
                 scheme: scheme,
-                windowHeight: 970
+                windowHeight: 1030
             ) {
                 LiveSurfaceShareView(state: state, controller: shareCtrl, staticSnapshot: true)
             }
@@ -399,6 +421,11 @@ import XdiveCore
             .environment(\.profileShotStatic, true)
 
             try writePNG(canvas, filename: "live-surface-share-settings-\(suffix).png", minWidth: 1500, minHeight: 1500)
+            let src = outDir.appendingPathComponent("live-surface-share-settings-\(suffix).png")
+            let dst = wave2Dir.appendingPathComponent("sharing-clean-\(suffix).png")
+            try? FileManager.default.removeItem(at: dst)
+            try FileManager.default.copyItem(at: src, to: dst)
+            #expect(FileManager.default.fileExists(atPath: dst.path))
         }
 
         // 3. Settings > Sharing (Idle state Light)

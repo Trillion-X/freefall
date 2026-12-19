@@ -4,7 +4,7 @@ import Foundation
 /// installed and signed in with (`codex login`). Pure logic here, so it is
 /// testable: where to look for `codex`, and how to read `codex login status`.
 ///
-/// Freefall never installs or downloads Codex, and never opens the Codex
+/// xdive never installs or downloads Codex, and never opens the Codex
 /// credential files: it only runs the CLI. The status output is reduced to a
 /// category and thrown away (with an API key sign-in it contains a masked key).
 public enum ChatGPTPlan {
@@ -80,7 +80,7 @@ public enum ChatGPTPlan {
 
     /// The usual install folders, searched before PATH so an earlier PATH
     /// folder cannot shadow a normal install. Kept in step with
-    /// `_candidate_dirs` in src/freefall/providers/chatgpt.py.
+    /// `_candidate_dirs` in src/xdive/providers/chatgpt.py.
     public static func candidateDirectories(home: String, nvmBins: [String] = []) -> [String] {
         ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin",
          "\(home)/.bun/bin", "\(home)/.volta/bin", "\(home)/.cargo/bin"] + nvmBins.sorted(by: >)
@@ -96,7 +96,7 @@ public enum ChatGPTPlan {
     }
 
     /// The absolute path of the first trusted `codex`. An explicit choice
-    /// (FREEFALL_CODEX_BIN) must be absolute and trusted, and nothing else
+    /// (XDIVE_CODEX_BIN) must be absolute and trusted, and nothing else
     /// is tried. `isTrusted` checks an absolute path (see `trustedExecutable`).
     public static func find(path: String?, home: String, explicit: String? = nil, nvmBins: [String] = [],
                             cwd: String? = FileManager.default.currentDirectoryPath,

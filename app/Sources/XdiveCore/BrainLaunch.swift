@@ -3,7 +3,7 @@ import Foundation
 
 /// Pure logic for starting the local brain from the app: which provider spec,
 /// which keys, which command, and what to tell the user when it fails.
-/// The process itself lives in FreefallClient/BrainProcess.swift.
+/// The process itself lives in XdiveClient/BrainProcess.swift.
 public enum BrainLaunch {
     /// A provider the app offers, with the brain's vendor prefix and key name.
     public struct Provider: Equatable, Sendable {
@@ -103,15 +103,17 @@ public enum BrainLaunch {
         let given = keys.filter { !$0.value.isEmpty }
         for (k, v) in given { env[k] = v }
         if let ownerToken { env[ownerTokenEnv] = ownerToken }
-        env["FREEFALL_APP_KEYS"] = given.keys.sorted().joined(separator: ",")
-        env["FREEFALL_EXIT_WITH_APP"] = "1"
+        let appKeys = given.keys.sorted().joined(separator: ",")
+        env["XDIVE_APP_KEYS"] = appKeys
+        env["XDIVE_EXIT_WITH_APP"] = "1"
         env["PYTHONUNBUFFERED"] = "1"
+        XdiveDataMove.mirrorLegacyBrainEnv(&env, appKeys: appKeys, ownerToken: ownerToken)
         return env
     }
 
     /// The brain reads its owner token from here once at start and removes
     /// it from its environment (public #958).
-    public static let ownerTokenEnv = "FREEFALL_OWNER_TOKEN"
+    public static let ownerTokenEnv = "XDIVE_OWNER_TOKEN"
 
     /// A fresh owner token for each brain the app starts: 32 random bytes
     /// as hex. The app sends it in session.create so the brain knows the
@@ -124,7 +126,7 @@ public enum BrainLaunch {
     }
 
     /// Who signs an owner proof. The two labels keep the app's proof from
-    /// being replayed as the brain's (src/freefall/server/__init__.py).
+    /// being replayed as the brain's (src/xdive/server/__init__.py).
     public enum OwnerRole: String, Sendable {
         case app = "xdive owner app\n"
         case brain = "xdive owner brain\n"
@@ -189,7 +191,7 @@ public enum BrainLaunch {
         return note
     }
 
-    /// Auth schemes beyond Bearer and Basic (src/freefall/redact.py
+    /// Auth schemes beyond Bearer and Basic (src/xdive/redact.py
     /// `_AUTH_SCHEMES`): after `Authorization:` the token is the word after
     /// the scheme.
     static let authSchemes = #"(?:Token|ApiKey|API-Key|OAuth|Digest|Negotiate|Hawk|Mutual|HOBA|MAC|HMAC|AWS4-HMAC-SHA256|SCRAM-SHA-[0-9]+)"#
@@ -277,7 +279,7 @@ public enum BrainLaunch {
 
     /// What to run once before the Local model works: the exact `ollama pull`
     /// for the model that will be used (the default when the field is empty).
-    /// Freefall never downloads it, so the onboarding names the command.
+    /// xdive never downloads it, so the onboarding names the command.
     public static func localPullHint(model: String) -> String {
         let m = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let local = provider(named: "Local")
@@ -416,7 +418,7 @@ public enum BrainLaunch {
     }
 
     /// The answer routes file of this app: the hearing row staged into the bundle the way brain_tools stages every
-    /// copied tool (scripts/dmg_brain.py stage_tools, src/freefall/brain_tools.json `route-model-calls`). Only the
+    /// copied tool (scripts/dmg_brain.py stage_tools, src/xdive/brain_tools.json `route-model-calls`). Only the
     /// bundle is read at run time: never a Workshop place, a checkout or a home folder. nil when the bundle has none.
     public static func bundledAnswerRoutesFile(bundlePath: String, exists: (String) -> Bool) -> String? {
         guard bundlePath.hasPrefix("/") else { return nil }

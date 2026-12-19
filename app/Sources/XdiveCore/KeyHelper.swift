@@ -2,7 +2,7 @@ import Foundation
 
 /// Keys the Keychain does not hold, from a program the person names (a credential helper, like git's credential
 /// helper or AWS credential_process): a password manager's command line, or a vault's reader. The program prints one
-/// key's value on standard output; Freefall reads it through a pipe into the brain's environment only. The value is
+/// key's value on standard output; xdive reads it through a pipe into the brain's environment only. The value is
 /// never logged, written to a file or put on a command line. Off unless set (`defaults write ai.xdive.app keyHelper`).
 public struct KeyHelper: Equatable, Sendable {
     /// The program and its arguments; "{name}" is replaced by the key's name in the helper (from `names`, else the

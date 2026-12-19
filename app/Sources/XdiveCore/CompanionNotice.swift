@@ -103,7 +103,7 @@ public struct CompanionNotice: Equatable, Sendable {
 
     // MARK: - The connection to the brain
 
-    /// Lost the connection; Freefall is trying again by itself.
+    /// Lost the connection; xdive is trying again by itself.
     public static func reconnecting(reason: String, attempt: Int, of total: Int) -> CompanionNotice {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         return CompanionNotice(
@@ -151,7 +151,7 @@ public struct CompanionNotice: Equatable, Sendable {
         }
         return CompanionNotice(
             short: "The brain keeps voice local: Live is off",
-            full: "To use Live, start the brain with a cloud --stt, or set stt in ~/.config/freefall/config.toml. "
+            full: "To use Live, start the brain with a cloud --stt, or set stt in ~/.xdive/config.toml. "
                 + "If you just changed Settings > Voice, try again in a moment.")
     }
 }

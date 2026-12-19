@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var hotkey: Hotkey?
     var stopHotkey: Hotkey?
     var openHotkey: Hotkey?
+    var screenLayerHotkey: Hotkey?
     /// The command box as a floating window, when the menu-bar icon cannot hold the popover.
     var commandPanel: NSPanel?
     private var indicatorObserver: AnyCancellable?
@@ -154,10 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         state.runOnboarding = { [weak self] in self?.rerunOnboarding() }
         state.openInteractiveGuide = { [weak self] in self?.openInteractiveGuide() }
         state.openDrawingAndLayersToolbar = { [weak self] in
-            guard let self else { return }
-            self.closePopover()
-            self.state.drawingOn = true
-            self.state.overlay.show()
+            self?.toggleScreenLayerInteractive()
         }
         state.shortcutsChanged = { [weak self] in self?.registerShortcuts() }
         registerShortcuts()
@@ -495,12 +493,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelWatch = []
     }
 
-    /// Talk (hold), open the command box, and the optional extra stop
-    /// shortcut, from Settings. Esc twice is separate (the input tap) and always on.
+    /// Talk (hold), open the command box, the optional extra stop
+    /// shortcut, and `⌘⇧D` for the interactive Screen Layer. Esc twice is separate (the input tap) and always on.
     func registerShortcuts() {
         hotkey = nil
         stopHotkey = nil
         openHotkey = nil
+        screenLayerHotkey = nil
         var taken: [String] = []
         let talk = state.companion.talk
         refreshIndicator()  // the tooltip names the chosen talk shortcut
@@ -528,6 +527,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 openProblem = CommandBox.openShortcutProblem(open: open, talk: c.talk, stop: c.stop,
                                                              systemHeld: false, registered: false)
             }
+        }
+        if let drawShortcut = Shortcut("cmd+shift+d"),
+           drawShortcut != c.talk, drawShortcut != c.stop, drawShortcut != c.open {
+            let d = Hotkey(id: 4, shortcut: drawShortcut,
+                           down: { [weak self] in self?.toggleScreenLayerInteractive() }, up: {})
+            if d.registered { screenLayerHotkey = d }
         }
         state.openShortcutNote = openProblem
         let held = systemHolds(talk)
@@ -609,6 +614,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         m.addItem(talkModeMenu())
         if !state.voices.isEmpty { m.addItem(agentVoicesMenu()) }
         m.addItem(.separator())
+        let screenLayerItem = NSMenuItem(
+            title: state.overlay.screenLayer.isInteractive ? "Done Drawing & Layers" : "Drawing & Layers",
+            action: #selector(toggleScreenLayerInteractive),
+            keyEquivalent: "D"
+        )
+        screenLayerItem.keyEquivalentModifierMask = [.command, .shift]
+        screenLayerItem.target = self
+        m.addItem(screenLayerItem)
         let momentTour = NSMenuItem(title: "Walk me through this…", action: #selector(startMomentTourAction), keyEquivalent: "")
         momentTour.target = self
         m.addItem(momentTour)
@@ -623,6 +636,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func openSettingsWindow() { show("settings") }
+
+    @objc func toggleScreenLayerInteractive() {
+        closePopover()
+        commandPanel?.orderOut(nil)
+        state.drawingOn = true
+        if state.overlay.screenLayer.panelCount == 0 {
+            state.overlay.show()
+        }
+        state.overlay.screenLayer.toggleInteractive()
+    }
 
     @objc func startMomentTourAction() {
         closePopover()

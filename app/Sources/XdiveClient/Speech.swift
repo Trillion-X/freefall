@@ -65,7 +65,7 @@ public final class VoiceServerSpeech: SpeechEngine {
     public let name = "voice-server"
     public static let base = URL(string: "http://127.0.0.1:8179/v1")!
     /// Requests start in the order asked; the server plays lines in the order it receives them.
-    private static let order = DispatchQueue(label: "freefall.voice-server.order")
+    private static let order = DispatchQueue(label: "ai.xdive.voice-server.order")
     public var onError: ((String) -> Void)?
     let voice: String?
 
