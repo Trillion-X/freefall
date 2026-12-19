@@ -409,48 +409,71 @@ struct PopoverView: View {
     // MARK: - Active Task & Answer Cards (calm, spacious, zero duplication)
 
     func answerCard(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 8) {
                 if state.answerIsProblem {
                     Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 12))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(P.cutaway)
-                        .padding(.top, 2)
+                        .padding(.top, 3)
                 }
                 Text(text)
-                    .font(T.body)
-                    .foregroundStyle(P.ink)
+                    .font(.system(size: 13.5, weight: .regular))
+                    .lineSpacing(4.5)
+                    .tracking(-0.1)
+                    .foregroundStyle(P.ink.opacity(0.90))
+                    .allowsTightening(false)
+                    .multilineTextAlignment(.leading)
                     .lineLimit(6)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button { state.answer = nil } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(P.ink3)
-                        .frame(width: 20, height: 20)
+                AnswerDismissButton {
+                    state.answer = nil
                 }
-                .buttonStyle(TactilePressStyle())
-                .accessibilityLabel("Dismiss")
-                .help("Dismiss")
+                .offset(x: 3, y: -2)
             }
-            HStack(spacing: 8) {
-                Button("Copy") { state.copyAnswer() }.buttonStyle(SecondaryButton())
+            HStack(spacing: 4) {
+                AnswerMicroActionButton(
+                    icon: "doc.on.doc",
+                    label: "Copy",
+                    tooltip: "Copy answer"
+                ) {
+                    state.copyAnswer()
+                }
                 if !state.answerIsProblem {
-                    Button("Insert") { state.insertAnswer() }.buttonStyle(SecondaryButton())
-                        .help("Types the answer into the focused field through the safety checks.")
+                    AnswerMicroActionButton(
+                        icon: "arrow.turn.down.left",
+                        label: "Insert",
+                        tooltip: "Types the answer into the focused field through the safety checks."
+                    ) {
+                        state.insertAnswer()
+                    }
                 } else {
-                    Button("Copy report") { state.copyReport() }.buttonStyle(SecondaryButton())
-                        .help(DiagnosticReport.contents)
+                    AnswerMicroActionButton(
+                        icon: "doc.on.doc",
+                        label: "Copy report",
+                        tooltip: DiagnosticReport.contents
+                    ) {
+                        state.copyReport()
+                    }
                 }
-                Spacer()
-                if let note = state.answerNote { Text(note).font(T.caption).foregroundStyle(P.ink2) }
+                Spacer(minLength: 8)
+                if let note = state.answerNote {
+                    Text(note)
+                        .font(T.caption)
+                        .foregroundStyle(P.ink3)
+                }
             }
+            .padding(.leading, -6)
         }
-        .padding(14)
+        .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(P.glassWell))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(state.answerIsProblem ? P.cutaway.opacity(0.4) : P.glassBorder, lineWidth: 0.5))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .strokeBorder(state.answerIsProblem ? P.cutaway.opacity(0.4) : P.glassBorder, lineWidth: 0.5)
+        )
     }
 
     private var activeTaskActor: ActorSeen? {
@@ -806,5 +829,63 @@ private struct FooterLiveButton: View {
         .help(tooltip)
         .accessibilityLabel(label)
         .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// Whisper-quiet top-right dismiss control inside `answerCard`.
+private struct AnswerDismissButton: View {
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(hovered ? P.ink2 : P.ink3)
+                .frame(width: 20, height: 20)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                        .fill(hovered ? P.glassHover : Color.clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+        }
+        .buttonStyle(TactilePressStyle())
+        .onHover { hovered = $0 }
+        .accessibilityLabel("Dismiss")
+        .help("Dismiss")
+    }
+}
+
+/// Sleek, whisper-quiet borderless micro-action control inside `answerCard`
+/// (compact icon + 11.5pt medium label, subtle hover tint only — zero chunky pill boxes).
+private struct AnswerMicroActionButton: View {
+    let icon: String
+    let label: String
+    let tooltip: String
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4.5) {
+                Image(systemName: icon)
+                    .font(.system(size: 10.5, weight: .medium))
+                Text(label)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(hovered ? P.ink : P.ink2)
+            .padding(.horizontal, 6)
+            .frame(height: 22)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                    .fill(hovered ? P.glassHover : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+        }
+        .buttonStyle(TactilePressStyle())
+        .onHover { hovered = $0 }
+        .help(tooltip)
+        .accessibilityLabel(label)
     }
 }

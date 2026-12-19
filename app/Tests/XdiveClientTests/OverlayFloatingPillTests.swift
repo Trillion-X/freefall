@@ -1,5 +1,7 @@
+import AppKit
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import XdiveClient
@@ -189,5 +191,40 @@ import Testing
         #expect(abs(model.floatingPillOffset.width - 180) < 1e-6)
         #expect(abs(model.floatingPillOffset.height + 240) < 1e-6)
         #expect(store.dictionary(forKey: BuddyModel.floatingPillOffsetKey) != nil)
+    }
+
+    @MainActor
+    @Test func speechBubbleUsesEditorialGeometryAndHugsShortTextWhileWrappingLongText() throws {
+        _ = NSApplication.shared
+        #expect(SpeechBubble.maxBubbleWidth == 296)
+        #expect(SpeechBubble.cornerRadius == 16)
+
+        let shortSay = BuddyModel.Bubble(text: "Opened Slack.", style: .say, start: 0)
+        let longTranscript = BuddyModel.Bubble(
+            text: "Check that the floating text bubble next to the cursor reads cleanly across light and dark surfaces",
+            style: .transcript,
+            start: 0
+        )
+
+        let shortHost = NSHostingController(rootView: SpeechBubble(bubble: shortSay, time: 2.0, tailOnLeft: true))
+        let shortSize = shortHost.sizeThatFits(in: CGSize(width: 400, height: 200))
+        #expect(shortSize.width > 80 && shortSize.width < 220, "short bubble should hug text instead of stretching to 296pt, got \(shortSize.width)")
+
+        let longHost = NSHostingController(rootView: SpeechBubble(bubble: longTranscript, time: 0.0, tailOnLeft: true))
+        let longSize = longHost.sizeThatFits(in: CGSize(width: 400, height: 200))
+        #expect(longSize.width <= SpeechBubble.maxBubbleWidth + 0.5, "long bubble width \(longSize.width) exceeded 296pt")
+        #expect(longSize.height > shortSize.height, "multi-line transcript should wrap vertically")
+
+        for scheme in [ColorScheme.dark, ColorScheme.light] {
+            for (bubble, t) in [(shortSay, 2.0), (longTranscript, 0.0)] {
+                let view = SpeechBubble(bubble: bubble, time: t, tailOnLeft: true)
+                    .padding(16)
+                    .environment(\.colorScheme, scheme)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 2
+                let cg = try #require(renderer.cgImage)
+                #expect(cg.width > 100 && cg.height > 40)
+            }
+        }
     }
 }

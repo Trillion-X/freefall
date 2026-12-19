@@ -271,7 +271,7 @@ private struct ActorChip: View {
     var body: some View {
         let isRaised = selected || actor.speaking
         return Button(action: onTap) {
-            HStack(spacing: 5.5) {
+            HStack(spacing: 7) {
                 LivingActorAvatar(
                     actorId: displayName,
                     size: 20,

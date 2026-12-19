@@ -64,6 +64,35 @@ enum Shots {
             }
         }
 
+        if let outPath, name == "speech-bubble" {
+            let cgImage: CGImage? = MainActor.assumeIsolated {
+                let canvas = speechBubblePreviewCanvas(isDark: isDark)
+                    .environment(\.colorScheme, scheme)
+                let renderer = ImageRenderer(content: canvas)
+                renderer.scale = 2
+                var rendered: CGImage?
+                (appearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                    rendered = renderer.cgImage
+                }
+                return rendered
+            }
+            guard let cgImage,
+                  let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else {
+                fputs("failed to render shot \(name)\n", stderr)
+                exit(1)
+            }
+            let url = URL(fileURLWithPath: outPath)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try png.write(to: url)
+                print(url.path)
+                exit(0)
+            } catch {
+                fputs("failed to write \(outPath): \(error)\n", stderr)
+                exit(1)
+            }
+        }
+
         if let outPath, name == "onboarding" || name.hasPrefix("onboarding-") {
             let step = OnboardingRender.step(named: String(name.dropFirst("onboarding".count).drop { $0 == "-" }))
             let cgImage: CGImage? = MainActor.assumeIsolated {
@@ -259,6 +288,76 @@ enum Shots {
                 .padding(32)
         }
         .fixedSize()
+    }
+
+    /// Cursor-anchored `SpeechBubble` showcase showing multi-line `.say`, multi-line live
+    /// `.transcript` (with inline baseline dot), and compact single-line `.say` over dark/light surfaces.
+    private static func speechBubblePreviewCanvas(isDark: Bool) -> some View {
+        let backdrop = LinearGradient(
+            colors: isDark
+                ? [srgb(0x080A0F), srgb(0x10131C), srgb(0x151926)]
+                : [srgb(0xDCD6CA), srgb(0xEAE5DA), srgb(0xE2DDD2)],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
+        let sayBubble = BuddyModel.Bubble(
+            text: "Claude Code finished the popover layout fix while Codex verified the macOS build.",
+            style: .say,
+            start: 0
+        )
+        let transcriptBubble = BuddyModel.Bubble(
+            text: "Check that the floating text bubble next to the cursor reads cleanly across light and dark surfaces",
+            style: .transcript,
+            start: 0
+        )
+        let shortBubble = BuddyModel.Bubble(
+            text: "Opened Slack.",
+            style: .say,
+            start: 0
+        )
+
+        return ZStack {
+            backdrop
+            Circle()
+                .fill(isDark ? srgb(0xFFE4A3, opacity: 0.12) : srgb(0xF5D08A, opacity: 0.18))
+                .frame(width: 240, height: 240)
+                .blur(radius: 64)
+                .offset(x: -110, y: -90)
+            Circle()
+                .fill(isDark ? srgb(0x2563EB, opacity: 0.18) : srgb(0x2563EB, opacity: 0.10))
+                .frame(width: 260, height: 260)
+                .blur(radius: 70)
+                .offset(x: 120, y: 90)
+
+            VStack(alignment: .leading, spacing: 24) {
+                HStack(alignment: .top, spacing: 14) {
+                    cursorCompanionCluster(state: .idle, micLevel: 0)
+                    SpeechBubble(bubble: sayBubble, time: 2.0, tailOnLeft: true)
+                }
+                HStack(alignment: .top, spacing: 14) {
+                    cursorCompanionCluster(state: .listening, micLevel: 0.48)
+                    SpeechBubble(bubble: transcriptBubble, time: 0.0, tailOnLeft: true)
+                }
+                HStack(alignment: .top, spacing: 14) {
+                    cursorCompanionCluster(state: .done, micLevel: 0)
+                    SpeechBubble(bubble: shortBubble, time: 2.0, tailOnLeft: true)
+                }
+            }
+            .padding(36)
+        }
+        .fixedSize()
+    }
+
+    private static func cursorCompanionCluster(state: BuddyState, micLevel: Double) -> some View {
+        ZStack(alignment: .topLeading) {
+            Image(systemName: "cursorarrow")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(P.ink)
+                .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                .offset(x: -8, y: -4)
+            BuddyView(state: state, micLevel: micLevel, time: 1.45)
+                .offset(x: 8, y: 8)
+        }
+        .frame(width: 44, height: 44)
     }
 
     /// Sample tasks shaped like the design mock. Never saved to disk.

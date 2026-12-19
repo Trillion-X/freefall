@@ -240,9 +240,10 @@ struct OverlayRootView: View {
                                 .allowsHitTesting(false)
                         }
                         if let b = model.bubble {
-                            let flip = bubbleAnchor.x + 24 + 240 > size.width
-                            let w: CGFloat = 264, h: CGFloat = 140
-                            // Tail tip sits 16 pt from the body centre (bubble edge 24 pt).
+                            let bubbleWidth = SpeechBubble.maxBubbleWidth
+                            let flip = bubbleAnchor.x + 24 + bubbleWidth > size.width
+                            let w: CGFloat = bubbleWidth + 8, h: CGFloat = 160
+                            // Bubble sits 16 pt from the body centre (bubble edge 24 pt).
                             let x = flip ? bubbleAnchor.x - 16 - w / 2 : bubbleAnchor.x + 16 + w / 2
                             SpeechBubble(bubble: b, time: pose.time, tailOnLeft: !flip)
                                 .livingMaterialize(visible: model.visible, active: livingActive)
