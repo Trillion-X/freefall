@@ -31,13 +31,19 @@ enum ActiveActors {
         return !prefix.isEmpty && !suffix.isEmpty
     }
 
-    /// Compact chip label: preserves named seats ("Ada") and condenses generic
-    /// "<Harness> in <project>" names to "<project>".
+    /// Compact chip label: preserves named seats ("Ada"), condenses generic
+    /// "<Harness> in <project>" names to "<project>", and trims session suffixes
+    /// like "Claude Code · ai-command-center" or "Antigravity · 7540c7ed" to the
+    /// concise actor name ("Claude Code", "Antigravity").
     static func shortName(for name: String) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let range = trimmed.range(of: " in ") {
             let folder = trimmed[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
             if !folder.isEmpty { return folder }
+        }
+        if let range = trimmed.range(of: " · ") {
+            let prefix = trimmed[..<range.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !prefix.isEmpty { return prefix }
         }
         return trimmed
     }
@@ -99,6 +105,7 @@ struct TeammatesView: View {
     @Binding var focusedActorID: String?
     var showFocusedDetail: Bool = true
     var onRename: ((ActorSeen) -> Void)? = nil
+    @Environment(\.popoverShotStatic) private var shotStatic
 
     init(
         actors: [ActorSeen],
@@ -125,35 +132,75 @@ struct TeammatesView: View {
         return strip.visible.first { $0.id == id }
     }
 
+    /// Subtle trailing fade signaling horizontal scrollability when chips extend
+    /// beyond the footer's available width (leaves short strips untouched).
+    private var trailingFadeMask: some View {
+        HStack(spacing: 0) {
+            Color.black
+            LinearGradient(
+                colors: [Color.black, Color.clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(width: 18)
+        }
+    }
+
+    @ViewBuilder
+    private func chipStrip(_ current: ActiveActors.Strip) -> some View {
+        HStack(spacing: 5) {
+            ForEach(current.visible) { actor in
+                ActorChip(
+                    actor: actor,
+                    speechLevel: speechLevel,
+                    selected: focusedActorID == actor.id,
+                    onTap: {
+                        withAnimation(Theme.Motion.snappy) {
+                            focusedActorID = (focusedActorID == actor.id) ? nil : actor.id
+                        }
+                    },
+                    onRename: onRename.map { cb in { cb(actor) } }
+                )
+            }
+            if current.overflowCount > 0 {
+                Text("+\(current.overflowCount)")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(P.ink2)
+                    .padding(.horizontal, 7)
+                    .frame(height: 28)
+                    .glassControlFace(elevated: false, cornerRadius: Theme.Radius.button)
+                    .help("\(current.overflowCount) more active agents")
+            }
+        }
+        .padding(.trailing, 14)
+        .frame(height: 28)
+    }
+
     var body: some View {
         let current = strip
         if !current.visible.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 5) {
-                    ForEach(current.visible) { actor in
-                        ActorChip(
-                            actor: actor,
-                            speechLevel: speechLevel,
-                            selected: focusedActorID == actor.id,
-                            onTap: {
-                                withAnimation(Theme.Motion.snappy) {
-                                    focusedActorID = (focusedActorID == actor.id) ? nil : actor.id
-                                }
-                            },
-                            onRename: onRename.map { cb in { cb(actor) } }
-                        )
-                    }
-                    if current.overflowCount > 0 {
-                        Text("+\(current.overflowCount)")
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(P.ink2)
-                            .padding(.horizontal, 7)
+                Group {
+                    if shotStatic {
+                        // ImageRenderer skips AppKit-backed NSScrollView; mirror the exact
+                        // horizontal scroll viewport so static PNG captures show every chip & fade.
+                        Color.clear
+                            .frame(maxWidth: .infinity)
                             .frame(height: 28)
-                            .glassControlFace(elevated: false, cornerRadius: Theme.Radius.button)
-                            .help("\(current.overflowCount) more active agents")
+                            .overlay(alignment: .leading) {
+                                chipStrip(current)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .clipped()
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            chipStrip(current)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .frame(height: 28)
+                .mask(trailingFadeMask)
 
                 if showFocusedDetail, let selected = focusedActor {
                     let work = selected.working_on?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -247,7 +294,8 @@ private struct ActorChip: View {
                     .font(.system(size: 11.5, weight: isRaised ? .semibold : .medium))
                     .foregroundStyle(isRaised ? P.ink : P.ink2)
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 110, alignment: .leading)
             }
             .padding(.leading, 4)
             .padding(.trailing, 8)

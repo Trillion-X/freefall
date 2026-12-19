@@ -69,6 +69,7 @@ struct OverlayRootView: View {
 
     @State private var measuredPillSize: CGSize = CGSize(width: 124, height: 30)
     @State private var dragStartOffset: CGSize?
+    @State private var liveDragDelta: CGSize = .zero
     @State private var hoveringListeningPill = false
     @State private var cursorPushed = false
 
@@ -117,12 +118,49 @@ struct OverlayRootView: View {
 
     private func releasePillInteraction() {
         dragStartOffset = nil
+        liveDragDelta = .zero
         hoveringListeningPill = false
         if model.isDraggingPill { model.isDraggingPill = false }
         if cursorPushed {
             NSCursor.pop()
             cursorPushed = false
         }
+    }
+
+    /// Computes a clamped live GPU drag delta relative to the pill's resting position
+    /// alongside the final committed offset/center — keeping `.onChanged` completely
+    /// free of `@Published` `BuddyModel` mutations and `UserDefaults` writes for 120fps drag.
+    static func clampedDragUpdate(
+        startOffset: CGSize,
+        translation: CGSize,
+        anchor: CGPoint,
+        pillSize: CGSize,
+        in visibleFrame: CGRect,
+        margin: CGFloat = BuddyModel.floatingPillEdgeMargin
+    ) -> (liveDelta: CGSize, committedOffset: CGSize, committedCenter: CGPoint) {
+        let base = BuddyModel.clampedFloatingPillPosition(
+            anchor: anchor,
+            offset: startOffset,
+            pillSize: pillSize,
+            in: visibleFrame,
+            margin: margin
+        )
+        let proposed = CGSize(
+            width: startOffset.width + translation.width,
+            height: startOffset.height + translation.height
+        )
+        let clamped = BuddyModel.clampedFloatingPillPosition(
+            anchor: anchor,
+            offset: proposed,
+            pillSize: pillSize,
+            in: visibleFrame,
+            margin: margin
+        )
+        let delta = CGSize(
+            width: clamped.center.x - base.center.x,
+            height: clamped.center.y - base.center.y
+        )
+        return (delta, clamped.offset, clamped.center)
     }
 
     var body: some View {
@@ -224,6 +262,7 @@ struct OverlayRootView: View {
                         })
                         .frame(width: 600, height: 60)
                         .position(x: pillPos.x, y: pillPos.y)
+                        .offset(x: liveDragDelta.width, y: liveDragDelta.height)
                     }
                 }
             }
@@ -231,8 +270,12 @@ struct OverlayRootView: View {
         .coordinateSpace(name: "overlay")
         .frame(width: size.width, height: size.height)
         .onPreferenceChange(PillFrameKey.self) { r in
+            // Skip hit-rect & size churn while actively dragging — `isDraggingPill` already holds mouse capture.
+            guard !model.isDraggingPill else { return }
             if !r.isNull && !r.isEmpty && model.visible && onThisScreen {
-                measuredPillSize = r.size
+                if abs(measuredPillSize.width - r.size.width) > 0.5 || abs(measuredPillSize.height - r.size.height) > 0.5 {
+                    measuredPillSize = r.size
+                }
                 model.setPillRect(r.offsetBy(dx: origin.x, dy: origin.y), for: displayID)
             } else {
                 model.setPillRect(nil, for: displayID)
@@ -267,6 +310,7 @@ struct OverlayRootView: View {
                 }
                 .onTapGesture(count: 2) {
                     withAnimation(Theme.Motion.snappy) {
+                        liveDragDelta = .zero
                         model.resetFloatingPillPosition()
                     }
                 }
@@ -282,31 +326,41 @@ struct OverlayRootView: View {
                                 model.isDraggingPill = true
                                 updatePillCursor(hovering: hoveringListeningPill, dragging: true)
                             }
-                            let proposed = CGSize(
-                                width: start.width + value.translation.width,
-                                height: start.height + value.translation.height
-                            )
-                            let clamped = BuddyModel.clampedFloatingPillPosition(
+                            let update = Self.clampedDragUpdate(
+                                startOffset: start,
+                                translation: value.translation,
                                 anchor: anchor,
-                                offset: proposed,
                                 pillSize: measuredPillSize,
                                 in: visibleFrame
                             )
-                            model.setFloatingPillOffset(clamped.offset, persist: false)
+                            var tx = Transaction(animation: nil)
+                            tx.disablesAnimations = true
+                            withTransaction(tx) {
+                                liveDragDelta = update.liveDelta
+                            }
                         }
                         .onEnded { value in
                             let start = dragStartOffset ?? model.floatingPillOffset
-                            let proposed = CGSize(
-                                width: start.width + value.translation.width,
-                                height: start.height + value.translation.height
-                            )
-                            let clamped = BuddyModel.clampedFloatingPillPosition(
+                            let update = Self.clampedDragUpdate(
+                                startOffset: start,
+                                translation: value.translation,
                                 anchor: anchor,
-                                offset: proposed,
                                 pillSize: measuredPillSize,
                                 in: visibleFrame
                             )
-                            model.setFloatingPillOffset(clamped.offset, persist: true)
+                            var tx = Transaction(animation: nil)
+                            tx.disablesAnimations = true
+                            withTransaction(tx) {
+                                liveDragDelta = .zero
+                                model.setFloatingPillOffset(update.committedOffset, persist: true)
+                            }
+                            let finalLocalRect = CGRect(
+                                x: update.committedCenter.x - measuredPillSize.width * 0.5,
+                                y: update.committedCenter.y - measuredPillSize.height * 0.5,
+                                width: measuredPillSize.width,
+                                height: measuredPillSize.height
+                            )
+                            model.setPillRect(finalLocalRect.offsetBy(dx: origin.x, dy: origin.y), for: displayID)
                             dragStartOffset = nil
                             model.isDraggingPill = false
                             updatePillCursor(hovering: hoveringListeningPill, dragging: false)

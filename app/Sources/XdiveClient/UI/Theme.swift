@@ -61,6 +61,10 @@ public enum Theme {
         public static let glassBorder = dynamic(0x191919, 0xFFFFFF, la: 0.11, da: 0.14)  // `--border-primary`
         public static let glassRim = dynamic(0xFFFFFF, 0xFFFFFF, la: 0.80, da: 0.18)     // `--surface-edge` specular rim
         public static let materialTint = dynamic(0xFFFDF8, 0x141414, la: 0.82, da: 0.84) // Liquid Glass translucency veil
+        /// Crisp high-contrast Liquid Glass backing for the menu-bar popover (88% opacity
+        /// obsidian `#141414` in dark / warm alabaster `#FFFDF8` in light) so text stays
+        /// razor-sharp over both bright white webpages and dark terminals.
+        public static let popoverGlassBacking = dynamic(0xFFFDF8, 0x141414, la: 0.88, da: 0.88)
         public static let stratos = Color(nsColor: NSColor(hex: 0x0D0D0D))
 
         // Button face depth tokens (`resolveScreenLookButton` / `ButtonLook.swift`).

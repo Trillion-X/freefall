@@ -32,7 +32,7 @@ enum Shots {
         }
         let state = sample()
 
-        if let outPath, name == "popover" || name == "popover-demo" || name == "popover-idle" {
+        if let outPath, name == "popover" || name == "popover-demo" || name == "popover-idle" || name == "popover-8-actors" {
             configurePopoverShot(name: name, state: state)
             let cgImage: CGImage? = MainActor.assumeIsolated {
                 let canvas = popoverPreviewCanvas(state: state, isDark: isDark)
@@ -106,7 +106,7 @@ enum Shots {
 
         let w: NSWindow
         switch name {
-        case "popover", "popover-demo", "popover-idle":
+        case "popover", "popover-demo", "popover-idle", "popover-8-actors":
             configurePopoverShot(name: name, state: state)
             let host = NSHostingView(rootView: PopoverView(state: state)
                 .background(VisualEffect(material: .popover))
@@ -160,6 +160,22 @@ enum Shots {
             state.label = .idle
             state.tasks = state.tasks.filter { $0.state != "active" }
             state.overlay.model.micLevel = 0.0
+        } else if name == "popover-8-actors" {
+            state.label = .idle
+            state.tasks = []
+            state.answer = "You have 8 active agents across ai-command-center, xdive, and trillion-workshop. Claude Code is finishing the popover overflow fix while Codex and Neon verify the macOS release build."
+            state.answerIsProblem = false
+            state.actors = [
+                ActorSeen(id: "live:claude:1", name: "Claude Code · ai-command-center", voice: "af_heart", working_on: "Fixing popover overflow & contrast", speaking: true, provider: "claude"),
+                ActorSeen(id: "live:antigravity:2", name: "Antigravity · 7540c7ed", voice: "bf_emma", working_on: "Reviewing screenshot proof", speaking: false, provider: "antigravity"),
+                ActorSeen(id: "live:codex:3", name: "Codex", voice: "am_adam", working_on: "Running swift test suite", speaking: false, provider: "openai"),
+                ActorSeen(id: "live:neon:4", name: "Neon", voice: "am_michael", working_on: "Checking Liquid Glass contrast", speaking: false, provider: "gemini"),
+                ActorSeen(id: "live:t3:5", name: "T3 Code", voice: "af_bella", working_on: "Drafting release notes", speaking: false, provider: "t3-code"),
+                ActorSeen(id: "live:cursor:6", name: "Cursor · xdive", voice: "am_echo", working_on: "Updating docs", speaking: false, provider: "cursor"),
+                ActorSeen(id: "live:windsurf:7", name: "Windsurf · trillion-workshop", voice: "af_nova", working_on: "Syncing tools", speaking: false, provider: "windsurf"),
+                ActorSeen(id: "live:goose:8", name: "Goose · infra", voice: "am_fenrir", working_on: "Watching deploy", speaking: false, provider: "goose"),
+            ]
+            state.overlay.model.micLevel = 0.35
         } else {
             state.overlay.model.micLevel = 0.45
         }

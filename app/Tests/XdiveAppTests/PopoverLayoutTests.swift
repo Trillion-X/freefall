@@ -168,6 +168,8 @@ import XdiveCore
     #expect(strip.overflowCount == 2)
     #expect(strip.visible.first?.name == "Ada", "speaking agent always comes first")
     #expect(ActiveActors.shortName(for: "Claude Code in xdive") == "xdive")
+    #expect(ActiveActors.shortName(for: "Claude Code · ai-command-center") == "Claude Code")
+    #expect(ActiveActors.shortName(for: "Antigravity · 7540c7ed") == "Antigravity")
     #expect(ActiveActors.shortName(for: "Ada") == "Ada")
     #expect(ActiveActors.provider(for: ActorSeen(id: "ai:claude:a", name: "Ada", voice: "af_heart", working_on: nil, speaking: true, provider: "claude")) == "anthropic")
     #expect(ActiveActors.provider(for: ActorSeen(id: "ai:openai:b", name: "Theo", voice: "am_adam", working_on: nil, speaking: false, provider: "openai")) == "openai")
@@ -269,4 +271,112 @@ private final class StubLoginItemService: LoginItemService {
     #expect(confirmed?.0 == "confirm-42")
     #expect(confirmed?.1 == true)
     #expect(state.overlay.model.confirm == nil)
+}
+
+@MainActor
+@Test func tenLongNamedLiveActorsAndLongAnswerNeverOverflowPopoverWidth() throws {
+    _ = NSApplication.shared
+    let suite = "ai.xdive.popover-ten-actors-overflow-tests"
+    let store = try #require(UserDefaults(suiteName: suite))
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+
+    let state = AppState(store: store)
+    state.keyIsSaved = { _ in true }
+    state.provider = "OpenAI"
+    state.model = "gpt-6-luna"
+    state.chatgptSignIn = .missing
+    state.status = .connected
+    state.tasks = []
+    state.answerIsProblem = false
+    state.answer = "You have ten live actors running across ai-command-center, xdive, and trillion-workshop right now. Claude Code is landing the popover width and Liquid Glass contrast fix while Codex verifies."
+    #expect((state.answer?.count ?? 0) >= 180)
+
+    state.actors = [
+        ActorSeen(id: "live:1", name: "Claude Code · ai-command-center", voice: "af_heart", working_on: "Fixing popover overflow", speaking: true, provider: "claude"),
+        ActorSeen(id: "live:2", name: "Antigravity · 7540c7ed", voice: "bf_emma", working_on: "Inspecting popover layout", speaking: false, provider: "antigravity"),
+        ActorSeen(id: "live:3", name: "Codex", voice: "am_adam", working_on: "Running test suite", speaking: false, provider: "openai"),
+        ActorSeen(id: "live:4", name: "Neon", voice: "am_michael", working_on: "Auditing contrast", speaking: false, provider: "gemini"),
+        ActorSeen(id: "live:5", name: "T3 Code", voice: "af_bella", working_on: "Checking release notes", speaking: false, provider: "t3-code"),
+        ActorSeen(id: "live:6", name: "Cursor · trillion-workshop-experimental-branch", voice: "am_echo", working_on: "Updating docs", speaking: false, provider: "cursor"),
+        ActorSeen(id: "live:7", name: "Windsurf · enterprise-monorepo-workspace", voice: "af_nova", working_on: "Refactoring", speaking: false, provider: "windsurf"),
+        ActorSeen(id: "live:8", name: "SuperLongUnseparatedCustomAgentNameWithoutDotsOrSpaces", voice: "am_fenrir", working_on: "Monitoring CI", speaking: false, provider: "ollama"),
+        ActorSeen(id: "live:9", name: "Goose · production-deploy-pipeline", voice: "af_sky", working_on: "Verifying health", speaking: false, provider: "goose"),
+        ActorSeen(id: "live:10", name: "Aider · voice-latency-benchmark", voice: "am_onyx", working_on: "Profiling audio", speaking: false, provider: "aider"),
+    ]
+
+    let unboundedHost = PopoverView(state: state).makeController()
+    unboundedHost.view.layoutSubtreeIfNeeded()
+    #expect(unboundedHost.preferredContentSize.width <= 360.5,
+            "unbounded popover width overflowed 360pt: \(unboundedHost.preferredContentSize.width)")
+    #expect(unboundedHost.view.frame.width <= 360.5)
+
+    let boundedHost = PopoverView(state: state, maximumHeight: 937).makeController()
+    boundedHost.view.layoutSubtreeIfNeeded()
+    #expect(boundedHost.preferredContentSize.width <= 360.5,
+            "bounded popover width overflowed 360pt: \(boundedHost.preferredContentSize.width)")
+    #expect(boundedHost.view.frame.width <= 360.5)
+    #expect(boundedHost.preferredContentSize.height <= PopoverView.maxCompactHeight)
+}
+
+private final class StubHandsFreeMic: MicrophoneStreaming {
+    var onChunk: ((Data) -> Void)?
+    var onLevel: ((Double) -> Void)?
+    var deviceID: UInt32?
+    private(set) var starts = 0
+    private(set) var stops = 0
+    func start() throws { starts += 1 }
+    func stop() { stops += 1 }
+}
+
+@MainActor
+@Test func handsFreeModeOpensMicAndDrivesLiveMicLevelEvenWhenTalkModeAlreadyAlwaysListening() throws {
+    _ = NSApplication.shared
+    let suite = "ai.xdive.popover-handsfree-mic-tests.\(UUID().uuidString)"
+    let store = try #require(UserDefaults(suiteName: suite))
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+
+    let mic = StubHandsFreeMic()
+    let state = AppState(store: store, mic: mic)
+    state.keyIsSaved = { _ in true }
+    state.provider = "OpenAI"
+    state.model = "gpt-6-luna"
+    state.status = .connected
+    state.consent = Disclosure.Consent(accepted: Set(state.recipients(includeLive: true)))
+    state.startAudioWatch = { _ in {} }
+    state.readPermissions = { .init(screenRecording: true, accessibility: true, microphone: .allowed) }
+    state.recordReadiness = { _ in }
+    state.talkModes = [
+        TalkMode(id: "always-listening", name: "Always listening, sends when you pause",
+                 starts: [.connected, .keyDown, .woke], stops: [.keyDown],
+                 end_on_silence_ms: 800, keeps_listening: true, default: true),
+        TalkMode(id: "hold", name: "Hold to talk", starts: [.keyDown], stops: [.keyUp]),
+    ]
+
+    // Talk mode already set to hands-free, connected, but mic not yet running.
+    let handsFreeRow = try #require(state.talkModes.first { $0.keeps_listening == true && $0.addressed_only != true })
+    state.companion.talkMode = handsFreeRow.id
+    if state.listening { state.stopListening() }
+    state.status = .connected
+    let startsBefore = mic.starts
+
+    state.setHandsFree(true)
+    #expect(state.handsFree == true)
+    #expect(state.listening == true)
+    #expect(mic.starts == startsBefore + 1)
+
+    // Simulated conversational MacBook Pro speech (RMS 0.02 -> perceptual level ~0.54)
+    // flows through mic.onLevel into overlay.model.micLevel.
+    let speechLevel = AudioLevel.perceptualLevel(rms: 0.02)
+    #expect(speechLevel >= 0.45 && speechLevel <= 0.70)
+    mic.onLevel?(speechLevel)
+    for i in 1...12 {
+        state.overlay.model.advance(pointer: .zero, now: 200.0 + Double(i) * (1.0 / 60.0))
+    }
+    #expect(state.overlay.model.micLevel > 0.30, "hands-free speech must drive visible micLevel (>0.30), got \(state.overlay.model.micLevel)")
+
+    state.setHandsFree(false)
+    #expect(state.handsFree == false)
+    #expect(state.listening == false)
 }

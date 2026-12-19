@@ -180,7 +180,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             return
         }
         commandPanel?.close()
-        popover.contentViewController = commandView(on: screen).makeController()
+        let controller = commandView(on: screen).makeController()
+        popover.contentSize = NSSize(width: PopoverView.fixedWidth, height: controller.preferredContentSize.height)
+        popover.appearance = NSApp.effectiveAppearance
+        popover.contentViewController = controller
         popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
     }
 
