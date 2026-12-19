@@ -382,7 +382,7 @@ final class AppState: ObservableObject {
     @Published var openShortcutNote: String?
     /// The open shortcut, only when it works on this Mac.
     var workingOpenShortcut: Shortcut? { openShortcutNote == nil ? companion.open : nil }
-    /// Set on the launch where a saved ⌃Space was changed to ⌃⇧Space.
+    /// Set on the launch where a saved talk shortcut was moved off a macOS clash.
     @Published var talkMovedNote: String?
     /// The latest answer Freefall gave in words (Copy / Insert).
     @Published var answer: String?
@@ -527,9 +527,9 @@ final class AppState: ObservableObject {
         self.microphones = microphones
         self.mic = mic
         let d = store
-        // Not ⌃Space on a Mac where macOS switches the input source on it: the
-        // default, and a saved ⌃Space once (the popover says so). Sample and
-        // self-test settings keep the plain default.
+        // Migrate untouched legacy ⌃Space defaults smoothly to ⌃⌥ on launch
+        // (leaving custom user shortcuts alone). Sample and self-test settings
+        // keep their isolated store.
         var talkMoved = false
         if d === UserDefaults.standard {
             let loaded = CompanionSettings.load(from: d, symbolicHotKeys: AppState.symbolicHotKeys,
@@ -1533,7 +1533,7 @@ final class AppState: ObservableObject {
         overlay.model.set(state: .idle)
     }
 
-    /// Push to talk: hold ⌃Space. In Live mode the mic is already open.
+    /// Push to talk: hold ⌃⌥ (or the user's chosen shortcut). In Live mode the mic is already open.
     func startListening() {
         session?.stopSpeaking()  // the talk shortcut silences Freefall at once
         guard !listening, !live else { return }
@@ -1567,6 +1567,18 @@ final class AppState: ObservableObject {
         } else {
             recovery.end()  // no brain now: its end goes to the next one (replayUtterance)
         }
+    }
+
+    /// Aborts push-to-talk without sending audio (for example when a modifier
+    /// chord like ⌃⌥ immediately turns into a window-snapping shortcut such as ⌃⌥←).
+    func cancelListening() {
+        guard listening, !live else { return }
+        mic.stop()
+        endAudioCapture()
+        listening = false
+        recovery.finish()
+        overlay.model.setMicLevel(0)
+        overlay.model.set(state: .idle)
     }
 
     /// A brain that connected after a restart that cut the open push-to-talk utterance gets its audio again from the

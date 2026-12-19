@@ -83,7 +83,7 @@ let expectedLabels: [OnboardingStep: [String]] = [
              "Share: Whole screen", "Share: Private mode: one app", "Back", "I understand"],
     .permissions: ["Step 3 of 4: Permissions", "Let xdive see, hear and act", "Accessibility: ", "Screen Recording: ",
                    "Microphone: ", "Back", "Continue"],
-    .voice: ["Step 4 of 4: Voice", "Talk to it", "to talk, in any app", "Speech to text", "On this Mac",
+    .voice: ["Step 4 of 4: Voice", "Talk to it", "Hold Control and Option to talk, in any app", "Speech to text", "On this Mac",
              "Cloud speech to text", "Choose a specific speech model", "Speak replies aloud",
              "Reply voice: On this Mac", "Reply voice: OpenAI", "Play a test reply", "Skip", "Continue"],
     .practice: ["Practice, optional", "Try it safely", "Show me", "Practice: ", "on your screen", "Mode: Background",

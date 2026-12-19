@@ -55,8 +55,11 @@ final class MemoryDefaults: UserDefaults {
         #expect(SystemShortcuts.keyboardSources(nil) == 0)
     }
 
-    @Test func oneKeyboardKeepsControlSpace() {
+    @Test func defaultTalkNeverClashesWithInputSources() {
+        #expect(SystemShortcuts.talkDefault == Shortcut.defaultTalk)
         #expect(SystemShortcuts.defaultTalk(symbolicHotKeys: nil, keyboardSources: 1) == Shortcut.defaultTalk)
+        #expect(SystemShortcuts.defaultTalk(symbolicHotKeys: nil, keyboardSources: 5) == Shortcut.defaultTalk)
+        #expect(!SystemShortcuts.holds(Shortcut.defaultTalk, symbolicHotKeys: nil, keyboardSources: 5))
         #expect(!SystemShortcuts.holds(controlSpace, symbolicHotKeys: nil, keyboardSources: 1))
     }
 
@@ -65,7 +68,7 @@ final class MemoryDefaults: UserDefaults {
         body(MemoryDefaults())
     }
 
-    @Test func aSavedControlSpaceMovesOnceAndSaysSo() {
+    @Test func untouchedLegacyControlSpaceMigratesSmoothlyToControlOptionOnce() {
         withSuite { d in
             var old = CompanionSettings()
             old.talk = controlSpace
@@ -73,14 +76,14 @@ final class MemoryDefaults: UserDefaults {
             old.save(to: d)
 
             let first = CompanionSettings.load(from: d, symbolicHotKeys: nil, keyboardSources: 5)
-            #expect(first.moved)
-            #expect(first.settings.talk == SystemShortcuts.fallbackTalk)
+            #expect(!first.moved)
+            #expect(first.settings.talk == Shortcut.defaultTalk)
+            #expect(first.settings.talk.display == "⌃⌥")
             #expect(first.settings.memoryEnabled == false)  // the rest of the settings are kept
-            #expect(CompanionSettings.load(from: d).talk == SystemShortcuts.fallbackTalk)  // saved
-            #expect(SystemShortcuts.movedNote().contains("⌃⇧Space"))
+            #expect(CompanionSettings.load(from: d).talk == Shortcut.defaultTalk)  // saved
+            #expect(d.bool(forKey: CompanionSettings.talkMigratedToControlOptionKey))
 
-            // The next launch says nothing, and choosing ⌃Space on purpose is kept.
-            #expect(!CompanionSettings.load(from: d, symbolicHotKeys: nil, keyboardSources: 5).moved)
+            // Choosing ⌃Space explicitly after migration is preserved on future launches.
             old.save(to: d)
             let again = CompanionSettings.load(from: d, symbolicHotKeys: nil, keyboardSources: 5)
             #expect(again.settings.talk == controlSpace)
@@ -88,22 +91,34 @@ final class MemoryDefaults: UserDefaults {
         }
     }
 
-    @Test func aSavedControlSpaceStaysWhereMacOSDoesNotHoldIt() {
+    @Test func untouchedLegacyControlSpaceMigratesOnSingleKeyboardMacToo() {
         withSuite { d in
             var old = CompanionSettings()
             old.talk = controlSpace
             old.save(to: d)
             let one = CompanionSettings.load(from: d, symbolicHotKeys: nil, keyboardSources: 1)
-            #expect(one.settings.talk == controlSpace)
+            #expect(one.settings.talk == Shortcut.defaultTalk)
             #expect(!one.moved)
-            #expect(!d.bool(forKey: CompanionSettings.talkMovedKey))
+            #expect(d.bool(forKey: CompanionSettings.talkMigratedToControlOptionKey))
         }
     }
 
-    @Test func neverSavedGetsTheNewDefaultWithoutANotice() {
+    @Test func untouchedAutoFallbackControlShiftSpaceMigratesToControlOption() {
+        withSuite { d in
+            var old = CompanionSettings()
+            old.talk = SystemShortcuts.fallbackTalk
+            old.save(to: d)
+            d.set(true, forKey: CompanionSettings.talkMovedKey)
+            let migrated = CompanionSettings.load(from: d, symbolicHotKeys: nil, keyboardSources: 3)
+            #expect(migrated.settings.talk == Shortcut.defaultTalk)
+            #expect(!migrated.moved)
+        }
+    }
+
+    @Test func neverSavedGetsControlOptionWithoutWritingSettings() {
         withSuite { d in
             let fresh = CompanionSettings.load(from: d, symbolicHotKeys: nil, keyboardSources: 2)
-            #expect(fresh.settings.talk == SystemShortcuts.fallbackTalk)
+            #expect(fresh.settings.talk == Shortcut.defaultTalk)
             #expect(!fresh.moved)
             #expect(d.data(forKey: CompanionSettings.defaultsKey) == nil)  // still the default, not a saved choice
         }
@@ -138,13 +153,14 @@ final class MemoryDefaults: UserDefaults {
         #expect(calls == 3)
     }
 
-    @Test func severalKeyboardsMoveTheDefaultTalkShortcut() {
+    @Test func severalKeyboardsKeepControlOptionAsDefaultTalkShortcut() {
         let talk = SystemShortcuts.defaultTalk(symbolicHotKeys: nil, keyboardSources: 2)
-        #expect(talk == SystemShortcuts.fallbackTalk)
-        #expect(talk.display == "⌃⇧Space")
+        #expect(talk == Shortcut.defaultTalk)
+        #expect(talk.display == "⌃⌥")
         #expect(ShortcutRules.allowed(talk))
         #expect(ShortcutRules.conflict(talk) == nil)
         #expect(!SystemShortcuts.holds(talk, symbolicHotKeys: nil, keyboardSources: 2))
         #expect(SystemShortcuts.note(controlSpace).contains("switches the keyboard input source"))
+        #expect(SystemShortcuts.note(controlSpace).contains("⌃⌥"))
     }
 }

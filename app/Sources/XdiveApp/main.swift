@@ -306,12 +306,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         var taken: [String] = []
         let talk = state.companion.talk
         refreshIndicator()  // the tooltip names the chosen talk shortcut
-        let h = Hotkey(id: 1, keyCode: UInt32(talk.keyCode), modifiers: talk.carbonModifiers,
+        let h = Hotkey(id: 1, shortcut: talk,
                        down: { [weak self] in self?.state.talk(.keyDown) },
-                       up: { [weak self] in self?.state.talk(.keyUp) })
+                       up: { [weak self] in self?.state.talk(.keyUp) },
+                       cancel: { [weak self] in self?.state.cancelListening() })
         if h.registered { hotkey = h } else { taken.append(talk.display) }
         if let stop = state.companion.stop {
-            let s = Hotkey(id: 2, keyCode: UInt32(stop.keyCode), modifiers: stop.carbonModifiers,
+            let s = Hotkey(id: 2, shortcut: stop,
                            down: { [weak self] in self?.state.stop() }, up: {})
             if s.registered { stopHotkey = s } else { taken.append(stop.display) }
         }
@@ -321,7 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         var openProblem = CommandBox.openShortcutProblem(open: c.open, talk: c.talk, stop: c.stop,
                                                          systemHeld: c.open.map(systemHolds) ?? false)
         if let open = c.open, openProblem == nil {
-            let o = Hotkey(id: 3, keyCode: UInt32(open.keyCode), modifiers: open.carbonModifiers,
+            let o = Hotkey(id: 3, shortcut: open,
                            down: { [weak self] in self?.openCommandBox() }, up: {})
             if o.registered {
                 openHotkey = o
@@ -693,15 +694,117 @@ enum StatusIcon {
     }
 }
 
-/// Global hotkey with press and release (push to talk), via Carbon.
+/// Global + local `.flagsChanged` (and `.keyDown` interrupt) monitor for
+/// modifier-only chords like `⌃⌥` (`Control + Option` hold-to-talk).
+/// Carbon `RegisterEventHotKey` requires a non-modifier keyCode, so modifier-only
+/// shortcuts are tracked cleanly through `NSEvent` monitors + `ModifierChordDetector`.
+final class ModifierChordHotkey {
+    private var detector: ModifierChordDetector
+    private var monitors: [Any] = []
+    private let down: () -> Void
+    private let up: () -> Void
+    private let cancel: () -> Void
+    private(set) var registered = false
+
+    init(modifiers: Set<Shortcut.Modifier>,
+         down: @escaping () -> Void,
+         up: @escaping () -> Void,
+         cancel: @escaping () -> Void = {}) {
+        self.detector = ModifierChordDetector(chord: modifiers)
+        self.down = down
+        self.up = up
+        self.cancel = cancel
+
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: { [weak self] event in
+            self?.handleFlagsChanged(event.modifierFlags)
+        }) {
+            monitors.append(m)
+        }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { [weak self] event in
+            self?.handleFlagsChanged(event.modifierFlags)
+            return event
+        }) {
+            monitors.append(m)
+        }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { [weak self] _ in
+            self?.handleKeyDown()
+        }) {
+            monitors.append(m)
+        }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
+            self?.handleKeyDown()
+            return event
+        }) {
+            monitors.append(m)
+        }
+        registered = !monitors.isEmpty
+    }
+
+    private func handleFlagsChanged(_ flags: NSEvent.ModifierFlags) {
+        if ShortcutRecorder.isRecording {
+            if detector.isHeld {
+                detector.reset()
+                cancel()
+            } else {
+                detector.reset()
+            }
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        switch detector.flagsChanged(rawFlags: UInt64(flags.rawValue), at: now) {
+        case .none: break
+        case .down: down()
+        case .up: up()
+        case .cancel: cancel()
+        }
+    }
+
+    private func handleKeyDown() {
+        guard !ShortcutRecorder.isRecording else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if detector.nonModifierKeyDown(at: now) == .cancel {
+            cancel()
+        }
+    }
+
+    deinit {
+        for m in monitors { NSEvent.removeMonitor(m) }
+        monitors.removeAll()
+    }
+}
+
+/// Global hotkey with press and release (push to talk): Carbon for key+modifier
+/// shortcuts, or `ModifierChordHotkey` for modifier-only chords like `⌃⌥`.
 final class Hotkey {
     var ref: EventHotKeyRef?
     var handler: EventHandlerRef?
+    var chordHotkey: ModifierChordHotkey?
     let id: UInt32
     let down: () -> Void
     let up: () -> Void
     /// False when another app already registered the same shortcut.
     private(set) var registered = false
+
+    convenience init(id: UInt32, shortcut: Shortcut,
+                     down: @escaping () -> Void,
+                     up: @escaping () -> Void,
+                     cancel: @escaping () -> Void = {}) {
+        if shortcut.isModifierOnly {
+            self.init(id: id, modifierOnly: shortcut.modifiers, down: down, up: up, cancel: cancel)
+        } else {
+            self.init(id: id, keyCode: UInt32(shortcut.keyCode), modifiers: shortcut.carbonModifiers, down: down, up: up)
+        }
+    }
+
+    private init(id: UInt32, modifierOnly modifiers: Set<Shortcut.Modifier>,
+                 down: @escaping () -> Void, up: @escaping () -> Void, cancel: @escaping () -> Void) {
+        self.id = id
+        self.down = down
+        self.up = up
+        let chord = ModifierChordHotkey(modifiers: modifiers, down: down, up: up, cancel: cancel)
+        self.chordHotkey = chord
+        self.registered = chord.registered
+    }
 
     init(id: UInt32, keyCode: UInt32, modifiers: UInt32, down: @escaping () -> Void, up: @escaping () -> Void) {
         self.id = id
@@ -727,6 +830,7 @@ final class Hotkey {
     }
 
     deinit {
+        chordHotkey = nil
         if let ref { UnregisterEventHotKey(ref) }
         if let handler { RemoveEventHandler(handler) }
     }

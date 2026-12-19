@@ -73,14 +73,14 @@ extension OnboardingView {
                 Text("Hold")
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(P.ink2)
-                if state.companion.talk == .defaultTalk {
-                    OBKeycap(text: "⌃ control", small: true)
-                    Text("+")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(P.ink3)
-                    OBKeycap(text: "space", small: true)
-                } else {
-                    OBKeycap(text: state.companion.talk.display, small: true)
+                let caps = state.companion.talk.keyCaps
+                ForEach(Array(caps.enumerated()), id: \.offset) { index, cap in
+                    if index > 0 {
+                        Text("+")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(P.ink3)
+                    }
+                    OBKeycap(text: cap, small: true)
                 }
                 Text("to talk")
                     .font(.system(size: 12.5, weight: .medium))

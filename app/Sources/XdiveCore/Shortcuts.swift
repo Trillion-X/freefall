@@ -1,7 +1,7 @@
 import Foundation
 
-/// A global keyboard shortcut: one key plus modifiers. Pure, so the rules
-/// (defaults, display, conflicts) are tested without registering anything.
+/// A global keyboard shortcut: one key plus modifiers, or a modifier-only chord (such as ⌃⌥).
+/// Pure, so the rules (defaults, display, conflicts) are tested without registering anything.
 public struct Shortcut: Codable, Equatable, Hashable, Sendable {
     public enum Modifier: String, Codable, CaseIterable, Comparable, Sendable {
         case control, option, shift, cmd
@@ -27,17 +27,78 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
         }
     }
 
+    /// Sentinel `keyCode` for modifier-only chord shortcuts (e.g. `⌃⌥`).
+    /// Real macOS virtual key codes are 0...127, so `0xFFFF` never collides.
+    public static let modifierOnlyKeyCode: UInt16 = 0xFFFF
+
     public var keyCode: UInt16
     public var modifiers: Set<Modifier>
+
+    /// True when this shortcut is a modifier-only chord (no non-modifier key).
+    public var isModifierOnly: Bool { keyCode == Self.modifierOnlyKeyCode }
 
     public init(keyCode: UInt16, modifiers: Set<Modifier>) {
         self.keyCode = keyCode
         self.modifiers = modifiers
     }
 
-    /// "ctrl+space" -> Shortcut; nil when a key is unknown or there is no
-    /// non-modifier key.
+    /// Creates a modifier-only chord shortcut (for example `Shortcut.modifierOnly([.control, .option])`).
+    public static func modifierOnly(_ modifiers: Set<Modifier>) -> Shortcut {
+        Shortcut(keyCode: Self.modifierOnlyKeyCode, modifiers: modifiers)
+    }
+
+    /// Convenience parser matching `Shortcut.init?(_:)`.
+    public static func parse(_ combo: String) -> Shortcut? {
+        Shortcut(combo)
+    }
+
+    private static let modifierSymbolMap: [Character: Modifier] = [
+        "⌃": .control,
+        "⌥": .option,
+        "⇧": .shift,
+        "⌘": .cmd,
+    ]
+
+    enum CodingKeys: String, CodingKey {
+        case keyCode, modifiers, isModifierOnly
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.modifiers = try c.decode(Set<Modifier>.self, forKey: .modifiers)
+        if let code = try c.decodeIfPresent(UInt16.self, forKey: .keyCode) {
+            self.keyCode = code
+        } else if (try c.decodeIfPresent(Bool.self, forKey: .isModifierOnly)) == true {
+            self.keyCode = Self.modifierOnlyKeyCode
+        } else {
+            self.keyCode = try c.decode(UInt16.self, forKey: .keyCode)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(keyCode, forKey: .keyCode)
+        try c.encode(modifiers, forKey: .modifiers)
+    }
+
+    /// Parses key+modifier combos (`"ctrl+space"`, `"cmd+option+k"`) and modifier-only chords
+    /// (`"ctrl+opt"`, `"control+option"`, `"⌃⌥"`). Returns `nil` for unknown keys, duplicate
+    /// non-modifier keys, or a single modifier with no key.
     public init?(_ combo: String) {
+        let trimmed = combo.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty && !trimmed.contains("+") {
+            let compact = trimmed.filter { !$0.isWhitespace }
+            if !compact.isEmpty && compact.allSatisfy({ Self.modifierSymbolMap[$0] != nil }) {
+                var mods = Set<Modifier>()
+                for ch in compact {
+                    guard let m = Self.modifierSymbolMap[ch], !mods.contains(m) else { return nil }
+                    mods.insert(m)
+                }
+                guard mods.count >= 2 else { return nil }
+                self.init(keyCode: Self.modifierOnlyKeyCode, modifiers: mods)
+                return
+            }
+        }
         guard let keys = Keys.parseCombo(combo) else { return nil }
         var mods = Set<Modifier>()
         var key: UInt16?
@@ -52,20 +113,27 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
                 key = c
             }
         }
-        guard let key else { return nil }
-        self.init(keyCode: key, modifiers: mods)
+        if let key {
+            self.init(keyCode: key, modifiers: mods)
+        } else if mods.count >= 2 {
+            self.init(keyCode: Self.modifierOnlyKeyCode, modifiers: mods)
+        } else {
+            return nil
+        }
     }
 
-    /// Push to talk, unchanged since 0.1: hold ⌃Space.
-    public static let defaultTalk = Shortcut(keyCode: 49, modifiers: [.control])
-    /// Open the command box from any app: ⇧⌘Space. Not ⌃⇧Space (the talk
-    /// shortcut where macOS holds ⌃Space for input sources), not ⌃⌥ (the
-    /// VoiceOver keys), and none of macOS's own Space shortcuts.
+    /// Push to talk: hold ⌃⌥ (Control + Option), never colliding with macOS ⌃Space input-source switching.
+    public static let defaultTalk = Shortcut.modifierOnly([.control, .option])
+    /// Legacy 0.1 default (`⌃Space`), kept for smooth one-time migration on launch.
+    public static let legacyDefaultTalk = Shortcut(keyCode: 49, modifiers: [.control])
+    /// Open the command box from any app: ⇧⌘Space. Not ⌃⌥ (talk), not ⌃⇧Space,
+    /// and none of macOS's own Space shortcuts.
     public static let defaultOpen = Shortcut(keyCode: 49, modifiers: [.shift, .cmd])
 
     public var carbonModifiers: UInt32 { modifiers.reduce(0) { $0 | $1.carbon } }
 
     /// From NSEvent.ModifierFlags raw bits (same values as CGEventFlags).
+    /// Ignores capsLock, numericPad, and function flags.
     public static func modifiers(fromFlags raw: UInt64) -> Set<Modifier> {
         var m = Set<Modifier>()
         if raw & 0x0004_0000 != 0 { m.insert(.control) }
@@ -75,12 +143,29 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
         return m
     }
 
-    /// "⌃Space", "⌥⌘K".
+    /// "⌃⌥", "⌃Space", "⌥⌘K".
     public var display: String {
-        modifiers.sorted().map(\.symbol).joined() + Self.keyName(keyCode)
+        let mods = modifiers.sorted().map(\.symbol).joined()
+        return isModifierOnly ? mods : mods + Self.keyName(keyCode)
     }
 
-    /// For VoiceOver: "Control and Space", "Option, Command and K".
+    /// Individual keycap labels for UI pills (e.g. `["⌃ control", "⌥ option"]` for `⌃⌥`).
+    public var keyCaps: [String] {
+        var caps = modifiers.sorted().map { m -> String in
+            switch m {
+            case .control: return "⌃ control"
+            case .option: return "⌥ option"
+            case .shift: return "⇧ shift"
+            case .cmd: return "⌘ command"
+            }
+        }
+        if !isModifierOnly {
+            caps.append(keyCode == 49 ? "space" : Self.keyName(keyCode))
+        }
+        return caps
+    }
+
+    /// For VoiceOver: "Control and Option", "Control and Space", "Option, Command and K".
     public var words: String {
         let mods = modifiers.sorted().map { m -> String in
             switch m {
@@ -90,7 +175,8 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
             case .cmd: return "Command"
             }
         }
-        let parts = mods + [Self.keyName(keyCode)]
+        let parts = isModifierOnly ? mods : mods + [Self.keyName(keyCode)]
+        if parts.isEmpty { return "" }
         if parts.count == 1 { return parts[0] }
         return parts.dropLast().joined(separator: ", ") + " and " + parts.last!
     }
@@ -114,16 +200,109 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
 
     public static let escapeKeyCode: UInt16 = Keys.escapeKeyCode
     static let functionKeys: Set<UInt16> = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90]
-    public var isFunctionKey: Bool { Self.functionKeys.contains(keyCode) }
+    public var isFunctionKey: Bool { !isModifierOnly && Self.functionKeys.contains(keyCode) }
+}
+
+/// Pure state machine for modifier-only hold-to-talk chords (e.g. `⌃⌥`).
+/// Tracks active modifier flags and non-modifier key interrupts so holding the
+/// exact chord fires `.down` once, releasing any chord modifier fires `.up`,
+/// extra modifiers (like `⌘` in `⌃⌥⌘`) never falsely trigger, and a non-modifier
+/// keyDown within `keyInterruptWindow` (e.g. `⌃⌥←` window snapping) cancels cleanly.
+public struct ModifierChordDetector: Sendable {
+    public enum Action: Equatable, Sendable {
+        case none
+        case down
+        case up
+        case cancel
+    }
+
+    public let chord: Set<Shortcut.Modifier>
+    public let keyInterruptWindow: TimeInterval
+    public private(set) var isHeld: Bool = false
+    private var heldSince: TimeInterval?
+    private var suppressed: Bool = false
+
+    public init(chord: Set<Shortcut.Modifier>, keyInterruptWindow: TimeInterval = 0.12) {
+        self.chord = chord
+        self.keyInterruptWindow = keyInterruptWindow
+    }
+
+    /// Convenience overload accepting raw `NSEvent.ModifierFlags` / `CGEventFlags` bits
+    /// (automatically ignores capsLock, numericPad, and function flags).
+    public mutating func flagsChanged(rawFlags: UInt64, at now: TimeInterval = 0) -> Action {
+        flagsChanged(Shortcut.modifiers(fromFlags: rawFlags), at: now)
+    }
+
+    public mutating func flagsChanged(_ active: Set<Shortcut.Modifier>, at now: TimeInterval = 0) -> Action {
+        guard !chord.isEmpty else { return .none }
+        let extras = active.subtracting(chord)
+
+        if isHeld {
+            if active == chord {
+                return .none
+            }
+            let elapsed = heldSince.map { max(0, now - $0) } ?? keyInterruptWindow
+            isHeld = false
+            heldSince = nil
+            if !extras.isEmpty {
+                suppressed = true
+                return elapsed <= keyInterruptWindow ? .cancel : .up
+            }
+            return .up
+        }
+
+        if !extras.isEmpty {
+            if chord.isSubset(of: active) || !active.isDisjoint(with: chord) {
+                suppressed = true
+            }
+            return .none
+        }
+
+        if suppressed {
+            if !chord.isSubset(of: active) {
+                suppressed = false
+            }
+            return .none
+        }
+
+        if active == chord {
+            isHeld = true
+            heldSince = now
+            return .down
+        }
+
+        return .none
+    }
+
+    /// Called when a non-modifier keyDown arrives. If the chord was just pressed
+    /// within `keyInterruptWindow`, cancels it so shortcuts like `⌃⌥←` never trigger talk.
+    public mutating func nonModifierKeyDown(at now: TimeInterval = 0) -> Action {
+        guard isHeld else { return .none }
+        let elapsed = heldSince.map { max(0, now - $0) } ?? keyInterruptWindow
+        guard elapsed <= keyInterruptWindow else { return .none }
+        isHeld = false
+        heldSince = nil
+        suppressed = true
+        return .cancel
+    }
+
+    public mutating func reset() {
+        isHeld = false
+        heldSince = nil
+        suppressed = false
+    }
 }
 
 /// What macOS itself holds on this Mac. With more than one keyboard input
-/// source, macOS switches the source on ⌃Space (and ⌃⌥Space), which is also
-/// Freefall's talk shortcut: holding it then changes the keyboard layout
-/// instead of talking. Pure: the caller reads the two preference values.
+/// source, macOS switches the source on ⌃Space (and ⌃⌥Space). `⌃⌥` alone
+/// never clashes with macOS input-source switching.
 public enum SystemShortcuts {
-    /// The talk shortcut on a Mac where macOS holds ⌃Space: hold ⌃⇧Space.
+    /// Legacy fallback talk shortcut (`⌃⇧Space`) used when ⌃Space was the default.
     public static let fallbackTalk = Shortcut(keyCode: 49, modifiers: [.control, .shift])
+
+    /// The default talk shortcut (`⌃⌥`), which does not clash with macOS's
+    /// `⌃Space` or `⌃⌥Space` input-source shortcuts.
+    public static var talkDefault: Shortcut { Shortcut.defaultTalk }
 
     /// The enabled input-source shortcuts, from `AppleSymbolicHotKeys` in
     /// `com.apple.symbolichotkeys` (60 = previous source, 61 = next source).
@@ -158,24 +337,25 @@ public enum SystemShortcuts {
 
     /// True when macOS acts on `s` itself: it switches the input source.
     public static func holds(_ s: Shortcut, symbolicHotKeys: [String: Any]?, keyboardSources: Int) -> Bool {
-        keyboardSources > 1 && inputSourceShortcuts(symbolicHotKeys: symbolicHotKeys).contains(s)
+        guard !s.isModifierOnly else { return false }
+        return keyboardSources > 1 && inputSourceShortcuts(symbolicHotKeys: symbolicHotKeys).contains(s)
     }
 
-    /// The talk shortcut for a user who never picked one: ⌃Space, or ⌃⇧Space
-    /// when macOS holds ⌃Space on this Mac.
+    /// The talk shortcut for a user who never picked one: `⌃⌥` (`Shortcut.defaultTalk`),
+    /// which never clashes with macOS's `⌃Space` or `⌃⌥Space` input-source shortcuts.
     public static func defaultTalk(symbolicHotKeys: [String: Any]?, keyboardSources: Int) -> Shortcut {
         holds(Shortcut.defaultTalk, symbolicHotKeys: symbolicHotKeys, keyboardSources: keyboardSources)
             ? fallbackTalk : Shortcut.defaultTalk
     }
 
-    /// Shown in the popover on the launch where a saved ⌃Space was changed.
-    public static func movedNote(from old: Shortcut = Shortcut.defaultTalk, to new: Shortcut = fallbackTalk) -> String {
+    /// Shown in the popover if a saved shortcut was moved off a macOS input-source clash.
+    public static func movedNote(from old: Shortcut = Shortcut.legacyDefaultTalk, to new: Shortcut = Shortcut.defaultTalk) -> String {
         "Your talk shortcut is now \(new.display). macOS uses \(old.display) to switch the keyboard input source on this Mac. Change it in Settings > Shortcuts."
     }
 
     /// Shown in Settings > Shortcuts and the popover when the chosen shortcut is one macOS holds.
     public static func note(_ s: Shortcut) -> String {
-        "\(s.display) also switches the keyboard input source on this Mac. Pick another shortcut, for example \(fallbackTalk.display)."
+        "\(s.display) also switches the keyboard input source on this Mac. Pick another shortcut, for example \(Shortcut.defaultTalk.display)."
     }
 }
 
@@ -276,6 +456,9 @@ public enum ShortcutRules {
         }
         if let other, other == s {
             return Conflict(message: "Talk and stop need different shortcuts.", blocking: true)
+        }
+        if s.isModifierOnly && s.modifiers.count < 2 {
+            return Conflict(message: "Modifier-only shortcuts need at least two modifier keys (for example ⌃⌥).", blocking: true)
         }
         let strong = s.modifiers.subtracting([.shift])
         if strong.isEmpty && !s.isFunctionKey {
