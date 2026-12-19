@@ -18,7 +18,7 @@ public struct CompanionSettings: Codable, Equatable, Sendable {
     /// The id of the talk mode picked in the menu bar (a row of TalkModes); nil = the default row.
     /// Optional so settings saved before talk modes still decode.
     public var talkMode: String?
-    /// Each agent's voice, picked in the menu bar: the agent's name (what it calls itself in freefall_listen, or its
+    /// Each agent's voice, picked in the menu bar: the agent's name (what it calls itself in xdive_listen, or its
     /// kind) to a voice id of the brain's voice server. nil or a missing agent = the server's default voice.
     public var agentVoices: [String: String]?
 
@@ -140,7 +140,7 @@ public enum WireLimits {
     public static let typeChars = CommandParser.maxTypeChars
 }
 
-/// The answer Freefall gave in words, made ready to copy or insert.
+/// The answer xdive gave in words, made ready to copy or insert.
 public enum AnswerText {
     /// What Insert types: one line, so typing never presses Return (which
     /// sends in chat apps), whitespace collapsed, and Unicode control and

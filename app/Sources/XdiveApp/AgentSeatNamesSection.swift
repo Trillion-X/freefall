@@ -1,9 +1,11 @@
 import Foundation
 import SwiftUI
 import XdiveClient
+import XdiveCore
 
-/// Real file-backed store for `~/.config/freefall/seat-names.json` (default agent names + voice gender)
-/// and `~/.config/freefall/seats.json` (saved agent seat assignments).
+/// File-backed store for `~/.xdive/seat-names.json` (optional user favorite agent call-names + voice style)
+/// and `~/.xdive/seats.json` (saved agent seat assignments). Supports unlimited dynamic call-names with
+/// zero fixed cap; reads legacy migrated files read-only via `XdiveDataMove` when the new file does not exist yet.
 enum AgentSeatNamesStore {
     struct DefaultSeatName: Identifiable, Codable, Equatable {
         var name: String
@@ -28,31 +30,27 @@ enum AgentSeatNamesStore {
     }
 
     static var configDir: URL {
-        URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/freefall")
+        URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".xdive")
     }
 
     static var namesURL: URL { configDir.appendingPathComponent("seat-names.json") }
     static var seatsURL: URL { configDir.appendingPathComponent("seats.json") }
 
     static func loadDefaultNames() -> [DefaultSeatName] {
-        guard let data = try? Data(contentsOf: namesURL),
-              let decoded = try? JSONDecoder().decode(SeatNamesFile.self, from: data) else {
-            return [
-                DefaultSeatName(name: "Lisa", sex: "female"),
-                DefaultSeatName(name: "Cassandra", sex: "female"),
-                DefaultSeatName(name: "Jennifer", sex: "female"),
-                DefaultSeatName(name: "Robbie", sex: "male"),
-                DefaultSeatName(name: "Alec", sex: "male"),
-                DefaultSeatName(name: "Linda", sex: "female"),
-            ]
+        let candidates = [namesURL, XdiveDataMove.legacyConfigURL(fileName: "seat-names.json")]
+        for url in candidates {
+            if let data = try? Data(contentsOf: url),
+               let decoded = try? JSONDecoder().decode(SeatNamesFile.self, from: data) {
+                return decoded.names
+            }
         }
-        return decoded.names
+        return []
     }
 
     static func saveDefaultNames(_ names: [DefaultSeatName]) {
         try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
         let file = SeatNamesFile(
-            _what: "Person-style names for AI seats, given in order to each new seat no saved seat holds. sex picks a voice of the same sex.",
+            _what: "Optional favorite call-names for joining agents (unlimited dynamic names continue automatically once favorites are used). sex picks a matching voice style.",
             names: names
         )
         let enc = JSONEncoder()
@@ -63,24 +61,31 @@ enum AgentSeatNamesStore {
     }
 
     static func loadSavedSeats() -> [SavedSeat] {
-        guard let data = try? Data(contentsOf: seatsURL),
-              let map = try? JSONDecoder().decode([String: SavedSeatPayload].self, from: data) else {
-            return []
+        let candidates = [seatsURL, XdiveDataMove.legacyConfigURL(fileName: "seats.json")]
+        for url in candidates {
+            if let data = try? Data(contentsOf: url),
+               let map = try? JSONDecoder().decode([String: SavedSeatPayload].self, from: data) {
+                return map.keys.sorted().map { key in
+                    let row = map[key]!
+                    return SavedSeat(id: key, name: row.name, voice: row.voice ?? "")
+                }
+            }
         }
-        return map.keys.sorted().map { key in
-            let row = map[key]!
-            return SavedSeat(id: key, name: row.name, voice: row.voice ?? "")
-        }
+        return []
     }
 
     static func renameSavedSeat(id: String, to newName: String) {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let data = try? Data(contentsOf: seatsURL),
+        guard !trimmed.isEmpty else { return }
+        let sourceURL = FileManager.default.fileExists(atPath: seatsURL.path)
+            ? seatsURL
+            : XdiveDataMove.legacyConfigURL(fileName: "seats.json")
+        guard let data = try? Data(contentsOf: sourceURL),
               var map = try? JSONDecoder().decode([String: SavedSeatPayload].self, from: data),
               var row = map[id] else { return }
         row.name = trimmed
         map[id] = row
+        try? FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let out = try? enc.encode(map) {
@@ -89,7 +94,8 @@ enum AgentSeatNamesStore {
     }
 }
 
-/// Real UI in Settings > Models for viewing & renaming active agent seats and default agent names.
+/// Settings > Models section for viewing/renaming saved agent seats and managing optional favorite call-names.
+/// Joining agents receive unlimited dynamic call-names automatically — user favorites are optional and uncapped.
 struct AgentSeatNamesSection: View {
     @ViewState private var defaultNames: [AgentSeatNamesStore.DefaultSeatName] = []
     @ViewState private var savedSeats: [AgentSeatNamesStore.SavedSeat] = []
@@ -99,13 +105,20 @@ struct AgentSeatNamesSection: View {
     @ViewState private var editingSeatID: String?
     @ViewState private var editingSeatName = ""
 
+    private static let helpContent = SettingHelpContent(
+        id: "settings.agent-names",
+        title: "Favorite call-names",
+        summary: "Joining agents get unlimited dynamic call-names automatically with no cap. Add optional favorite names here if you want specific names assigned first."
+    )
+
     var body: some View {
         SettingsSection(title: "Agent names") {
             SettingsRow(
-                title: "Names for joining agents",
-                subtitle: "Assigned in order to each AI session that joins your screen."
+                title: "Favorite call-names",
+                subtitle: defaultNames.isEmpty ? "Unlimited dynamic names active" : "\(defaultNames.count) favorite \(defaultNames.count == 1 ? "name" : "names") · unlimited dynamic names after",
+                help: Self.helpContent
             ) {
-                Button(showingAddName ? "Close" : "Add name") {
+                Button(showingAddName ? "Close" : "Add favorite") {
                     withAnimation(Theme.Motion.snappy) {
                         showingAddName.toggle()
                         newNameDraft = ""
@@ -116,7 +129,7 @@ struct AgentSeatNamesSection: View {
 
             if showingAddName {
                 HStack(spacing: Theme.Space.s8) {
-                    TextField("Agent name (e.g. Neon, Atlas)", text: $newNameDraft)
+                    TextField("Favorite call-name (e.g. Atlas, Nova)", text: $newNameDraft)
                         .textFieldStyle(.roundedBorder)
                         .onSubmit(addDefaultName)
 
@@ -139,7 +152,7 @@ struct AgentSeatNamesSection: View {
                 ForEach(savedSeats) { seat in
                     if editingSeatID == seat.id {
                         HStack(spacing: Theme.Space.s8) {
-                            TextField("Seat name", text: $editingSeatName)
+                            TextField("Agent call-name", text: $editingSeatName)
                                 .textFieldStyle(.roundedBorder)
                                 .onSubmit { commitSeatRename(seat.id) }
                             Button("Save") { commitSeatRename(seat.id) }
@@ -167,7 +180,7 @@ struct AgentSeatNamesSection: View {
 
             if !defaultNames.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Default name pool")
+                    Text("Your favorites")
                         .font(T.caption)
                         .foregroundStyle(P.ink3)
                         .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
@@ -215,10 +228,10 @@ struct AgentSeatNamesSection: View {
     }
 
     private func seatVoiceSummary(_ voice: String) -> String {
-        if voice.isEmpty { return "Saved agent seat" }
+        if voice.isEmpty { return "Saved agent" }
         let clean = voice
             .replacingOccurrences(of: "record:voice:", with: "")
             .replacingOccurrences(of: "kokoro-", with: "")
-        return "Saved seat · voice \(clean)"
+        return "Saved · voice \(clean)"
     }
 }

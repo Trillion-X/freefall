@@ -3,7 +3,7 @@ import XdiveClient
 import XdiveCore
 import SwiftUI
 
-/// `FreefallApp --render-onboarding DIR`: every onboarding screen to PNG with
+/// `XdiveApp --render-onboarding DIR`: every onboarding screen to PNG with
 /// SwiftUI's ImageRenderer, light and dark, at 2x. Needs no visible screen,
 /// no window server capture, no brain, no microphone. A throwaway Keychain
 /// service is used so no real key is read, and settings live in a throwaway suite.

@@ -158,10 +158,10 @@ public struct SessionCreate: Codable, Equatable, Sendable {
     public var capabilities: [String]?
 
     /// `offered`: the other modes this client can run (InputMode.offered); the session always offers dry-run and `mode`.
-    public init(client: String = Freefall.clientName, displays: [DisplayInfo], mode: InputMode, offered: [InputMode] = [],
+    public init(client: String = Xdive.clientName, displays: [DisplayInfo], mode: InputMode, offered: [InputMode] = [],
                 inputBackend: String, targetApp: String? = nil,
                 capture: CaptureMode = .defaultMode, confirmations: Bool = true,
-                capabilities: [String]? = Freefall.capabilities) {
+                capabilities: [String]? = Xdive.capabilities) {
         self.client = client
         self.displays = displays
         let modes = Set(offered + [.dryRun, mode])
@@ -1004,6 +1004,3 @@ public enum Xdive {
     /// Instant commands that need no model or key (src/xdive/instant.py).
     public static let instantExamples = ["scroll down", "next tab", "zoom in", "open Safari", "again"]
 }
-
-/// Legacy compatibility alias retained for untouched callers.
-public typealias Freefall = Xdive

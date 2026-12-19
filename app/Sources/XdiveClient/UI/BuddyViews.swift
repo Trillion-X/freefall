@@ -44,7 +44,7 @@ struct BuddyGlyph: View {
     }
 }
 
-/// On-screen companion presence — Trillion X Liquid Glass + LivingSignal halo (replaces legacy Freefall red teardrop).
+/// On-screen companion presence — Trillion X Liquid Glass + LivingSignal halo.
 /// Renders the canonical hollow multi-strand `LivingOrbView` when listening/active, and a calm dimensional
 /// prismatic Liquid Glass micro-beacon at rest.
 public struct BuddyView: View {
@@ -439,7 +439,8 @@ public struct SpeechBubble: View {
         let shown = String(bubble.text.prefix(bubble.visible(at: time)))
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         let solid = Theme.Accessibility.reduceTransparency || Theme.Accessibility.increaseContrast
-            || ProcessInfo.processInfo.environment["FREEFALL_SOLID"] == "1"
+            || ProcessInfo.processInfo.environment["XDIVE_SOLID"] == "1"
+            || XdiveDataMove.legacyEnv("SOLID") == "1"
         let textColor = bubble.style == .transcript
             ? Theme.Palette.ink2
             : Theme.Palette.ink.opacity(0.92)

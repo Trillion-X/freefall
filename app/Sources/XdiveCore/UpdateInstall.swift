@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Built-in updates, the install half (design: src/freefall/update.py): stage the verified
+/// Built-in updates, the install half (design: src/xdive/update.py): stage the verified
 /// DMG's app next to the running one, check its code signature, swap the
 /// bundle keeping the old one, and go back if the new brain fails.
 /// The brain has already proved the DMG (signed manifest + SHA-256).
@@ -197,10 +197,10 @@ public final class UpdateInstaller {
     }
 
     public var updatesDir: URL { profile.appendingPathComponent("Updates") }
-    public var previousApp: URL { profile.appendingPathComponent("Freefall-previous.app") }
+    public var previousApp: URL { profile.appendingPathComponent("xdive-previous.app") }
     public var stateURL: URL { profile.appendingPathComponent("update-state.json") }
     public static func stagedApp(next running: URL) -> URL {
-        running.deletingLastPathComponent().appendingPathComponent(".Freefall-update.app")
+        running.deletingLastPathComponent().appendingPathComponent(".xdive-update.app")
     }
 
     public struct Staged: Equatable {
@@ -221,7 +221,7 @@ public final class UpdateInstaller {
     }
 
     /// Mount the DMG read-only, copy its xdive.app next to the running
-    /// app as .Freefall-update.app, detach, then check the copy: same bundle
+    /// app as .xdive-update.app, detach, then check the copy: same bundle
     /// id, the version the manifest promised, a signature we trust.
     public func stage(dmg: URL, runningApp: URL, expectedVersion: String, manifestTeamID: String?) throws -> Staged {
         try prepareProfile()
@@ -306,7 +306,7 @@ public final class UpdateInstaller {
     }
 
     /// Swap the bundle in place (FileManager.replaceItemAt, same folder, same
-    /// name), keep the old one as Freefall-previous.app in the profile, and
+    /// name), keep the old one as xdive-previous.app in the profile, and
     /// record the state the new build reads on launch.
     @discardableResult
     public func install(_ staged: Staged, runningApp: URL) throws -> UpdateInstall.State {
@@ -316,7 +316,7 @@ public final class UpdateInstaller {
         try check(staged: staged.app, runningApp: runningApp, expectedVersion: staged.version,
                   manifestTeamID: staged.manifestTeamID)
         if fm.fileExists(atPath: previousApp.path) { try fm.removeItem(at: previousApp) }
-        let backupName = ".Freefall-previous.app"
+        let backupName = ".xdive-previous.app"
         let backup = runningApp.deletingLastPathComponent().appendingPathComponent(backupName)
         if fm.fileExists(atPath: backup.path) { try fm.removeItem(at: backup) }
         do {
@@ -376,7 +376,7 @@ public final class UpdateInstaller {
         return s.fromVersion
     }
 
-    /// Go back: swap Freefall-previous.app into the app's place. The failed
+    /// Go back: swap xdive-previous.app into the app's place. The failed
     /// build is deleted and the state cleared.
     public func rollback(runningApp: URL) throws {
         guard let s = load(), fm.fileExists(atPath: s.previousPath) else {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Per-app notes (public issue #143): instructions the model follows in one
-/// app only. The brain keeps them (its `notes` command, src/freefall/app_notes.py);
+/// app only. The brain keeps them (its `notes` command, src/xdive/app_notes.py);
 /// Settings > Privacy lists, adds and removes them through that command with `--json`.
 public enum AppNotes {
     /// What `notes --json` prints: the outcome, the app name the notes are
@@ -46,7 +46,7 @@ public enum AppNotes {
     /// macOS reports them, which is also the name the client reports as the
     /// front app, so a note matches. They are localized ("Courrier" for Mail
     /// on a French Mac); nothing here is a hard-coded English name. Regular
-    /// apps only (no agents or helpers), Freefall itself left out, each name
+    /// apps only (no agents or helpers), xdive itself left out, each name
     /// once, sorted.
     public static func choices(running: [(name: String?, regular: Bool)], own: String?) -> [String] {
         var seen = Set<String>()

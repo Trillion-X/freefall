@@ -4,7 +4,7 @@ import Foundation
 /// found by running each CLI's own status command. Onboarding shows these
 /// first, so a user with a plan already set up does not paste a key.
 ///
-/// Same boundary as `ChatGPTPlan`: Freefall finds the CLI in the usual
+/// Same boundary as `ChatGPTPlan`: xdive finds the CLI in the usual
 /// install folders and absolute PATH folders, runs it only if `trustedExecutable`
 /// passes, with a trimmed environment (no keys) and the home folder as working
 /// folder. It never reads, copies or opens another tool's credential files or
@@ -39,7 +39,7 @@ public enum AgentCLI: String, CaseIterable, Sendable {
     public var accountName: String { card.account_name }
 
     /// An explicit path for this CLI (absolute; nothing else is tried).
-    public var explicitVariable: String? { self == .codex ? "FREEFALL_CODEX_BIN" : nil }
+    public var explicitVariable: String? { self == .codex ? "XDIVE_CODEX_BIN" : nil }
 
     /// What the card's button does.
     public var route: AgentRoute {
@@ -104,7 +104,7 @@ public enum AgentAccount: Equatable, Sendable {
 ///
 /// The CLI starts in a process group of its own (posix_spawn with
 /// POSIX_SPAWN_SETPGROUP), so a timeout stops the whole group: a child it
-/// left behind is stopped too, as `run_status` does in src/freefall/accounts.py.
+/// left behind is stopped too, as `run_status` does in src/xdive/accounts.py.
 /// No other descriptor of this app reaches it (POSIX_SPAWN_CLOEXEC_DEFAULT).
 public enum CLIProbe {
     public struct Result: Equatable, Sendable {
@@ -385,7 +385,7 @@ public enum HarnessCatalog {
             urls.append(resourceURL.appendingPathComponent("brain/tools/route-model-calls/read-data/\(fileName)"))
             urls.append(resourceURL.appendingPathComponent(fileName))
         }
-        if let reg = env["FREEFALL_TOOL_REGISTRY"], !reg.trimmingCharacters(in: .whitespaces).isEmpty {
+        if let reg = env["XDIVE_TOOL_REGISTRY"] ?? XdiveDataMove.legacyEnv("TOOL_REGISTRY", in: env), !reg.trimmingCharacters(in: .whitespaces).isEmpty {
             urls.append(URL(fileURLWithPath: reg)
                 .appendingPathComponent("tools/route-model-calls/read-data/\(fileName)"))
         }
@@ -634,7 +634,7 @@ public enum BYOProviderCatalog {
             urls.append(resourceURL.appendingPathComponent("brain/tools/route-model-calls/read-data/\(fileName)"))
             urls.append(resourceURL.appendingPathComponent(fileName))
         }
-        if let reg = env["FREEFALL_TOOL_REGISTRY"], !reg.trimmingCharacters(in: .whitespaces).isEmpty {
+        if let reg = env["XDIVE_TOOL_REGISTRY"] ?? XdiveDataMove.legacyEnv("TOOL_REGISTRY", in: env), !reg.trimmingCharacters(in: .whitespaces).isEmpty {
             urls.append(URL(fileURLWithPath: reg)
                 .appendingPathComponent("tools/route-model-calls/read-data/\(fileName)"))
         }

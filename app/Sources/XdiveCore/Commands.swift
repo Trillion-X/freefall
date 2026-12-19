@@ -1,6 +1,6 @@
 import Foundation
 
-/// Line-command grammar, mirror of `freefall/commands.py`.
+/// Line-command grammar, mirror of `xdive/commands.py`.
 ///
 ///     move X Y            click X Y [left|right|middle] [xN]     double X Y
 ///     drag X1 Y1 X2 Y2    scroll X Y DX DY                        type "text"
@@ -12,12 +12,8 @@ import Foundation
 ///                                                         ax.elements table)
 ///     open "Safari" | open "Downloads"   (open an app or a folder, see OpenTarget)
 ///     point X Y ["label"] | point #N ["label"]           (show, never act)
-///     circle X Y R    arrow X1 Y1 X2 Y2    highlight X Y W H    clear
-///     box, ellipse, line, stroke, step, label, card, text, pen, marker,
-///     erase, answer                                       (drawings and the
-///                                                          answer card, see
-///                                                          Draw.swift; `ink `
-///                                                          prefix accepted)
+///     mark / screen / ink / clear / erase ...            (open Screen-Layer ops,
+///                                                         see ScreenLayerProtocol.swift)
 ///
 /// Lenient like the Python parser: bullets, numbering, backticks, commas,
 /// `click(10, 20)` and smart quotes are accepted; prose returns nil.
@@ -57,36 +53,36 @@ public enum Command: Equatable, Sendable {
     /// Guide: fly the pointer overlay to a place and show a label. Never acts.
     case pointAt(x: Int, y: Int, label: String)
     case pointElement(n: Int, label: String)
-    /// A drawing, ink or the answer card on the overlay (Draw.swift). Never acts.
-    case draw(DrawSpec)
+    /// An open mark or screen-layer operation on the canonical Screen Layer. Never acts.
+    case screenLayer(ScreenLayerOp)
     case clearInk
 
     /// The element id for element commands.
     public var element: Int? {
         switch self {
         case .pressElement(let n), .typeElement(let n, _), .focusElement(let n), .pointElement(let n, _): return n
-        case .draw(let d): return d.element
+        case .screenLayer(let op): return op.element
         default: return nil
         }
     }
 
     /// What Guide mode lets through: speech, notes, waits, a look, points and
-    /// ink. Everything else would post input or change the app and is refused
+    /// screen-layer ops. Everything else would post input or change the app and is refused
     /// there. A case added later is refused until it is listed here.
     public var isGuideSafe: Bool {
         switch self {
         case .say, .done, .note, .taskAdd, .taskActivate, .taskDone, .wait, .inspect,
-             .pointAt, .pointElement, .draw, .clearInk:
+             .pointAt, .pointElement, .screenLayer, .clearInk:
             return true
         default:
             return false
         }
     }
 
-    /// Point and ink lines: drawn on the overlay, nothing else.
+    /// Point and screen-layer lines: rendered on the overlay, nothing else.
     public var isShow: Bool {
         switch self {
-        case .pointAt, .pointElement, .draw, .clearInk: return true
+        case .pointAt, .pointElement, .screenLayer, .clearInk: return true
         default: return false
         }
     }
@@ -114,7 +110,7 @@ public enum Command: Equatable, Sendable {
         case .open: return "open"
         case .copyRegion: return "copy"
         case .pointAt, .pointElement: return "point"
-        case .draw(let d): return d.shape.rawValue
+        case .screenLayer(let op): return op.kind
         case .clearInk: return "clear"
         }
     }
@@ -149,11 +145,11 @@ public struct ParsedLine: Equatable, Sendable {
 public enum CommandParser {
     public static let maxWaitMs = 10_000
     public static let maxTypeChars = 2_000
-    static let inkVerbs: Set<String> = DrawParser.verbs
+    static let screenLayerVerbs: Set<String> = ScreenLayerOpParser.verbs
     static let verbs: Set<String> = Set([
         "move", "click", "double", "drag", "scroll", "type", "press", "hold", "release",
         "wait", "inspect", "say", "done", "task", "note", "focus", "open", "point", "ink", "copy",
-    ]).union(inkVerbs)
+    ]).union(screenLayerVerbs)
     public static let maxElementID = 100_000
     public static let maxOpenChars = 200
     public static let maxLabelChars = 120
@@ -162,7 +158,7 @@ public enum CommandParser {
         "rightclick": "click", "right_click": "click", "mouse_move": "move", "hover": "move",
         "key": "press", "hotkey": "press", "keypress": "press", "sleep": "wait",
         "finish": "done", "write": "type",
-    ].merging(DrawParser.aliases) { a, _ in a }
+    ].merging(ScreenLayerOpParser.aliases) { a, _ in a }
     static let stringVerbs: Set<String> = ["type", "say", "done", "note", "open"]
 
     static func unquote(_ text: String) -> String {
@@ -248,14 +244,17 @@ public enum CommandParser {
 
         if verb == "ink" {
             let sub = rest.range(of: #"^[A-Za-z_]+"#, options: .regularExpression)
-            let subVerb = sub.map { DrawParser.aliases[rest[$0].lowercased()] ?? rest[$0].lowercased() } ?? ""
-            guard let sr = sub, inkVerbs.contains(subVerb),
+            let subVerb = sub.map { ScreenLayerOpParser.aliases[rest[$0].lowercased()] ?? rest[$0].lowercased() } ?? ""
+            guard let sr = sub, !subVerb.isEmpty,
                   rest[sr.upperBound...].first.map({ !$0.isNumber && !$0.isLetter }) ?? true
             else {
-                return verbWord.first?.isUppercase == true ? nil : bad("ink needs a shape: box, circle, arrow, line, pen, clear...")
+                return verbWord.first?.isUppercase == true ? nil : bad("ink needs a screen-layer operation or clear")
             }
             verb = subVerb
             rest = String(rest[sr.upperBound...]).trimmingCharacters(in: .whitespaces)
+            let word = verbRaw == "ink" ? "ink" : verbWord
+            return ScreenLayerOpParser.parse(verb: verb, verbWord: word, rest: rest, width: width, height: height, inBounds: inBounds)
+                .map { ParsedLine(raw: s, index: index, result: $0) }
         }
 
         if verb == "focus" || (["press", "click", "type", "point"].contains(verb) && rest.hasPrefix("#")) {
@@ -277,9 +276,8 @@ public enum CommandParser {
             return ok(.pointAt(x: xy[0], y: xy[1], label: label))
         }
 
-        if inkVerbs.contains(verb) {
-            let word = verbRaw == "ink" ? "ink" : verbWord
-            return DrawParser.parse(verb: verb, verbWord: word, rest: rest, width: width, height: height, inBounds: inBounds)
+        if screenLayerVerbs.contains(verb) {
+            return ScreenLayerOpParser.parse(verb: verb, verbWord: verbWord, rest: rest, width: width, height: height, inBounds: inBounds)
                 .map { ParsedLine(raw: s, index: index, result: $0) }
         }
 

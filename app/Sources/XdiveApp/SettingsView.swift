@@ -1144,7 +1144,7 @@ struct SettingsView: View {
                 SettingsToggleRow(
                     title: "Let the model see xdive",
                     help: SettingsHelpCatalog.modelSeesXdive,
-                    isOn: $state.letModelSeeFreefall
+                    isOn: $state.letModelSeeXdive
                 )
             }
 

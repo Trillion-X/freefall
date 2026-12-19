@@ -540,7 +540,7 @@ import Testing
         }
         #expect(blocker(200, 200) == "Slack")  // Slack's panel is above Mail
         #expect(blocker(300, 300) == "Mail")
-        #expect(blocker(200, 200, pill: [CGRect(x: 190, y: 190, width: 20, height: 20)]) == "Freefall")
+        #expect(blocker(200, 200, pill: [CGRect(x: 190, y: 190, width: 20, height: 20)]) == "xdive")
         #expect(blocker(410, 390) == nil)  // a window with no owner name
         for owner in [nil, ""] as [String?] {
             let msg = Executor.offTarget(app: "FixtureApp", blocker: StackedWindow(x: 0, y: 0, w: 1, h: 1, isTarget: false, owner: owner))
@@ -683,7 +683,7 @@ import Testing
         let m = UserInputTap.observe(.leftMouseDown, event(.leftMouseDown), time: 2)
         #expect(m?.kind == .mouseDown)
         #expect(m?.isOurs == false)
-        let ours = UserInputTap.observe(.leftMouseDown, event(.leftMouseDown, tag: Freefall.eventTag), time: 3)
+        let ours = UserInputTap.observe(.leftMouseDown, event(.leftMouseDown, tag: Xdive.eventTag), time: 3)
         #expect(ours?.isOurs == true)
         #expect(UserInputTap.observe(.tapDisabledByTimeout, event(.leftMouseDown), time: 4) == nil)
     }
@@ -695,7 +695,7 @@ import Testing
         var seen: [InputArbiter.Decision] = []
         tap.onDecision = { d, _ in seen.append(d) }
         // our own click: ignored
-        tap.handle(UserInputTap.observe(.leftMouseDown, event(.leftMouseDown, tag: Freefall.eventTag), time: 1)!)
+        tap.handle(UserInputTap.observe(.leftMouseDown, event(.leftMouseDown, tag: Xdive.eventTag), time: 1)!)
         // user's click while busy: interrupt
         tap.handle(UserInputTap.observe(.leftMouseDown, event(.leftMouseDown), time: 1.1)!)
         busy = false

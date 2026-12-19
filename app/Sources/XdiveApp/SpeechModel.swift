@@ -5,7 +5,7 @@ import SwiftUI
 
 /// The on-device speech models: asks the brain's `speech-model` command to
 /// check, download or remove them, one at a time, and follows its output.
-/// The states live in `SpeechInstall` (FreefallCore), which is tested.
+/// The states live in `SpeechInstall` (XdiveCore), which is tested.
 /// Used by Settings > Voice and by the Voice step of onboarding.
 final class SpeechModels: ObservableObject {
     @Published private(set) var flow = SpeechInstall()

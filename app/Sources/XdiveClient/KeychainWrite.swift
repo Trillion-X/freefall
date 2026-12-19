@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import XdiveCore
 
 public enum KeychainWrite {
     public static func save(update: () -> OSStatus, insert: () -> OSStatus) -> Bool {
@@ -12,9 +13,11 @@ public enum KeychainWrite {
 /// API keys live in the login Keychain as generic passwords (service
 /// `ai.xdive.app`, account = the env var name). They are never read back
 /// into the UI, only "Saved in Keychain", and never written to files.
-/// `FREEFALL_KEYCHAIN_SERVICE` points tests at a throwaway service.
+/// `XDIVE_KEYCHAIN_SERVICE` points tests at a throwaway service.
 public enum KeychainStore {
-    public static var service = ProcessInfo.processInfo.environment["FREEFALL_KEYCHAIN_SERVICE"] ?? "ai.xdive.app"
+    public static var service = ProcessInfo.processInfo.environment["XDIVE_KEYCHAIN_SERVICE"]
+        ?? XdiveDataMove.legacyEnv("KEYCHAIN_SERVICE")
+        ?? "ai.xdive.app"
 
     @discardableResult
     public static func save(_ value: String, account: String) -> Bool {

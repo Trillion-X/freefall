@@ -118,7 +118,7 @@ import XdiveCore
 
     @Test func ourTagIsRecognised() throws {
         let tagged = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: true))
-        tagged.setIntegerValueField(.eventSourceUserData, value: Freefall.eventTag)
+        tagged.setIntegerValueField(.eventSourceUserData, value: Xdive.eventTag)
         let plain = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: true))
         #expect(InjectedInput.isOurs(tagged))
         #expect(!InjectedInput.isOurs(plain))
@@ -131,7 +131,7 @@ import XdiveCore
                                          mouseCursorPosition: CGPoint(x: 10, y: 10), mouseButton: .left))
         for (type, event) in [(NSEvent.EventType.keyDown, key), (.leftMouseDown, click)] {
             #expect(!OverlayPanel.dropsInjected(type, event), "a user's \(type) goes through")
-            event.setIntegerValueField(.eventSourceUserData, value: Freefall.eventTag)
+            event.setIntegerValueField(.eventSourceUserData, value: Xdive.eventTag)
             #expect(OverlayPanel.dropsInjected(type, event), "xdive's own \(type) is dropped")
         }
         for type in [NSEvent.EventType.keyUp, .leftMouseUp, .rightMouseDown, .otherMouseUp, .flagsChanged] {

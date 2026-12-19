@@ -112,7 +112,7 @@ import Testing
         let i = installer()
         let staged = try i.stage(dmg: try dmg(version: "0.3.0", sig: "valid adhoc"), runningApp: running,
                                  expectedVersion: "0.3.0", manifestTeamID: nil)
-        #expect(staged.app.lastPathComponent == ".Freefall-update.app")
+        #expect(staged.app.lastPathComponent == ".xdive-update.app")
         #expect(staged.app.deletingLastPathComponent().path == apps.path)
         #expect(staged.note == UpdateInstall.adhocNote)
         #expect(version(running) == "0.2.0")  // staging changes nothing yet

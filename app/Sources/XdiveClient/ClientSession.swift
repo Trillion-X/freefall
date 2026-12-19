@@ -241,11 +241,10 @@ public final class ClientSession {
     /// The brain speaks `say` lines itself (session.created `speaks`): `speaker` stays silent for them.
     public private(set) var brainSpeaks = false
 
-    /// For a drawing at a point: the window under it (the drawing follows it)
-    /// and the password fields of the app to check (frames only). Tests
-    /// replace it so they never read the real screen.
+    /// For a mark at a point: the window under it and the password fields of
+    /// the app to check (frames only). Tests replace it so they never read the real screen.
     public var drawLookup: (_ at: CGPoint, _ pid: pid_t?, _ window: Bool) -> (window: (id: UInt32, origin: CGPoint, pid: pid_t)?, fields: [CGRect]) = { p, pid, window in
-        let win = window ? DrawOverlayController.window(at: p) : nil
+        let win = window ? ScreenLayerHostController.window(at: p) : nil
         let owner = pid ?? win?.pid
         return (win, owner.map { SecureFields.rects(pid: $0) } ?? [])
     }
@@ -298,12 +297,15 @@ public final class ClientSession {
     /// Silence now (talk shortcut, Esc). Queued lines are dropped too.
     public func stopSpeaking() { speaker?.stop() }
 
-    /// One Esc: stop talking and wipe the drawings (the brain hears it).
+    /// One Esc: stop talking, exit interactive screen-layer mode if active, and wipe marks.
     /// Esc twice still stops everything.
     func escapePressed() {
         stopSpeaking()
         overlay?.model.clearInk()
-        overlay?.drawing.store.clear(byUser: true)
+        if overlay?.screenLayer.isInteractive == true {
+            overlay?.screenLayer.setInteractive(false)
+        }
+        overlay?.screenLayer.clear(byUser: true)
     }
 
     /// What this client tells the brain it can do.
@@ -358,7 +360,7 @@ public final class ClientSession {
         overlay?.model.onConfirm = { [weak self] id, ok in
             self?.send(EventType.confirmReply, ConfirmReply(confirmID: id, approved: ok))
         }
-        overlay?.drawing.store.onEvent = { [weak self] e in
+        overlay?.screenLayer.onEvent = { [weak self] e in
             guard let self, !self.stopped else { return }
             self.send(EventType.drawEvent, e)
         }
@@ -497,7 +499,7 @@ public final class ClientSession {
         let message: String
         if !permitted {
             message = "Check Screen Recording permission"
-        } else if cause.domain == "Freefall", cause.code == 2 {
+        } else if cause.domain == "xdive", cause.code == 2 {
             message = source.options.targetApp == nil ? "Choose an app to share" : "Show the shared app's window"
         } else {
             message = "Screen capture failed. Try reconnecting."
@@ -977,6 +979,7 @@ public final class ClientSession {
                 sessionID = c.session
                 brainSpeaks = c.speaks == true
                 seenCmds.reset()  // a new session numbers its commands from 1 again
+                overlay?.screenLayer.loadLiveDaemonIfReachable()
                 events.connected(c)
             }
         case EventType.labelUpdated:
@@ -1000,6 +1003,7 @@ public final class ClientSession {
         case EventType.placedUpdated:
             if let p = try? env.payload(PlacedUpdated.self) {
                 overlay?.model.setPlacedItems(p.items)
+                overlay?.screenLayer.syncPlacedItems(p.items)
                 events.placed(p.items)
             }
         case EventType.commands:
@@ -1154,24 +1158,53 @@ public final class ClientSession {
         CGRect(x: m.display.x, y: m.display.y, width: m.display.widthPt, height: m.display.heightPt)
     }
 
-    /// Point and draw lines: what they show, in global points (pure, testable).
+    /// Point and screen-layer lines: what they show, in global points (pure, testable).
     /// `area`: the element's frame for `#N` lines; `bounds`: its display.
     static func mark(for c: Command, mapping m: Mapping?, area: CGRect? = nil, at center: CGPoint? = nil,
                      bounds: CGRect? = nil) -> GuideMark? {
-        func g(_ x: Int, _ y: Int) -> CGPoint? { m.map { let p = $0.toGlobal(Double(x), Double(y)); return CGPoint(x: p.x, y: p.y) } }
+        func g(_ x: Double, _ y: Double) -> CGPoint? { m.map { let p = $0.toGlobal(x, y); return CGPoint(x: p.x, y: p.y) } }
         switch c {
         case .pointAt(let x, let y, let label):
-            guard let p = g(x, y) else { return nil }
+            guard let p = g(Double(x), Double(y)) else { return nil }
             return GuideMark(kind: "point", point: p, rect: CGRect(origin: p, size: .zero), label: label)
         case .pointElement(_, let label):
             guard let p = center else { return nil }
             return GuideMark(kind: "point", point: p, rect: area ?? CGRect(origin: p, size: .zero), label: label)
-        case .draw(let d):
-            guard let place = DrawGeometry.place(d, mapping: m, element: d.element != nil ? area : nil, bounds: bounds) else {
-                return d.shape == .answer || d.shape == .erase ? GuideMark(kind: d.shape.rawValue, label: d.text ?? d.id) : nil
+        case .screenLayer(let op):
+            if let area, op.element != nil {
+                return GuideMark(kind: op.kind, point: CGPoint(x: area.midX, y: area.midY), rect: area, label: op.text ?? op.id)
             }
-            let point = d.shape == .arrow || d.shape == .line ? place.points.last : place.anchor
-            return GuideMark(kind: d.shape.rawValue, point: point, rect: place.rect, label: d.text)
+            if op.nums.count >= 4, let a = g(op.nums[0], op.nums[1]) {
+                if op.kind == "arrow" || op.kind == "line", let b = g(op.nums[2], op.nums[3]) {
+                    let rect = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
+                    return GuideMark(kind: op.kind, point: b, rect: rect, label: op.text)
+                }
+                if let m {
+                    let sx = m.display.widthPt / Double(max(1, m.shotW))
+                    let sy = m.display.heightPt / Double(max(1, m.shotH))
+                    let rect = CGRect(
+                        x: m.display.x + op.nums[0] * sx,
+                        y: m.display.y + op.nums[1] * sy,
+                        width: op.nums[2] * sx,
+                        height: op.nums[3] * sy
+                    )
+                    return GuideMark(kind: op.kind, point: CGPoint(x: rect.midX, y: rect.midY), rect: rect, label: op.text)
+                }
+            }
+            if op.nums.count >= 2, let a = g(op.nums[0], op.nums[1]) {
+                let r: CGRect
+                if op.nums.count == 3, let m {
+                    let radius = op.nums[2] * m.display.widthPt / Double(max(1, m.shotW))
+                    r = CGRect(x: a.x - radius, y: a.y - radius, width: radius * 2, height: radius * 2)
+                } else {
+                    r = CGRect(origin: a, size: .zero)
+                }
+                return GuideMark(kind: op.kind, point: a, rect: r, label: op.text)
+            }
+            if op.kind == "answer" || op.kind == "erase" || op.kind == "card" || op.text != nil || op.id != nil {
+                return GuideMark(kind: op.kind, label: op.text ?? op.id)
+            }
+            return nil
         case .clearInk:
             return GuideMark(kind: "clear")
         default:
@@ -1180,56 +1213,63 @@ public final class ClientSession {
     }
 
     /// Show a point or `clear`. The overlay flies, the real pointer never moves.
-    /// Draw lines go through `runDraw`, which can refuse them.
+    /// Screen-layer ops go through `runScreenLayer`, which checks password fields and pause state.
     func show(_ c: Command, mapping: Mapping?, outcome out: ExecOutcome) {
         guard let mark = Self.mark(for: c, mapping: mapping, area: out.area, at: out.cursor) else { return }
         events.guide(mark)
         guard let o = overlay else { return }
-        let store = o.drawing.store
-        let now = BuddyModel.now
         switch mark.kind {
         case "clear":
             o.model.clearInk()
-            store.clear(byUser: false)
+            o.screenLayer.clear(byUser: false)
         case "point":
             guard let p = mark.point else { return }
             o.model.point(to: p)
-            var below = p.y + 34  // under the companion, which lands on the point
-            if let r = mark.rect, r.width > 2, r.height > 2 {  // an element: outline it too
-                try? store.add(DrawItem(spec: DrawSpec(shape: .box), place: DrawPlacement(rect: r.insetBy(dx: -4, dy: -4)), start: now))
-                below = max(below, r.maxY + 8)
+            if let r = mark.rect, r.width > 2, r.height > 2 {
+                let padded = r.insetBy(dx: -4, dy: -4)
+                o.screenLayer.pushMarkOperation([
+                    "op": "add",
+                    "kind": "box",
+                    "tool": "box",
+                    "made_by": "agent:xdive",
+                    "layer_path": "layer:default",
+                    "points": [[Double(padded.minX), Double(padded.minY)], [Double(padded.maxX), Double(padded.maxY)]],
+                    "rect": [Double(padded.minX), Double(padded.minY), Double(padded.width), Double(padded.height)],
+                ])
             }
             if let label = mark.label, !label.isEmpty {
-                try? store.add(DrawItem(spec: DrawSpec(shape: .label, text: label),
-                                        place: DrawPlacement(rect: CGRect(origin: p, size: .zero), anchor: CGPoint(x: p.x, y: below)),
-                                        start: now))
+                let below = max(p.y + 34, (mark.rect?.maxY ?? p.y) + 8)
+                o.screenLayer.pushMarkOperation([
+                    "op": "add",
+                    "kind": "text",
+                    "tool": "text",
+                    "made_by": "agent:xdive",
+                    "layer_path": "layer:default",
+                    "text": label,
+                    "points": [[Double(p.x), Double(below)]],
+                ])
             }
         default:
             break
         }
     }
 
-    /// A draw line: place it, check it (drawing paused, password fields,
-    /// limits), show it, then acknowledge. A refusal is an ordinary error
-    /// (draw_secure_field, draw_limit, draw_paused); the brain only tells the
-    /// model, the run goes on.
-    func runDraw(_ cmd: WireCommand, _ spec: DrawSpec, mapping: Mapping?, element: (node: AXNode, frame: CGRect)?, ticket: UUID) {
+    /// Forward an open screen-layer operation into the canonical ScreenLayerHostController,
+    /// enforcing pause and password-field safety before pushing to the JS bridge.
+    func runScreenLayer(_ cmd: WireCommand, _ op: ScreenLayerOp, mapping: Mapping?, element: (node: AXNode, frame: CGRect)?, ticket: UUID) {
         func done(_ out: ExecOutcome) { if generation == ticket { finish(cmd, out) } }
         guard let o = overlay else {
             done(ExecOutcome(ok: true, via: "overlay", postedAt: clock.now()))
             return
         }
-        let store = o.drawing.store
-        if spec.shape == .erase {
-            if spec.by != nil || spec.layer != nil {
-                store.erase(by: spec.by, layer: spec.layer)
-            } else if let name = spec.id {
-                store.erase(name: name)
-            } else if let place = DrawGeometry.place(spec, mapping: mapping) {
-                store.erase(touching: place.rect)
-            }
-            events.guide(GuideMark(kind: "erase", label: spec.id))
+        if op.kind == "erase" {
+            o.screenLayer.applyScreenLayerOp(op, mapping: mapping, elementFrame: element?.frame)
+            events.guide(GuideMark(kind: "erase", label: op.id))
             done(ExecOutcome(ok: true, via: "overlay", postedAt: clock.now()))
+            return
+        }
+        if o.screenLayer.isPaused {
+            done(ExecOutcome(ok: false, error: "draw_paused: the user turned drawing off", via: "none"))
             return
         }
         let pointer = Displays.pointer
@@ -1237,67 +1277,25 @@ public final class ClientSession {
         let effectiveMapping: Mapping? = mapping ?? displays.first.map { d in
             Mapping(shotW: max(1, Int(d.widthPt.rounded())), shotH: max(1, Int(d.heightPt.rounded())), display: d)
         }
-        var guess = pointer
-        if let e = element {
-            guess = CGPoint(x: e.frame.midX, y: e.frame.midY)
-        } else if let m = effectiveMapping, spec.nums.count >= 2 {
-            let g = m.toGlobal(Double(spec.nums[0]), Double(spec.nums[1]))
-            guess = CGPoint(x: g.x, y: g.y)
-        }
-        let bounds = OverlayGeometry.display(for: guess, in: displays).map(OverlayGeometry.frame(of:))
-        let placed = DrawGeometry.place(spec, mapping: effectiveMapping, element: element?.frame, bounds: bounds)
-            ?? (spec.shape == .answer ? DrawPlacement(rect: CGRect(origin: pointer, size: .zero), anchor: pointer) : nil)
-        guard let place = placed else {
-            done(ExecOutcome(ok: false, error: "no_frame_mapping", via: "none"))
-            return
-        }
-        if store.paused {
-            done(ExecOutcome(ok: false, error: "draw_paused: the user turned drawing off", via: "none"))
-            return
-        }
+        let mark = Self.mark(for: .screenLayer(op), mapping: effectiveMapping, area: element?.frame)
+        let targetRect = mark?.rect ?? CGRect(origin: pointer, size: .zero)
+        let center = CGPoint(x: targetRect.midX, y: targetRect.midY)
+        let free = op.kind == "answer" && op.nums.isEmpty && element == nil
         let target = config.targetApp
-        let free = spec.shape == .answer && spec.nums.isEmpty && element == nil
-        let center = CGPoint(x: place.rect.midX, y: place.rect.midY)
         axWork.async { [weak self] in
-            // The window it sits on (it follows that window), and that app's
-            // password fields: frames only, never values, never sent.
             guard let self else { return }
             let pid = target.flatMap { Apps.find($0)?.processIdentifier } ?? element?.node.pid
             let found = free ? (window: nil, fields: []) : self.drawLookup(center, pid, element == nil)
-            let win = found.window
-            let covers = SecureFields.covers(place, shape: spec.shape, fields: found.fields)
+            let covers = SecureFields.covers(targetRect, fields: found.fields)
             DispatchQueue.main.async {
                 guard self.generation == ticket else { return }
                 if covers {
                     done(ExecOutcome(ok: false, error: "draw_secure_field: never drawn over a password field", via: "none"))
                     return
                 }
-                var start = BuddyModel.now
-                var drawTime = 0.45
-                if spec.shape.isInk || spec.shape == .stroke {
-                    let speed = Double(spec.speed ?? (spec.shape == .marker ? 900 : spec.shape == .stroke ? 1400 : 700))
-                    drawTime = Polyline.duration(place.points, speed: speed)
-                    if spec.shape.isInk { start += o.model.trace(place.points, duration: drawTime) }
-                }
-                let item = DrawItem(spec: spec, place: place, start: start, drawTime: drawTime, window: win?.id,
-                                    onElement: element != nil)
-                do {
-                    try store.add(item, element: element?.node)
-                } catch DrawError.limit(let why) {
-                    done(ExecOutcome(ok: false, error: why, via: "none"))
-                    return
-                } catch DrawError.refused(let why) {
-                    done(ExecOutcome(ok: false, error: why, via: "none"))
-                    return
-                } catch {
-                    done(ExecOutcome(ok: false, error: "draw_limit", via: "none"))
-                    return
-                }
-                if let w = win { o.drawing.anchor(window: w.id, origin: w.origin) }
-                self.events.guide(GuideMark(kind: spec.shape.rawValue,
-                                            point: spec.shape == .arrow || spec.shape == .line ? place.points.last : place.anchor,
-                                            rect: place.rect, label: spec.text))
-                done(ExecOutcome(ok: true, via: "overlay", postedAt: self.clock.now(), cursor: place.anchor))
+                o.screenLayer.applyScreenLayerOp(op, mapping: effectiveMapping, elementFrame: element?.frame)
+                self.events.guide(mark ?? GuideMark(kind: op.kind, point: center, rect: targetRect, label: op.text))
+                done(ExecOutcome(ok: true, via: "overlay", postedAt: self.clock.now(), cursor: mark?.point ?? center))
             }
         }
     }
@@ -1362,8 +1360,8 @@ public final class ClientSession {
             // Point and ink: the executor checks the mode (and posts nothing),
             // then the overlay shows it; the ack does not wait for the flight.
             let out = backend.execute(command, mapping: mapping)
-            if out.ok, case .draw(let d) = command {
-                runDraw(cmd, d, mapping: mapping, element: nil, ticket: ticket)
+            if out.ok, case .screenLayer(let op) = command {
+                runScreenLayer(cmd, op, mapping: mapping, element: nil, ticket: ticket)
                 return
             }
             if out.ok { show(command, mapping: mapping, outcome: out) }
@@ -1407,8 +1405,8 @@ public final class ClientSession {
                                              axOnly: cmd.ax_only == true)
             DispatchQueue.main.async {
                 guard self.generation == ticket else { return }
-                if out.ok, case .draw(let d) = command, let area = out.area {
-                    self.runDraw(cmd, d, mapping: mapping, element: (entry.ref, area), ticket: ticket)
+                if out.ok, case .screenLayer(let op) = command, let area = out.area {
+                    self.runScreenLayer(cmd, op, mapping: mapping, element: (entry.ref, area), ticket: ticket)
                     return
                 }
                 if out.ok, command.isShow { self.show(command, mapping: mapping, outcome: out) }

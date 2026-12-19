@@ -400,7 +400,7 @@ public final class BuddyModel: ObservableObject {
     public enum ConfirmSource: String, Sendable {
         case click, key
         case accessibility = "accessibility action"
-        case program  // Freefall itself: a time-out, a state change, a demo
+        case program  // xdive itself: a time-out, a state change, a demo
     }
 
     /// No approval counts in the first `approveSettle` seconds of a pill: an
@@ -409,7 +409,7 @@ public final class BuddyModel: ObservableObject {
     public static let approveSettle = 0.5
     var clock: () -> Double = { BuddyModel.now }
     /// Why the input being handled now cannot be the user's (it was posted
-    /// by Freefall, or the executor is acting), or nil.
+    /// by xdive, or the executor is acting), or nil.
     var injectedReason: () -> String? = { BuddyModel.liveInjectedReason() }
     /// Local log lines (approvals and ignored approvals, with their source).
     public var onLog: ((String) -> Void)?
@@ -434,7 +434,7 @@ public final class BuddyModel: ObservableObject {
     }
 
     /// A "no" always counts. A "yes" counts only from the user: never in the
-    /// first `approveSettle` seconds, never from input Freefall posted.
+    /// first `approveSettle` seconds, never from input xdive posted.
     public func answerConfirm(_ approved: Bool, source: ConfirmSource = .program) {
         guard let c = confirm else { return }
         if approved {

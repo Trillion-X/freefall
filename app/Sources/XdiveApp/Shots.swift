@@ -3,7 +3,7 @@ import XdiveClient
 import XdiveCore
 import SwiftUI
 
-/// `FreefallApp --shot NAME`: render one window with sample data so the
+/// `XdiveApp --shot NAME`: render one window with sample data so the
 /// design can be checked against the mock. No brain, no microphone, no prompts.
 enum Shots {
     static var keep: [AnyObject] = []

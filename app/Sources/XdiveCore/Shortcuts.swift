@@ -449,7 +449,7 @@ public enum ShortcutRules {
         return t
     }()
 
-    /// Nil when `s` is fine. `other` is the other Freefall shortcut (talk vs stop).
+    /// Nil when `s` is fine. `other` is the other xdive shortcut (talk vs stop).
     public static func conflict(_ s: Shortcut, other: Shortcut? = nil) -> Conflict? {
         if s.keyCode == Shortcut.escapeKeyCode {
             return Conflict(message: "Esc is kept for stopping: Esc twice always stops everything.", blocking: true)
@@ -475,7 +475,7 @@ public enum ShortcutRules {
         !(conflict(s, other: other)?.blocking ?? false)
     }
 
-    /// The same rules against every other Freefall shortcut (talk, stop, open).
+    /// The same rules against every other xdive shortcut (talk, stop, open).
     public static func conflict(_ s: Shortcut, others: [Shortcut]) -> Conflict? {
         if s.keyCode != Shortcut.escapeKeyCode, others.contains(s) {
             return Conflict(message: "\(s.display) is already a xdive shortcut. Each one needs its own keys.", blocking: true)

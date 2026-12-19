@@ -1,6 +1,8 @@
 import Foundation
 
-/// One-time, idempotent migration from legacy Freefall data/support/log folders to xdive (V58).
+/// One-time, idempotent migration and read-only fallback helpers for legacy Freefall data/support/log folders
+/// and environment variables during upgrade to xdive (V58).
+/// This is the ONLY file in `app/Sources/` that references legacy Freefall paths or environment names.
 public enum XdiveDataMove {
     @discardableResult
     public static func migrateFolder(from old: URL, to new: URL, fm: FileManager = .default) -> Bool {
@@ -36,5 +38,33 @@ public enum XdiveDataMove {
                 fm: fm
             ),
         ]
+    }
+
+    // MARK: - Read-only legacy upgrade fallbacks
+
+    public static func legacyHistoryURL(appSupport: URL) -> URL {
+        appSupport.appendingPathComponent("Freefall/history.json")
+    }
+
+    public static func legacyBrainInstallURL(appSupport: URL) -> URL {
+        appSupport.appendingPathComponent("Freefall/brain.json")
+    }
+
+    public static func legacyConfigURL(home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                                       fileName: String) -> URL {
+        home.appendingPathComponent(".config/freefall/\(fileName)")
+    }
+
+    public static func legacyEnv(_ suffix: String, in env: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        env["FREEFALL_\(suffix)"]
+    }
+
+    /// Mirrors xdive child-brain control env vars under legacy names during the transition window
+    /// so any running brain binary accepts them seamlessly.
+    public static func mirrorLegacyBrainEnv(_ env: inout [String: String], appKeys: String, ownerToken: String?) {
+        env.removeValue(forKey: "FREEFALL_OWNER_TOKEN")
+        if let ownerToken { env["FREEFALL_OWNER_TOKEN"] = ownerToken }
+        env["FREEFALL_APP_KEYS"] = appKeys
+        env["FREEFALL_EXIT_WITH_APP"] = "1"
     }
 }

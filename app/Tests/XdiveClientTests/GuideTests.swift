@@ -82,9 +82,9 @@ final class FakeSink: PCMSink {
     @Test func showingCommandsRunInGuideAndPostNothing() {
         let poster = RecordingPoster()
         let ex = Executor(mode: .guide, poster: poster)
-        let show: [Command] = [.say(text: "hi"), .pointAt(x: 500, y: 250, label: "Here"), .draw(DrawSpec(shape: .circle, nums: [10, 10, 5])),
-                               .draw(DrawSpec(shape: .arrow, nums: [0, 0, 9, 9])), .draw(DrawSpec(shape: .highlight, nums: [1, 1, 9, 9])),
-                               .draw(DrawSpec(shape: .pen, nums: [1, 1, 9, 9])), .draw(DrawSpec(shape: .answer, text: "Hi")),
+        let show: [Command] = [.say(text: "hi"), .pointAt(x: 500, y: 250, label: "Here"), .screenLayer(ScreenLayerOp(kind: "circle", nums: [10, 10, 5])),
+                               .screenLayer(ScreenLayerOp(kind: "arrow", nums: [0, 0, 9, 9])), .screenLayer(ScreenLayerOp(kind: "highlight", nums: [1, 1, 9, 9])),
+                               .screenLayer(ScreenLayerOp(kind: "pen", nums: [1, 1, 9, 9])), .screenLayer(ScreenLayerOp(kind: "answer", text: "Hi")),
                                .clearInk, .note(text: "x"),
                                .wait(ms: 0), .inspect(x: 0, y: 0, w: 10, h: 10)]
         for c in show { #expect(ex.execute(c, mapping: m).ok, "\(c)") }
@@ -125,11 +125,11 @@ final class FakeSink: PCMSink {
             guard let a else { return false }
             return abs(a.minX - b.minX) < 0.01 && abs(a.minY - b.minY) < 0.01 && abs(a.width - b.width) < 0.01 && abs(a.height - b.height) < 0.01
         }
-        let circle = ClientSession.mark(for: .draw(DrawSpec(shape: .circle, nums: [500, 250, 100])), mapping: m)
+        let circle = ClientSession.mark(for: .screenLayer(ScreenLayerOp(kind: "circle", nums: [500, 250, 100])), mapping: m)
         #expect(near(circle?.rect, CGRect(x: 300.3, y: 125.3, width: 100, height: 100)))  // 100 px = 50 pt at 2 px/pt
-        let arrow = ClientSession.mark(for: .draw(DrawSpec(shape: .arrow, nums: [0, 0, 999, 499])), mapping: m)
+        let arrow = ClientSession.mark(for: .screenLayer(ScreenLayerOp(kind: "arrow", nums: [0, 0, 999, 499])), mapping: m)
         #expect(arrow?.point == CGPoint(x: 599.8, y: 299.8))
-        let hl = ClientSession.mark(for: .draw(DrawSpec(shape: .highlight, nums: [0, 0, 1000, 500])), mapping: m)
+        let hl = ClientSession.mark(for: .screenLayer(ScreenLayerOp(kind: "highlight", nums: [0, 0, 1000, 500])), mapping: m)
         #expect(hl?.rect.map { abs($0.width - 500) < 0.2 && abs($0.height - 250) < 0.2 && abs($0.minX - 100) < 0.2 } == true)
         // `point #N` lands on the element's frame, read again on the client.
         let area = CGRect(x: 200, y: 100, width: 80, height: 20)
@@ -171,7 +171,7 @@ final class FakeSink: PCMSink {
         var escapes = 0
         tap.onEscape = { escapes += 1 }
         tap.handle(ObservedInput(kind: .keyDown, keyCode: 53, userData: 0, time: 1))
-        tap.handle(ObservedInput(kind: .keyDown, keyCode: 53, userData: Freefall.eventTag, time: 3))
+        tap.handle(ObservedInput(kind: .keyDown, keyCode: 53, userData: Xdive.eventTag, time: 3))
         tap.handle(ObservedInput(kind: .keyDown, keyCode: 0, userData: 0, time: 5))
         #expect(escapes == 1)
     }

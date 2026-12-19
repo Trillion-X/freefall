@@ -1,12 +1,12 @@
 import Foundation
 
-/// What stops a typed or spoken request before Freefall can act on it,
+/// What stops a typed or spoken request before xdive can act on it,
 /// checked when the request is made, so a missing permission is named in the
 /// answer card instead of the request going nowhere.
 ///
 /// The usual case is an install done by someone else (or by an AI agent in a
 /// terminal): the permissions end up on the terminal, not on xdive.app,
-/// and Freefall "does not take input". Each problem says it is Freefall that
+/// and xdive "does not take input". Each problem says it is xdive that
 /// needs the switch, where the switch is, and what to do after.
 public enum InputReadiness {
     public enum Input: Sendable { case typed, spoken }
@@ -72,7 +72,7 @@ public enum InputReadiness {
     }
 
     /// Settings note for a switch that is on in System Settings but does not
-    /// hold for this copy of Freefall: macOS keeps the grant of an older build
+    /// hold for this copy of xdive: macOS keeps the grant of an older build
     /// (an update or a rebuild changes the signature). Nil when nothing is off.
     public static func staleGrantNote(_ p: Permissions, controlName: String = ControlPermission.name()) -> String? {
         var off: [String] = []

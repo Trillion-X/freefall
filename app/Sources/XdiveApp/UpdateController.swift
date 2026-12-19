@@ -2,9 +2,9 @@ import AppKit
 import XdiveClient
 import XdiveCore
 
-/// "Check for Updates..." and the opt-in daily check (design: src/freefall/update.py).
+/// "Check for Updates..." and the opt-in daily check (design: src/xdive/update.py).
 ///
-/// Flow: check (one GET, in the brain), then "Freefall X is available (you
+/// Flow: check (one GET, in the brain), then "xdive X is available (you
 /// have Y). Download?", download with progress in the menu (the brain checks
 /// the signed manifest and SHA-256), stage and check the code signature, then
 /// "Ready. Restart and install?". Two confirmations; never during a task.
@@ -29,14 +29,15 @@ final class UpdateController: NSObject {
     private var timer: Timer?
     private let work = DispatchQueue(label: "ai.xdive.update")
 
-    /// The app's own folder; a dev or test run sets FREEFALL_UPDATE_PROFILE
+    /// The app's own folder; a dev or test run sets XDIVE_UPDATE_PROFILE
     /// so it never touches the real one.
     static var profile: URL {
-        if let p = ProcessInfo.processInfo.environment["FREEFALL_UPDATE_PROFILE"], p.hasPrefix("/") {
+        let env = ProcessInfo.processInfo.environment
+        if let p = env["XDIVE_UPDATE_PROFILE"] ?? XdiveDataMove.legacyEnv("UPDATE_PROFILE", in: env), p.hasPrefix("/") {
             return URL(fileURLWithPath: p)
         }
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Freefall")
+            .appendingPathComponent("xdive")
     }
 
     init(state: AppState, appURL: URL = Bundle.main.bundleURL,

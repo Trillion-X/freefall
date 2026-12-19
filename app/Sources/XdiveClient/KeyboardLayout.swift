@@ -20,7 +20,7 @@ public struct KeyStroke: Equatable, Sendable {
 /// positions or numeric keypad codes.
 ///
 /// Carbon's TIS APIs assert that they run on the main thread, while `Executor`
-/// runs on a background queue (`freefall.exec`). We therefore populate and
+/// runs on a background queue (`xdive.exec`). We therefore populate and
 /// refresh the lookup table exclusively on the main thread (on warm-up and
 /// whenever `kTISNotifySelectedKeyboardInputSourceChanged` fires) and read the
 /// cached table lock-safely from any thread.
