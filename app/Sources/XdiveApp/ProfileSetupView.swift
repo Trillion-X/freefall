@@ -80,6 +80,9 @@ struct PersonProfileSummary: Identifiable, Equatable, Sendable {
     var silentSpeech: ProfileSetupStatus
     var customGestures: ProfileSetupStatus
     var gestures: [ProfileGestureItem]
+    var voiceBands: [Double] = []
+    var faceVector: [Double] = []
+    var silentSpeechCues: [String] = []
 
     var initials: String {
         let parts = name
@@ -87,6 +90,14 @@ struct PersonProfileSummary: Identifiable, Equatable, Sendable {
             .prefix(2)
             .compactMap { $0.first.map { String($0).uppercased() } }
         return parts.isEmpty ? "P" : parts.joined()
+    }
+
+    var readyPillarCount: Int {
+        ProfileSetupKind.allCases.filter { status(for: $0).completed }.count
+    }
+
+    var activeStatusLine: String {
+        "Active profile · \(readyPillarCount) of \(ProfileSetupKind.allCases.count) ready"
     }
 
     func status(for kind: ProfileSetupKind) -> ProfileSetupStatus {
@@ -382,7 +393,10 @@ final class ProfileSetupController: ObservableObject {
             faceRecognition: .ready,
             silentSpeech: .empty,
             customGestures: ProfileSetupStatus(completed: true, summary: "Ready", count: 5),
-            gestures: PersonProfileSummary.defaultGestures()
+            gestures: PersonProfileSummary.defaultGestures(),
+            voiceBands: [0.42, 0.72, 0.88, 0.76, 0.61, 0.54, 0.68, 0.44, 0.37, 0.29, 0.24, 0.19],
+            faceVector: [0.78, 0.52, 0.86, 0.64, 0.91, 0.58, 0.74, 0.62, 0.83, 0.55, 0.79, 0.67],
+            silentSpeechCues: []
         )
         let guest = PersonProfileSummary(
             id: "human:studio-guest",
@@ -778,6 +792,45 @@ final class ProfileSetupController: ObservableObject {
             )
         }
 
+        let signatureDict = dict["signature"] as? [String: Any] ?? [:]
+        let profileDict = dict["profile"] as? [String: Any] ?? [:]
+        let calibrations = profileDict["completed_calibrations"] as? [String: Any] ?? [:]
+
+        func parseDoubleList(_ raw: Any?) -> [Double] {
+            guard let array = raw as? [Any] else { return [] }
+            return array.compactMap { item in
+                if let d = item as? Double { return d }
+                if let i = item as? Int { return Double(i) }
+                if let n = item as? NSNumber { return n.doubleValue }
+                return nil
+            }
+        }
+
+        let voiceBands: [Double] = {
+            let direct = parseDoubleList(signatureDict["voice_bands"])
+            if !direct.isEmpty { return direct.map(LivingSignalMath.clamp01) }
+            if let voiceCal = calibrations["voice_signature"] as? [String: Any] {
+                let harmonic = parseDoubleList(voiceCal["harmonic_bands"])
+                if !harmonic.isEmpty && harmonic.contains(where: { abs($0) > 1e-6 }) {
+                    return harmonic.map { LivingSignalMath.clamp01(($0 + 6.0) / 12.0) }
+                }
+            }
+            return []
+        }()
+
+        let faceVector = parseDoubleList(signatureDict["face_vector"]).map(LivingSignalMath.clamp01)
+
+        let silentSpeechCues: [String] = {
+            if let direct = signatureDict["silent_speech_cues"] as? [String], !direct.isEmpty {
+                return direct
+            }
+            if let silentCal = calibrations["silent_speech"] as? [String: Any],
+               let words = silentCal["trained_words"] as? [String] {
+                return words
+            }
+            return []
+        }()
+
         return PersonProfileSummary(
             id: id,
             name: name,
@@ -789,7 +842,10 @@ final class ProfileSetupController: ObservableObject {
             faceRecognition: parseSetup("face_recognition", fallbackCount: faceSamples),
             silentSpeech: parseSetup("silent_speech"),
             customGestures: parseSetup("custom_gestures", fallbackCount: gestures.filter(\.enabled).count),
-            gestures: gestures.isEmpty ? PersonProfileSummary.defaultGestures() : gestures
+            gestures: gestures.isEmpty ? PersonProfileSummary.defaultGestures() : gestures,
+            voiceBands: voiceBands,
+            faceVector: faceVector,
+            silentSpeechCues: silentSpeechCues
         )
     }
 }
@@ -918,12 +974,286 @@ struct NuraphoneVoiceSignatureView: View {
     }
 }
 
+// MARK: - Composite 4-Pillar Personal Signature Geometry & Orb
+
+/// Deterministic, non-random fluid signature parameters derived from all 4 personalization pillars
+/// of one person's profile — expressed strictly through velvety aurora light & ONE silky Nuraphone
+/// radial contour wave (zero radar ticks, zero red dots, zero dashed ellipses, zero spiderweb lines):
+/// 1. Voice signature → 12 harmonic bands & 64-point Nuraphone radial contour wave
+/// 2. Face signature → aurora chromatic spectrum balance & harmonic radiance
+/// 3. Silent speech (head motion) → subtle harmonic phase angle & fluid drift
+/// 4. Custom gestures → aurora luminous depth & silk contour sheen
+struct PersonalSignatureGeometry: Equatable, Sendable {
+    enum SpectrumTone: Equatable, Sendable {
+        case prismWarm
+        case prismCoral
+        case prismViolet
+        case prismCobalt
+        case sky
+        case landed
+
+        var color: Color {
+            switch self {
+            case .prismWarm: return P.prismWarm
+            case .prismCoral: return P.prismCoral
+            case .prismViolet: return P.prismViolet
+            case .prismCobalt: return P.prismCobalt
+            case .sky: return P.sky
+            case .landed: return P.landed
+            }
+        }
+    }
+
+    let voiceReady: Bool
+    let faceReady: Bool
+    let silentSpeechReady: Bool
+    let customGesturesReady: Bool
+    let voiceBands: [Double]
+    let voiceContour: [Double]
+    let spectrumTones: [SpectrumTone]
+    let harmonicPhase: Double
+    let auraLevel: Double
+    let glowStrength: Double
+
+    var readyCount: Int {
+        [voiceReady, faceReady, silentSpeechReady, customGesturesReady].filter { $0 }.count
+    }
+
+    /// Deterministic FNV-1a 64-bit hash so every person's baseline signature is stable across renders
+    /// and never uses randomness.
+    private static func stableHash(_ text: String) -> UInt64 {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1_099_511_628_211
+        }
+        return hash
+    }
+
+    private static func stableUnit(_ seed: String, index: Int) -> Double {
+        let h = stableHash("\(seed)#\(index)")
+        return Double(h % 10_000) / 10_000.0
+    }
+
+    static func compute(
+        for profile: PersonProfileSummary?,
+        fallbackBands: [Double] = []
+    ) -> PersonalSignatureGeometry {
+        let seedKey = profile?.id ?? "human:primary-profile"
+        let voiceReady = profile?.voiceSignature.completed ?? false
+        let faceReady = profile?.faceRecognition.completed ?? false
+        let silentReady = profile?.silentSpeech.completed ?? false
+        let gestures = profile?.gestures ?? []
+        let enabledGesturesCount = gestures.filter(\.enabled).count
+        let gesturesReady = (profile?.customGestures.completed ?? false) || enabledGesturesCount > 0
+
+        // Pillar 1: Voice signature → 12 harmonic bands + smooth Nuraphone radial contour wave
+        let resolvedVoiceBands: [Double] = {
+            if let explicit = profile?.voiceBands, !explicit.isEmpty {
+                return (0..<12).map { i in
+                    LivingSignalMath.clamp01(explicit[i % explicit.count])
+                }
+            }
+            if voiceReady && !fallbackBands.isEmpty && fallbackBands.contains(where: { $0 > 0.16 }) {
+                return (0..<12).map { i in
+                    LivingSignalMath.clamp01(fallbackBands[i % fallbackBands.count])
+                }
+            }
+            if voiceReady {
+                let samplesBoost = min(0.18, Double(profile?.voiceSamplesCount ?? 1) * 0.03)
+                return (0..<12).map { i in
+                    let base = 0.28 + 0.56 * stableUnit("voice:\(seedKey)", index: i)
+                    let rolloff = 1.0 - Double(i) * 0.035
+                    return LivingSignalMath.clamp01(base * rolloff + samplesBoost * 0.5)
+                }
+            }
+            return (0..<12).map { i in
+                0.18 + 0.12 * stableUnit("voice-idle:\(seedKey)", index: i)
+            }
+        }()
+
+        // Smooth Nuraphone radial wave contour via canonical LivingSignalMath.normalizeVoiceSignature
+        let voiceContour = LivingSignalMath.normalizeVoiceSignature(
+            bands: resolvedVoiceBands,
+            sampleCount: 64,
+            lockProgress: voiceReady ? 0.34 : 0.12
+        )
+
+        // Pillar 2: Face signature → velvety aurora chromatic spectrum selection & balance
+        let faceEnergy: Double = {
+            if let explicit = profile?.faceVector, !explicit.isEmpty {
+                return explicit.reduce(0.0, +) / Double(explicit.count)
+            }
+            return faceReady ? (0.45 + 0.45 * stableUnit("face:\(seedKey)", index: 0)) : 0.0
+        }()
+        let spectrumTones: [SpectrumTone] = {
+            var tones: [SpectrumTone] = [.prismWarm, .prismCoral, .prismViolet, .prismCobalt]
+            if faceReady {
+                tones = faceEnergy >= 0.65
+                    ? [.prismCoral, .prismViolet, .sky, .prismCobalt]
+                    : [.prismWarm, .prismViolet, .prismCobalt, .sky]
+            }
+            if silentReady {
+                tones.append(.landed)
+            }
+            return tones
+        }()
+
+        // Pillar 3: Silent speech (head motion) → smooth harmonic phase lean
+        let cuesKey = (profile?.silentSpeechCues ?? []).sorted().joined(separator: "|")
+        let silentPhaseShift = silentReady
+            ? (-0.85 + 1.70 * stableUnit("silent:\(seedKey):\(cuesKey)", index: 0))
+            : 0.0
+        let facePhaseShift = faceReady ? (faceEnergy * 0.65) : 0.0
+        let harmonicPhase = silentPhaseShift + facePhaseShift
+
+        // Pillar 4: Custom gestures → aurora luminous depth & fluid glow strength
+        let gestureRatio = gestures.isEmpty
+            ? (gesturesReady ? 0.5 : 0.0)
+            : Double(enabledGesturesCount) / Double(max(1, gestures.count))
+        let readyCount = [voiceReady, faceReady, silentReady, gesturesReady].filter { $0 }.count
+        let auraLevel = LivingSignalMath.clamp01(
+            0.22 + Double(readyCount) * 0.08 + gestureRatio * 0.14 + faceEnergy * 0.08
+        )
+        let glowStrength = LivingSignalMath.clamp01(
+            0.66 + Double(readyCount) * 0.05 + gestureRatio * 0.10 + (silentReady ? 0.04 : 0.0)
+        )
+
+        return PersonalSignatureGeometry(
+            voiceReady: voiceReady,
+            faceReady: faceReady,
+            silentSpeechReady: silentReady,
+            customGesturesReady: gesturesReady,
+            voiceBands: resolvedVoiceBands,
+            voiceContour: voiceContour,
+            spectrumTones: spectrumTones,
+            harmonicPhase: harmonicPhase,
+            auraLevel: auraLevel,
+            glowStrength: glowStrength
+        )
+    }
+}
+
+/// Pure, velvety 64×64pt Nuraphone aurora Personal Signature Orb built on canonical
+/// `LivingOrbView` + `LivingSignalMath.normalizeVoiceSignature`.
+/// Voice harmonics shape the smooth radial wave contour, while Face, Silent speech, and Custom
+/// gestures subtly tune the aurora spectrum, harmonic phase, and luminous glow — with ZERO
+/// radar clutter (no dots, no dashed rings, no clock ticks, no spiderweb lines).
+struct PersonalSignatureOrb: View {
+    let profile: PersonProfileSummary?
+    var fallbackBands: [Double] = []
+    var size: CGFloat = 64
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.profileShotStatic) private var isStatic
+
+    var body: some View {
+        let geometry = PersonalSignatureGeometry.compute(for: profile, fallbackBands: fallbackBands)
+        let paused = reduceMotion || isStatic
+
+        TimelineView(.animation(paused: paused)) { ctx in
+            let t = paused ? 1.65 : ctx.date.timeIntervalSinceReferenceDate
+            orbLayers(geometry: geometry, time: t)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func orbLayers(geometry: PersonalSignatureGeometry, time: Double) -> some View {
+        let isDark = colorScheme == .dark
+        let palette = geometry.spectrumTones.map(\.color)
+
+        ZStack {
+            // Canonical hollow velvety aurora-mist core
+            LivingOrbView(
+                level: geometry.auraLevel,
+                bands: geometry.voiceBands,
+                time: time,
+                colors: palette,
+                strandCount: LivingSignalTokens.auroraCurrentCount,
+                strength: geometry.glowStrength,
+                reduceMotion: reduceMotion || isStatic
+            )
+            .frame(width: size * 0.94, height: size * 0.94)
+
+            // Whisper-quiet hairline outer guide + ONE silky glowing Nuraphone radial signature contour
+            Canvas { ctx, canvasSize in
+                let c = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
+                let side = Double(min(canvasSize.width, canvasSize.height))
+                let tau = Double.pi * 2.0
+
+                // Whisper-quiet thin hairline outer guide (zero ticks, zero dots)
+                let guideR = side * 0.44
+                let guideRect = CGRect(
+                    x: c.x - CGFloat(guideR),
+                    y: c.y - CGFloat(guideR),
+                    width: CGFloat(guideR * 2),
+                    height: CGFloat(guideR * 2)
+                )
+                ctx.stroke(
+                    Path(ellipseIn: guideRect),
+                    with: .color(P.hairline.opacity(isDark ? 0.65 : 0.75)),
+                    lineWidth: 0.75
+                )
+
+                // ONE silky conic-gradient Nuraphone radial harmonic wave contour
+                let baseR = side * 0.255
+                let spanR = side * (geometry.voiceReady ? 0.145 : 0.085)
+                let rot = geometry.harmonicPhase + ((reduceMotion || isStatic) ? 0.0 : time * 0.14)
+                var pts: [CGPoint] = []
+                pts.reserveCapacity(geometry.voiceContour.count)
+                for (idx, val) in geometry.voiceContour.enumerated() {
+                    let theta = (Double(idx) / Double(geometry.voiceContour.count)) * tau + rot
+                    let r = baseR + val * spanR
+                    pts.append(CGPoint(x: Double(c.x) + cos(theta) * r, y: Double(c.y) + sin(theta) * r))
+                }
+                guard pts.count >= 3 else { return }
+
+                var contour = Path()
+                let first = pts[0]
+                let last = pts[pts.count - 1]
+                contour.move(to: CGPoint(x: (last.x + first.x) * 0.5, y: (last.y + first.y) * 0.5))
+                for i in 0..<pts.count {
+                    let cur = pts[i]
+                    let nxt = pts[(i + 1) % pts.count]
+                    contour.addQuadCurve(
+                        to: CGPoint(x: (cur.x + nxt.x) * 0.5, y: (cur.y + nxt.y) * 0.5),
+                        control: cur
+                    )
+                }
+                contour.closeSubpath()
+
+                let ringColors = palette.map { $0.opacity(isDark ? 0.94 : 0.86) } + [palette[0].opacity(isDark ? 0.94 : 0.86)]
+                let grad = Gradient(colors: ringColors)
+
+                var glowCtx = ctx
+                glowCtx.opacity = isDark ? (0.36 + 0.12 * geometry.glowStrength) : (0.24 + 0.10 * geometry.glowStrength)
+                glowCtx.stroke(
+                    contour,
+                    with: .conicGradient(grad, center: c, angle: .radians(rot)),
+                    style: StrokeStyle(lineWidth: 4.0, lineCap: .round, lineJoin: .round)
+                )
+
+                ctx.stroke(
+                    contour,
+                    with: .conicGradient(grad, center: c, angle: .radians(rot)),
+                    style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)
+                )
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 // MARK: - Settings > Profiles View
 
 struct ProfileSetupView: View {
     @ObservedObject var state: AppState
     @StateObject private var controller: ProfileSetupController
-    @State private var hoveredRow: ProfileSetupKind?
+    @State private var showingSwitchPopover = false
+    @State private var hoveredSwitchProfileID: String?
     @State private var showingNewProfileField = false
     @State private var newProfileName = ""
     @State private var showingRenameField = false
@@ -981,7 +1311,7 @@ struct ProfileSetupView: View {
             }
             activeProfileCard
             returnableSetupsSection
-            onlyMyVoiceCard
+            liveListeningSection
             if let error = controller.errorMessage {
                 Text(error)
                     .font(T.callout)
@@ -1008,35 +1338,26 @@ struct ProfileSetupView: View {
 
             Spacer(minLength: Theme.Space.s8)
 
-            if controller.profiles.count > 1 {
-                if isStatic {
-                    switchProfileButtonLabel
-                } else {
-                    Menu {
-                        ForEach(controller.profiles) { profile in
-                            Button {
-                                Task { await controller.selectProfile(profile.id) }
-                            } label: {
-                                HStack {
-                                    Text(profile.name)
-                                    if profile.id == controller.activeProfileID {
-                                        Image(systemName: "checkmark")
-                                    }
-                                }
-                            }
-                        }
-                    } label: {
-                        switchProfileButtonLabel
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .accessibilityLabel("Switch profile")
+            // Native Button + SwiftUI Popover (never SwiftUI `Menu` with custom label, which triggers
+            // macOS NSPopUpButton's yellow-box red-🚫 unsupported-view fallback in Settings/Form).
+            Button {
+                showingSwitchPopover.toggle()
+            } label: {
+                HStack(spacing: 5) {
+                    Text("Switch")
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9.5, weight: .semibold))
                 }
+            }
+            .buttonStyle(SecondaryButton())
+            .accessibilityLabel("Switch profile")
+            .popover(isPresented: $showingSwitchPopover, arrowEdge: .bottom) {
+                profileSwitcherPopover
             }
 
             Button("+ New profile") {
                 newProfileName = ""
+                showingSwitchPopover = false
                 withAnimation(Theme.Motion.snappy) {
                     showingRenameField = false
                     showingNewProfileField.toggle()
@@ -1047,17 +1368,70 @@ struct ProfileSetupView: View {
         }
     }
 
-    private var switchProfileButtonLabel: some View {
-        HStack(spacing: 5) {
-            Text("Switch")
-            Image(systemName: "chevron.down")
-                .font(.system(size: 9.5, weight: .semibold))
+    private var profileSwitcherPopover: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(controller.profiles) { profile in
+                let isActive = profile.id == controller.activeProfileID
+                let isHovered = hoveredSwitchProfileID == profile.id
+                Button {
+                    showingSwitchPopover = false
+                    if !isActive {
+                        Task { await controller.selectProfile(profile.id) }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(profile.name)
+                            .font(.system(size: 13, weight: isActive ? .semibold : .medium))
+                            .foregroundStyle(P.ink)
+                            .lineLimit(1)
+                        Spacer(minLength: 12)
+                        Text("\(profile.readyPillarCount)/4")
+                            .font(T.caption)
+                            .foregroundStyle(P.ink3)
+                        if isActive {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(P.canopy)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                            .fill(isHovered ? P.glassHover : (isActive ? P.glassWell : Color.clear))
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .onHover { over in
+                    hoveredSwitchProfileID = over ? profile.id : (hoveredSwitchProfileID == profile.id ? nil : hoveredSwitchProfileID)
+                }
+            }
+
+            Button {
+                showingSwitchPopover = false
+                newProfileName = ""
+                withAnimation(Theme.Motion.snappy) {
+                    showingRenameField = false
+                    showingNewProfileField = true
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("New profile")
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .foregroundStyle(P.ink2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+            }
+            .buttonStyle(.plain)
         }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(P.ink)
-        .padding(.horizontal, 10)
-        .frame(height: 26)
-        .buttonFace(primary: false, pressed: false)
+        .padding(8)
+        .frame(minWidth: 210)
     }
 
     private var newProfileInlineCard: some View {
@@ -1077,25 +1451,26 @@ struct ProfileSetupView: View {
         .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
     }
 
-    // MARK: 2. Active Profile Card
+    // MARK: 2. Active Profile Card (Living 4-Pillar PersonalSignatureOrb + Name + Edit profile)
 
     private var activeProfileCard: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s12) {
             HStack(spacing: Theme.Space.s12) {
-                Text(activeProfile?.initials ?? "P")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(P.ink)
-                    .frame(width: 36, height: 36)
-                    .background(GlassSurfaceBackground(elevated: true, cornerRadius: 10))
+                PersonalSignatureOrb(
+                    profile: activeProfile,
+                    fallbackBands: controller.enrollmentBands,
+                    size: 64
+                )
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(activeProfile?.name ?? "Primary Profile")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(P.ink)
                         .lineLimit(1)
-                    Text("Active profile")
+                    Text(activeProfile?.activeStatusLine ?? "Active profile · 0 of 4 ready")
                         .font(T.callout)
                         .foregroundStyle(P.ink2)
+                        .lineLimit(1)
                 }
 
                 Spacer(minLength: Theme.Space.s8)
@@ -1142,7 +1517,7 @@ struct ProfileSetupView: View {
         Task { await controller.renameProfile(id, to: name) }
     }
 
-    // MARK: 3. Unified Equal-Prominence Personalization List
+    // MARK: 3. Unified Equal-Prominence Personalization List (ZERO dividers — canonical UnifiedActionCard + UnifiedActionRow)
 
     private var returnableSetupsSection: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s8) {
@@ -1151,52 +1526,53 @@ struct ProfileSetupView: View {
                 .foregroundStyle(P.ink3)
                 .padding(.horizontal, Theme.Space.s4)
 
-            VStack(spacing: 0) {
-                ForEach(Array(ProfileSetupKind.allCases.enumerated()), id: \.element.id) { index, kind in
-                    if index > 0 {
-                        Rectangle()
-                            .fill(P.hairline)
-                            .frame(height: 1)
-                            .padding(.horizontal, Theme.Space.s12)
-                    }
+            UnifiedActionCard(spacing: 4) {
+                ForEach(ProfileSetupKind.allCases) { kind in
                     returnableSetupRow(kind)
                 }
             }
-            .padding(.vertical, Theme.Space.s4)
-            .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
         }
     }
 
-    // MARK: 4. Compact "Only my voice" Toggle Row
+    // MARK: 4. Live Listening Mode Picker Cards (Only my voice vs Anyone nearby)
 
-    private var onlyMyVoiceCard: some View {
-        Toggle(
-            isOn: Binding(
-                get: { controller.voiceGateEnabled },
-                set: { enabled in
-                    Task { await controller.setVoiceGateEnabled(enabled) }
+    private var liveListeningSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s8) {
+            Text("Live listening")
+                .font(T.caption)
+                .foregroundStyle(P.ink3)
+                .padding(.horizontal, Theme.Space.s4)
+
+            HStack(alignment: .top, spacing: 10) {
+                LiveListeningOptionCard(
+                    isolateOwner: true,
+                    ownerSeed: activeProfile?.name ?? "You",
+                    title: "Only my voice",
+                    subtitle: "Focuses on you and filters out others.",
+                    selected: controller.voiceGateEnabled
+                ) {
+                    guard !controller.voiceGateEnabled else { return }
+                    Task { await controller.setVoiceGateEnabled(true) }
                 }
-            )
-        ) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Only my voice")
-                    .font(T.headline)
-                    .foregroundStyle(P.ink)
-                Text("Ignore other voices and background audio in Live mode.")
-                    .font(T.callout)
-                    .foregroundStyle(P.ink2)
+
+                LiveListeningOptionCard(
+                    isolateOwner: false,
+                    ownerSeed: activeProfile?.name ?? "You",
+                    title: "Anyone nearby",
+                    subtitle: "Listens clearly to everyone in the room.",
+                    selected: !controller.voiceGateEnabled
+                ) {
+                    guard controller.voiceGateEnabled else { return }
+                    Task { await controller.setVoiceGateEnabled(false) }
+                }
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .animation(Theme.Motion.snappy, value: controller.voiceGateEnabled)
         }
-        .toggleStyle(CanopySwitch())
-        .padding(.horizontal, Theme.Space.s12)
-        .padding(.vertical, Theme.Space.s12)
-        .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
-        .accessibilityLabel("Only my voice")
     }
 
     private func returnableSetupRow(_ kind: ProfileSetupKind) -> some View {
         let status = activeProfile?.status(for: kind) ?? .empty
-        let hovered = hoveredRow == kind
         let buttonTitle: String = {
             switch kind {
             case .voiceSignature: return status.completed ? "Update" : "Add voice"
@@ -1206,63 +1582,178 @@ struct ProfileSetupView: View {
             }
         }()
 
-        return HStack(spacing: Theme.Space.s12) {
-            Image(systemName: kind.symbol)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(P.ink)
-                .frame(width: 32, height: 32)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .fill(P.glassElevated)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .strokeBorder(P.glassBorder, lineWidth: 0.5)
-                )
-                .accessibilityHidden(true)
+        return UnifiedActionRow(
+            symbol: kind.symbol,
+            title: kind.title,
+            status: status.displayLabel,
+            statusActive: status.completed,
+            actionTitle: buttonTitle,
+            actionMinWidth: 72,
+            actionAccessibilityLabel: "\(buttonTitle) \(kind.title)"
+        ) {
+            if kind == .voiceSignature {
+                showingVoiceSheet = true
+            } else {
+                activeModalSetup = kind
+            }
+        }
+    }
+}
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(kind.title)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(P.ink)
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(status.completed ? P.landed : P.ink3.opacity(0.45))
-                        .frame(width: 6, height: 6)
-                        .accessibilityHidden(true)
-                    Text(status.displayLabel)
-                        .font(T.callout)
-                        .foregroundStyle(P.ink2)
+/// Side-by-side Live listening mode picker card (`Only my voice` vs `Anyone nearby`).
+/// Active card wears an elevated Liquid Glass face + subtle accent border & check indicator;
+/// inactive card sits calm and flat with zero mental toggle inversion.
+private struct LiveListeningOptionCard: View {
+    let isolateOwner: Bool
+    let ownerSeed: String
+    let title: String
+    let subtitle: String
+    let selected: Bool
+    let action: () -> Void
+
+    @State private var hovered = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                LiveListeningAvatarStage(isolateOwner: isolateOwner, ownerSeed: ownerSeed, active: selected)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? P.ink : P.ink2)
                         .lineLimit(1)
+
+                    Text(subtitle)
+                        .font(T.callout)
+                        .foregroundStyle(selected ? P.ink2 : P.ink3)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-
-            Spacer(minLength: Theme.Space.s8)
-
-            Button {
-                if kind == .voiceSignature {
-                    showingVoiceSheet = true
+            .padding(Theme.Space.s12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background {
+                if selected {
+                    // Lifted 3D tactile glass surface matching SecondaryButton's top bevel & lift
+                    ZStack {
+                        GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.card)
+                            .shadow(color: P.buttonContact.opacity(0.55), radius: 0.75, y: 1)
+                            .shadow(color: P.buttonShadow.opacity(0.45), radius: 5, y: 3)
+                        shape.inset(by: 0.5)
+                            .stroke(P.glassRim.opacity(0.75), lineWidth: 1)
+                            .offset(y: 1)
+                            .mask(shape)
+                    }
                 } else {
-                    activeModalSetup = kind
+                    // Quiet flat recessed surface with zero elevation or border clutter
+                    shape.fill(hovered ? P.glassWell : P.glassWell.opacity(0.58))
                 }
-            } label: {
-                Text(buttonTitle)
-                    .frame(minWidth: 72)
             }
-            .buttonStyle(SecondaryButton())
-            .accessibilityLabel("\(buttonTitle) \(kind.title)")
+            .contentShape(shape)
         }
-        .padding(.horizontal, Theme.Space.s12)
-        .padding(.vertical, Theme.Space.s8)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                .fill(hovered ? P.glassHover : Color.clear)
-                .padding(.horizontal, Theme.Space.s4)
-        )
-        .onHover { over in
-            hoveredRow = over ? kind : (hoveredRow == kind ? nil : hoveredRow)
+        .buttonStyle(TactilePressStyle())
+        .onHover { hovered = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(title)
+        .accessibilityHint(subtitle)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Visual 5-avatar stage demonstrating voice isolation vs room-wide listening at a glance.
+/// - `isolateOwner == true`: center avatar stays sharp & full color with soft focus ring while 4 surrounding
+///   avatars are desaturated, dimmed, and softly blurred out (noise-canceled).
+/// - `isolateOwner == false`: all 5 avatars stay razor-sharp, full color, and in focus together.
+private struct LiveListeningAvatarStage: View {
+    let isolateOwner: Bool
+    let ownerSeed: String
+    let active: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.profileShotStatic) private var isStatic
+
+    // 4 surrounding people positioned in an organic balanced orbit around the center speaker
+    private static let surrounding: [(seed: String, dx: CGFloat, dy: CGFloat, size: CGFloat)] = [
+        ("Maya",  -66, -11, 22),
+        ("Devon", -36,  14, 21),
+        ("Sora",   38, -13, 21),
+        ("Liam",   68,  10, 22),
+    ]
+
+    var body: some View {
+        let stageShape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+        let isDark = colorScheme == .dark
+
+        ZStack {
+            // Subtle recessed optical stage inside the card
+            stageShape
+                .fill(isDark ? Color.white.opacity(active ? 0.035 : 0.02) : Color.black.opacity(active ? 0.03 : 0.02))
+
+            // Subtle concentric soundwave / focus ring behind the active focus zone
+            if isolateOwner {
+                Circle()
+                    .stroke(
+                        LinearGradient(
+                            colors: [P.glassRim.opacity(isDark ? 0.34 : 0.55), P.hairlineStrong.opacity(0.25)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+                    .frame(width: 44, height: 44)
+                Circle()
+                    .fill(P.canopy.opacity(isDark ? 0.14 : 0.09))
+                    .frame(width: 42, height: 42)
+                    .blur(radius: 8)
+            } else {
+                // Soft wide acoustic field spanning all 5 voices in focus
+                Capsule()
+                    .stroke(P.hairlineStrong.opacity(isDark ? 0.35 : 0.45), lineWidth: 0.75)
+                    .frame(width: 176, height: 46)
+            }
+
+            // 4 surrounding avatars (clean circles; desaturated & softly blurred when isolating owner)
+            ForEach(Array(Self.surrounding.enumerated()), id: \.offset) { _, peer in
+                LivingActorAvatar(
+                    actorId: peer.seed,
+                    size: peer.size,
+                    speaking: false,
+                    speechLevel: 0,
+                    provider: nil,
+                    showCornerBadge: false,
+                    statusRing: isolateOwner ? .idle : nil
+                )
+                .clipShape(Circle())
+                .saturation(isolateOwner ? 0.0 : 1.0)
+                .opacity(isolateOwner ? (isDark ? 0.30 : 0.36) : (active ? 0.98 : 0.90))
+                .blur(radius: isolateOwner ? 1.3 : 0.0)
+                .offset(x: peer.dx, y: peer.dy)
+            }
+
+            // Center owner avatar (always crisp, sharp, full color)
+            LivingActorAvatar(
+                actorId: ownerSeed,
+                size: isolateOwner ? 32 : 26,
+                speaking: false,
+                speechLevel: 0,
+                provider: nil,
+                showCornerBadge: false,
+                statusRing: isolateOwner ? .working : nil
+            )
+            .clipShape(Circle())
+            .shadow(
+                color: Color.black.opacity(isDark ? 0.40 : 0.14),
+                radius: isolateOwner ? 6 : 3,
+                y: 2
+            )
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: 68)
+        .environment(\.livingAvatarStatic, isStatic)
+        .clipShape(stageShape)
+        .accessibilityHidden(true)
     }
 }
 
@@ -1558,14 +2049,8 @@ private struct CustomGesturesSetupSheet: View {
                     .buttonStyle(SecondaryButton())
             }
 
-            VStack(spacing: 0) {
-                ForEach(Array(gestures.enumerated()), id: \.element.id) { index, gesture in
-                    if index > 0 {
-                        Rectangle()
-                            .fill(P.hairline)
-                            .frame(height: 1)
-                            .padding(.horizontal, Theme.Space.s12)
-                    }
+            UnifiedActionCard(spacing: 4) {
+                ForEach(gestures) { gesture in
                     HStack(spacing: Theme.Space.s12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(gesture.label)
@@ -1593,11 +2078,10 @@ private struct CustomGesturesSetupSheet: View {
                         .labelsHidden()
                         .toggleStyle(CanopySwitch())
                     }
-                    .padding(.horizontal, Theme.Space.s12)
-                    .padding(.vertical, Theme.Space.s8)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
                 }
             }
-            .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
 
             VStack(alignment: .leading, spacing: Theme.Space.s8) {
                 Text("Add custom gesture")

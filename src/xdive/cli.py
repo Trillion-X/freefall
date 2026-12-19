@@ -1573,6 +1573,20 @@ def build_parser() -> argparse.ArgumentParser:
     actors = sub.add_parser("actors", help="every recently active AI session on this computer: name, chat, session, computer, model, provider")
     actors.add_argument("--json", action="store_true", help="one JSON array of the rows (the Mac panel and the web read it)")
     actors.set_defaults(func=cmd_actors)
+
+    share_surface = sub.add_parser(
+        "share-surface",
+        help="start a FaceTime-simple direct WebRTC P2P shared screen/surface room with pixel-locked remote drawing",
+    )
+    share_surface.add_argument("--host", default="0.0.0.0", help="bind host for local signaling server (default 0.0.0.0)")
+    share_surface.add_argument("--port", type=int, default=8788, help="bind port for local signaling server (default 8788)")
+    share_surface.add_argument("--public-url", default=None, help="public HTTPS origin for invite links (e.g. https://signal.example.com)")
+    share_surface.add_argument("--host-actor", default="host", help="host actor id")
+    share_surface.add_argument("--peer-actor", default="guest", help="remote peer actor id")
+    share_surface.add_argument("--peer-acl", default="draw", choices=["view", "draw", "control"], help="remote peer ACL mode")
+    share_surface.add_argument("--bridge", action="store_true", help="also attach capture_bridge.py to ~/.xdive/control-8765.sock")
+    share_surface.add_argument("--socket", default=None, help="override xdive control socket path when --bridge is set")
+    share_surface.set_defaults(func=cmd_share_surface)
     return p
 
 
@@ -1953,6 +1967,67 @@ def cmd_mcp(args):
     from .mcp import run
 
     run(args.http)
+
+
+def cmd_share_surface(args) -> int:
+    """Launch canonical WebRTC P2P signaling room (+ optional desktop overlay bridge)."""
+    import subprocess
+    from .server import shared_surfaces
+
+    signal_script = shared_surfaces.signal_server_path()
+    argv = [
+        "node",
+        str(signal_script),
+        "--host",
+        args.host,
+        "--port",
+        str(args.port),
+        "--create-room",
+        "--host-actor",
+        args.host_actor,
+        "--peer-actor",
+        args.peer_actor,
+        "--peer-acl",
+        args.peer_acl,
+    ]
+    if args.public_url:
+        argv.extend(["--public-url", args.public_url])
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, text=True)
+    bridge_proc = None
+    try:
+        assert proc.stdout is not None
+        lines: list[str] = []
+        depth = 0
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+            lines.append(line)
+            depth += line.count("{") - line.count("}")
+            if depth == 0 and lines:
+                break
+        if args.bridge and lines:
+            boot = json.loads("".join(lines))
+            bridge_script = (shared_surfaces.surface_tool_root() / "do-work" / "capture_bridge.py").resolve()
+            b_argv = [
+                sys.executable,
+                str(bridge_script),
+                "--signal-url",
+                boot["listening"]["url"],
+                "--room-id",
+                boot["room_id"],
+                "--token",
+                boot["host_token"],
+            ]
+            if args.socket:
+                b_argv.extend(["--socket", args.socket])
+            bridge_proc = subprocess.Popen(b_argv)
+        return proc.wait()
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        if bridge_proc is not None and bridge_proc.poll() is None:
+            bridge_proc.terminate()
+        if proc.poll() is None:
+            proc.terminate()
 
 
 def main(argv: list[str] | None = None) -> int:

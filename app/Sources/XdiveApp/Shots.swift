@@ -64,6 +64,38 @@ enum Shots {
             }
         }
 
+        if let outPath, name == "triangle-zoom" {
+            configurePopoverShot(name: "popover-idle", state: state)
+            let cgImage: CGImage? = MainActor.assumeIsolated {
+                let canvas = triangleZoomPreviewCanvas(state: state, isDark: isDark)
+                    .environment(\.colorScheme, scheme)
+                    .environment(\.popoverShotStatic, true)
+                    .environment(\.livingAvatarStatic, true)
+                let renderer = ImageRenderer(content: canvas)
+                renderer.scale = 3
+                var rendered: CGImage?
+                (appearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                    rendered = renderer.cgImage
+                }
+                return rendered
+            }
+            guard let cgImage,
+                  let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else {
+                fputs("failed to render shot \(name)\n", stderr)
+                exit(1)
+            }
+            let url = URL(fileURLWithPath: outPath)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try png.write(to: url)
+                print(url.path)
+                exit(0)
+            } catch {
+                fputs("failed to write \(outPath): \(error)\n", stderr)
+                exit(1)
+            }
+        }
+
         if let outPath, name == "chips-zoom" {
             let cgImage: CGImage? = MainActor.assumeIsolated {
                 let canvas = chipsZoomPreviewCanvas(isDark: isDark)
@@ -211,14 +243,17 @@ enum Shots {
         case "popover", "popover-demo", "popover-idle", "popover-8-actors":
             configurePopoverShot(name: name, state: state)
             let host = NSHostingView(rootView: PopoverView(state: state)
-                .background(VisualEffect(material: .popover))
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous).stroke(P.glassBorder, lineWidth: 0.5))
+                .shadow(color: Color.black.opacity(isDark ? 0.58 : 0.16), radius: 20, y: 12)
+                .shadow(color: Color.black.opacity(isDark ? 0.32 : 0.07), radius: 3, y: 1)
+                .padding(.top, PopoverPlacement.shadowTop)
+                .padding(.bottom, PopoverPlacement.shadowBottom)
+                .padding(.horizontal, PopoverPlacement.shadowHorizontal)
                 .environment(\.colorScheme, scheme))
             let size = host.fittingSize
             w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
             w.isOpaque = false
             w.backgroundColor = .clear
+            w.hasShadow = false
             w.contentView = host
         case _ where name == "onboarding" || name.hasPrefix("onboarding-"):
             // onboarding (agent), onboarding-share, -permissions, -voice, -practice (old names still work)
@@ -291,9 +326,9 @@ enum Shots {
               opacity: opacity)
     }
 
-    /// Liquid Glass preview stage for `--out` PNG renders: museum-grade obsidian (`#0D0D0D`)
-    /// and warm alabaster (`#FFFDF8` / `#F4F0E8`) translucent Liquid Glass with subtle
-    /// optical prism light refraction and razor-thin specular rims.
+    /// Liquid Glass preview stage for `--out` PNG renders: renders `PopoverView`
+    /// inside its single unified `PopoverBubbleShape` (seamless gradient triangle
+    /// caret, continuous prism refraction, crisp hairline border, and ambient shadow).
     private static func popoverPreviewCanvas(state: AppState, isDark: Bool) -> some View {
         let backdrop = LinearGradient(
             colors: isDark
@@ -301,21 +336,6 @@ enum Shots {
                 : [srgb(0xDAD3C5), srgb(0xE8E2D6), srgb(0xDFD8CB)],
             startPoint: .topLeading, endPoint: .bottomTrailing
         )
-        let glassFill = LinearGradient(
-            colors: isDark
-                ? [srgb(0x1A1B20, opacity: 0.90), srgb(0x121317, opacity: 0.94)]
-                : [srgb(0xFFFDF9, opacity: 0.92), srgb(0xFAF7F1, opacity: 0.96)],
-            startPoint: .top, endPoint: .bottom
-        )
-        let specularRim = LinearGradient(
-            colors: isDark
-                ? [Color.white.opacity(0.28), Color.white.opacity(0.10), Color.white.opacity(0.05)]
-                : [Color.white.opacity(0.96), Color.white.opacity(0.50), Color.white.opacity(0.22)],
-            startPoint: .top, endPoint: .bottom
-        )
-        let outerStroke = isDark
-            ? Color.white.opacity(0.11)
-            : srgb(0x191919, opacity: 0.10)
 
         return ZStack {
             backdrop
@@ -343,24 +363,33 @@ enum Shots {
                 .offset(x: 118, y: -96)
 
             PopoverView(state: state)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
-                        .fill(glassFill)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
-                        .strokeBorder(specularRim, lineWidth: 0.75)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
-                        .stroke(outerStroke, lineWidth: 0.5)
-                )
-                .shadow(color: srgb(0x000000, opacity: isDark ? 0.70 : 0.14), radius: 28, y: 14)
-                .shadow(color: srgb(0x000000, opacity: isDark ? 0.36 : 0.06), radius: 2, y: 1)
-                .padding(32)
+                .shadow(color: srgb(0x000000, opacity: isDark ? 0.65 : 0.16), radius: 24, y: 12)
+                .shadow(color: srgb(0x000000, opacity: isDark ? 0.34 : 0.07), radius: 3, y: 1)
+                .padding(.top, 28)
+                .padding(.horizontal, 34)
+                .padding(.bottom, 38)
         }
         .fixedSize()
+    }
+
+    /// High-resolution 3x close-up of the top-center popover region:
+    /// rounded triangle caret tip -> `[X] xdive` header -> aurora wave, proving
+    /// continuous gradient flow into the tip and zero horizontal cut below the header.
+    private static func triangleZoomPreviewCanvas(state: AppState, isDark: Bool) -> some View {
+        let backdrop = LinearGradient(
+            colors: isDark
+                ? [srgb(0x06070A), srgb(0x0B0D14), srgb(0x121520)]
+                : [srgb(0xDAD3C5), srgb(0xE8E2D6), srgb(0xDFD8CB)],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
+        return ZStack(alignment: .top) {
+            backdrop
+            PopoverView(state: state)
+                .shadow(color: srgb(0x000000, opacity: isDark ? 0.65 : 0.16), radius: 24, y: 12)
+                .padding(.top, 20)
+        }
+        .frame(width: 392, height: 156, alignment: .top)
+        .clipped()
     }
 
     /// High-resolution close-up of the overlapping `[Avatar(ring)]⫘[ModelLogo]` chips,

@@ -434,3 +434,133 @@ private final class StubHandsFreeMic: MicrophoneStreaming {
     #expect(state.handsFree == false)
     #expect(state.listening == false)
 }
+
+@Test func popoverBubbleShapeGeometryPlacesApexAtZeroAndClampsArrowSafelyInsideCorners() {
+    let rect = CGRect(x: 0, y: 0, width: 360, height: 220)
+    let arrowH = PopoverBubbleShape.defaultArrowHeight // 10
+    let cornerR = PopoverBubbleShape.defaultCornerRadius // 18
+    let arrowW = PopoverBubbleShape.defaultArrowWidth // 24
+
+    // Centered caret: apex peaks right at y = 0, body starts at y = arrowHeight.
+    let centered = PopoverBubbleShape().path(in: rect)
+    let bounds = centered.boundingRect
+    #expect(abs(bounds.minX - 0) < 0.25)
+    #expect(abs(bounds.maxX - 360) < 0.25)
+    #expect(abs(bounds.minY - 0) < 0.25, "arrow apex must peak at y = 0, got \(bounds.minY)")
+    #expect(abs(bounds.maxY - 220) < 0.25)
+
+    // Inside the rounded arrow tip vs empty space flanking the arrow vs body below arrowHeight.
+    #expect(centered.contains(CGPoint(x: 180, y: 1.5)), "point inside centered triangle tip must be inside path")
+    #expect(!centered.contains(CGPoint(x: 40, y: 3.0)), "empty space left of arrow above bodyTop must be outside path")
+    #expect(!centered.contains(CGPoint(x: 320, y: 3.0)), "empty space right of arrow above bodyTop must be outside path")
+    #expect(centered.contains(CGPoint(x: 40, y: arrowH + 4)), "body just below arrowHeight must be inside path")
+    #expect(centered.contains(CGPoint(x: 320, y: arrowH + 4)), "body right side below arrowHeight must be inside path")
+
+    // InsettableShape shrinks cleanly for .strokeBorder without collapsing the apex.
+    let insetPath = PopoverBubbleShape().inset(by: 0.75).path(in: rect)
+    let insetBounds = insetPath.boundingRect
+    #expect(abs(insetBounds.minY - 0.75) < 0.25)
+    #expect(abs(insetBounds.minX - 0.75) < 0.25)
+    #expect(abs(insetBounds.maxX - (360 - 0.75)) < 0.25)
+    #expect(abs(insetBounds.maxY - (220 - 0.75)) < 0.25)
+
+    // Clamped arrowOffsetX stays safely inside corner radii + half arrow footprint.
+    let minSafe = cornerR + arrowW / 2 + PopoverBubbleShape.defaultBaseFilletRadius // 35
+    let maxSafe = 360 - minSafe // 325
+    #expect(PopoverBubbleShape.clampedArrowOffsetX(nil, in: 360) == 180)
+    #expect(PopoverBubbleShape.clampedArrowOffsetX(-40, in: 360) == minSafe)
+    #expect(PopoverBubbleShape.clampedArrowOffsetX(10, in: 360) == minSafe)
+    #expect(PopoverBubbleShape.clampedArrowOffsetX(260, in: 360) == 260)
+    #expect(PopoverBubbleShape.clampedArrowOffsetX(355, in: 360) == maxSafe)
+    #expect(PopoverBubbleShape.clampedArrowOffsetX(999, in: 360) == maxSafe)
+
+    // Off-center caret shifts apex cleanly to requested clamped X.
+    let rightShifted = PopoverBubbleShape(arrowOffsetX: 300).path(in: rect)
+    #expect(rightShifted.contains(CGPoint(x: 300, y: 1.5)))
+    #expect(!rightShifted.contains(CGPoint(x: 180, y: 1.5)))
+
+    // Zero arrowHeight falls back cleanly to a plain continuous rounded rectangle.
+    let flatTop = PopoverBubbleShape(arrowHeight: 0).path(in: rect)
+    #expect(flatTop.contains(CGPoint(x: 40, y: 3.0)))
+    #expect(flatTop.contains(CGPoint(x: 320, y: 3.0)))
+}
+
+@Test func popoverPlacementClampsHorizontallyAndTracksStatusIconNearScreenEdges() {
+    let visible = CGRect(x: 0, y: 60, width: 1512, height: 890) // top at y = 950
+    let bubbleSize = CGSize(width: 360, height: 200)
+
+    // Centered menu-bar icon: bubble centered, arrow at 180pt.
+    let centeredIcon = CGRect(x: 900, y: 950, width: 28, height: 32) // midX = 914
+    let centered = PopoverPlacement.compute(bubbleSize: bubbleSize, buttonFrame: centeredIcon, visibleFrame: visible)
+    #expect(centered.bubbleFrame.minX == 734)
+    #expect(centered.bubbleFrame.maxY == 950)
+    #expect(abs(centered.arrowOffsetX - 180) < 0.01)
+    #expect(PopoverPlacement.bubbleFrameInPanel(panelSize: centered.panelFrame.size).size == bubbleSize)
+
+    // Right-edge menu-bar icon: bubble clamps 8pt inside screen, arrow tracks icon.
+    let rightEdgeIcon = CGRect(x: 1440, y: 950, width: 28, height: 32) // midX = 1454
+    let rightClamped = PopoverPlacement.compute(bubbleSize: bubbleSize, buttonFrame: rightEdgeIcon, visibleFrame: visible)
+    #expect(rightClamped.bubbleFrame.maxX == visible.maxX - PopoverPlacement.screenEdgeMargin)
+    #expect(abs((rightClamped.bubbleFrame.minX + rightClamped.arrowOffsetX) - rightEdgeIcon.midX) < 0.5)
+    #expect(rightClamped.arrowOffsetX <= 325)
+
+    // Extreme far-right icon: arrowOffsetX clamps safely inside top-right corner radius.
+    let extremeRightIcon = CGRect(x: 1490, y: 950, width: 22, height: 32) // midX = 1501
+    let extremeRight = PopoverPlacement.compute(bubbleSize: bubbleSize, buttonFrame: extremeRightIcon, visibleFrame: visible)
+    #expect(extremeRight.bubbleFrame.maxX == visible.maxX - PopoverPlacement.screenEdgeMargin)
+    #expect(extremeRight.arrowOffsetX == 325)
+
+    // Far-left icon on a negative-origin secondary display: clamps cleanly inside visibleFrame.
+    let leftDisplay = CGRect(x: -1440, y: 0, width: 1440, height: 875)
+    let leftEdgeIcon = CGRect(x: -1430, y: 875, width: 24, height: 25)
+    let leftClamped = PopoverPlacement.compute(bubbleSize: bubbleSize, buttonFrame: leftEdgeIcon, visibleFrame: leftDisplay)
+    #expect(leftClamped.bubbleFrame.minX == leftDisplay.minX + PopoverPlacement.screenEdgeMargin)
+    #expect(leftClamped.arrowOffsetX == 35)
+}
+
+@MainActor
+@Test func popoverViewRendersSeamlessBubbleInBothDarkAndLightModes() throws {
+    _ = NSApplication.shared
+    let suite = "ai.xdive.popover-seamless-render-tests.\(UUID().uuidString)"
+    let store = try #require(UserDefaults(suiteName: suite))
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+
+    let state = AppState(store: store)
+    state.keyIsSaved = { _ in true }
+    state.provider = "OpenAI"
+    state.model = "gpt-6-luna"
+    state.chatgptSignIn = .missing
+    state.status = .connected
+    state.label = .idle
+    state.tasks = []
+    state.actors = [
+        ActorSeen(id: "ai:antigravity:neon", name: "Neon", voice: "am_michael", working_on: "Checking Liquid Glass", speaking: true, provider: "antigravity"),
+        ActorSeen(id: "live:claude:1", name: "Claude Code · xdive", voice: "af_heart", working_on: "Testing popover", speaking: false, provider: "claude"),
+    ]
+
+    for (scheme, appearanceName) in [(ColorScheme.dark, NSAppearance.Name.darkAqua), (ColorScheme.light, NSAppearance.Name.aqua)] {
+        let appearance = try #require(NSAppearance(named: appearanceName))
+        let view = PopoverView(state: state, showArrow: true, arrowOffsetX: 180)
+            .environment(\.colorScheme, scheme)
+            .environment(\.popoverShotStatic, true)
+            .environment(\.livingAvatarStatic, true)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        var rendered: CGImage?
+        appearance.performAsCurrentDrawingAppearance {
+            rendered = renderer.cgImage
+        }
+        let image = try #require(rendered, "PopoverView failed to render in \(scheme) mode")
+        #expect(image.width == 720, "expected 360pt @2x = 720px, got \(image.width)")
+        #expect(image.height > 280, "expected full popover height @2x, got \(image.height)")
+
+        // Sample alpha at the triangle tip center (x = 180pt -> 360px, y = 4pt -> 8px) vs
+        // transparent corner beside the triangle (x = 20pt -> 40px, y = 3pt -> 6px).
+        let rep = NSBitmapImageRep(cgImage: image)
+        let tipColor = try #require(rep.colorAt(x: 360, y: 8))
+        let outsideColor = try #require(rep.colorAt(x: 40, y: 6))
+        #expect(tipColor.alphaComponent > 0.75, "triangle tip must be filled with seamless Liquid Glass in \(scheme) mode (alpha \(tipColor.alphaComponent))")
+        #expect(outsideColor.alphaComponent < 0.05, "area beside triangle caret must remain transparent in \(scheme) mode (alpha \(outsideColor.alphaComponent))")
+    }
+}

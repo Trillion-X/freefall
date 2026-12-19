@@ -32,7 +32,6 @@ struct OnboardingView: View {
     @ViewState var launchAtLogin = false
     @ViewState var launchNote: String?
     @ViewState var detectedHarnesses: [HarnessStatus] = []
-    @ViewState var hoveredAgentRow: String?
     @ViewState var selectedHarnessID: String?
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.colorScheme) var scheme

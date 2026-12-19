@@ -353,10 +353,167 @@ struct LinkButton: ButtonStyle {
     }
 }
 
-/// Canonical Trillion pill-thumb switch track ported from `tools/screen-look/show/switch.css`:
-/// 44×20pt capsule track with a 2.8× sliding gradient fill, 25×18pt elongated pill thumb
-/// translating 0 ↔ 17pt, outlined muted off-track + dimmed flat off-thumb, layered on-thumb
-/// elevation shadows, and asymmetric cubic-bezier(0.26, 0.75, 0.38, 0.45) motion (250ms on / 125ms off).
+/// Canonical divider-free Liquid Glass card container for stacked `UnifiedActionRow` lists
+/// (shared by Settings > Profiles and Onboarding > Pick your agent).
+struct UnifiedActionCard<Content: View>: View {
+    var spacing: CGFloat = 4
+    var showBorder: Bool = false
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        VStack(spacing: spacing) {
+            content()
+        }
+        .padding(6)
+        .background {
+            if showBorder {
+                ZStack {
+                    shape.fill(P.glassWell)
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [P.glassRim.opacity(0.55), P.glassBorder, P.glassBorder.opacity(0.45)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.75
+                    )
+                }
+            } else {
+                GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card)
+            }
+        }
+        .clipShape(shape)
+    }
+}
+
+/// Monochrome SF Symbol glyph styled for `UnifiedActionRow`'s 32×32 icon tile.
+struct UnifiedRowSymbolIcon: View {
+    let symbol: String
+    var selected: Bool = false
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(selected ? P.buttonPrimaryText : P.ink)
+    }
+}
+
+/// Uniform continuous rounded-square secondary action button for `UnifiedActionRow`.
+struct UnifiedRowSecondaryAction: View {
+    let title: String
+    var minWidth: CGFloat = 72
+    var accessibilityLabelText: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .frame(minWidth: minWidth)
+        }
+        .buttonStyle(SecondaryButton())
+        .accessibilityLabel(accessibilityLabelText ?? title)
+    }
+}
+
+/// Canonical divider-free action row shared across Settings > Profiles and Onboarding:
+/// uniform 32×32 continuous rounded-square icon tile, crisp left title + optional plain status
+/// (`Ready` / `Not set up`), subtle rounded hover well (`Theme.Radius.button`), and uniform
+/// right-aligned control slot.
+struct UnifiedActionRow<Icon: View, Trailing: View>: View {
+    let title: String
+    var status: String? = nil
+    var statusActive: Bool = false
+    var selected: Bool = false
+    var verticalPadding: CGFloat = 6
+    @ViewBuilder let icon: () -> Icon
+    @ViewBuilder let trailing: () -> Trailing
+
+    @State private var hovered = false
+
+    var body: some View {
+        HStack(spacing: Theme.Space.s12) {
+            icon()
+                .frame(width: 32, height: 32)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                        .fill(selected ? P.canopy : P.glassElevated)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                        .strokeBorder(selected ? Color.clear : P.glassBorder, lineWidth: 0.5)
+                )
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(P.ink)
+                    .lineLimit(1)
+
+                if let status {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(statusActive ? P.landed : P.ink3.opacity(0.45))
+                            .frame(width: 6, height: 6)
+                            .accessibilityHidden(true)
+                        Text(status)
+                            .font(T.callout)
+                            .foregroundStyle(P.ink2)
+                            .lineLimit(1)
+                    }
+                }
+            }
+
+            Spacer(minLength: Theme.Space.s8)
+
+            trailing()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, verticalPadding)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                .fill(hovered ? P.glassHover : Color.clear)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .onHover { hovered = $0 }
+    }
+}
+
+extension UnifiedActionRow where Icon == UnifiedRowSymbolIcon, Trailing == UnifiedRowSecondaryAction {
+    init(
+        symbol: String,
+        title: String,
+        status: String? = nil,
+        statusActive: Bool = false,
+        actionTitle: String,
+        actionMinWidth: CGFloat = 72,
+        actionAccessibilityLabel: String? = nil,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.status = status
+        self.statusActive = statusActive
+        self.selected = false
+        self.verticalPadding = 6
+        self.icon = { UnifiedRowSymbolIcon(symbol: symbol, selected: false) }
+        self.trailing = {
+            UnifiedRowSecondaryAction(
+                title: actionTitle,
+                minWidth: actionMinWidth,
+                accessibilityLabelText: actionAccessibilityLabel,
+                action: action
+            )
+        }
+    }
+}
+
+/// Canonical concentric rounded-square Trillion switch track matching `Theme.Radius.button`:
+/// 44×22pt `RoundedRectangle(cornerRadius: 7, style: .continuous)` track with 2pt inset,
+/// concentric 22×18pt `RoundedRectangle(cornerRadius: 5, style: .continuous)` thumb
+/// (`outerRadius 7 - inset 2 = innerRadius 5`) translating 0 ↔ 18pt, 2.8× sliding two-stop
+/// gradient track, crisp outlined off-track + dimmed flat off-thumb, layered on-thumb
+/// elevation shadows, and cubic-bezier(0.26, 0.75, 0.38, 0.45) motion (250ms on / 125ms off).
 struct CanopySwitchTrack: View {
     let isOn: Bool
 
@@ -388,7 +545,8 @@ struct CanopySwitchTrack: View {
     }
 
     var body: some View {
-        let trackShape = Capsule(style: .continuous)
+        let trackShape = RoundedRectangle(cornerRadius: CanopySwitch.trackCornerRadius, style: .continuous)
+        let thumbShape = RoundedRectangle(cornerRadius: CanopySwitch.thumbCornerRadius, style: .continuous)
         let motion = CanopySwitch.motion(isOn: isOn, reduceMotion: reduceMotion)
 
         ZStack(alignment: .leading) {
@@ -423,8 +581,8 @@ struct CanopySwitchTrack: View {
                     .frame(width: CanopySwitch.trackWidth, height: CanopySwitch.trackHeight)
             }
 
-            // Elongated 25×18pt pill thumb
-            Capsule(style: .continuous)
+            // Concentric 22×18pt rounded-square thumb (r = 5pt inside r = 7pt track with 2pt inset)
+            thumbShape
                 .fill(isOn ? Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1) : offThumbFill)
                 .frame(width: CanopySwitch.thumbWidth, height: CanopySwitch.thumbHeight)
                 .shadow(color: isOn ? .black.opacity(0.08) : .clear, radius: 0.5, x: 0, y: 0)
@@ -440,14 +598,15 @@ struct CanopySwitchTrack: View {
     }
 }
 
-/// Canonical Trillion pill-thumb switch tinted Canopy in every window state
-/// (matches `tools/screen-look/show/switch.css`).
+/// Canonical concentric rounded-square Trillion switch tinted Canopy in every window state.
 struct CanopySwitch: ToggleStyle {
     static let trackWidth: CGFloat = 44
-    static let trackHeight: CGFloat = 20
-    static let thumbWidth: CGFloat = 25
+    static let trackHeight: CGFloat = 22
+    static let trackCornerRadius: CGFloat = 7
+    static let thumbWidth: CGFloat = 22
     static let thumbHeight: CGFloat = 18
-    static let trackInset: CGFloat = 1
+    static let thumbCornerRadius: CGFloat = 5
+    static let trackInset: CGFloat = 2
     static let gradientScale: CGFloat = 2.8
     static let offBorderWidth: CGFloat = 1.5
     static let onDuration: Double = 0.25
@@ -489,4 +648,201 @@ func formatDuration(_ s: Double) -> String {
     if s < 60 { return String(format: "%.0f s", s) }
     if s < 3600 { return String(format: "%.0f min", s / 60) }
     return String(format: "%.0f h", s / 3600)
+}
+
+/// Unified popover silhouette: continuous rounded rectangle (`cornerRadius: 18`)
+/// seamlessly joined to a smooth Apple-curve rounded top arrow caret (`arrowHeight: 10`,
+/// `arrowWidth: 24`, rounded `3pt` apex, concave fillets at the base).
+///
+/// Using one `InsettableShape` for the glass fill, prism refraction, specular border,
+/// and drop shadow guarantees gradients flow unbroken all the way into the triangle tip.
+struct PopoverBubbleShape: InsettableShape {
+    static let defaultCornerRadius: CGFloat = 18
+    static let defaultArrowWidth: CGFloat = 24
+    static let defaultArrowHeight: CGFloat = 10
+    static let defaultApexRadius: CGFloat = 3
+    static let defaultBaseFilletRadius: CGFloat = 5
+
+    var cornerRadius: CGFloat = defaultCornerRadius
+    var arrowWidth: CGFloat = defaultArrowWidth
+    var arrowHeight: CGFloat = defaultArrowHeight
+    /// Horizontal center of the top arrow caret in local coordinates (`0...rect.width`).
+    /// `nil` centers the arrow at `rect.midX`. Clamped safely inside the corner radii.
+    var arrowOffsetX: CGFloat? = nil
+    var apexRadius: CGFloat = defaultApexRadius
+    var baseFilletRadius: CGFloat = defaultBaseFilletRadius
+    var insetAmount: CGFloat = 0
+
+    func inset(by amount: CGFloat) -> PopoverBubbleShape {
+        var copy = self
+        copy.insetAmount += amount
+        return copy
+    }
+
+    /// Clamps a requested arrow X center so the arrow base and concave fillets
+    /// always sit cleanly on the flat top edge between the left and right corners.
+    static func clampedArrowOffsetX(
+        _ proposed: CGFloat?,
+        in width: CGFloat,
+        cornerRadius: CGFloat = defaultCornerRadius,
+        arrowWidth: CGFloat = defaultArrowWidth,
+        baseFilletRadius: CGFloat = defaultBaseFilletRadius
+    ) -> CGFloat {
+        let halfFootprint = arrowWidth / 2 + baseFilletRadius
+        let minX = cornerRadius + halfFootprint
+        let maxX = width - cornerRadius - halfFootprint
+        guard minX <= maxX else { return width / 2 }
+        let target = proposed ?? (width / 2)
+        return min(max(target, minX), maxX)
+    }
+
+    func path(in rect: CGRect) -> Path {
+        guard rect.width > 0, rect.height > 0 else { return Path() }
+        let inset = max(0, insetAmount)
+        let r = rect.insetBy(dx: inset, dy: inset)
+        guard r.width > 0, r.height > 0 else { return Path() }
+
+        let effCR = max(0, cornerRadius - inset)
+        guard arrowHeight > 0, arrowWidth > 0 else {
+            return RoundedRectangle(cornerRadius: min(effCR, min(r.width, r.height) / 2), style: .continuous)
+                .path(in: r)
+        }
+
+        let ah = min(arrowHeight, r.height * 0.45)
+        let bodyTop = r.minY + ah
+        let bodyHeight = max(0, r.maxY - bodyTop)
+        let cr = max(0, min(effCR, min(r.width / 2, bodyHeight / 2)))
+        let halfW = min(arrowWidth / 2, max(1, (r.width - cr * 2) / 2))
+        let baseFillet = min(baseFilletRadius, max(0, (r.width - cr * 2 - halfW * 2) / 2))
+
+        let localArrowX = Self.clampedArrowOffsetX(
+            arrowOffsetX,
+            in: rect.width,
+            cornerRadius: cornerRadius,
+            arrowWidth: arrowWidth,
+            baseFilletRadius: baseFilletRadius
+        )
+        let minAllowedX = r.minX + cr + halfW + baseFillet
+        let maxAllowedX = r.maxX - cr - halfW - baseFillet
+        let ax = minAllowedX <= maxAllowedX
+            ? min(max(rect.minX + localArrowX, minAllowedX), maxAllowedX)
+            : r.midX
+
+        // Solve exact tangent flanks from (ax ± halfW, bodyTop) to the apex circle
+        // centered at (ax, r.minY + apexR) so the rounded apex peaks at EXACTLY y = r.minY.
+        let apexR = min(max(0.5, apexRadius), ah * 0.45, halfW * 0.45)
+        let dyCenter = ah - apexR
+        let distCenter = hypot(halfW, dyCenter)
+        let yVirtual: CGFloat
+        if distCenter > apexR + 0.01 {
+            let phi = atan2(dyCenter, halfW)
+            let beta = asin(min(1, apexR / distCenter))
+            let theta = phi + beta
+            yVirtual = bodyTop - halfW * tan(theta)
+        } else {
+            yVirtual = r.minY
+        }
+
+        var path = Path()
+        path.move(to: CGPoint(x: r.minX + cr, y: bodyTop))
+
+        // Left concave base fillet -> left flank -> rounded 3pt apex -> right flank -> right concave base fillet
+        path.addArc(
+            tangent1End: CGPoint(x: ax - halfW, y: bodyTop),
+            tangent2End: CGPoint(x: ax, y: yVirtual),
+            radius: baseFillet
+        )
+        path.addArc(
+            tangent1End: CGPoint(x: ax, y: yVirtual),
+            tangent2End: CGPoint(x: ax + halfW, y: bodyTop),
+            radius: apexR
+        )
+        path.addArc(
+            tangent1End: CGPoint(x: ax + halfW, y: bodyTop),
+            tangent2End: CGPoint(x: r.maxX - cr, y: bodyTop),
+            radius: baseFillet
+        )
+
+        // Four rounded body corners
+        path.addArc(
+            tangent1End: CGPoint(x: r.maxX, y: bodyTop),
+            tangent2End: CGPoint(x: r.maxX, y: r.maxY - cr),
+            radius: cr
+        )
+        path.addArc(
+            tangent1End: CGPoint(x: r.maxX, y: r.maxY),
+            tangent2End: CGPoint(x: r.minX + cr, y: r.maxY),
+            radius: cr
+        )
+        path.addArc(
+            tangent1End: CGPoint(x: r.minX, y: r.maxY),
+            tangent2End: CGPoint(x: r.minX, y: bodyTop + cr),
+            radius: cr
+        )
+        path.addArc(
+            tangent1End: CGPoint(x: r.minX, y: bodyTop),
+            tangent2End: CGPoint(x: r.minX + cr, y: bodyTop),
+            radius: cr
+        )
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Pure AppKit screen-space placement calculator for the borderless transparent
+/// menu-bar `PopoverPanel` so the visual bubble stays clamped inside `visibleFrame`
+/// and the top arrow caret always points straight at the `X` menu-bar icon.
+struct PopoverPlacement: Equatable {
+    static let shadowHorizontal: CGFloat = 28
+    static let shadowTop: CGFloat = 4
+    static let shadowBottom: CGFloat = 34
+    static let screenEdgeMargin: CGFloat = 8
+
+    /// Visual bubble frame in AppKit screen coordinates (origin bottom-left).
+    let bubbleFrame: CGRect
+    /// Transparent `NSPanel` frame including shadow-bleed padding around `bubbleFrame`.
+    let panelFrame: CGRect
+    /// Exact clamped horizontal arrow offset in `PopoverView`'s local coordinates (`0...bubbleFrame.width`).
+    let arrowOffsetX: CGFloat
+
+    static func compute(
+        bubbleSize: CGSize,
+        buttonFrame: CGRect,
+        visibleFrame: CGRect,
+        edgeMargin: CGFloat = screenEdgeMargin
+    ) -> PopoverPlacement {
+        let insetX: CGFloat = visibleFrame.width >= bubbleSize.width + edgeMargin * 2 ? edgeMargin : 0
+        let rawBubbleMinX = (buttonFrame.midX - bubbleSize.width / 2).rounded()
+        let minAllowedX = visibleFrame.minX + insetX
+        let maxAllowedX = visibleFrame.maxX - insetX - bubbleSize.width
+        let bubbleMinX: CGFloat = minAllowedX <= maxAllowedX
+            ? min(max(rawBubbleMinX, minAllowedX), maxAllowedX)
+            : visibleFrame.minX
+
+        // Anchor the arrow apex right beneath the menu bar status item.
+        let bubbleTopY = min(buttonFrame.minY, visibleFrame.maxY).rounded()
+        let bubbleMinY = bubbleTopY - bubbleSize.height
+        let bubbleFrame = CGRect(x: bubbleMinX, y: bubbleMinY, width: bubbleSize.width, height: bubbleSize.height)
+
+        let rawArrowX = buttonFrame.midX - bubbleFrame.minX
+        let arrowOffsetX = PopoverBubbleShape.clampedArrowOffsetX(rawArrowX, in: bubbleSize.width)
+
+        let panelFrame = CGRect(
+            x: bubbleFrame.minX - shadowHorizontal,
+            y: bubbleFrame.minY - shadowBottom,
+            width: bubbleFrame.width + shadowHorizontal * 2,
+            height: bubbleFrame.height + shadowTop + shadowBottom
+        )
+        return PopoverPlacement(bubbleFrame: bubbleFrame, panelFrame: panelFrame, arrowOffsetX: arrowOffsetX)
+    }
+
+    /// Visual bubble bounds inside the panel's own window coordinates (origin bottom-left).
+    static func bubbleFrameInPanel(panelSize: CGSize) -> CGRect {
+        CGRect(
+            x: shadowHorizontal,
+            y: shadowBottom,
+            width: max(0, panelSize.width - shadowHorizontal * 2),
+            height: max(0, panelSize.height - shadowTop - shadowBottom)
+        )
+    }
 }

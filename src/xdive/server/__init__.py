@@ -26,7 +26,17 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from .dispatch import DryRunOnly, MissingKey
-from . import flow_dispatch, harnesses_and_byo, placed_items, proactive, profiles_and_moment_tours, space_layers, tours, wake
+from . import (
+    flow_dispatch,
+    harnesses_and_byo,
+    placed_items,
+    proactive,
+    profiles_and_moment_tours,
+    shared_surfaces,
+    space_layers,
+    tours,
+    wake,
+)
 from .hearing import Hearing, clean_name, listener_id
 from .seats import from_config as seats_from_config
 from .seats import greet as seats_greet
@@ -168,7 +178,8 @@ class Hub:
         self.placed_items: list[dict] = []  # canonical screen-layer placed items (put-item.mjs)
         if self.board_path is not None:
             try:
-                self.placed_items = placed_items.load_board_file(self.board_path)
+                loaded = placed_items.load_board_file(self.board_path)
+                self.placed_items = placed_items.prune_ephemeral_and_tour_items(loaded)
             except Exception as exc:
                 log(f"screen board restore skipped: {exc}")
         self.actor_filter: dict | None = None  # canonical filterActorSurfaces filter (dispatch-or-spawn.mjs)
@@ -217,6 +228,7 @@ class Hub:
                 log(f"byo models restore skipped: {exc}")
         self._space_layer_store = None  # canonical SpaceLayer (share-cursors-between-people-and-computers)
         self._gesture_bindings = None  # canonical GestureBindingTable (read-data/default-gestures.json)
+        self._shared_surface = None  # canonical SharedSurfaceSession (share-live-screens-and-surfaces)
         self._active_wakes: set[str] = set()  # listener client ids currently running a wake turn
         # Unified Two-Way Live Actor Space (V80-18): ONE actor registry combining
         # socket-present actors, Antigravity subagents/sessions, T3 threads, and active CLI harnesses.
@@ -338,6 +350,12 @@ class Hub:
         if self._gesture_bindings is None:
             self._gesture_bindings = space_layers.load_gesture_bindings()
         return self._gesture_bindings
+
+    def shared_surface_session(self) -> shared_surfaces.SharedSurfaceSession:
+        """Lazily initialize canonical WebRTC P2P shared-surface session manager (V80-22)."""
+        if self._shared_surface is None:
+            self._shared_surface = shared_surfaces.SharedSurfaceSession()
+        return self._shared_surface
 
     def seat_of_session(self, session_id):
         """The seat's {name, voice} for an AI session id, or None (no seat yet for it)."""
@@ -615,7 +633,7 @@ class Hub:
             "item_id": "tour:active",
             "title": str(step.get("title") or tour.get("title") or "xdive Guide"),
             "text": "\n".join(line for line in lines if line),
-            "persistence": "persistent",
+            "persistence": "ephemeral",
             "made_by": "xdive-guide",
             "metadata": {"tour_id": tour.get("id"), "step_id": step.get("id")},
         }
@@ -638,7 +656,7 @@ class Hub:
                     "item_kind": "text",
                     "item_id": item_id,
                     "text": str(demo.get("text") or "xdive demo note"),
-                    "persistence": "persistent",
+                    "persistence": "ephemeral",
                     "made_by": "xdive-guide",
                 },
             )
@@ -670,7 +688,7 @@ class Hub:
                     "item_id": f"proactive:{sid}",
                     "title": suggestion["title"],
                     "text": suggestion["summary"],
-                    "persistence": "persistent",
+                    "persistence": "ephemeral",
                     "made_by": "proactive-next-step",
                 },
             )
@@ -814,6 +832,45 @@ class Hub:
         gest_done = enabled_gestures > 0 or bool(gest_cal and gest_cal.get("completed_at"))
         gest_summary = "Ready" if gest_done else "Not set up"
 
+        def _samples_to_bands(samples: object, count: int = 12) -> list[float]:
+            if not isinstance(samples, list) or not samples:
+                return []
+            valid = [row for row in samples if isinstance(row, list) and row]
+            if not valid:
+                return []
+            dim = min(len(row) for row in valid)
+            if dim <= 0:
+                return []
+            mean = [sum(float(row[i]) for row in valid) / len(valid) for i in range(dim)]
+            buckets: list[float] = []
+            for b in range(count):
+                lo = (b * dim) // count
+                hi = max(lo + 1, ((b + 1) * dim) // count)
+                energy = sum(abs(v) for v in mean[lo:hi]) / max(1, hi - lo)
+                buckets.append(energy)
+            peak = max(buckets) if buckets else 0.0
+            if peak <= 1e-9:
+                return []
+            return [round(min(1.0, max(0.0, 0.22 + 0.78 * (val / peak))), 4) for val in buckets]
+
+        voice_sig_bands: list[float] = []
+        raw_harmonics = voice_cal.get("harmonic_bands") if isinstance(voice_cal, dict) else None
+        if isinstance(raw_harmonics, list) and any(abs(float(v)) > 1e-6 for v in raw_harmonics if isinstance(v, (int, float))):
+            voice_sig_bands = [
+                round(min(1.0, max(0.0, (float(v) + 6.0) / 12.0)), 4)
+                for v in raw_harmonics
+                if isinstance(v, (int, float))
+            ]
+        elif isinstance(v_rec, dict):
+            voice_sig_bands = _samples_to_bands(v_rec.get("samples"), count=12)
+
+        face_sig_vector = _samples_to_bands(f_rec.get("samples"), count=12) if isinstance(f_rec, dict) else []
+        silent_cues = (
+            [str(w) for w in (silent_cal.get("trained_words") or []) if str(w).strip()]
+            if isinstance(silent_cal, dict)
+            else []
+        )
+
         return {
             "id": pid,
             "actor_id": pid,
@@ -824,6 +881,11 @@ class Hub:
             "voice_samples_count": voice_samples,
             "face_samples_count": face_samples,
             "voice_gate_enabled": self.voice_gate_enabled,
+            "signature": {
+                "voice_bands": voice_sig_bands,
+                "face_vector": face_sig_vector,
+                "silent_speech_cues": silent_cues,
+            },
             "setups": {
                 "voice_signature": {
                     "status": "complete" if voice_done else "needs_calibration",
@@ -1591,6 +1653,29 @@ class Hub:
                     result = {"value": space_layers.space_layer_filter(store, req)}
                 elif req.get("op") == "gesture_bindings_resolve":
                     result = {"value": space_layers.gesture_bindings_resolve(self.gesture_bindings(), req)}
+                elif req.get("op") == "surface_share":
+                    result = {"value": await asyncio.to_thread(self.shared_surface_session().share, req)}
+                elif req.get("op") == "surface_publish":
+                    pub_req = {**req, "kind": req.get("surface_kind") or kind or "display"}
+                    result = {"value": await asyncio.to_thread(self.shared_surface_session().publish_surface, pub_req)}
+                elif req.get("op") == "surface_join":
+                    result = {"value": await asyncio.to_thread(self.shared_surface_session().join_link, req)}
+                elif req.get("op") == "surface_list":
+                    result = {"value": self.shared_surface_session().list_state()}
+                elif req.get("op") == "surface_draw":
+                    draw_req = {**req, "kind": req.get("draw_kind") or kind or ""}
+                    translated = await asyncio.to_thread(self.shared_surface_session().translate_overlay, draw_req)
+                    dispatched_act = False
+                    if translated.get("draw_lines") and len(self.sessions) == 1:
+                        await next(iter(self.sessions)).call(
+                            op="act",
+                            lines=translated["draw_lines"],
+                            by=translated.get("actor_id"),
+                        )
+                        dispatched_act = True
+                    result = {"value": {**translated, "dispatched_act": dispatched_act}}
+                elif req.get("op") == "surface_stop":
+                    result = {"value": await asyncio.to_thread(self.shared_surface_session().stop)}
                 elif not self.sessions:
                     result = {"offline": True}
                 elif len(self.sessions) > 1:
@@ -1631,6 +1716,8 @@ class Hub:
             t.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
+        if self._shared_surface is not None:
+            self._shared_surface.stop()
 
 
 class _WindowsControl:
