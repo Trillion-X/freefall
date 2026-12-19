@@ -15,7 +15,7 @@
 # Needs macOS 14+, the Command Line Tools (Swift 6) and Python 3.11+ (or uv,
 # which fetches Python for you). Installs pinned dependencies only, into
 # .venv inside this folder. Writes one small file that tells the app where
-# its brain lives: ~/Library/Application Support/Freefall/brain.json.
+# its brain lives: ~/Library/Application Support/xdive/brain.json.
 # Nothing is installed system-wide and no key is asked for here.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -79,11 +79,11 @@ if [ -n "$UV" ]; then
 else
   "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check -e "$TARGET"
 fi
-"$VENV/bin/python" -m freefall.cli --version >/dev/null || fail "the brain did not import; see the pip output above"
+"$VENV/bin/python" -m xdive.cli --version >/dev/null || fail "the brain did not import; see the pip output above"
 echo "    brain installed (pinned dependencies)"
 
 # Tell the app where its brain is. Paths only, never keys.
-SUPPORT="$HOME/Library/Application Support/Freefall"
+SUPPORT="$HOME/Library/Application Support/xdive"
 mkdir -p "$SUPPORT"
 "$VENV/bin/python" -c 'import json, sys; json.dump({"python": sys.argv[1], "root": sys.argv[2]}, open(sys.argv[3], "w"), indent=2)' \
   "$VENV/bin/python" "$ROOT" "$SUPPORT/brain.json"

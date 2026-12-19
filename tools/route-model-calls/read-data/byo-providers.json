@@ -1,8 +1,16 @@
 {
   "_what": "DATA-driven catalog of Bring-Your-Own (BYO) local, cloud, and custom model provider templates.",
   "schema_version": 1,
-  "kinds": ["local", "cloud", "custom"],
-  "api_styles": ["openai-compatible", "anthropic", "gemini"],
+  "kinds": [
+    "local",
+    "cloud",
+    "custom"
+  ],
+  "api_styles": [
+    "openai-compatible",
+    "anthropic",
+    "gemini"
+  ],
   "providers": [
     {
       "id": "openrouter",
@@ -66,6 +74,47 @@
       "notes": "1M context, computer-use + coding + vision",
       "example_models": [
         "muse-glimmer-1.5-30b"
+      ]
+    },
+    {
+      "id": "holo4-local",
+      "name": "H Company Holo4 (27B / 35B-A3B Local)",
+      "kind": "local",
+      "default_base_url": "http://127.0.0.1:8184/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": false,
+      "license": "CC-BY-NC-4.0",
+      "notes": "Open-weight computer-use VLM (85.2% OSWorld, 262k context, direct click coords + code + MCP, Q4 GGUF / FP8 / NVFP4)",
+      "example_models": [
+        "Hcompany/Holo4-27B-GGUF",
+        "Hcompany/Holo4-35B-A3B-GGUF",
+        "Hcompany/Holo4-27B"
+      ]
+    },
+    {
+      "id": "hcompany-api",
+      "name": "H Models API (Holo4)",
+      "kind": "cloud",
+      "default_base_url": "https://api.hcompany.ai/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": true,
+      "notes": "Hosted H Company Holo4 computer-use VLMs (sub-second streaming click execution)",
+      "example_models": [
+        "holo4-27b",
+        "holo4-35b-a3b"
+      ]
+    },
+    {
+      "id": "loyal-pack-of-pups-local",
+      "name": "Loyal Pack of Pups (56B Ternary MoE Local)",
+      "kind": "local",
+      "default_base_url": "http://127.0.0.1:8185/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": false,
+      "license": "Apache-2.0",
+      "notes": "Qwen4-35B-A3B + 20.5B Engram ternary quantized \u2014 3.4 GB active RAM, Apache-2.0",
+      "example_models": [
+        "LoyalAI/Pack-of-Pups"
       ]
     },
     {
