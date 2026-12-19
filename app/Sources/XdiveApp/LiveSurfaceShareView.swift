@@ -13,7 +13,7 @@ enum ShareAudienceKind: String, CaseIterable, Equatable, Sendable {
 
     var label: String {
         switch self {
-        case .actor: return "Person or AI"
+        case .actor: return "Individual"
         case .group: return "Group"
         case .anyone: return "Anyone"
         }
@@ -695,22 +695,8 @@ struct LiveSurfaceShareView: View {
     // MARK: - Section 1: Share + What you share + When it ends (Presets + Custom…)
 
     private var shareYourScreenSection: some View {
-        let activeSubtitle: String? = {
-            guard controller.isSharing else { return nil }
-            let count = controller.actorGrants.count
-            let target = controller.scopeTargetLabel(
-                scopeID: controller.selectedScopeID,
-                target: controller.selectedScopeTarget.isEmpty ? nil : controller.selectedScopeTarget
-            )
-            let end = controller.endRuleLabel(for: controller.selectedEndRuleID)
-            if count > 0 {
-                return "Active · \(target) · \(end) · \(count) custom \(count == 1 ? "rule" : "rules")"
-            }
-            return "Active · \(target) · \(end)"
-        }()
-
-        return SettingsSection(title: "Share") {
-            SettingsRow(title: "Live share", subtitle: activeSubtitle, help: LiveShareHelp.liveShare) {
+        SettingsSection(title: "Share") {
+            SettingsRow(title: "Live share", help: LiveShareHelp.liveShare) {
                 if controller.isSharing {
                     HStack(spacing: 8) {
                         Button {
@@ -753,20 +739,6 @@ struct LiveSurfaceShareView: View {
                     .disabled(controller.isBusy)
                     .accessibilityLabel("Start sharing")
                 }
-            }
-
-            if controller.isSharing, let link = controller.shareLink {
-                HStack(spacing: 8) {
-                    Text(link)
-                        .font(T.mono)
-                        .foregroundStyle(P.ink3)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
-                .padding(.bottom, 8)
             }
 
             SettingsRow(title: "What you share", help: LiveShareHelp.whatYouShare) {
@@ -965,7 +937,7 @@ struct LiveSurfaceShareView: View {
                 styledInputField(
                     placeholder: controller.draftAudienceKind == .group
                         ? "Group or team name"
-                        : (controller.draftAudienceKind == .anyone ? "Optional label (e.g. Guests)" : "Person or AI name"),
+                        : (controller.draftAudienceKind == .anyone ? "Optional label (e.g. Guests)" : "Name"),
                     text: $controller.draftActorName,
                     isDark: isDark
                 )
