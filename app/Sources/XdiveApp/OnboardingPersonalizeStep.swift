@@ -2,59 +2,97 @@ import SwiftUI
 import XdiveClient
 import XdiveCore
 
-/// Step 5, Personalize: equal-weight setup for Voice, Face, Silent speech, and Custom gestures.
-/// Reuses our canonical dividerless `UnifiedActionCard` + `UnifiedActionRow` and living
-/// `PersonalSignatureOrb` from `ProfileSetupView`, opening the exact same returnable setup sheets
-/// available anytime in `Settings > Profiles`.
+/// Step 5, Personalize: real name capture beside the living `PersonalSignatureOrb` plus a
+/// 1-row × 4-column horizontal showcase of continuously looping motion graphics (`Voice`,
+/// `Face`, `Silent speech`, `Custom gestures`) that smoothly shift to luminous emerald green
+/// when completed and open the exact shared setup sheets from `Settings > Profiles`.
 extension OnboardingView {
     @ViewBuilder var personalizeStep: some View {
         let profile = profileSetup.activeProfile
-        let profileName = profile?.name
-            ?? (state.activeProfileName.isEmpty ? "Your profile" : state.activeProfileName)
+        let typedName = PersonalizeNameParts(
+            firstName: personalizeFirstName,
+            lastName: personalizeLastName
+        ).combinedName
+        let displayedProfile: PersonProfileSummary? = {
+            guard var base = profile else { return nil }
+            if !typedName.isEmpty {
+                base.name = typedName
+            }
+            return base
+        }()
 
-        VStack(alignment: .leading, spacing: 16) {
-            // Living 4-pillar PersonalSignatureOrb summary card (matching Settings > Profiles)
-            HStack(spacing: Theme.Space.s16) {
+        VStack(alignment: .leading, spacing: 18) {
+            // Top identity bar: living PersonalSignatureOrb + borderless Liquid Glass First / Last name inputs
+            HStack(spacing: 16) {
                 PersonalSignatureOrb(
-                    profile: profile,
+                    profile: displayedProfile,
                     fallbackBands: profileSetup.enrollmentBands,
-                    size: 68
+                    size: 60
                 )
 
-                Text(profileName)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(P.ink)
-                    .lineLimit(1)
-                    .obLabel(profileName)
+                HStack(spacing: 10) {
+                    PersonalizeInlineNameField(
+                        label: "First name",
+                        placeholder: "First name",
+                        text: $personalizeFirstName,
+                        isStatic: isStatic
+                    )
+                    .obControl(
+                        "First name",
+                        hint: "Your first name for your xdive profile.",
+                        value: personalizeFirstName
+                    )
 
-                Spacer(minLength: 0)
+                    PersonalizeInlineNameField(
+                        label: "Last name",
+                        placeholder: "Last name",
+                        text: $personalizeLastName,
+                        isStatic: isStatic
+                    )
+                    .obControl(
+                        "Last name",
+                        hint: "Your last name for your xdive profile.",
+                        value: personalizeLastName
+                    )
+                }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 14)
+            .padding(.vertical, 13)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
 
-            // Equal-weight 4-pillar dividerless action card (Voice, Face, Silent speech, Custom gestures)
-            VStack(alignment: .leading, spacing: Theme.Space.s8) {
-                Text("Ways to interact")
-                    .font(T.caption)
-                    .foregroundStyle(P.ink3)
-                    .padding(.horizontal, Theme.Space.s4)
-                    .obLabel("Ways to interact")
-
-                UnifiedActionCard(spacing: 4) {
-                    ForEach(ProfileSetupKind.allCases) { kind in
-                        personalizeRow(kind, profile: profile)
+            // 1-Row × 4-Column horizontal motion-graphics showcase
+            HStack(spacing: 12) {
+                ForEach(ProfileSetupKind.allCases) { kind in
+                    let status = profile?.status(for: kind) ?? .empty
+                    PersonalizePillarCard(
+                        kind: kind,
+                        status: status,
+                        hint: personalizeHint(for: kind)
+                    ) {
+                        activePersonalizeSheet = kind
+                        if !isStatic {
+                            Task { await profileSetup.refresh() }
+                        }
                     }
                 }
             }
+            .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .environment(\.profileShotStatic, isStatic)
         .onAppear {
-            if !isStatic {
-                Task { await profileSetup.refresh() }
+            guard !isStatic else { return }
+            Task {
+                await profileSetup.refresh()
+                hydratePersonalizeNameIfUnset()
             }
+        }
+        .onChange(of: personalizeFirstName) { _, _ in
+            schedulePersonalizeNameSave()
+        }
+        .onChange(of: personalizeLastName) { _, _ in
+            schedulePersonalizeNameSave()
         }
         .sheet(item: $activePersonalizeSheet) { kind in
             switch kind {
@@ -70,47 +108,231 @@ extension OnboardingView {
         }
     }
 
-    private func personalizeRow(_ kind: ProfileSetupKind, profile: PersonProfileSummary?) -> some View {
-        let status = profile?.status(for: kind) ?? .empty
-        let buttonTitle: String = {
-            switch kind {
-            case .voiceSignature: return status.completed ? "Update" : "Add voice"
-            case .faceRecognition: return status.completed ? "Review" : "Add face"
-            case .silentSpeech: return status.completed ? "Review" : "Set up"
-            case .customGestures: return "Customize"
-            }
-        }()
-        let hint: String = {
-            switch kind {
-            case .voiceSignature:
-                return "Opens voice setup so xdive recognizes your voice automatically on any mic."
-            case .faceRecognition:
-                return "Opens face and gaze setup privately on this Mac."
-            case .silentSpeech:
-                return "Opens silent speech setup using AirPods head motion privately on this Mac."
-            case .customGestures:
-                return "Opens custom hand gesture setup so you can customize or practice gestures."
-            }
-        }()
+    private func hydratePersonalizeNameIfUnset() {
+        guard !personalizeNameLoaded,
+              personalizeFirstName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              personalizeLastName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        let source = profileSetup.activeProfile?.name
+            ?? (state.activeProfileName.isEmpty ? nil : state.activeProfileName)
+        let parsed = PersonalizeNameParts.parse(from: source)
+        if !parsed.isEmpty {
+            personalizeFirstName = parsed.firstName
+            personalizeLastName = parsed.lastName
+            personalizeNameLoaded = true
+        }
+    }
 
-        return UnifiedActionRow(
-            symbol: kind.symbol,
-            title: kind.title,
-            status: status.displayLabel,
-            statusActive: status.completed,
-            actionTitle: buttonTitle,
-            actionMinWidth: 78,
-            actionAccessibilityLabel: "\(buttonTitle) \(kind.title)"
-        ) {
-            activePersonalizeSheet = kind
-            if !isStatic {
-                Task { await profileSetup.refresh() }
+    private func schedulePersonalizeNameSave() {
+        guard !isStatic else { return }
+        personalizeNameLoaded = true
+        let first = personalizeFirstName
+        let last = personalizeLastName
+        let combined = PersonalizeNameParts(firstName: first, lastName: last).combinedName
+        if !combined.isEmpty {
+            state.activeProfileName = combined
+        }
+        personalizeNameSaveTask?.cancel()
+        personalizeNameSaveTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(260))
+            guard !Task.isCancelled else { return }
+            await Self.persistPersonalizeName(
+                firstName: first,
+                lastName: last,
+                state: state,
+                profileSetup: profileSetup
+            )
+        }
+    }
+
+    /// Saves the person's typed First + Last name into both `AppState` and the active profile.
+    @MainActor
+    static func persistPersonalizeName(
+        firstName: String,
+        lastName: String,
+        state: AppState,
+        profileSetup: ProfileSetupController
+    ) async {
+        let combined = PersonalizeNameParts(firstName: firstName, lastName: lastName).combinedName
+        guard !combined.isEmpty else { return }
+        state.activeProfileName = combined
+        if let activeID = profileSetup.activeProfile?.id {
+            if profileSetup.activeProfile?.name != combined {
+                await profileSetup.renameProfile(activeID, to: combined)
+            }
+        } else {
+            await profileSetup.createProfile(name: combined)
+        }
+    }
+
+    private func personalizeHint(for kind: ProfileSetupKind) -> String {
+        switch kind {
+        case .voiceSignature:
+            return "Opens voice setup so xdive recognizes your voice automatically on any mic."
+        case .faceRecognition:
+            return "Opens face and gaze setup privately on this Mac."
+        case .silentSpeech:
+            return "Opens silent speech setup using AirPods head motion privately on this Mac."
+        case .customGestures:
+            return "Opens custom hand gesture setup so you can customize or practice gestures."
+        }
+    }
+}
+
+// MARK: - Borderless Liquid Glass Inline Name Field
+
+/// Clean borderless Liquid Glass inline input for First name / Last name beside `PersonalSignatureOrb`.
+/// Floats a subtle caption label when filled; renders pure SwiftUI text in static screenshot mode
+/// so `ImageRenderer` never produces AppKit placeholder boxes.
+private struct PersonalizeInlineNameField: View {
+    let label: String
+    let placeholder: String
+    @Binding var text: String
+    let isStatic: Bool
+
+    @FocusState private var focused: Bool
+    @ViewState private var hovered: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let hasText = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
+
+        VStack(alignment: .leading, spacing: 1) {
+            if hasText {
+                Text(label)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(P.ink3)
+                    .lineLimit(1)
+            }
+
+            if isStatic {
+                Text(hasText ? text : placeholder)
+                    .font(.system(size: hasText ? 14 : 13.5, weight: hasText ? .semibold : .regular))
+                    .foregroundStyle(hasText ? P.ink : P.ink3)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                TextField(
+                    "",
+                    text: $text,
+                    prompt: Text(placeholder).foregroundStyle(P.ink3)
+                )
+                .textFieldStyle(.plain)
+                .font(.system(size: hasText ? 14 : 13.5, weight: hasText ? .semibold : .regular))
+                .foregroundStyle(P.ink)
+                .focused($focused)
+                .lineLimit(1)
             }
         }
-        .obControl(
-            "\(kind.title): \(buttonTitle)",
-            hint: hint,
-            value: status.displayLabel
-        )
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 42, maxHeight: 42, alignment: .leading)
+        .background {
+            shape.fill(
+                focused
+                    ? (isDark ? Color.white.opacity(0.095) : Color.white.opacity(0.94))
+                    : (hovered
+                        ? (isDark ? Color.white.opacity(0.075) : Color.white.opacity(0.84))
+                        : (isDark ? Color.white.opacity(0.05) : Color.white.opacity(0.70)))
+            )
+        }
+        .overlay {
+            if focused {
+                shape.strokeBorder(P.focusBorder.opacity(0.45), lineWidth: 1)
+            }
+        }
+        .contentShape(shape)
+        .onHover { hovered = $0 }
+        .onTapGesture {
+            if !isStatic { focused = true }
+        }
+        .animation(.easeOut(duration: 0.14), value: focused)
+        .animation(.easeOut(duration: 0.14), value: hovered)
+    }
+}
+
+// MARK: - 4-Column Motion-Graphic Pillar Card
+
+/// Tall equal-width Liquid Glass showcase card for one Personalize pillar:
+/// large continuously animated motion graphic (smoothly glowing emerald green when done),
+/// crisp centered title + 2–3 word micro-line, and full-width unified `SecondaryButton`
+/// strictly labelled `"Set up"` or `"Update"`.
+private struct PersonalizePillarCard: View {
+    let kind: ProfileSetupKind
+    let status: ProfileSetupStatus
+    let hint: String
+    let action: () -> Void
+
+    @ViewState private var hovered: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let completed = status.completed
+        let isDark = colorScheme == .dark
+        let buttonTitle = ProfileSetupKind.personalizeButtonTitle(completed: completed)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+
+        VStack(spacing: 0) {
+            PersonalizePillarGraphic(
+                kind: kind,
+                completed: completed,
+                size: 92,
+                symbolSize: 46
+            )
+            .padding(.top, 20)
+
+            Text(kind.title)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(P.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.9)
+                .padding(.top, 14)
+
+            Text(kind.personalizeMicroLine)
+                .font(.system(size: 11.5, weight: .regular))
+                .foregroundStyle(P.ink3)
+                .lineLimit(1)
+                .padding(.top, 4)
+
+            Spacer(minLength: 18)
+
+            Button(action: action) {
+                Text(buttonTitle)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(SecondaryButton())
+            .obControl(
+                "\(kind.title): \(buttonTitle)",
+                hint: hint,
+                value: status.displayLabel
+            )
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 14)
+        .frame(maxWidth: .infinity, minHeight: 248, maxHeight: 256, alignment: .top)
+        .background {
+            ZStack {
+                GlassSurfaceBackground(elevated: false, hovered: hovered, cornerRadius: Theme.Radius.card)
+                if completed {
+                    RadialGradient(
+                        colors: [
+                            P.landed.opacity(isDark ? 0.14 : 0.08),
+                            P.landed.opacity(isDark ? 0.04 : 0.02),
+                            Color.clear,
+                        ],
+                        center: UnitPoint(x: 0.5, y: 0.26),
+                        startRadius: 4,
+                        endRadius: 108
+                    )
+                }
+            }
+            .clipShape(shape)
+        }
+        .contentShape(shape)
+        .onHover { hovered = $0 }
+        .animation(.easeOut(duration: 0.16), value: hovered)
+        .animation(Theme.Motion.soft, value: completed)
     }
 }

@@ -25,6 +25,10 @@ struct OnboardingView: View {
     @ViewState var keyCheck: KeyCheckPhase = .idle
     @ViewState var manualOpen: Bool?
     @ViewState var activePersonalizeSheet: ProfileSetupKind?
+    @ViewState var personalizeFirstName: String = ""
+    @ViewState var personalizeLastName: String = ""
+    @ViewState var personalizeNameLoaded: Bool = false
+    @ViewState var personalizeNameSaveTask: Task<Void, Never>?
     @ViewState var apps: [String] = []
     @ViewState var guide: GuidePhase
     @ViewState var guideTask: Task<Void, Never>?
@@ -59,6 +63,12 @@ struct OnboardingView: View {
         _keyCheck = State(initialValue: keyCheck)
         _manualOpen = State(initialValue: manualOpen)
         _detectedHarnesses = State(initialValue: previewHarnesses ?? HarnessCatalog.detectInstalled())
+        let initialNameSource = profilePreview?.activeProfile?.name
+            ?? (state.activeProfileName.isEmpty ? nil : state.activeProfileName)
+        let initialNameParts = PersonalizeNameParts.parse(from: initialNameSource)
+        _personalizeFirstName = State(initialValue: initialNameParts.firstName)
+        _personalizeLastName = State(initialValue: initialNameParts.lastName)
+        _personalizeNameLoaded = State(initialValue: !initialNameParts.isEmpty)
         self.previewGrants = previewGrants
         self.previewHarnesses = previewHarnesses
         self.finish = finish
@@ -94,6 +104,7 @@ struct OnboardingView: View {
         .onDisappear {
             perms.stopPolling()
             guideTask?.cancel()
+            personalizeNameSaveTask?.cancel()
             state.testVoice?.stop()
         }
         .onChange(of: flow.step) { _, step in if !isStatic { remember(step) } }
@@ -237,7 +248,7 @@ struct OnboardingView: View {
                         header
                         stepBody.padding(.top, isCompactHeader ? 16 : (flow.step == .agent ? 20 : 18))
                     }
-                    .padding(.horizontal, 38)
+                    .padding(.horizontal, flow.step == .personalize ? 36 : 38)
                     .padding(.top, isCompactHeader ? 8 : 12)
                     .padding(.bottom, 20)
                     .frame(maxWidth: .infinity, alignment: .leading)
