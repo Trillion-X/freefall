@@ -1714,7 +1714,7 @@ private struct LiveListeningAvatarStage: View {
                     .frame(width: 176, height: 46)
             }
 
-            // 4 surrounding avatars
+            // 4 surrounding avatars (clean circles; desaturated & softly blurred when isolating owner)
             ForEach(Array(Self.surrounding.enumerated()), id: \.offset) { _, peer in
                 LivingActorAvatar(
                     actorId: peer.seed,
@@ -1722,23 +1722,27 @@ private struct LiveListeningAvatarStage: View {
                     speaking: false,
                     speechLevel: 0,
                     provider: nil,
-                    showCornerBadge: false
+                    showCornerBadge: false,
+                    statusRing: isolateOwner ? .idle : nil
                 )
+                .clipShape(Circle())
                 .saturation(isolateOwner ? 0.0 : 1.0)
-                .opacity(isolateOwner ? (isDark ? 0.28 : 0.34) : (active ? 0.96 : 0.88))
-                .blur(radius: isolateOwner ? 1.35 : 0.0)
+                .opacity(isolateOwner ? (isDark ? 0.30 : 0.36) : (active ? 0.98 : 0.90))
+                .blur(radius: isolateOwner ? 1.3 : 0.0)
                 .offset(x: peer.dx, y: peer.dy)
             }
 
-            // Center owner avatar (always sharp & full color)
+            // Center owner avatar (always crisp, sharp, full color)
             LivingActorAvatar(
                 actorId: ownerSeed,
-                size: isolateOwner ? 30 : 25,
+                size: isolateOwner ? 32 : 26,
                 speaking: false,
                 speechLevel: 0,
                 provider: nil,
-                showCornerBadge: false
+                showCornerBadge: false,
+                statusRing: isolateOwner ? .working : nil
             )
+            .clipShape(Circle())
             .shadow(
                 color: Color.black.opacity(isDark ? 0.40 : 0.14),
                 radius: isolateOwner ? 6 : 3,
@@ -1747,6 +1751,7 @@ private struct LiveListeningAvatarStage: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: 68)
+        .environment(\.livingAvatarStatic, isStatic)
         .clipShape(stageShape)
         .accessibilityHidden(true)
     }
