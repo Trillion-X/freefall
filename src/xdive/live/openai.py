@@ -22,7 +22,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
 from ..config import ws_proxy
-from ..providers.base import ProviderError
+from ..providers.base import ProviderError, canonical_tools
 from ..providers.openai_realtime import _ws_alive
 from ..types import Frame, ToolSpec
 from .base import LiveEvent, Usage
@@ -116,7 +116,7 @@ class OpenAIRealtimeBackend:
             "audio": {"input": audio_in},
             "tools": [
                 {"type": "function", "name": t.name, "description": t.description, "parameters": t.parameters}
-                for t in tools
+                for t in canonical_tools(tools)
             ],
             "tool_choice": "auto",
         }

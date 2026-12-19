@@ -19,7 +19,7 @@ from ..act.keys import normalize_key
 from ..commands import MAX_TYPE_CHARS, MAX_WAIT_MS
 from ._http import sse_json
 from .gemini import output_budget
-from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec, canonical_tools
 from .gemini import _drop_thinking_for_retry, default_thinking
 
 DEFAULT_MODEL = "gemini-4-neon"
@@ -378,7 +378,7 @@ def build_payload(
 
     cu_cfg: dict[str, Any] = {"environment": environment}
     if excluded_predefined_functions:
-        cu_cfg["excludedPredefinedFunctions"] = list(excluded_predefined_functions)
+        cu_cfg["excludedPredefinedFunctions"] = sorted(excluded_predefined_functions)
     if enable_prompt_injection_detection is not None:
         cu_cfg["enablePromptInjectionDetection"] = bool(enable_prompt_injection_detection)
 
@@ -390,7 +390,7 @@ def build_payload(
                 "description": t.description,
                 **({"parameters": t.parameters} if t.parameters else {}),
             }
-            for t in tools
+            for t in canonical_tools(tools)
         ]
         request_tools.append({"functionDeclarations": decls})
 
@@ -509,6 +509,8 @@ class GeminiComputerUseProvider:
                             self.timing.input_tokens = usage.get("promptTokenCount")
                         if usage.get("candidatesTokenCount") is not None:
                             self.timing.output_tokens = usage.get("candidatesTokenCount")
+                        if usage.get("cachedContentTokenCount") is not None:
+                            self.timing.cached_input_tokens = usage.get("cachedContentTokenCount")
 
                     for cand in event.get("candidates", ()):
                         parts = cand.get("content", {}).get("parts", ())

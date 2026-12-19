@@ -5,12 +5,18 @@ from __future__ import annotations
 from typing import AsyncIterator, Sequence
 
 from ._http import sse_json
-from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec, canonical_tools
 
 API_VERSION = "2023-06-01"
 
 
-def build_payload(model: str, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
+def build_payload(
+    model: str,
+    messages: list[Message],
+    images: Sequence[Frame],
+    max_tokens: int,
+    tools: Sequence[ToolSpec] = (),
+) -> dict:
     system = "\n\n".join(m.content for m in messages if m.role == "system")
     convo: list[dict] = []
     for m in messages:
@@ -25,7 +31,20 @@ def build_payload(model: str, messages: list[Message], images: Sequence[Frame], 
         ]
         # Images before the text of the last user turn, as Anthropic recommends.
         convo[-1]["content"] = blocks + convo[-1]["content"]
-    payload = {"model": model, "max_tokens": max_tokens, "messages": convo, "stream": True}
+    payload: dict = {"model": model, "max_tokens": max_tokens, "messages": convo, "stream": True}
+    if tools:
+        # Anthropic caches in tools -> system -> messages order; sort deterministically
+        # and mark the final tool as an ephemeral cache breakpoint.
+        tool_defs = [
+            {
+                "name": t.name,
+                "description": t.description,
+                "input_schema": t.parameters or {"type": "object", "properties": {}},
+            }
+            for t in canonical_tools(tools)
+        ]
+        tool_defs[-1]["cache_control"] = {"type": "ephemeral"}
+        payload["tools"] = tool_defs
     if system:
         # Mark the static system prompt as an ephemeral prompt-cache breakpoint so
         # turns 2..N reuse the cached KV prefix instead of re-prefilling at full price.
@@ -56,7 +75,7 @@ class AnthropicProvider:
             raise ProviderError("no Anthropic API key (set ANTHROPIC_API_KEY)")
         self.timing = StreamTiming()
         headers = {"x-api-key": self._key, "anthropic-version": API_VERSION, "content-type": "application/json"}
-        payload = build_payload(self.model, messages, images, max_tokens)
+        payload = build_payload(self.model, messages, images, max_tokens, tools=tools)
         async for ev in sse_json(
             f"{self.base_url}/messages",
             headers=headers,

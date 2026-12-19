@@ -45,7 +45,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
 from ..config import ws_proxy
-from ..providers.base import ProviderError
+from ..providers.base import ProviderError, canonical_tools
 from ..redact import redact
 from ..types import Frame, ToolSpec
 from .base import LiveEvent, Usage, resample_pcm16
@@ -88,7 +88,7 @@ def create_event(
     if tools:
         ev["tools"] = [
             {"type": "function", "name": t.name, "description": t.description, "parameters": t.parameters}
-            for t in tools
+            for t in canonical_tools(tools)
         ]
     return ev
 

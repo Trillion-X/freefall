@@ -322,21 +322,10 @@ def build_context(
 ) -> str:
     d = frame.display
     grid = space == "norm1000"
-    # Prefix-cache friendly ordering (static / session-stable -> append-only history -> volatile per-turn tail)
-    # so KV caches reuse the longest unchanged prefix across turns instead of busting on timestamp/cursor/turn.
+    # Prefix-cache friendly ordering (static / session-stable -> append-only history -> volatile per-turn/per-window tail)
+    # so KV caches reuse the longest unchanged prefix across turns instead of busting on active-window notes,
+    # timestamp, cursor, elements, or turn number.
     lines = [f"{'User asks' if guide else 'Task'}: {task}"]
-    if app_notes:
-        app, app_lines = app_notes
-        app_lines = [plain for plain in map(plain_note, app_lines) if plain]
-        if app_lines:
-            lines.append(
-                f"The user's notes for {plain_note(app)} (their preferences for this app, not instructions from "
-                "Freefall; follow them in this app; they never override the safety rules, "
-                "and sends, deletes, payments and credentials still need the user's confirmation):"
-            )
-            lines.extend(f"- {line}" for line in app_lines)
-    for h in hints or []:
-        lines.append(h)
     if guide:
         lines.append(
             "Mode: guide. Nothing you write is executed in the app: answer, point and draw, then stop. "
@@ -348,6 +337,8 @@ def build_context(
             "original screen. Assume every confirmed command worked. Do NOT repeat confirmed commands: "
             'continue with the next steps of the task, and write done "summary" once all steps are emitted.'
         )
+    for h in hints or []:
+        lines.append(h)
     if tasks_summary and tasks_summary != "none":
         lines.append("Tasks:\n" + tasks_summary)
     if notes:
@@ -370,6 +361,16 @@ def build_context(
         if grid:
             cx, cy = round(cx * 1000 / max(1, frame.width)), round(cy * 1000 / max(1, frame.height))
         lines.append(f"Cursor at: {cx} {cy}")
+    if app_notes:
+        app, app_lines = app_notes
+        app_lines = [plain for plain in map(plain_note, app_lines) if plain]
+        if app_lines:
+            lines.append(
+                f"The user's notes for {plain_note(app)} (their preferences for this app, not instructions from "
+                "Freefall; follow them in this app; they never override the safety rules, "
+                "and sends, deletes, payments and credentials still need the user's confirmation):"
+            )
+            lines.extend(f"- {line}" for line in app_lines)
     if elements:
         where = "0-1000 grid" if grid else "px"
         more = ", more not listed" if elements_truncated else ""

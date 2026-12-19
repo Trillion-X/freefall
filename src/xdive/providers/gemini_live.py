@@ -26,7 +26,7 @@ from websockets.exceptions import ConnectionClosed
 
 from ..config import ws_proxy
 from ..redact import redact
-from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec, canonical_tools
 
 DEFAULT_MODEL = "gemini-4-live"
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -130,7 +130,7 @@ def build_setup_message(
                         **({"parameters": t.parameters} if t.parameters else {}),
                         **({"behavior": "NON_BLOCKING"} if non_blocking else {}),
                     }
-                    for t in tools
+                    for t in canonical_tools(tools)
                 ]
             }
         ]

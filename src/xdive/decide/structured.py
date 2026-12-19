@@ -3,7 +3,7 @@
 import json
 from time import perf_counter
 
-from ..providers.base import Message, Provider
+from ..providers.base import Message, Provider, canonical_json_value
 from .base import Answer, Question
 
 
@@ -109,9 +109,8 @@ class StructuredDecider:
             return []
         validate(questions)
         start = perf_counter()
+        # Place static question rubrics ahead of volatile per-call state/text for KV-cache prefix stability.
         payload = {
-            "text": text,
-            "state": state,
             "questions": [
                 {
                     "name": q.name,
@@ -122,6 +121,8 @@ class StructuredDecider:
                 }
                 for q in questions
             ],
+            "state": canonical_json_value(state),
+            "text": text,
         }
         messages = [Message("system", _PROMPT), Message("user", json.dumps(payload))]
         chunks = [

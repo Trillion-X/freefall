@@ -81,19 +81,9 @@ TOOLS = [
         },
     ),
     ToolSpec(
-        "find",
-        "Locate a visible UI element by description. Returns a ref (t1, t2...) for act, or found=false.",
-        {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]},
-    ),
-    ToolSpec(
         "check",
         "Ask a fast verifier a yes/no question about the current screen, e.g. 'Does the result list show Jev?'.",
         {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]},
-    ),
-    ToolSpec(
-        "say",
-        "Show a short message to the user on screen.",
-        {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
     ),
     ToolSpec(
         "draw",
@@ -105,6 +95,16 @@ TOOLS = [
             },
             "required": ["lines"],
         },
+    ),
+    ToolSpec(
+        "find",
+        "Locate a visible UI element by description. Returns a ref (t1, t2...) for act, or found=false.",
+        {"type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]},
+    ),
+    ToolSpec(
+        "say",
+        "Show a short message to the user on screen.",
+        {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
     ),
     ToolSpec(
         "task",

@@ -1773,7 +1773,7 @@ class Brain:
         prompt = system_prompt(
             self.space,
             pointer=self.pointer is not None and not self.cfg.guide,
-            elements=bool(table) or self._elements_prompt_seen,
+            elements=self.elements is not None or bool(table) or self._elements_prompt_seen,
             guide=self.cfg.guide,
             platform=self.cfg.platform,
             language=self.cfg.language,
@@ -1975,6 +1975,7 @@ class Brain:
             input_tokens=getattr(pt, "input_tokens", None),
             cached_input_tokens=getattr(pt, "cached_input_tokens", None),
             cache_creation_tokens=getattr(pt, "cache_creation_tokens", None),
+            cache_hit_ratio=getattr(pt, "cache_hit_ratio", None),
             output_tokens=getattr(pt, "output_tokens", None),
             repeated_chunks=guard.repeats,
             reordered_chunks=guard.reordered,

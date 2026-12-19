@@ -22,7 +22,7 @@ import certifi
 from websockets.asyncio.client import connect
 
 from ..config import ws_proxy
-from .base import ProviderError, StreamTiming
+from .base import ProviderError, StreamTiming, canonical_tools
 from .openai_responses import image_part
 
 
@@ -156,7 +156,7 @@ class OpenAIRealtime:
             },
         }
         if tools:
-            session["tools"] = [{"type": "function", **asdict(t)} for t in tools]
+            session["tools"] = [{"type": "function", **asdict(t)} for t in canonical_tools(tools)]
         instructions = [m.content for m in messages if m.role in ("system", "developer")]
         if instructions:
             session["instructions"] = "\n".join(instructions)
