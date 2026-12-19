@@ -135,7 +135,8 @@
     "actor-rows-from-ai-sessions": {
       "files": [
         "produce_actor_rows.py",
-        "sources.json"
+        "sources.json",
+        "do-work/local_actors.py"
       ]
     },
     "read-the-newest-seeds-about-a-subject": {
@@ -152,6 +153,7 @@
         "do-work/sync.py",
         "do-work/space_layer.py",
         "do-work/gesture_tracker.py",
+        "do-work/point/*.py",
         "read-data/default-gestures.json",
         "read-data/*"
       ]

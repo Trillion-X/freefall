@@ -21,14 +21,30 @@ from xdive.clock import SessionClock
 from xdive.commands import Command, Rejected, parse_line
 from xdive.config import Config, load_config
 from xdive.decide.fake import FakeDecider
-from xdive.point import PointerError, get_pointer, guard_for, pointer_url
-from xdive.point.dexter import DexterPointer, PointResult, cleartext_remote, probe
-from xdive.point.gestures import Gesture, Lane, classify
-from xdive.point.wire import Rect, WireError, decode
+from pathlib import Path
+
+from xdive.cursors import (
+    DexterPointer,
+    Gesture,
+    Lane,
+    PointResult,
+    PointerError,
+    Rect,
+    WireError,
+    check_url,
+    classify,
+    cleartext_remote,
+    decode,
+    get_pointer,
+    guard_for,
+    point as canonical_point,
+    pointer_url,
+    probe,
+)
 from xdive.privacy import box_around
 from xdive.providers.fake import FakeProvider
 from xdive.safety.gate import SafetyGate
-from xdive.safety.killswitch import KillSwitch
+from xdive.safety import KillSwitch
 from xdive.server.session import Session
 from xdive.types import Frame
 from brain_host import as_brain_host
@@ -241,7 +257,7 @@ def test_pointer_streams_masked_capture_and_maps_steps_to_lines():
 
 
 def test_pointer_times_out_without_the_last_command_ack(monkeypatch):
-    monkeypatch.setattr("xdive.point.dexter.STEP_TIMEOUT_S", 0.01)
+    monkeypatch.setattr(canonical_point.dexter, "STEP_TIMEOUT_S", 0.01)
     steps = [(rows(0.5, 0.5, left=(1, 0, 0, 0)), None), (rows(0.5, 0.5), "complete")]
     lines = []
 
@@ -520,7 +536,8 @@ def test_pointer_config_and_url_rules(monkeypatch, empty_config):
 
 
 def test_url_errors_never_print_a_secret():
-    from xdive.point.dexter import check_url
+    # L030: old duplicated src/xdive/point/ directory is deleted; pointer loads from canonical tool
+    assert not (Path(__file__).resolve().parents[1] / "src" / "xdive" / "point").exists()
 
     at = chr(64)
     bad = [

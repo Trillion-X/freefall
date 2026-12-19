@@ -1,10 +1,12 @@
 {
   "exports": {
     "produce": "produce_actor_rows.py",
-    "sources": "sources.json"
+    "sources": "sources.json",
+    "local_actors": "do-work/local_actors.py"
   },
   "public": [
     "README.md",
+    "do-work/local_actors.py",
     "part.json",
     "produce_actor_rows.py",
     "sources.json",

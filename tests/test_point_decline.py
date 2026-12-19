@@ -13,7 +13,7 @@ import pytest
 from xdive.act.executor import ExecResult
 from xdive.config import Config
 from xdive.decide import get_decider
-from xdive.point.dexter import PointResult
+from xdive.cursors import PointResult
 
 from test_brain import make
 

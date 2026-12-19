@@ -6,8 +6,7 @@ reference makes every later small step look small too, so slow motion never
 reaches the target.
 """
 
-from xdive.point.gestures import Gesture, Lane
-from xdive.point.wire import Rect
+from xdive.cursors import Gesture, Lane, Rect
 
 
 def test_small_moves_accumulate_instead_of_being_lost():

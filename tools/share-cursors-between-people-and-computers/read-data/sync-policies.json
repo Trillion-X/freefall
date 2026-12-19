@@ -1,0 +1,155 @@
+{
+  "_what": "Hybrid sync transport and local heavy-compute policy for share-cursors-between-people-and-computers (V80-19). Heavy AI workloads (stt, tts, vision, local_llm) always run on the local device by default; only tiny signed structured layer deltas traverse sync transports.",
+  "schema_version": "sync-policies-v1",
+  "default_transport_mode": "tailscale_p2p",
+  "heavy_compute_workloads": {
+    "stt": {
+      "execution": "local_device",
+      "never_over_transport": true,
+      "allow_remote_payload": false,
+      "description": "Speech-to-text microphone audio and transcription execute strictly on the local device."
+    },
+    "tts": {
+      "execution": "local_device",
+      "never_over_transport": true,
+      "allow_remote_payload": false,
+      "description": "Text-to-speech synthesis executes on the local device; only short structured voice_state metadata and cues traverse sync."
+    },
+    "vision": {
+      "execution": "local_device",
+      "never_over_transport": true,
+      "allow_remote_payload": false,
+      "description": "Camera frames, gesture landmark tensors, and vision inference execute on the local device."
+    },
+    "local_llm": {
+      "execution": "local_device",
+      "never_over_transport": true,
+      "allow_remote_payload": false,
+      "description": "Local LLM prompts, KV caches, weights, and completions stay on the local device; only tiny structured layer cards and deltas traverse sync."
+    }
+  },
+  "allowed_delta_operations": [
+    "add_layer",
+    "update_cursor",
+    "pin_card",
+    "voice_state",
+    "dissolve_actor"
+  ],
+  "forbidden_operations": [
+    "stt",
+    "tts",
+    "vision",
+    "local_llm",
+    "raw_audio",
+    "raw_video",
+    "inference_request",
+    "inference_response"
+  ],
+  "forbidden_payload_keys": [
+    "audioBuffer",
+    "audio_buffer",
+    "audioBytes",
+    "audio_bytes",
+    "pcm",
+    "pcmFrame",
+    "pcm_frame",
+    "videoFrame",
+    "video_frame",
+    "rawFrame",
+    "raw_frame",
+    "imageBytes",
+    "image_bytes",
+    "imageTensor",
+    "image_tensor",
+    "modelWeights",
+    "model_weights",
+    "embeddingTensor",
+    "embedding_tensor",
+    "llmPrompt",
+    "llm_prompt",
+    "llmCompletion",
+    "llm_completion",
+    "sttAudio",
+    "stt_audio",
+    "ttsAudio",
+    "tts_audio",
+    "visionFrame",
+    "vision_frame"
+  ],
+  "max_delta_payload_bytes": 16384,
+  "max_envelope_clock_skew_ms": 300000,
+  "allowed_p2p_networks": {
+    "tailscale_cgnat": [
+      "100.64.0.0/10"
+    ],
+    "tailscale_ipv6": [
+      "fd7a:115c:a1e0::/48"
+    ],
+    "tailscale_magicdns_suffixes": [
+      ".ts.net"
+    ],
+    "lan_rfc1918": [
+      "10.0.0.0/8",
+      "172.16.0.0/12",
+      "192.168.0.0/16"
+    ],
+    "lan_mdns_suffixes": [
+      ".local"
+    ],
+    "loopback": [
+      "127.0.0.0/8",
+      "::1",
+      "localhost"
+    ]
+  },
+  "transport_modes": {
+    "local_only": {
+      "network_egress": false,
+      "local_mesh_only": true,
+      "p2p_enabled": false,
+      "cloud_enabled": false,
+      "primary": "local_only",
+      "failover_to": null,
+      "zero_cogs": true,
+      "requires_signed_envelope": false,
+      "description": "Strict on-device mode. Zero outbound network packets; refuses remote peers and cloud relays."
+    },
+    "tailscale_p2p": {
+      "network_egress": true,
+      "local_mesh_only": true,
+      "p2p_enabled": true,
+      "cloud_enabled": false,
+      "primary": "tailscale_p2p",
+      "failover_to": null,
+      "zero_cogs": true,
+      "requires_signed_envelope": true,
+      "description": "Zero-relay peer-to-peer mesh over Tailscale (100.64.0.0/10, MagicDNS *.ts.net) or RFC1918 LAN with HMAC capability tokens."
+    },
+    "cloud_sync": {
+      "network_egress": true,
+      "local_mesh_only": false,
+      "p2p_enabled": false,
+      "cloud_enabled": true,
+      "primary": "cloud_sync",
+      "failover_to": null,
+      "zero_cogs": false,
+      "requires_signed_envelope": true,
+      "provider_agnostic": true,
+      "description": "Optional provider-agnostic signed snapshot and delta sync for async cross-friend layers or remote teams without Tailscale (self-hosted Postgres/HTTP relay or managed Elestio)."
+    },
+    "hybrid_failover": {
+      "network_egress": true,
+      "local_mesh_only": false,
+      "p2p_enabled": true,
+      "cloud_enabled": true,
+      "primary": "tailscale_p2p",
+      "failover_to": "cloud_sync",
+      "failover_after_consecutive_failures": 1,
+      "recovery_probe_interval_ms": 15000,
+      "zero_cogs_on_primary": true,
+      "requires_signed_envelope": true,
+      "provider_agnostic": true,
+      "description": "Zero-COGS Tailscale/LAN P2P primary with automatic signed failover to optional cloud_sync when P2P peers are unreachable, plus automatic recovery when local mesh returns."
+    }
+  }
+}

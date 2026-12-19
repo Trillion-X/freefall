@@ -10,7 +10,7 @@ from xdive.clock import SessionClock
 from xdive.decide.fake import FakeDecider
 from xdive.providers.fake import FakeProvider
 from xdive.safety.gate import SafetyGate
-from xdive.safety.killswitch import KillSwitch
+from xdive.safety import KillSwitch
 from xdive.types import DisplayGeometry, Frame
 
 DISPLAY = DisplayGeometry(1, 0, 0, 1512, 982, 2.0)

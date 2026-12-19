@@ -3,13 +3,13 @@
 The planner hands over one short instruction (`Click the "Apply" button`).
 This client streams the target app's frames and a virtual cursor to a
 dexter-server (local MLX on a Mac, or a GPU box) at the server's control rate,
-asks for a step every few frames, and turns each step into Freefall command
+asks for a step every few frames, and turns each step into pointer command
 lines that the caller dispatches through the safety gate and the client.
 
 Privacy: frames come only from the session ring, which the client fills with
 target-app frames masked to that app's windows. The session never builds a
-pointer outside Private mode (whole-screen capture). An optional guard box refuses any frame lit
-outside it before it leaves the brain.
+pointer outside Private mode (whole-screen capture). An optional guard box
+refuses any frame lit outside it before it leaves the host.
 
 The cursor Dexter sees is virtual: the last point this lane commanded. In
 background mode the real pointer never moves, so a small arrow is drawn at the
@@ -30,7 +30,6 @@ from urllib.parse import urlsplit
 
 from PIL import Image, ImageDraw
 
-from ..config import ws_proxy
 from . import wire
 from .gestures import Lane, classify, presses_twice, to_px
 from .wire import Rect
@@ -85,7 +84,7 @@ def check_url(url: str) -> str:
         raise PointerError("dexter url is not a valid URL") from None
     # First, so no later error can print a URL that carries a key.
     if has_userinfo or "@" in url.split("/ws", 1)[0]:
-        raise PointerError("dexter url must not carry a user or password; set FREEFALL_DEXTER_KEY instead")
+        raise PointerError("dexter url must not carry a user or password; pass the key separately instead")
     if parts.scheme not in ("ws", "wss") or not parts.hostname:
         raise PointerError(f"dexter url must be ws:// or wss://host:port/ws (got scheme {parts.scheme or 'none'!r})")
     if parts.path != "/ws" or parts.query or parts.fragment:
@@ -96,12 +95,21 @@ def check_url(url: str) -> str:
 def is_loopback(host: str | None) -> bool:
     if not host:
         return False
-    if host.lower() == "localhost":
+    name = host.strip("[]").lower().rstrip(".")
+    if name == "localhost":
         return True
     try:
-        return ipaddress.ip_address(host).is_loopback
+        ip = ipaddress.ip_address(name)
     except ValueError:
-        return False  # any other name may resolve off this Mac
+        return False  # any other name may resolve off this computer
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
+
+
+def ws_proxy(url: str) -> bool | None:
+    """`proxy=` for websockets connect: None (direct) for loopback hosts, True (system proxy) otherwise."""
+    return None if is_loopback(urlsplit(url).hostname) else True
 
 
 async def probe(url: str, key: str | None = None, timeout: float = 3.0, connect: Callable | None = None) -> str:
@@ -132,7 +140,7 @@ async def probe(url: str, key: str | None = None, timeout: float = 3.0, connect:
 
 
 def cleartext_remote(url: str) -> bool:
-    """ws:// to a host other than this Mac: frames would cross the network unencrypted."""
+    """ws:// to a host other than this computer: frames would cross the network unencrypted."""
     parts = urlsplit(url)
     return parts.scheme == "ws" and not is_loopback(parts.hostname)
 
@@ -182,7 +190,7 @@ class DexterPointer:
         max_seconds: float = 20.0,
         guard: Callable[[bytes], None] | None = None,
         draw_cursor: bool = True,
-        package_version: str = "freefall",
+        package_version: str = "pointer-client",
         connect: Callable | None = None,
         max_presses: int = 2,
         max_scrolls: int = 10,
@@ -230,7 +238,7 @@ class DexterPointer:
             max_size=1 << 20,
             open_timeout=OPEN_TIMEOUT_S,
             # Direct on loopback; a remote server goes through the system
-            # proxy, as the other WebSocket lanes do.
+            # proxy, as other WebSocket lanes do.
             proxy=ws_proxy(self.url),
         )
 
@@ -316,7 +324,7 @@ class DexterPointer:
         lane = Lane(capture, cursor=(capture.x + capture.w // 2, capture.y + capture.h // 2))
         await ws.send(wire.warmup(self._encode(img, capture, lane.cursor)))
         await self._expect(ws, {"warmup_done"}, WARMUP_TIMEOUT_S)
-        sid = "ff_" + uuid.uuid4().hex[:20]
+        sid = "pt_" + uuid.uuid4().hex[:20]
         await ws.send(wire.session("session_begin", sid))
         await self._expect(ws, {"session_ready"}, OPEN_TIMEOUT_S)
         result = PointResult("timeout", capture=capture)

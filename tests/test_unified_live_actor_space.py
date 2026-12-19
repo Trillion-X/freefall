@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 
 from xdive.config import Config
-from xdive.live.local_actors import (
+from xdive.live import (
     LiveActorRegistry,
     ProcessInfo,
     normalize_provider,
@@ -759,8 +759,10 @@ def test_zero_fake_actors_in_empty_live_discovery(tmp_path: Path):
     assert res["value"]["actors"] == []
     assert hub.actors == []
 
-    # Verify live Python runtime never hardcodes Ada/Theo/Mina as live actors
-    local_actors_src = Path(__file__).resolve().parents[1] / "src" / "xdive" / "live" / "local_actors.py"
+    # L030: old duplicated src/xdive/live/local_actors.py is deleted; canonical tool lives in tools/
+    repo_root = Path(__file__).resolve().parents[1]
+    assert not (repo_root / "src" / "xdive" / "live" / "local_actors.py").exists()
+    local_actors_src = repo_root / "tools" / "actor-rows-from-ai-sessions" / "do-work" / "local_actors.py"
     src_text = local_actors_src.read_text(encoding="utf-8")
     for fake in FORBIDDEN_FAKE_ACTORS:
         assert f'"{fake}"' not in src_text

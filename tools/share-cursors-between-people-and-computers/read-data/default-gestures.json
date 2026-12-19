@@ -1,0 +1,66 @@
+{
+  "_what": "Default preconfigured gesture-to-action bindings for share-cursors-between-people-and-computers (do-work/gesture_tracker.py). Pure DATA: every actor profile inherits these defaults and may override or disable any binding without modifying this file.",
+  "schema": "trillion.gesture-bindings.v1",
+  "dwell_seconds": {
+    "palm": 0.75,
+    "middle_pinch": 0.28
+  },
+  "bindings": {
+    "pinch_down": {
+      "action": "pointer.down",
+      "description": "Press primary pointer or grab an adjacent cursor/card",
+      "dwell_s": 0.0,
+      "params": {
+        "button": "primary"
+      }
+    },
+    "pinch_drag": {
+      "action": "pointer.drag",
+      "description": "Move held pointer, selection, or grabbed item",
+      "dwell_s": 0.0,
+      "params": {}
+    },
+    "pinch_up": {
+      "action": "pointer.up",
+      "description": "Release held pointer or drop grabbed item",
+      "dwell_s": 0.0,
+      "params": {
+        "button": "primary"
+      }
+    },
+    "two_finger_scroll": {
+      "action": "pointer.scroll",
+      "description": "Vertical two-finger scroll in palm-normalized space",
+      "dwell_s": 0.0,
+      "params": {
+        "axis": "vertical"
+      }
+    },
+    "palm_hold": {
+      "action": "tracking.toggle_pause",
+      "description": "Open palm dwell (0.75s) toggles pause/resume for hands-free control",
+      "dwell_s": 0.75,
+      "params": {}
+    },
+    "middle_pinch_hold": {
+      "action": "pointer.secondary_click",
+      "description": "Middle-finger pinch dwell (0.28s) triggers secondary action or context menu",
+      "dwell_s": 0.28,
+      "params": {
+        "button": "secondary"
+      }
+    },
+    "pinch_over_ai": {
+      "action": "cursor.grab_actor",
+      "description": "Pinching over another actor's live cursor grabs it (human hand wins)",
+      "dwell_s": 0.0,
+      "params": {}
+    },
+    "two_finger_tap": {
+      "action": "space_layer.cycle_lens",
+      "description": "Cycle active actor/space layer visibility lens",
+      "dwell_s": 0.0,
+      "params": {}
+    }
+  }
+}
