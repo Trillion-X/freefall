@@ -109,6 +109,37 @@ enum TaskBook {
 
 enum ConnectionStatus: Equatable { case off, connecting, connected, unreachable(String) }
 
+/// App-wide macOS window appearance preference persisted in UserDefaults.
+enum AppAppearanceMode: String, CaseIterable, Hashable, Sendable {
+    case system
+    case light
+    case dark
+
+    var label: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
+
+    func applyToApp() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { NSApp?.appearance = self.nsAppearance }
+            return
+        }
+        NSApp?.appearance = nsAppearance
+    }
+}
+
 /// The brain uses Listening between tasks even when the client microphone is closed.
 struct MenuBarActivity {
     let label: BuddyState
@@ -186,6 +217,12 @@ final class AppState: ObservableObject {
             }
             defaults.set(countdown, forKey: "countdown")
             session?.confirmCountdown = Double(countdown)
+        }
+    }
+    @Published var appearanceMode: AppAppearanceMode {
+        didSet {
+            defaults.set(appearanceMode.rawValue, forKey: "appearanceMode")
+            appearanceMode.applyToApp()
         }
     }
     @Published var showBuddy: Bool { didSet { defaults.set(showBuddy, forKey: "showBuddy"); overlay.model.visible = showBuddy } }
@@ -610,6 +647,7 @@ final class AppState: ObservableObject {
         confirmRisky = d.object(forKey: "confirmRisky") as? Bool ?? true
         let storedCountdown = d.object(forKey: "countdown") as? Int ?? 3
         countdown = min(10, max(1, storedCountdown))
+        appearanceMode = AppAppearanceMode(rawValue: d.string(forKey: "appearanceMode") ?? "") ?? .system
         showBuddy = d.object(forKey: "showBuddy") as? Bool ?? true
         followCursor = d.object(forKey: "followCursor") as? Bool ?? false
         speed = d.object(forKey: "speed") as? Double ?? 0.5
@@ -2018,18 +2056,52 @@ extension Step {
 enum HistoryStore {
     /// Off for `--self-test`: its dry run never reads or joins the user's history.
     static var enabled = true
+
+    /// Canonical xdive Application Support history path (`~/Library/Application Support/xdive/history.json`).
     static var url: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Freefall")
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("xdive")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("history.json")
     }
+
+    /// Legacy Freefall Application Support history path kept for read fallback during migration.
+    static var legacyURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Freefall/history.json")
+    }
+
     static func load() -> [TaskRecord] {
-        guard enabled, let d = try? Data(contentsOf: url) else { return [] }
+        guard enabled else { return [] }
+        return load(from: url, legacy: legacyURL)
+    }
+
+    /// Reads tasks from `primary` (`xdive/history.json`) and merges any unique records
+    /// still present at `legacy` (`Freefall/history.json`), ordered newest-first.
+    static func load(from primary: URL, legacy: URL? = nil) -> [TaskRecord] {
+        let primaryTasks = decodeTasks(at: primary)
+        guard let legacy, legacy != primary else { return primaryTasks }
+        let legacyTasks = decodeTasks(at: legacy)
+        guard !legacyTasks.isEmpty else { return primaryTasks }
+        if primaryTasks.isEmpty { return legacyTasks }
+        var seen = Set(primaryTasks.map(\.id))
+        var merged = primaryTasks
+        for task in legacyTasks where seen.insert(task.id).inserted {
+            merged.append(task)
+        }
+        return merged.sorted { $0.started > $1.started }
+    }
+
+    private static func decodeTasks(at fileURL: URL) -> [TaskRecord] {
+        guard let d = try? Data(contentsOf: fileURL) else { return [] }
         return (try? JSONDecoder().decode([TaskRecord].self, from: d)) ?? []
     }
+
     static func save(_ t: [TaskRecord], session: String?) {
         guard enabled else { return }
-        if let d = try? JSONEncoder().encode(TaskBook.retainingHistory(t, session: session)) { try? d.write(to: url, options: .atomic) }
+        if let d = try? JSONEncoder().encode(TaskBook.retainingHistory(t, session: session)) {
+            try? d.write(to: url, options: .atomic)
+        }
     }
 }
 

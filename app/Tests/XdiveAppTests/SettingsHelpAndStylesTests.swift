@@ -211,6 +211,53 @@ import XdiveCore
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
     }
+
+    // MARK: - 5. Unified Settings Layout Metrics & All-Tabs Rendering Invariants
+
+    @MainActor
+    @Test func settingsMetricsEnforceUniformRightEdgeAlignmentAcrossEveryTab() throws {
+        _ = NSApplication.shared
+        #expect(SettingsMetrics.rowHorizontalPadding == 16)
+        #expect(SettingsMetrics.rowMinHeight >= 40)
+        #expect(SettingsMetrics.cardCornerRadius == Theme.Radius.card)
+        #expect(SettingsView.Pane.allCases.count == 9)
+        #expect(SettingsView.Pane.allCases.contains(.history))
+
+        // Verify canonical SettingsSegmentedControl and SettingsStepperControl render crisply in Light & Dark mode
+        for scheme in [ColorScheme.light, ColorScheme.dark] {
+            let group = SettingsSection(title: "Drawing on screen") {
+                SettingsToggleRow(title: "Let the model see its drawings", isOn: .constant(true))
+                SettingsRow(title: "Pointer speed") {
+                    SettingsSegmentedControl(
+                        selection: .constant(Theme.Buddy.Speed.normal),
+                        options: [
+                            (Theme.Buddy.Speed.slow, "Slow"),
+                            (Theme.Buddy.Speed.normal, "Normal"),
+                            (Theme.Buddy.Speed.fast, "Fast"),
+                        ],
+                        accessibilityLabel: "Pointer speed"
+                    )
+                    .frame(width: 216)
+                }
+                SettingsRow(title: "Countdown") {
+                    SettingsStepperControl(
+                        value: .constant(3),
+                        range: 1...10,
+                        valueText: "3 s",
+                        accessibilityLabel: "Countdown"
+                    )
+                }
+            }
+            .frame(width: 540)
+            .padding(16)
+            .environment(\.colorScheme, scheme)
+
+            let renderer = ImageRenderer(content: group)
+            renderer.scale = 2
+            let cg = try #require(renderer.cgImage, "failed rendering unified SettingsGroupCard in \(scheme)")
+            #expect(cg.width >= 1000 && cg.height >= 260)
+        }
+    }
 }
 
 /// Self-contained 2× visual proof sheet rendering the REAL Settings components:

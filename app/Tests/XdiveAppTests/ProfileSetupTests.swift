@@ -138,6 +138,7 @@ private func sampleProfilesReply(activeID: String = "human:alex-mercer", samples
         #expect(CanopySwitch.trackHeight - CanopySwitch.thumbHeight == CanopySwitch.trackInset * 2)
         #expect(CanopySwitch.thumbTravel == 18)
         #expect(CanopySwitch.gradientScale == 2.8)
+        #expect(CanopySwitch.offBorderWidth == 0.5)
         #expect(CanopySwitch.onDuration == 0.25)
         #expect(CanopySwitch.offDuration == 0.125)
         #expect(CanopySwitch.motion(isOn: true, reduceMotion: true) == nil)

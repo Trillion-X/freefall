@@ -119,96 +119,97 @@ struct SpeechRecognitionSection: View {
     @StateObject private var models = SpeechModels()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: Theme.Space.s8) {
-                Text("Speech recognition")
-                    .font(T.caption)
-                    .foregroundStyle(P.ink3)
-                    .padding(.horizontal, Theme.Space.s4)
-                UnifiedActionCard(spacing: 4) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Understand speech with")
-                                .font(T.body)
-                                .foregroundStyle(P.ink)
-                            Spacer()
-                            Picker("Understand speech with", selection: $state.speechModel) {
-                                Text("Cloud").tag("")
-                                ForEach(LocalSpeechModel.all.filter { models.state($0.id) == .ready || $0.id == state.speechModel }) {
-                                    Text($0.name + " (on this Mac)").tag($0.id)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(width: 210)
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
+            SettingsSection(title: "Speech recognition") {
+                SettingsRow(
+                    title: "Understand speech with",
+                    help: SettingsHelpCatalog.speechRecognition
+                ) {
+                    Picker("Understand speech with", selection: $state.speechModel) {
+                        Text("Cloud").tag("")
+                        ForEach(LocalSpeechModel.all.filter { models.state($0.id) == .ready || $0.id == state.speechModel }) {
+                            Text($0.name + " (on this Mac)").tag($0.id)
                         }
-                        Text(note)
-                            .font(T.callout)
-                            .foregroundStyle(P.ink2)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .labelsHidden()
+                    .fixedSize()
                 }
             }
             .onAppear { models.refresh() }
 
-            VStack(alignment: .leading, spacing: Theme.Space.s8) {
-                Text("Models on this Mac")
-                    .font(T.caption)
-                    .foregroundStyle(P.ink3)
-                    .padding(.horizontal, Theme.Space.s4)
-                UnifiedActionCard(spacing: 4) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if models.available {
-                            if models.needsRuntime {
-                                Text("On-device speech is not part of this brain. xdive.dmg includes it; for a source install with Python 3.12 or 3.13, run in the xdive folder: make app")
-                                    .font(T.callout).foregroundStyle(P.ink2)
-                            }
-                            ForEach(LocalSpeechModel.all) { row($0) }
-                        } else {
-                            Text("On-device speech needs Python 3.12 or 3.13. Install Python 3.13, delete the .venv folder in the xdive folder, then run: make app")
-                                .font(T.callout).foregroundStyle(P.ink2)
+            SettingsSection(title: "Models on this Mac") {
+                if models.available {
+                    if models.needsRuntime {
+                        SettingsRow(
+                            title: "On-device speech runtime",
+                            subtitle: "Included in xdive.dmg; for source builds run: make app"
+                        ) {
+                            Text("Unavailable")
+                                .font(T.caption)
+                                .foregroundStyle(P.ink3)
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    ForEach(LocalSpeechModel.all) { row($0) }
+                } else {
+                    SettingsRow(
+                        title: "On-device speech runtime",
+                        subtitle: "Requires Python 3.12 or 3.13, then run: make app"
+                    ) {
+                        Text("Unavailable")
+                            .font(T.caption)
+                            .foregroundStyle(P.ink3)
+                    }
                 }
             }
         }
     }
 
     func row(_ m: LocalSpeechModel) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        let modelHelp = SettingHelpContent(
+            id: "settings.speech-model.\(m.id)",
+            title: m.name,
+            summary: m.note
+        )
+        let errorLine: String? = {
+            if case .failed(let why) = models.state(m.id) { return why }
+            return models.removalErrors[m.id]
+        }()
+
+        return SettingsRow(
+            title: m.name,
+            subtitle: errorLine ?? m.size,
+            subtitleColor: errorLine != nil ? P.cutaway : P.ink3,
+            help: modelHelp
+        ) {
             HStack(spacing: 8) {
-                Text(m.name)
-                Text(m.size).font(T.caption).foregroundStyle(P.ink3)
-                Spacer()
                 switch models.state(m.id) {
-                case .checking, .unavailable: ProgressView().controlSize(.small)
+                case .checking, .unavailable:
+                    ProgressView().controlSize(.small)
                 case .missing, .failed:
                     Button("Download") { models.install(m.id) { state.speechModel = m.id } }
+                        .buttonStyle(SecondaryButton())
                         .disabled(models.working != nil || models.needsRuntime)
                 case .downloading(let p):
-                    ProgressView(value: p).frame(width: 110)
-                    Text("\(Int(p * 100)) %").font(T.mono.monospacedDigit()).foregroundStyle(P.ink2)
+                    ProgressView(value: p).frame(width: 90)
+                    Text("\(Int(p * 100))%")
+                        .font(T.mono.monospacedDigit())
+                        .foregroundStyle(P.ink2)
                     Button("Cancel") { models.cancel() }
+                        .buttonStyle(SecondaryButton())
                 case .ready:
-                    if state.speechModel == m.id { Text("In use").font(T.caption).foregroundStyle(P.landed) }
+                    if state.speechModel == m.id {
+                        Text("In use")
+                            .font(T.caption)
+                            .foregroundStyle(P.landed)
+                    }
                     Button("Remove") {
                         if state.speechModel == m.id { state.speechModel = "" }
                         models.remove(m.id)
                     }
+                    .buttonStyle(SecondaryButton())
                     .disabled(models.working != nil)
                 }
             }
-            Text(m.note).font(T.callout).foregroundStyle(P.ink2)
-            if case .failed(let why) = models.state(m.id) { Text(why).font(T.callout).foregroundStyle(.red) }
-            if let why = models.removalErrors[m.id] { Text(why).font(T.callout).foregroundStyle(.red) }
         }
-    }
-
-    var note: String {
-        state.speechModel.isEmpty
-            ? "Your voice goes to a cloud service. Download a model below (from Hugging Face) to transcribe on this Mac instead, with no key."
-            : "Used for the talk keys. Your voice stays on this Mac; the text of what you say still goes to your model. Live mode stays off while a model here is in use, because it streams your voice to its model."
     }
 }

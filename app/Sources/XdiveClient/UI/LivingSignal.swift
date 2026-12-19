@@ -71,7 +71,7 @@ public enum LivingSignalPalette {
 
     /// Elevates translucent adaptive `Theme.Palette` prism hues to full chroma while preserving
     /// exact Light/Dark appearance adaptation so silk-thread opacity controls translucency cleanly.
-    static func fullChroma(_ color: Color) -> Color {
+    public static func fullChroma(_ color: Color) -> Color {
         Color(nsColor: NSColor(name: nil) { app in
             var resolved: NSColor = NSColor(color)
             app.performAsCurrentDrawingAppearance {

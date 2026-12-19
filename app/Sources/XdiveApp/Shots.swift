@@ -315,6 +315,65 @@ enum Shots {
             }
         }
 
+        if let outPath, name == "settings" || name.hasPrefix("settings-") {
+            let suffix = name == "settings" ? "general" : String(name.dropFirst("settings-".count))
+            let isEmptyHistory = suffix == "history-empty"
+            if isEmptyHistory {
+                state.tasks = []
+            }
+            let targetPane: SettingsView.Pane = {
+                switch suffix {
+                case "history", "history-empty": return .history
+                case "profiles": return .profiles
+                case "voice": return .voice
+                case "models": return .models
+                case "safety": return .safety
+                case "shortcuts": return .shortcuts
+                case "privacy": return .privacy
+                case "about": return .about
+                default: return .general
+                }
+            }()
+            let customHeight = argv.firstIndex(of: "--height")
+                .flatMap { $0 + 1 < argv.count ? Double(argv[$0 + 1]) : nil }
+                .map { CGFloat($0) }
+            let winHeight = customHeight ?? SettingsMetrics.windowHeight
+            let cgImage: CGImage? = MainActor.assumeIsolated {
+                state.activeProfileName = "Alex Mercer"
+                let canvas = settingsHeadlessPreviewCanvas(
+                    state: state,
+                    pane: targetPane,
+                    isDark: isDark,
+                    windowHeight: winHeight
+                )
+                .environment(\.colorScheme, scheme)
+                .environment(\.livingAvatarStatic, true)
+                .environment(\.profileShotStatic, true)
+                let renderer = ImageRenderer(content: canvas)
+                renderer.scale = 2
+                var rendered: CGImage?
+                (appearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                    rendered = renderer.cgImage
+                }
+                return rendered
+            }
+            guard let cgImage,
+                  let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else {
+                fputs("failed to render headless shot \(name)\n", stderr)
+                exit(1)
+            }
+            let url = URL(fileURLWithPath: outPath)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try png.write(to: url)
+                print(url.path)
+                exit(0)
+            } catch {
+                fputs("failed to write \(outPath): \(error)\n", stderr)
+                exit(1)
+            }
+        }
+
         let w: NSWindow
         switch name {
         case "popover", "popover-demo", "popover-idle", "popover-8-actors":
@@ -345,6 +404,37 @@ enum Shots {
             w.contentViewController = NSHostingController(rootView: OnboardingView(state: state, flow: .walked(to: step)))
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
+        case _ where name == "settings" || name.hasPrefix("settings-"):
+            let suffix = name == "settings" ? "general" : String(name.dropFirst("settings-".count))
+            let isEmptyHistory = suffix == "history-empty"
+            if isEmptyHistory {
+                state.tasks = []
+            }
+            let targetPane: SettingsView.Pane = {
+                switch suffix {
+                case "history", "history-empty": return .history
+                case "profiles": return .profiles
+                case "voice": return .voice
+                case "models": return .models
+                case "safety": return .safety
+                case "shortcuts": return .shortcuts
+                case "privacy": return .privacy
+                case "about": return .about
+                default: return .general
+                }
+            }()
+            w = AppWindows.make("settings", state: state)
+            let customHeight = argv.firstIndex(of: "--height")
+                .flatMap { $0 + 1 < argv.count ? Double(argv[$0 + 1]) : nil }
+                .map { CGFloat($0) }
+            let winHeight = customHeight ?? SettingsMetrics.windowHeight
+            let settingsHost = NSHostingController(rootView: SettingsView(state: state, initialPane: targetPane)
+                .environment(\.colorScheme, scheme))
+            w.contentViewController = settingsHost
+            w.appearance = appearance
+            w.setContentSize(NSSize(width: SettingsMetrics.windowWidth, height: winHeight))
+            w.titleVisibility = .hidden
+            w.titlebarAppearsTransparent = true
         default:
             w = AppWindows.make(name, state: state)
         }
@@ -745,47 +835,20 @@ enum Shots {
                             .foregroundStyle(P.ink)
 
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("APPEARANCE")
-                                .font(.system(size: 10, weight: .semibold))
-                                .tracking(0.5)
+                            Text("Appearance")
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(P.ink3)
                             AvatarStylePickerRow(overrideSelection: .globs)
                         }
-                        .padding(14)
-                        .background(
-                            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                                .fill(isDark ? Color.white.opacity(0.035) : Color.black.opacity(0.025))
-                        )
 
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("BEHAVIOUR")
-                                .font(.system(size: 10, weight: .semibold))
-                                .tracking(0.5)
-                                .foregroundStyle(P.ink3)
-                            HStack {
-                                Text("Input mode").font(T.body).foregroundStyle(P.ink)
-                                Spacer()
+                        SettingsSection(title: "Behavior") {
+                            SettingsRow(title: "Input mode") {
                                 ModeSegments(mode: .constant(.background), driveAllowed: true)
                                     .frame(width: 290)
                             }
-                            Divider().overlay(P.hairline)
-                            HStack {
-                                Text("Show the buddy").font(T.body).foregroundStyle(P.ink)
-                                Spacer()
-                                Toggle("", isOn: .constant(true)).labelsHidden().toggleStyle(CanopySwitch())
-                            }
-                            Divider().overlay(P.hairline)
-                            HStack {
-                                Text("Follow my cursor when idle").font(T.body).foregroundStyle(P.ink)
-                                Spacer()
-                                Toggle("", isOn: .constant(true)).labelsHidden().toggleStyle(CanopySwitch())
-                            }
+                            SettingsToggleRow(title: "Show the buddy", isOn: .constant(true))
+                            SettingsToggleRow(title: "Follow my cursor when idle", isOn: .constant(true))
                         }
-                        .padding(14)
-                        .background(
-                            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                                .fill(isDark ? Color.white.opacity(0.035) : Color.black.opacity(0.025))
-                        )
 
                         Spacer(minLength: 0)
                     }
@@ -905,6 +968,67 @@ enum Shots {
         .fixedSize()
     }
 
+    /// 100% headless off-screen `ImageRenderer` stage for every Settings tab (ZERO window activation).
+    @MainActor
+    private static func settingsHeadlessPreviewCanvas(
+        state: AppState,
+        pane: SettingsView.Pane,
+        isDark: Bool,
+        windowHeight: CGFloat
+    ) -> some View {
+        let windowSurface = isDark ? srgb(0x16171A) : srgb(0xF6F6F7)
+        let windowStroke = isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)
+        let settings = SettingsView(state: state, initialPane: pane)
+        let profileController = ProfileSetupController.previewSample()
+
+        return ZStack {
+            HStack(alignment: .top, spacing: 0) {
+                SettingsSidebarColumn(
+                    selectedPane: .constant(pane),
+                    searchText: .constant(""),
+                    profile: settings.sidebarProfileSummary
+                )
+                .frame(width: SettingsMetrics.sidebarIdealWidth)
+                .padding(.vertical, 10)
+                .padding(.leading, 10)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    if pane != .profiles {
+                        Text(pane.rawValue)
+                            .font(T.title)
+                            .foregroundStyle(P.ink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, SettingsMetrics.contentHorizontalPadding)
+                            .padding(.top, 16)
+                            .padding(.bottom, 8)
+                    }
+
+                    Group {
+                        if pane == .profiles {
+                            ProfileSetupView(state: state, controller: profileController)
+                        } else {
+                            settings.detailContent(for: pane)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .toggleStyle(CanopySwitch())
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .frame(width: SettingsMetrics.windowWidth, height: windowHeight)
+            .background(windowSurface)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(windowStroke, lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(isDark ? 0.45 : 0.14), radius: 22, y: 10)
+            .padding(24)
+        }
+        .background(isDark ? srgb(0x0B0C10) : srgb(0xE6E5E3))
+        .fixedSize()
+    }
+
     /// Sample tasks shaped like the design mock. Never saved to disk.
     static func sample() -> AppState {
         let s = AppState.shared
@@ -925,17 +1049,17 @@ enum Shots {
         var current = TaskRecord(id: "9", title: "Search for Jev", state: "active", started: now.addingTimeInterval(-6), mode: "background")
         current.steps = [
             step("c1", "say \"search for Jev\"", "Heard \"search for Jev\"", .done, [120, 60, 520, 40, 80, 80]),
-            step("c2", "click 712 116", "Clicked the search field", .done, [90, 40, 610, 60, 210, 130]),
+            step("c2", "click search field", "Clicked the search field", .done, [90, 40, 610, 60, 210, 130]),
             step("c3", "type \"Jev\"", "Typed \"Jev\"", .done, [80, 40, 430, 90, 120, 80]),
-            step("c4", "click 852 116", "Press Search", .waiting, []),
+            step("c4", "press Search", "Press Search", .waiting, []),
             step("c5", "done \"Check the results\"", "Check the results", .todo, []),
         ]
         var t1 = TaskRecord(id: "8", title: "Search for Jev", state: "done", started: now.addingTimeInterval(-600), ended: now.addingTimeInterval(-591.6), mode: "background",
                             notes: ["Typed Jev in Directory and pressed Search after the 3 s confirm. One result, Jev Lindqvist."])
         t1.steps = [
-            step("a1", "click 712 116", "Clicked the search field", .done, [90, 40, 610, 120, 180, 100]),
+            step("a1", "click search field", "Clicked the search field", .done, [90, 40, 610, 120, 180, 100]),
             step("a2", "type \"Jev\"", "Typed into the field", .done, [80, 40, 430, 90, 120, 80]),
-            step("a3", "click 852 116", "Pressed Search", .done, [90, 40, 410, 3260, 120, 100], waited: 3000),
+            step("a3", "press Search", "Pressed Search", .done, [90, 40, 410, 3260, 120, 100], waited: 3000),
             step("a4", "check \"Results for Jev\"", "Confirmed one result", .done, [60, 30, 300, 0, 0, 70]),
         ]
         let t2 = TaskRecord(id: "7", title: "Rename the Q4 deck in Finder", state: "done", started: now.addingTimeInterval(-7200), ended: now.addingTimeInterval(-7186), mode: "background")

@@ -281,26 +281,54 @@ extension AppState {
     }
 }
 
-/// The option row: toggle, one-line explanation, detected state.
+/// Canonical Settings rows for "Use my ChatGPT plan" (aligned strictly to `SettingsRow` 16pt grid).
+/// Never shows noisy "Codex CLI not found" Terminal instructions while the toggle is off.
 struct ChatGPTPlanRow: View {
     @ObservedObject var state: AppState
 
+    private var shouldShowSignInRow: Bool {
+        state.useChatGPTPlan
+            || state.chatgptSignIn.canSignIn
+            || state.chatgptSignIn.usable
+            || state.chatgptSigningIn != .idle
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Toggle(isOn: Binding(get: { state.useChatGPTPlan }, set: { state.setUseChatGPTPlan($0) })) {
-                Text("Use my ChatGPT plan")
-            }
+        Group {
+            SettingsToggleRow(
+                title: "Use my ChatGPT plan",
+                subtitle: state.chatgptSignIn.usable ? "Connected via Codex CLI" : nil,
+                help: SettingsHelpCatalog.chatgptPlan,
+                isOn: Binding(get: { state.useChatGPTPlan }, set: { state.setUseChatGPTPlan($0) })
+            )
             .disabled(!state.useChatGPTPlan && !state.chatgptSignIn.usable)
-            .accessibilityHint(ChatGPTPlan.explainer)
-            Text(ChatGPTPlan.explainer).font(T.callout).foregroundStyle(P.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                Image(systemName: state.chatgptSignIn.usable ? "checkmark.circle.fill" : "info.circle")
-                    .foregroundStyle(state.chatgptSignIn.usable ? P.landed : P.ink3).font(.system(size: 11))
-                Text(state.chatgptSignIn.summary).font(T.caption).foregroundStyle(P.ink3)
-                Button("Check again") { state.checkChatGPTPlan() }.buttonStyle(LinkButton())
+
+            if shouldShowSignInRow, !state.chatgptSignIn.usable {
+                SettingsRow(
+                    title: "ChatGPT sign-in",
+                    subtitle: state.chatgptSignIn.summary
+                ) {
+                    HStack(spacing: 8) {
+                        if case .idle = state.chatgptSigningIn, state.chatgptSignIn.canSignIn {
+                            Button("Sign in") { state.signInToChatGPT() }
+                                .buttonStyle(SecondaryButton())
+                                .help("Runs codex login for you, then switches xdive to your ChatGPT plan.")
+                        }
+                        Button("Check again") { state.checkChatGPTPlan() }
+                            .buttonStyle(SecondaryButton())
+                    }
+                }
             }
-            ChatGPTSignInControls(state: state)
+
+            if case .waiting = state.chatgptSigningIn {
+                ChatGPTSignInControls(state: state)
+                    .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
+                    .padding(.vertical, 6)
+            } else if case .failed = state.chatgptSigningIn {
+                ChatGPTSignInControls(state: state)
+                    .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
+                    .padding(.vertical, 6)
+            }
         }
         .onAppear { if state.chatgptSignIn == .unchecked { state.checkChatGPTPlan() } }
     }

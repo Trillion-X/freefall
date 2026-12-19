@@ -1134,11 +1134,12 @@ struct PersonalSignatureGeometry: Equatable, Sendable {
     }
 }
 
-/// Pure, velvety 64×64pt Nuraphone aurora Personal Signature Orb built on canonical
-/// `LivingOrbView` + `LivingSignalMath.normalizeVoiceSignature`.
-/// Voice harmonics shape the smooth radial wave contour, while Face, Silent speech, and Custom
-/// gestures subtly tune the aurora spectrum, harmonic phase, and luminous glow — with ZERO
-/// radar clutter (no dots, no dashed rings, no clock ticks, no spiderweb lines).
+/// Pure, dreamy, ultra-soft hazy diffused aurora Personal Signature Orb.
+/// - ZERO outer white/hairline circle stroke
+/// - ZERO sharp internal contour or ring strokes
+/// - ONLY wide, softly blurred organic glowing aurora haze layers moving at a calm, unhurried pace
+/// - Driven continuously by `TimelineView(.animation)` with `.transaction { $0.animation = nil }`
+///   so switching tabs to Profiles NEVER causes a 1–2 second rapid catch-up spin!
 struct PersonalSignatureOrb: View {
     let profile: PersonProfileSummary?
     var fallbackBands: [Double] = []
@@ -1156,96 +1157,144 @@ struct PersonalSignatureOrb: View {
 
         TimelineView(.animation(paused: paused)) { ctx in
             let t = paused ? 1.65 : ctx.date.timeIntervalSinceReferenceDate
-            orbLayers(geometry: geometry, time: t, staticFrame: staticFrame)
+            orbLayers(geometry: geometry, time: t)
         }
         .frame(width: size, height: size)
+        .transaction { $0.animation = nil }
         .accessibilityHidden(true)
     }
 
     @ViewBuilder
-    private func orbLayers(geometry: PersonalSignatureGeometry, time: Double, staticFrame: Bool) -> some View {
+    private func orbLayers(geometry: PersonalSignatureGeometry, time: Double) -> some View {
         let isDark = colorScheme == .dark
-        let palette = geometry.spectrumTones.map(\.color)
+        let palette = geometry.spectrumTones.map { LivingSignalPalette.fullChroma($0.color) }
+        // Slow, calm, dreamy organic angular drift (~0.18 rad/s = ~35 seconds per full orbit).
+        // Never jumps or catches up when the view mounts because it depends purely on wall time.
+        let phase = (reduceMotion ? 0.0 : time.truncatingRemainder(dividingBy: 3600.0) * 0.18) + geometry.harmonicPhase
 
         ZStack {
-            // Canonical hollow velvety aurora-mist core
-            LivingOrbView(
-                level: geometry.auraLevel,
-                bands: geometry.voiceBands,
-                time: time,
-                colors: palette,
-                strandCount: LivingSignalTokens.auroraCurrentCount,
-                strength: geometry.glowStrength,
-                reduceMotion: reduceMotion || staticFrame
-            )
-            .frame(width: size * 0.94, height: size * 0.94)
-
-            // Whisper-quiet hairline outer guide + ONE silky glowing Nuraphone radial signature contour
+            // Layer 1: Wide diffused atmospheric aurora haze clouds (soft wide spread, zero hard rings)
             Canvas { ctx, canvasSize in
-                let c = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
-                let side = Double(min(canvasSize.width, canvasSize.height))
-                let tau = Double.pi * 2.0
+                let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
+                let side = min(canvasSize.width, canvasSize.height)
+                let count = max(3, min(5, palette.count))
+                let orbitR = side * 0.145
+                let cloudR = side * 0.36
 
-                // Whisper-quiet thin hairline outer guide (zero ticks, zero dots)
-                let guideR = side * 0.44
-                let guideRect = CGRect(
-                    x: c.x - CGFloat(guideR),
-                    y: c.y - CGFloat(guideR),
-                    width: CGFloat(guideR * 2),
-                    height: CGFloat(guideR * 2)
-                )
-                ctx.stroke(
-                    Path(ellipseIn: guideRect),
-                    with: .color(P.hairline.opacity(isDark ? 0.65 : 0.75)),
-                    lineWidth: 0.75
-                )
-
-                // ONE silky conic-gradient Nuraphone radial harmonic wave contour
-                let baseR = side * 0.255
-                let spanR = side * (geometry.voiceReady ? 0.145 : 0.085)
-                let rot = geometry.harmonicPhase + ((reduceMotion || staticFrame) ? 0.0 : time * 0.14)
-                var pts: [CGPoint] = []
-                pts.reserveCapacity(geometry.voiceContour.count)
-                for (idx, val) in geometry.voiceContour.enumerated() {
-                    let theta = (Double(idx) / Double(geometry.voiceContour.count)) * tau + rot
-                    let r = baseR + val * spanR
-                    pts.append(CGPoint(x: Double(c.x) + cos(theta) * r, y: Double(c.y) + sin(theta) * r))
-                }
-                guard pts.count >= 3 else { return }
-
-                var contour = Path()
-                let first = pts[0]
-                let last = pts[pts.count - 1]
-                contour.move(to: CGPoint(x: (last.x + first.x) * 0.5, y: (last.y + first.y) * 0.5))
-                for i in 0..<pts.count {
-                    let cur = pts[i]
-                    let nxt = pts[(i + 1) % pts.count]
-                    contour.addQuadCurve(
-                        to: CGPoint(x: (cur.x + nxt.x) * 0.5, y: (cur.y + nxt.y) * 0.5),
-                        control: cur
+                for i in 0..<count {
+                    let frac = Double(i) / Double(count)
+                    let angle = phase + frac * Double.pi * 2.0
+                    let breathe = 0.90 + 0.10 * sin(phase * 0.65 + Double(i) * 1.7)
+                    let cx = center.x + CGFloat(cos(angle) * Double(orbitR) * breathe)
+                    let cy = center.y + CGFloat(sin(angle * 0.85) * Double(orbitR) * breathe)
+                    let r = cloudR * CGFloat(0.92 + 0.14 * geometry.voiceBands[i % geometry.voiceBands.count])
+                    let rect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
+                    let color = palette[i % palette.count]
+                    let alpha = isDark ? 0.58 : 0.44
+                    ctx.fill(
+                        Path(ellipseIn: rect),
+                        with: .radialGradient(
+                            Gradient(colors: [
+                                color.opacity(alpha),
+                                color.opacity(alpha * 0.42),
+                                color.opacity(0.0),
+                            ]),
+                            center: CGPoint(x: cx, y: cy),
+                            startRadius: 0,
+                            endRadius: r
+                        )
                     )
                 }
-                contour.closeSubpath()
+            }
+            .blur(radius: max(3.5, size * 0.14))
+            .blendMode(isDark ? .plusLighter : .normal)
 
-                let ringColors = palette.map { $0.opacity(isDark ? 0.94 : 0.86) } + [palette[0].opacity(isDark ? 0.94 : 0.86)]
-                let grad = Gradient(colors: ringColors)
+            // Layer 2: Soft inner luminous core mist (warm velvety glow, zero sharp edge or stroke)
+            Canvas { ctx, canvasSize in
+                let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
+                let side = min(canvasSize.width, canvasSize.height)
+                let coreR = side * 0.28
+                let driftX = CGFloat(cos(phase * 0.7)) * side * 0.04
+                let driftY = CGFloat(sin(phase * 0.55)) * side * 0.04
+                let c = CGPoint(x: center.x + driftX, y: center.y + driftY)
+                let coreRect = CGRect(x: c.x - coreR, y: c.y - coreR, width: coreR * 2, height: coreR * 2)
+                let tint = palette.first ?? P.prismWarm
 
-                var glowCtx = ctx
-                glowCtx.opacity = isDark ? (0.36 + 0.12 * geometry.glowStrength) : (0.24 + 0.10 * geometry.glowStrength)
-                glowCtx.stroke(
-                    contour,
-                    with: .conicGradient(grad, center: c, angle: .radians(rot)),
-                    style: StrokeStyle(lineWidth: 4.0, lineCap: .round, lineJoin: .round)
-                )
-
-                ctx.stroke(
-                    contour,
-                    with: .conicGradient(grad, center: c, angle: .radians(rot)),
-                    style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)
+                ctx.fill(
+                    Path(ellipseIn: coreRect),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            (isDark ? Color.white : tint).opacity(isDark ? 0.42 : 0.30),
+                            tint.opacity(isDark ? 0.18 : 0.12),
+                            Color.clear,
+                        ]),
+                        center: c,
+                        startRadius: 0,
+                        endRadius: coreR
+                    )
                 )
             }
+            .blur(radius: max(2.5, size * 0.09))
+            .blendMode(isDark ? .plusLighter : .normal)
         }
         .frame(width: size, height: size)
+        .transaction { $0.animation = nil }
+    }
+}
+
+// MARK: - Profile Nicknames (persisted in UserDefaults + mirrored to ~/.xdive/actor-profiles.json)
+
+enum ProfileNicknameStore {
+    private static let defaultsKey = "xdive.profileNicknames"
+
+    static func nickname(for profileID: String, defaults: UserDefaults = .standard) -> String {
+        let map = defaults.dictionary(forKey: defaultsKey) as? [String: String] ?? [:]
+        if let stored = map[profileID]?.trimmingCharacters(in: .whitespacesAndNewlines), !stored.isEmpty {
+            return stored
+        }
+        return readFromActorProfilesFile(profileID: profileID) ?? ""
+    }
+
+    static func setNickname(_ raw: String, for profileID: String, defaults: UserDefaults = .standard) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var map = defaults.dictionary(forKey: defaultsKey) as? [String: String] ?? [:]
+        if trimmed.isEmpty {
+            map.removeValue(forKey: profileID)
+        } else {
+            map[profileID] = trimmed
+        }
+        defaults.set(map, forKey: defaultsKey)
+        mirrorToActorProfilesFile(profileID: profileID, nickname: trimmed)
+    }
+
+    private static var actorProfilesURL: URL {
+        URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".xdive/actor-profiles.json")
+    }
+
+    private static func readFromActorProfilesFile(profileID: String) -> String? {
+        guard let data = try? Data(contentsOf: actorProfilesURL),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let profiles = root["profiles"] as? [String: [String: Any]],
+              let row = profiles[profileID],
+              let nick = row["nickname"] as? String else { return nil }
+        return nick.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func mirrorToActorProfilesFile(profileID: String, nickname: String) {
+        guard let data = try? Data(contentsOf: actorProfilesURL),
+              var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              var profiles = root["profiles"] as? [String: [String: Any]],
+              var row = profiles[profileID] else { return }
+        if nickname.isEmpty {
+            row.removeValue(forKey: "nickname")
+        } else {
+            row["nickname"] = nickname
+        }
+        profiles[profileID] = row
+        root["profiles"] = profiles
+        if let updated = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys]) {
+            try? updated.write(to: actorProfilesURL, options: .atomic)
+        }
     }
 }
 
@@ -1254,14 +1303,16 @@ struct PersonalSignatureOrb: View {
 struct ProfileSetupView: View {
     @ObservedObject var state: AppState
     @StateObject private var controller: ProfileSetupController
-    @State private var showingSwitchPopover = false
-    @State private var hoveredSwitchProfileID: String?
-    @State private var showingNewProfileField = false
-    @State private var newProfileName = ""
-    @State private var showingRenameField = false
-    @State private var renameDraft = ""
-    @State private var showingVoiceSheet = false
-    @State private var activeModalSetup: ProfileSetupKind?
+    @ViewState private var showingSwitchPopover = false
+    @ViewState private var hoveredSwitchProfileID: String?
+    @ViewState private var showingNewProfileField = false
+    @ViewState private var newProfileName = ""
+    @ViewState private var showingRenameField = false
+    @ViewState private var renameDraft = ""
+    @ViewState private var nicknameDraft = ""
+    @ViewState private var savedNickname = ""
+    @ViewState private var showingVoiceSheet = false
+    @ViewState private var activeModalSetup: ProfileSetupKind?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.profileShotStatic) private var isStatic
@@ -1306,7 +1357,7 @@ struct ProfileSetupView: View {
     }
 
     private var contentBody: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s16) {
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
             profilesHeaderRow
             if showingNewProfileField {
                 newProfileInlineCard
@@ -1325,8 +1376,9 @@ struct ProfileSetupView: View {
                     .foregroundStyle(P.ink2)
             }
         }
-        .padding(.horizontal, Theme.Space.s20)
-        .padding(.vertical, Theme.Space.s16)
+        .padding(.horizontal, SettingsMetrics.contentHorizontalPadding)
+        .padding(.top, 16)
+        .padding(.bottom, 24)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -1368,6 +1420,9 @@ struct ProfileSetupView: View {
             .buttonStyle(SecondaryButton())
             .accessibilityLabel("New profile")
         }
+        // Transparent container matching `SettingsGroupCard`'s exact 16pt horizontal inset
+        // so "+ New profile" aligns pixel-exact on the same vertical right edge as "Edit profile" & row buttons.
+        .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
     }
 
     private var profileSwitcherPopover: some View {
@@ -1437,68 +1492,96 @@ struct ProfileSetupView: View {
     }
 
     private var newProfileInlineCard: some View {
-        HStack(spacing: Theme.Space.s8) {
-            TextField("Profile name", text: $newProfileName)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { submitNewProfile() }
-            Button("Create") { submitNewProfile() }
-                .buttonStyle(PrimaryButton())
-                .disabled(newProfileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Cancel") {
-                withAnimation(Theme.Motion.snappy) { showingNewProfileField = false }
+        SettingsGroupCard {
+            HStack(spacing: Theme.Space.s8) {
+                TextField("Profile name", text: $newProfileName)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { submitNewProfile() }
+                Button("Create") { submitNewProfile() }
+                    .buttonStyle(PrimaryButton())
+                    .disabled(newProfileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Cancel") {
+                    withAnimation(Theme.Motion.snappy) { showingNewProfileField = false }
+                }
+                .buttonStyle(SecondaryButton())
             }
-            .buttonStyle(SecondaryButton())
+            .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
+            .padding(.vertical, SettingsMetrics.rowVerticalPadding)
         }
-        .padding(Theme.Space.s12)
-        .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
     }
 
     // MARK: 2. Active Profile Card (Living 4-Pillar PersonalSignatureOrb + Name + Edit profile)
 
     private var activeProfileCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s12) {
-            HStack(spacing: Theme.Space.s12) {
-                PersonalSignatureOrb(
-                    profile: activeProfile,
-                    fallbackBands: controller.enrollmentBands,
-                    size: 64
-                )
+        let activeID = activeProfile?.id ?? ""
+        let displayedNickname = savedNickname.isEmpty && !activeID.isEmpty
+            ? ProfileNicknameStore.nickname(for: activeID, defaults: state.defaults)
+            : savedNickname
+        return SettingsGroupCard {
+            VStack(alignment: .leading, spacing: Theme.Space.s12) {
+                HStack(spacing: Theme.Space.s12) {
+                    PersonalSignatureOrb(
+                        profile: activeProfile,
+                        fallbackBands: controller.enrollmentBands,
+                        size: 56
+                    )
 
-                Text(activeProfile?.name ?? "Primary Profile")
-                    .font(.system(size: 15.5, weight: .semibold))
-                    .foregroundStyle(P.ink)
-                    .lineLimit(1)
-
-                Spacer(minLength: Theme.Space.s8)
-
-                Button(showingRenameField ? "Close" : "Edit profile") {
-                    renameDraft = activeProfile?.name ?? ""
-                    withAnimation(Theme.Motion.snappy) {
-                        showingNewProfileField = false
-                        showingRenameField.toggle()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(activeProfile?.name ?? "Primary Profile")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(P.ink)
+                            .lineLimit(1)
+                        if !displayedNickname.isEmpty {
+                            Text("Nickname: \(displayedNickname)")
+                                .font(T.caption)
+                                .foregroundStyle(P.ink3)
+                                .lineLimit(1)
+                        }
                     }
-                }
-                .buttonStyle(SecondaryButton())
-                .accessibilityLabel("Edit profile")
-            }
 
-            if showingRenameField, let id = activeProfile?.id {
-                HStack(spacing: Theme.Space.s8) {
-                    TextField("Profile name", text: $renameDraft)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { submitRename(id: id) }
-                    Button("Save") { submitRename(id: id) }
-                        .buttonStyle(PrimaryButton())
-                        .disabled(renameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button("Cancel") {
-                        withAnimation(Theme.Motion.snappy) { showingRenameField = false }
+                    Spacer(minLength: Theme.Space.s8)
+
+                    Button(showingRenameField ? "Close" : "Edit profile") {
+                        renameDraft = activeProfile?.name ?? ""
+                        nicknameDraft = activeID.isEmpty ? "" : ProfileNicknameStore.nickname(for: activeID, defaults: state.defaults)
+                        withAnimation(Theme.Motion.snappy) {
+                            showingNewProfileField = false
+                            showingRenameField.toggle()
+                        }
                     }
                     .buttonStyle(SecondaryButton())
+                    .accessibilityLabel("Edit profile")
+                }
+
+                if showingRenameField, let id = activeProfile?.id {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: Theme.Space.s8) {
+                            TextField("Full name", text: $renameDraft)
+                                .textFieldStyle(.roundedBorder)
+                                .onSubmit { submitRename(id: id) }
+                            TextField("Nickname (optional)", text: $nicknameDraft)
+                                .textFieldStyle(.roundedBorder)
+                                .onSubmit { submitRename(id: id) }
+                        }
+                        HStack(spacing: Theme.Space.s8) {
+                            Spacer()
+                            Button("Cancel") {
+                                withAnimation(Theme.Motion.snappy) { showingRenameField = false }
+                            }
+                            .buttonStyle(SecondaryButton())
+                            Button("Save") { submitRename(id: id) }
+                                .buttonStyle(PrimaryButton())
+                                .disabled(renameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
                 }
             }
+            .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
+            .padding(.vertical, 12)
+            .onChange(of: activeID) { _, nextID in
+                savedNickname = nextID.isEmpty ? "" : ProfileNicknameStore.nickname(for: nextID, defaults: state.defaults)
+            }
         }
-        .padding(Theme.Space.s12)
-        .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
     }
 
     private func submitNewProfile() {
@@ -1509,23 +1592,19 @@ struct ProfileSetupView: View {
 
     private func submitRename(id: String) {
         let name = renameDraft
+        let nick = nicknameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        ProfileNicknameStore.setNickname(nick, for: id, defaults: state.defaults)
+        savedNickname = nick
         showingRenameField = false
         Task { await controller.renameProfile(id, to: name) }
     }
 
-    // MARK: 3. Unified Equal-Prominence Personalization List (ZERO dividers — canonical UnifiedActionCard + UnifiedActionRow)
+    // MARK: 3. Unified Equal-Prominence Personalization List (ZERO dividers — canonical SettingsSection + SettingsGroupCard)
 
     private var returnableSetupsSection: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s8) {
-            Text("Personalization")
-                .font(T.caption)
-                .foregroundStyle(P.ink3)
-                .padding(.horizontal, Theme.Space.s4)
-
-            UnifiedActionCard(spacing: 4) {
-                ForEach(ProfileSetupKind.allCases) { kind in
-                    returnableSetupRow(kind)
-                }
+        SettingsSection(title: "Personalization") {
+            ForEach(ProfileSetupKind.allCases) { kind in
+                returnableSetupRow(kind)
             }
         }
     }
@@ -1535,7 +1614,7 @@ struct ProfileSetupView: View {
     private var liveListeningSection: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s8) {
             Text("Live listening")
-                .font(T.caption)
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(P.ink3)
                 .padding(.horizontal, Theme.Space.s4)
 
@@ -1583,6 +1662,7 @@ struct ProfileSetupView: View {
             title: kind.title,
             status: status.displayLabel,
             statusActive: status.completed,
+            horizontalPadding: SettingsMetrics.rowHorizontalPadding,
             actionTitle: buttonTitle,
             actionMinWidth: 72,
             actionAccessibilityLabel: "\(buttonTitle) \(kind.title)"
@@ -1607,9 +1687,11 @@ private struct LiveListeningOptionCard: View {
     let selected: Bool
     let action: () -> Void
 
-    @State private var hovered = false
+    @ViewState private var hovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let isDark = colorScheme == .dark
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         Button(action: action) {
             VStack(alignment: .center, spacing: 10) {
@@ -1633,11 +1715,13 @@ private struct LiveListeningOptionCard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background {
                 if selected {
-                    // Shared lifted 3D tactile glass surface (same top bevel & rim as SecondaryButton)
-                    GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.card)
+                    // Shared lifted 3D tactile glass surface (pure #FFFFFF light mode, lifted bevel dark mode)
+                    TactileButtonFace(primary: false, pressed: false, cornerRadius: Theme.Radius.card)
                 } else {
-                    // Quiet flat recessed surface with zero elevation or border clutter
-                    shape.fill(hovered ? P.glassWell : P.glassWell.opacity(0.58))
+                    // Quiet flat neutral recessed surface with zero elevation or beige tint
+                    shape.fill(hovered
+                        ? (isDark ? Color.white.opacity(0.065) : Color.black.opacity(0.05))
+                        : (isDark ? Color.white.opacity(0.04) : Color.black.opacity(0.032)))
                 }
             }
             .contentShape(shape)
@@ -1843,7 +1927,7 @@ struct VoiceSignatureEnrollmentSheet: View {
 struct FaceRecognitionSetupSheet: View {
     @ObservedObject var controller: ProfileSetupController
     @Environment(\.dismiss) private var dismiss
-    @State private var busy = false
+    @ViewState private var busy = false
 
     var body: some View {
         let status = controller.activeProfile?.faceRecognition ?? .empty
@@ -1906,8 +1990,8 @@ struct FaceRecognitionSetupSheet: View {
 struct SilentSpeechSetupSheet: View {
     @ObservedObject var controller: ProfileSetupController
     @Environment(\.dismiss) private var dismiss
-    @State private var wordsDraft = "yes, stop, next"
-    @State private var busy = false
+    @ViewState private var wordsDraft = "yes, stop, next"
+    @ViewState private var busy = false
 
     var body: some View {
         let status = controller.activeProfile?.silentSpeech ?? .empty
@@ -1978,8 +2062,8 @@ struct SilentSpeechSetupSheet: View {
 struct CustomGesturesSetupSheet: View {
     @ObservedObject var controller: ProfileSetupController
     @Environment(\.dismiss) private var dismiss
-    @State private var newLabel = ""
-    @State private var newAction = "pause_mic"
+    @ViewState private var newLabel = ""
+    @ViewState private var newAction = "pause_mic"
 
     private let actions: [(id: String, title: String)] = [
         ("pause_mic", "Pause microphone"),
@@ -2001,19 +2085,12 @@ struct CustomGesturesSetupSheet: View {
                     .buttonStyle(SecondaryButton())
             }
 
-            UnifiedActionCard(spacing: 4) {
+            SettingsGroupCard {
                 ForEach(gestures) { gesture in
-                    HStack(spacing: Theme.Space.s12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(gesture.label)
-                                .font(T.body)
-                                .foregroundStyle(P.ink)
-                            Text(gesture.action.replacingOccurrences(of: "_", with: " "))
-                                .font(T.caption)
-                                .foregroundStyle(P.ink3)
-                        }
-                        Spacer()
-                        Toggle("", isOn: Binding(
+                    SettingsToggleRow(
+                        title: gesture.label,
+                        subtitle: gesture.action.replacingOccurrences(of: "_", with: " "),
+                        isOn: Binding(
                             get: { gesture.enabled },
                             set: { on in
                                 Task {
@@ -2026,12 +2103,8 @@ struct CustomGesturesSetupSheet: View {
                                     )
                                 }
                             }
-                        ))
-                        .labelsHidden()
-                        .toggleStyle(CanopySwitch())
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                        )
+                    )
                 }
             }
 

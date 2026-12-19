@@ -75,18 +75,23 @@ struct Keycap: View {
     }
 }
 
-/// Single-row balanced mode selector on a translucent Liquid Glass track.
+/// Single-row balanced mode selector on a recessed neutral track with lifted tactile thumb.
 /// Zero dead whitespace, zero internal jargon ("Keep mouse", "Guide", "Take over").
-/// Concentric geometry: 12pt track − 3pt padding = 9pt segments.
+/// Concentric geometry: 8pt track − 2pt padding = 6pt segments, total height 28pt (parity with `PrimaryButton` / `SecondaryButton`).
 struct ModeSegments: View {
     @Binding var mode: InputMode
     var driveAllowed: Bool
     @ViewState private var hovered: InputMode?
+    @Environment(\.colorScheme) private var colorScheme
 
     private let modes: [InputMode] = [.background, .guide, .drive]
 
     var body: some View {
-        HStack(spacing: 3) {
+        let isDark = colorScheme == .dark
+        let trackShape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+        let segmentRadius: CGFloat = Theme.Radius.button - 2
+
+        HStack(spacing: 2) {
             ForEach(modes, id: \.self) { m in
                 let selected = mode == m
                 let disabled = m == .drive && !driveAllowed
@@ -100,16 +105,16 @@ struct ModeSegments: View {
                     }
                     .foregroundStyle(disabled ? P.ink3.opacity(0.6) : (selected ? P.ink : P.ink2))
                     .frame(maxWidth: .infinity)
-                    .frame(height: 28)
+                    .frame(height: 24)
                     .background {
                         if selected {
-                            GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.segment)
+                            TactileButtonFace(primary: false, pressed: false, cornerRadius: segmentRadius)
                         } else if hovered == m && !disabled {
-                            RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous)
-                                .fill(P.glassHover)
+                            RoundedRectangle(cornerRadius: segmentRadius, style: .continuous)
+                                .fill(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
                         }
                     }
-                    .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.segment, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: segmentRadius, style: .continuous))
                 }
                 .buttonStyle(TactilePressStyle())
                 .disabled(disabled)
@@ -119,8 +124,14 @@ struct ModeSegments: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(3)
-        .glassControlFace(elevated: false, cornerRadius: Theme.Radius.field)
+        .padding(2)
+        .frame(height: TactileButtonStyle.height)
+        .background(
+            trackShape.fill(isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.055))
+        )
+        .overlay(
+            trackShape.strokeBorder(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.06), lineWidth: 0.5)
+        )
         .animation(Theme.Motion.snappy, value: mode)
     }
 }
@@ -356,6 +367,7 @@ struct UnifiedActionRow<Icon: View, Trailing: View>: View {
     var status: String? = nil
     var statusActive: Bool = false
     var selected: Bool = false
+    var horizontalPadding: CGFloat = 10
     var verticalPadding: CGFloat = 6
     @ViewBuilder let icon: () -> Icon
     @ViewBuilder let trailing: () -> Trailing
@@ -400,7 +412,7 @@ struct UnifiedActionRow<Icon: View, Trailing: View>: View {
 
             trailing()
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, horizontalPadding)
         .padding(.vertical, verticalPadding)
         .background(
             RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
@@ -417,6 +429,7 @@ extension UnifiedActionRow where Icon == UnifiedRowSymbolIcon, Trailing == Unifi
         title: String,
         status: String? = nil,
         statusActive: Bool = false,
+        horizontalPadding: CGFloat = 10,
         actionTitle: String,
         actionMinWidth: CGFloat = 72,
         actionAccessibilityLabel: String? = nil,
@@ -426,7 +439,8 @@ extension UnifiedActionRow where Icon == UnifiedRowSymbolIcon, Trailing == Unifi
         self.status = status
         self.statusActive = statusActive
         self.selected = false
-        self.verticalPadding = 6
+        self.horizontalPadding = horizontalPadding
+        self.verticalPadding = 8
         self.icon = { UnifiedRowSymbolIcon(symbol: symbol, selected: false) }
         self.trailing = {
             UnifiedRowSecondaryAction(
@@ -453,18 +467,15 @@ struct CanopySwitchTrack: View {
     @Environment(\.isEnabled) private var isEnabled
 
     private var switchMuted: Color {
-        P.ink3.opacity(0.22)
+        colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.14)
     }
 
     private var offBorder: Color {
-        P.ink3.opacity(0.55)
+        colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08)
     }
 
-    private var offThumbFill: Color {
-        // Matches `color-mix(in oklch, var(--color-muted-foreground, #737373) 60%, #fff)`
-        colorScheme == .dark
-            ? Color(.sRGB, red: 0.62, green: 0.62, blue: 0.65, opacity: 1)
-            : Color(.sRGB, red: 0.67, green: 0.67, blue: 0.69, opacity: 1)
+    private var thumbFill: Color {
+        Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1)
     }
 
     private var gradientOffsetX: CGFloat {
@@ -495,7 +506,7 @@ struct CanopySwitchTrack: View {
             .frame(width: CanopySwitch.trackWidth, height: CanopySwitch.trackHeight, alignment: .leading)
             .clipShape(trackShape)
 
-            // Track inset bevel/shadow (on) vs clear 1.5pt muted outline (off)
+            // Track inset bevel/shadow (on) vs ultra-subtle 0.5pt hairline (off)
             if isOn {
                 trackShape
                     .strokeBorder(Color.black.opacity(0.05), lineWidth: 1)
@@ -512,13 +523,13 @@ struct CanopySwitchTrack: View {
                     .frame(width: CanopySwitch.trackWidth, height: CanopySwitch.trackHeight)
             }
 
-            // Concentric 22×18pt rounded-square thumb (r = 5pt inside r = 7pt track with 2pt inset)
+            // Concentric 22×18pt rounded-square crisp white thumb (r = 5pt inside r = 7pt track with 2pt inset)
             thumbShape
-                .fill(isOn ? Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1) : offThumbFill)
+                .fill(thumbFill)
                 .frame(width: CanopySwitch.thumbWidth, height: CanopySwitch.thumbHeight)
-                .shadow(color: isOn ? .black.opacity(0.08) : .clear, radius: 0.5, x: 0, y: 0)
-                .shadow(color: isOn ? .black.opacity(0.12) : .clear, radius: 1, x: 0, y: 1)
-                .shadow(color: isOn ? .black.opacity(0.18) : .clear, radius: 2.5, x: 0.5, y: 1.5)
+                .shadow(color: .black.opacity(isOn ? 0.08 : 0.06), radius: 0.5, x: 0, y: 0)
+                .shadow(color: .black.opacity(isOn ? 0.12 : 0.10), radius: 1, x: 0, y: 1)
+                .shadow(color: .black.opacity(isOn ? 0.18 : 0.12), radius: 2.0, x: 0, y: 1.2)
                 .padding(.leading, CanopySwitch.trackInset)
                 .offset(x: thumbOffsetX)
         }
@@ -539,7 +550,7 @@ struct CanopySwitch: ToggleStyle {
     static let thumbCornerRadius: CGFloat = 5
     static let trackInset: CGFloat = 2
     static let gradientScale: CGFloat = 2.8
-    static let offBorderWidth: CGFloat = 1.5
+    static let offBorderWidth: CGFloat = 0.5
     static let onDuration: Double = 0.25
     static let offDuration: Double = 0.125
 
