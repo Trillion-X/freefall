@@ -1,0 +1,29 @@
+{
+  "id": "tool:route-model-calls",
+  "name": "route-model-calls",
+  "version": "2.0.0",
+  "label": "Route model calls: provider adapters, BYO model catalog, harness discovery, and route config",
+  "description": "Canonical model routing and provider adapter toolkit. Provides brand-free streaming HTTP/WebSocket adapters (Anthropic, OpenAI Responses/Realtime/Compatible, Gemini/Computer-Use/Live, DeepSeek, OpenRouter, Vercel AI Gateway, Codex app-server, scripted Fake) with KV-cache prefix canonicalization, plus universal agent harness probing, BYO model provider templates (including Muse Glimmer 1.5 local), model wait continuations, and hot-path route tables.",
+  "runtime": "python+node",
+  "dependencies": [],
+  "entrypoints": {
+    "providers": "src/providers/__init__.py",
+    "provider_runtime": "src/providers/_runtime.py",
+    "provider_base": "src/providers/base.py",
+    "provider_http": "src/providers/_http.py",
+    "harnesses_and_byo": "do-work/harnesses-and-byo.mjs",
+    "byo_providers": "read-data/byo-providers.json",
+    "agent_harnesses": "read-data/agent-harnesses.json",
+    "model_routes": "src/model-routes.json",
+    "call_types": "src/call_types.py",
+    "loopback": "src/loopback.py",
+    "redact": "src/redact.py"
+  },
+  "composes": [],
+  "invariants": [
+    "All provider adapters scrub secrets and credentials before surfacing error text.",
+    "Tool specifications and JSON parameter schemas are canonicalized deterministically for KV-cache prefix reuse.",
+    "Loopback hosts bypass system proxies and receive extended local inference timeouts.",
+    "BYO provider validation enforces loopback-only cleartext HTTP and fail-closed URL checks."
+  ]
+}

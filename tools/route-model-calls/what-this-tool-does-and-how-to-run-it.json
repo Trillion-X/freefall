@@ -1,0 +1,18 @@
+{
+  "kind": "package-set-records",
+  "record_set": "route-model-calls-tool-rows",
+  "what_this_is": "Canonical model routing, streaming HTTP/WebSocket provider adapters, BYO provider presets, and universal agent harness probing.",
+  "records": [
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:route-model-calls",
+        "label": "Route model calls: provider adapters, BYO model catalog, and harness discovery",
+        "job": "Stream model completions and realtime sessions across Anthropic, OpenAI, Gemini, DeepSeek, OpenRouter, Vercel, OpenAI-compatible local/cloud endpoints, and Codex app-server; discover local agent harnesses; validate and store BYO models and presets.",
+        "command": "python3 -c 'import sys; sys.path.insert(0, \"src\"); import providers'",
+        "reads": "messages, screen frames, tool specs, route tables, BYO provider catalog",
+        "writes": "streamed text deltas, timing/cache metrics, validated BYO store rows"
+      }
+    }
+  ]
+}

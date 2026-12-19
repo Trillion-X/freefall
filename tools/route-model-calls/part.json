@@ -1,0 +1,34 @@
+{
+  "imported_by": [
+    "Trillion-X/trillion"
+  ],
+  "public": [
+    "do-work/harnesses-and-byo.mjs",
+    "do-work/name-the-helpers.py",
+    "read-data/agent-harnesses.json",
+    "read-data/byo-providers.json",
+    "src/call_types.py",
+    "src/consult-model.py",
+    "src/loopback.py",
+    "src/model-routes.json",
+    "src/model-waits.mjs",
+    "src/redact.py",
+    "src/providers/__init__.py",
+    "src/providers/_http.py",
+    "src/providers/_runtime.py",
+    "src/providers/anthropic.py",
+    "src/providers/base.py",
+    "src/providers/chatgpt.py",
+    "src/providers/deepseek.py",
+    "src/providers/fake.py",
+    "src/providers/gemini.py",
+    "src/providers/gemini_computer_use.py",
+    "src/providers/gemini_live.py",
+    "src/providers/openai_compatible.py",
+    "src/providers/openai_realtime.py",
+    "src/providers/openai_responses.py",
+    "src/providers/openrouter.py",
+    "src/providers/vercel.py",
+    "tool.json"
+  ]
+}

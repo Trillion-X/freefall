@@ -59,12 +59,23 @@
       ]
     },
     "route-model-calls": {
-      "from": "registry",
       "files": [
         "src/model-routes.json",
+        "src/call_types.py",
+        "src/loopback.py",
+        "src/redact.py",
+        "src/providers/*.py",
         "do-work/harnesses-and-byo.mjs",
         "read-data/agent-harnesses.json",
-        "read-data/byo-providers.json"
+        "read-data/byo-providers.json",
+        "tool.json"
+      ]
+    },
+    "capture-and-play-live-audio": {
+      "files": [
+        "do-work/capture_and_play_live_audio/*.py",
+        "read-data/*.json",
+        "tool.json"
       ]
     },
     "drive-the-screen": {

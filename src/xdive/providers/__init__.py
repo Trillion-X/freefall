@@ -1,20 +1,110 @@
-"""Provider registry: "vendor:model" -> Provider instance (lazy imports)."""
+"""Thin app glue loading canonical model provider adapters from tools/route-model-calls.
+
+All provider implementations live in `tools/route-model-calls/src/providers/`
+(synced from `Trillion-X/tool-registry`). This shim configures xdive's runtime
+hooks (redaction, key normalization, command quoting, client metadata, env var
+aliases), exposes every submodule under `xdive.providers.<name>` so existing
+imports and monkeypatches keep working unchanged, and retains xdive's
+`get_provider("vendor:model", config)` dispatcher backed by `vendors.json`.
+"""
 
 from __future__ import annotations
 
 import importlib
 import inspect
+import sys
+from pathlib import Path
 from typing import Any
 
-from ..config import Config, ConfigError, split_spec
-from .base import Frame, Message, Provider, ProviderError, StreamTiming, ToolSpec
-
-__all__ = ["get_provider", "VENDORS", "Provider", "Message", "Frame", "ToolSpec", "StreamTiming", "ProviderError"]
-
+from .. import __version__
+from ..act.keys import normalize_key
+from ..commands import MAX_TYPE_CHARS, MAX_WAIT_MS, NORM1000, model_space, quote
+from ..config import Config, ConfigError, _is_loopback, split_spec, ws_proxy
+from ..redact import redact, redact_provider_text
+from ..tools_root import root
 from ..vendors import model_optional, planner_modules
 
-# vendor alias -> module name inside freefall.providers (read from src/xdive/vendors.json)
+_ROUTE_SRC = str(root() / "route-model-calls" / "src")
+if _ROUTE_SRC not in sys.path:
+    sys.path.insert(0, _ROUTE_SRC)
+
+import providers as _canonical_providers  # noqa: E402
+
+_canonical_providers.configure(
+    app_name="Freefall",
+    client_name="freefall",
+    client_title="Freefall",
+    client_version=__version__,
+    service_name="freefall",
+    user_agent="freefall/0.1",
+    config_hint="in the app, Settings > Models; in ~/.config/freefall/config.toml",
+    default_data_dir=Path.home() / ".xdive",
+    cache_key_prefix="xdive",
+    openrouter_title="Freefall",
+    codex_tool_name="freefall_commands",
+    demo_script=(
+        "wait 200\n"
+        "click 200 200\n"
+        'type "hello from Freefall"\n'
+        'done "finished the scripted demo"\n'
+    ),
+    codex_bin_envs=("FREEFALL_CODEX_BIN", "MODEL_CODEX_BIN"),
+    fake_script_envs=("FREEFALL_FAKE_SCRIPT_FILE", "MODEL_FAKE_SCRIPT_FILE"),
+    fake_ttft_envs=("FREEFALL_FAKE_TTFT_MS", "MODEL_FAKE_TTFT_MS"),
+    fake_chunk_envs=("FREEFALL_FAKE_CHUNK_MS", "MODEL_FAKE_CHUNK_MS"),
+    fake_unreliable_envs=("FREEFALL_FAKE_UNRELIABLE", "MODEL_FAKE_UNRELIABLE"),
+    is_loopback=_is_loopback,
+    redact=redact,
+    redact_provider_text=redact_provider_text,
+    ws_proxy=ws_proxy,
+    quote=quote,
+    model_space=model_space,
+    normalize_key=normalize_key,
+    norm1000=NORM1000,
+    max_type_chars=MAX_TYPE_CHARS,
+    max_wait_ms=MAX_WAIT_MS,
+)
+
+for _name in _canonical_providers.SUBMODULES:
+    if _name == "_runtime":
+        continue
+    _mod = _canonical_providers.load_submodule(_name)
+    globals()[_name] = _mod
+    sys.modules[f"{__name__}.{_name}"] = _mod
+
+# Keep module-level compatibility constants aligned with xdive branding.
+_http_mod = sys.modules[f"{__name__}._http"]
+_http_mod.USER_AGENT = "freefall/0.1"  # type: ignore[attr-defined]
+
+_chatgpt_mod = sys.modules[f"{__name__}.chatgpt"]
+_chatgpt_mod.TOOL_NAME = "freefall_commands"  # type: ignore[attr-defined]
+if hasattr(_chatgpt_mod, "TOOL_SPEC") and isinstance(_chatgpt_mod.TOOL_SPEC, dict):
+    _chatgpt_mod.TOOL_SPEC["name"] = "freefall_commands"
+if hasattr(_chatgpt_mod, "_tool_preamble"):
+    _chatgpt_mod.TOOL_PREAMBLE = _chatgpt_mod._tool_preamble()  # type: ignore[attr-defined]
+
+_base_mod = sys.modules[f"{__name__}.base"]
+Frame = _base_mod.Frame
+Message = _base_mod.Message
+Provider = _base_mod.Provider
+ProviderError = _base_mod.ProviderError
+StreamTiming = _base_mod.StreamTiming
+ToolSpec = _base_mod.ToolSpec
+
+# vendor alias -> module name inside xdive.providers (read from src/xdive/vendors.json)
 VENDORS: dict[str, str] = planner_modules()
+
+__all__ = [
+    "get_provider",
+    "instantiate",
+    "VENDORS",
+    "Provider",
+    "Message",
+    "Frame",
+    "ToolSpec",
+    "StreamTiming",
+    "ProviderError",
+]
 
 
 def instantiate(module: Any, suffix: str, rest: str, config: Config, **extra: Any) -> Any:

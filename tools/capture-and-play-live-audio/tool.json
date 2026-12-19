@@ -1,0 +1,46 @@
+{
+  "id": "tool:capture-and-play-live-audio",
+  "name": "capture-and-play-live-audio",
+  "version": "1.0.0",
+  "label": "Capture and play live audio: mic/WAV I/O, VAD, local/cloud STT, voice-signature gate, and spoken reply playback",
+  "description": "Canonical brand-free Python live audio toolkit. Provides PCM16 WAV/mic capture and resampling, CoreAudio output-device transport detection, adaptive energy VAD with noise escape and Silero gating, utterance cleaning and stop-phrase detection, SHA-256 pinned on-device ONNX STT, pluggable cloud/local STT adapters, streaming VoicePipeline, speaker-verification and enrollment VoiceGate, spoken reply playback with echo suppression and keyed reply-follow, and thin adapters for turn-detection, hearing-route, speech-speed, and silent-word tools.",
+  "runtime": "python",
+  "dependencies": [],
+  "entrypoints": {
+    "package": "do-work/capture_and_play_live_audio/__init__.py",
+    "runtime": "do-work/capture_and_play_live_audio/_runtime.py",
+    "sources": "do-work/capture_and_play_live_audio/sources.py",
+    "output_device": "do-work/capture_and_play_live_audio/output_device.py",
+    "vad": "do-work/capture_and_play_live_audio/vad.py",
+    "utterance": "do-work/capture_and_play_live_audio/utterance.py",
+    "speech_check": "do-work/capture_and_play_live_audio/speech_check.py",
+    "local_speech": "do-work/capture_and_play_live_audio/local_speech.py",
+    "stt": "do-work/capture_and_play_live_audio/stt.py",
+    "voice": "do-work/capture_and_play_live_audio/voice.py",
+    "voice_gate": "do-work/capture_and_play_live_audio/voice_gate.py",
+    "voice_model": "do-work/capture_and_play_live_audio/voice_model.py",
+    "speak": "do-work/capture_and_play_live_audio/speak.py",
+    "reply_playback": "do-work/capture_and_play_live_audio/reply_playback.py",
+    "turn": "do-work/capture_and_play_live_audio/turn.py",
+    "early": "do-work/capture_and_play_live_audio/early.py",
+    "hearing_row": "do-work/capture_and_play_live_audio/hearing_row.py",
+    "silent_words": "do-work/capture_and_play_live_audio/silent_words.py",
+    "speech_speed": "do-work/capture_and_play_live_audio/speech_speed.py"
+  },
+  "composes": [
+    "tool:audio-transcription",
+    "tool:decide-when-a-person-finished-talking",
+    "tool:know-who-is-in-this",
+    "tool:read-silently-mouthed-words-from-headphone-motion",
+    "tool:say-which-device-has-attention",
+    "tool:stream-an-answer-in-keyed-parts",
+    "tool:tell-our-own-voice-from-what-was-heard",
+    "tool:voice-local-server"
+  ],
+  "invariants": [
+    "Importing the package or voice_gate never downloads models or fails when optional sibling tools are absent.",
+    "Downloaded ONNX speech and voice-embedding models are verified against pinned SHA-256 digests before atomic placement.",
+    "Truncated or non-16-bit PCM WAV inputs are rejected before transcription.",
+    "Local speech-to-text loopback checks refuse non-loopback endpoints for local specs."
+  ]
+}

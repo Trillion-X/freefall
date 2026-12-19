@@ -1,0 +1,12 @@
+{
+  "copied_from": {
+    "repository": "https://github.com/Trillion-X/trillion-workshop.git",
+    "path": "tools/route-model-calls",
+    "commit": "37e100458587a9400314dfce95cdfeab4518e13e"
+  },
+  "landed_by": "plan V40 (coordinator, Dec 17 2026 11:50 PM CST)",
+  "edits_after_copy": [
+    "src/model-routes.json: helpers block (rows builder, router, answerer; reply_rules)",
+    "do-work/name-the-helpers.py (new reader)"
+  ]
+}

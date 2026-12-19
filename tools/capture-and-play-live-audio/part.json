@@ -1,0 +1,29 @@
+{
+  "public": [
+    "do-work/capture_and_play_live_audio/__init__.py",
+    "do-work/capture_and_play_live_audio/_runtime.py",
+    "do-work/capture_and_play_live_audio/early.py",
+    "do-work/capture_and_play_live_audio/hearing_row.py",
+    "do-work/capture_and_play_live_audio/local_speech.py",
+    "do-work/capture_and_play_live_audio/output_device.py",
+    "do-work/capture_and_play_live_audio/reply_playback.py",
+    "do-work/capture_and_play_live_audio/silent_words.py",
+    "do-work/capture_and_play_live_audio/sources.py",
+    "do-work/capture_and_play_live_audio/speak.py",
+    "do-work/capture_and_play_live_audio/speech_check.py",
+    "do-work/capture_and_play_live_audio/speech_speed.py",
+    "do-work/capture_and_play_live_audio/stt.py",
+    "do-work/capture_and_play_live_audio/turn.py",
+    "do-work/capture_and_play_live_audio/turn_tools.py",
+    "do-work/capture_and_play_live_audio/utterance.py",
+    "do-work/capture_and_play_live_audio/vad.py",
+    "do-work/capture_and_play_live_audio/voice.py",
+    "do-work/capture_and_play_live_audio/voice_gate.py",
+    "do-work/capture_and_play_live_audio/voice_model.py",
+    "do-work/capture_and_play_live_audio/voice_tool.py",
+    "read-data/hearing.json",
+    "read-data/own-voice.json",
+    "read-data/voice-model.json",
+    "tool.json"
+  ]
+}
