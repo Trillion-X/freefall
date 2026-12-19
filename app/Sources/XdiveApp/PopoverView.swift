@@ -85,6 +85,10 @@ struct PopoverView: View {
         ActiveActors.strip(from: state.actors, connectedNames: connectedActorNames)
     }
 
+    private var hasConnectedLiveAgents: Bool {
+        !liveAgents.visible.isEmpty || !state.connectedActorNames.isEmpty
+    }
+
     private var hasActivity: Bool {
         state.answer != nil || state.current != nil
     }
@@ -172,10 +176,10 @@ struct PopoverView: View {
             VStack(spacing: 14) {
                 header
 
-                if let note = state.brainNote, state.status != .connected {
+                if let note = state.brainNote, state.status != .connected, !hasConnectedLiveAgents {
                     brainProblem(note)
                 }
-                if let offer = state.modelOffer {
+                if let offer = state.modelOffer, !hasConnectedLiveAgents {
                     modelOffer(offer)
                 }
 
@@ -335,9 +339,12 @@ struct PopoverView: View {
 
     var statusText: (word: String, color: Color, pulsing: Bool) {
         switch state.status {
-        case .off: return ("Offline", P.ink3, false)
-        case .connecting: return ("Connecting", P.ink2, true)
-        case .unreachable: return ("Offline", P.cutaway, false)
+        case .off:
+            return hasConnectedLiveAgents ? ("Ready", P.landed, false) : ("Offline", P.ink3, false)
+        case .connecting:
+            return hasConnectedLiveAgents ? ("Ready", P.landed, false) : ("Connecting", P.ink2, true)
+        case .unreachable:
+            return hasConnectedLiveAgents ? ("Ready", P.landed, false) : ("Offline", P.cutaway, false)
         case .connected:
             let s = state.menuBarActivity.displayLabel
             switch s {
