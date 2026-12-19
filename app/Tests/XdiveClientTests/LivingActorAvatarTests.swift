@@ -124,4 +124,35 @@ import Testing
         #expect(loudSpeech > quietSpeech)
         #expect(loudSpeech <= 1.0)
     }
+
+    @Test func providerBrandResolvesAllOfficialProvidersAndAvatarCornerBadges() {
+        #expect(ProviderBrand.resolve("OpenAI") == .openai)
+        #expect(ProviderBrand.resolve("ChatGPT plan") == .openai)
+        #expect(ProviderBrand.resolve("codex") == .openai)
+        #expect(ProviderBrand.resolve("Anthropic") == .anthropic)
+        #expect(ProviderBrand.resolve("claude-code") == .anthropic)
+        #expect(ProviderBrand.resolve("Gemini") == .gemini)
+        #expect(ProviderBrand.resolve("antigravity") == .antigravity)
+        #expect(ProviderBrand.resolve("opencode") == .opencode)
+        #expect(ProviderBrand.resolve("pi") == .pi)
+        #expect(ProviderBrand.resolve("hermes") == .hermes)
+        #expect(ProviderBrand.resolve("cursor") == .cursor)
+        #expect(ProviderBrand.resolve("t3-code") == .t3Code)
+        #expect(ProviderBrand.resolve("ollama") == .ollama)
+        #expect(ProviderBrand.resolve("mlx") == .mlx)
+        #expect(ProviderBrand.resolve("local") == .local)
+        #expect(ProviderBrand.resolve("custom-mcp") == .custom)
+
+        #expect(ProviderBrand.infer(actorId: "ai:claude:a", actorName: "Ada") == .anthropic)
+        #expect(ProviderBrand.infer(actorId: "ai:openai:b", actorName: "Theo") == .openai)
+        #expect(ProviderBrand.infer(actorId: "ai:gemini:c", actorName: "Mina") == .gemini)
+        #expect(ProviderBrand.infer(actorId: "actor:opencode:1", actorName: "OpenCode in xdive") == .opencode)
+
+        let ada = LivingActorAvatar(actorId: "Ada", size: 22, provider: "claude")
+        let theo = LivingActorAvatar(actorId: "Theo", size: 22, provider: "openai")
+        let mina = LivingActorAvatar(actorId: "Mina", size: 22, provider: "gemini")
+        #expect(ada.resolvedBrand == .anthropic)
+        #expect(theo.resolvedBrand == .openai)
+        #expect(mina.resolvedBrand == .gemini)
+    }
 }

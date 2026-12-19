@@ -29,6 +29,12 @@ public enum LivingSignalTokens {
     public static let wispCoreOpacityMax: Double = 0.34
     public static let wispStrokeWidthMin: CGFloat = 0.7
     public static let wispStrokeWidthMax: CGFloat = 1.2
+    public static let auroraCurrentCount: Int = 6
+    public static let auroraOuterMistBlurRadius: CGFloat = 20.0
+    public static let auroraMidBloomBlurRadius: CGFloat = 9.0
+    public static let auroraSilkSheenBlurRadius: CGFloat = 4.0
+    public static let auroraSilkSheenOpacityMin: Double = 0.10
+    public static let auroraSilkSheenOpacityMax: Double = 0.18
     public static let grainOpacity: Double = 0.06
     public static let grainScale: CGFloat = 1.5
     public static let defaultStrandCount: Int = 20
@@ -815,9 +821,11 @@ public final class LivingSignalSmoother {
     }
 }
 
-/// Hollow ~20-thread braided liquid-strand halo (Nuraphone / living voice signature):
-/// NO solid filled center disk — wide dreamy multi-layer Gaussian prism bloom + mid iridescent mist +
-/// almost-imperceptible inner silk wisps and subtle annulus film grain around a clear hollow center.
+/// Hollow velvety aurora-mist halo (living voice signature):
+/// NO solid filled center disk and ZERO prominent thin spaghetti threads — 6 thick, dreamy,
+/// ultra-diffused aurora light-smoke currents billowing organically around a luminous hollow core
+/// across wide atmospheric Gaussian mist (16–24 pt blur), soft mid-bloom (9 pt blur), and an
+/// ultra-subtle (0.10–0.18) luminous silk inner sheen (4 pt blur).
 public struct LivingOrbView: View {
     public let level: Double
     public let bands: [Double]
@@ -843,9 +851,14 @@ public struct LivingOrbView: View {
         self.bands = bands
         self.time = time
         self.colors = colors
-        self.strandCount = max(8, min(36, strandCount))
+        self.strandCount = max(4, min(36, strandCount))
         self.strength = LivingSignalMath.clamp01(strength)
         self.reduceMotionOverride = reduceMotion
+    }
+
+    /// Number of velvety aurora-mist currents rendered (defaults to 6 even for legacy callers passing 20).
+    public var auroraCurrentCount: Int {
+        strandCount <= 12 ? max(4, strandCount) : LivingSignalTokens.auroraCurrentCount
     }
 
     private var reduceMotion: Bool { reduceMotionOverride ?? Theme.Motion.reduce }
@@ -878,152 +891,163 @@ public struct LivingOrbView: View {
             reduceMotion: reduceMotion
         )
         let effectiveTime = reduceMotion ? time * 0.08 : time
-        let effectiveStrength = reduceMotion ? strength * 0.35 : strength
-        let samples = reduceMotion ? 64 : 96
+        let effectiveStrength = reduceMotion ? strength * 0.38 : strength
+        let samples = reduceMotion ? 64 : 88
+        let currents = auroraCurrentCount
         let isDark = colorScheme == .dark
         let blend: BlendMode = isDark ? .plusLighter : .normal
         let lv = smoothed.level
         let activeBands = smoothed.bands
         let tau = Double.pi * 2.0
+        let energy = (0.58 + 0.42 * strength) * (0.68 + 0.32 * lv)
 
-        ZStack {
-            // Layer 1: Wide outer atmospheric chromatic Gaussian prism bloom along 6 diverging fluid currents.
-            Canvas { ctx, size in
-                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-                let unit = Double(min(size.width, size.height))
-                let baseRadius = unit * 0.245
-                let gradient = Gradient(colors: palette + [palette[0]])
-                let passes: [(idx: Int, widthRatio: Double, alpha: Double, speedSign: Double, phase: Double)] = [
-                    (0, 0.48, isDark ? 0.20 : 0.17, 0.28, 0.0),
-                    (strandCount / 5, 0.40, isDark ? 0.17 : 0.14, -0.24, 1.05),
-                    ((strandCount * 2) / 5, 0.36, isDark ? 0.16 : 0.13, 0.22, 2.10),
-                    ((strandCount * 3) / 5, 0.34, isDark ? 0.16 : 0.13, -0.20, 3.15),
-                    ((strandCount * 4) / 5, 0.30, isDark ? 0.15 : 0.12, 0.19, 4.20),
-                    (max(0, strandCount - 1), 0.28, isDark ? 0.14 : 0.11, -0.17, 5.25),
-                ]
-                for pass in passes {
-                    let haloStrand = LivingSignalMath.liquidStrand(
-                        center: center,
-                        baseRadius: baseRadius,
-                        time: effectiveTime,
-                        strandIndex: pass.idx,
-                        strandCount: strandCount,
-                        bands: activeBands,
-                        strength: effectiveStrength * 0.94,
-                        sampleCount: 72,
-                        level: lv
-                    )
-                    let path = Self.closedPath(from: haloStrand.points)
-                    let shading = GraphicsContext.Shading.conicGradient(
-                        gradient,
-                        center: center,
-                        angle: .radians(effectiveTime * pass.speedSign + pass.phase)
-                    )
-                    var layerCtx = ctx
-                    layerCtx.opacity = pass.alpha * (0.55 + 0.45 * strength) * (0.68 + 0.32 * lv)
-                    layerCtx.stroke(path, with: shading, lineWidth: CGFloat(baseRadius * pass.widthRatio))
+        GeometryReader { geo in
+            let side = max(24.0, min(geo.size.width, geo.size.height))
+            let scale = max(0.45, side / 160.0)
+            let outerBlur = min(22.0, max(16.0, 17.5 + 3.0 * lv)) * Double(scale)
+            let midBlur = Double(LivingSignalTokens.auroraMidBloomBlurRadius) * Double(scale)
+            let sheenBlur = Double(LivingSignalTokens.auroraSilkSheenBlurRadius) * 0.9 * Double(scale)
+
+            ZStack {
+                // Layer 1: Wide velvety atmospheric aurora mist (6 thick 11–15pt currents at 160pt, 16–22pt Gaussian diffusion).
+                Canvas { ctx, size in
+                    let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                    let unit = Double(min(size.width, size.height))
+                    let baseRadius = unit * 0.258
+                    let strokeScale = max(0.45, unit / 160.0)
+                    let gradient = Gradient(colors: palette + [palette[0]])
+
+                    for index in 0..<currents {
+                        let strand = LivingSignalMath.liquidStrand(
+                            center: center,
+                            baseRadius: baseRadius,
+                            time: effectiveTime,
+                            strandIndex: index * 3,
+                            strandCount: LivingSignalTokens.defaultStrandCount,
+                            bands: activeBands,
+                            strength: effectiveStrength * 0.92,
+                            sampleCount: 72,
+                            level: lv
+                        )
+                        let path = Self.closedPath(from: strand.points)
+                        let dir = LivingSignalMath.strandRand(index, salt: 70) > 0.5 ? 1.0 : -1.0
+                        let phase = LivingSignalMath.strandRand(index, salt: 71) * tau
+                        let angle = effectiveTime * 0.28 * dir + phase
+                        let focus = LivingSignalMath.clamp01((strand.opacity - 0.25) / 0.60)
+                        let width = (11.0 + 4.5 * focus) * strokeScale
+                        let alpha = ((isDark ? 0.26 : 0.20) + (isDark ? 0.12 : 0.09) * focus) * energy
+                        var layerCtx = ctx
+                        layerCtx.opacity = LivingSignalMath.clamp01(alpha)
+                        layerCtx.stroke(
+                            path,
+                            with: .conicGradient(gradient, center: center, angle: .radians(angle)),
+                            style: StrokeStyle(lineWidth: CGFloat(width), lineCap: .round, lineJoin: .round)
+                        )
+                    }
                 }
-            }
-            .blur(radius: LivingSignalTokens.outerHazeBlurRadius)
-            .blendMode(blend)
+                .blur(radius: CGFloat(outerBlur))
+                .blendMode(blend)
 
-            // Layer 2: Mid iridescent silk mist (blur 6) glowing along all independently tilted organic wave streams.
-            Canvas { ctx, size in
-                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-                let unit = Double(min(size.width, size.height))
-                let baseRadius = unit * 0.245
-                let sizeScale = min(1.0, max(0.55, unit / 96.0))
-                let gradient = Gradient(colors: palette + [palette[0]])
+                // Layer 2: Soft velvety mid-bloom currents (6 thick 7.5–11.5pt currents at 160pt, 9pt Gaussian diffusion).
+                Canvas { ctx, size in
+                    let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                    let unit = Double(min(size.width, size.height))
+                    let baseRadius = unit * 0.258
+                    let strokeScale = max(0.45, unit / 160.0)
+                    let gradient = Gradient(colors: palette + [palette[0]])
 
-                for index in 0..<strandCount {
-                    let strand = LivingSignalMath.liquidStrand(
-                        center: center,
-                        baseRadius: baseRadius,
-                        time: effectiveTime,
-                        strandIndex: index,
-                        strandCount: strandCount,
-                        bands: activeBands,
-                        strength: effectiveStrength,
-                        sampleCount: 72,
-                        level: lv
-                    )
-                    let path = Self.closedPath(from: strand.points)
-                    let dir = LivingSignalMath.strandRand(index, salt: 70) > 0.5 ? 1.0 : -1.0
-                    let angle = effectiveTime * 0.34 * dir + LivingSignalMath.strandRand(index, salt: 71) * tau
-                    let focus = LivingSignalMath.clamp01((strand.opacity - 0.25) / 0.60)
-                    let mistWidth = (2.6 + 2.6 * focus) * sizeScale
-                    let mistAlpha = (isDark ? 0.13 : 0.12) + (isDark ? 0.13 : 0.10) * focus
-                    var strandCtx = ctx
-                    strandCtx.opacity = LivingSignalMath.clamp01(mistAlpha * (0.62 + 0.38 * (0.35 + 0.65 * lv * strength)))
-                    strandCtx.stroke(
-                        path,
-                        with: .conicGradient(gradient, center: center, angle: .radians(angle)),
-                        lineWidth: CGFloat(mistWidth)
-                    )
+                    for index in 0..<currents {
+                        let strand = LivingSignalMath.liquidStrand(
+                            center: center,
+                            baseRadius: baseRadius,
+                            time: effectiveTime,
+                            strandIndex: index * 3,
+                            strandCount: LivingSignalTokens.defaultStrandCount,
+                            bands: activeBands,
+                            strength: effectiveStrength * 0.96,
+                            sampleCount: 72,
+                            level: lv
+                        )
+                        let path = Self.closedPath(from: strand.points)
+                        let dir = LivingSignalMath.strandRand(index, salt: 70) > 0.5 ? 1.0 : -1.0
+                        let phase = LivingSignalMath.strandRand(index, salt: 71) * tau
+                        let angle = effectiveTime * 0.34 * dir + phase + 0.55
+                        let focus = LivingSignalMath.clamp01((strand.opacity - 0.25) / 0.60)
+                        let width = (7.5 + 4.0 * focus) * strokeScale
+                        let alpha = ((isDark ? 0.24 : 0.19) + (isDark ? 0.12 : 0.09) * focus) * energy
+                        var layerCtx = ctx
+                        layerCtx.opacity = LivingSignalMath.clamp01(alpha)
+                        layerCtx.stroke(
+                            path,
+                            with: .conicGradient(gradient, center: center, angle: .radians(angle)),
+                            style: StrokeStyle(lineWidth: CGFloat(width), lineCap: .round, lineJoin: .round)
+                        )
+                    }
                 }
-            }
-            .blur(radius: LivingSignalTokens.midMistBlurRadius)
-            .blendMode(blend)
+                .blur(radius: CGFloat(midBlur))
+                .blendMode(blend)
 
-            // Layer 3: Whisper-thin translucent aurora silk strands (0.16..0.38 opacity, gently diffused)
-            // weaving, cresting, billowing, and crossing organically in independent wave directions around the hollow core.
-            Canvas { ctx, size in
-                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-                let unit = Double(min(size.width, size.height))
-                let baseRadius = unit * 0.245
-                let gradient = Gradient(colors: palette + [palette[0]])
-                let widthSpan = Double(LivingSignalTokens.wispStrokeWidthMax - LivingSignalTokens.wispStrokeWidthMin)
+                // Layer 3: Ultra-subtle luminous silk inner sheen (0.10–0.18 opacity, broad 4.0–6.5pt velvet fold, ~3.6pt blur).
+                // ZERO crisp thin wire lines — reads as ethereal pearlescent aurora light-smoke.
+                Canvas { ctx, size in
+                    let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                    let unit = Double(min(size.width, size.height))
+                    let baseRadius = unit * 0.258
+                    let strokeScale = max(0.45, unit / 160.0)
+                    let gradient = Gradient(colors: palette + [palette[0]])
+                    let sheenSpan = LivingSignalTokens.auroraSilkSheenOpacityMax - LivingSignalTokens.auroraSilkSheenOpacityMin
 
-                for index in 0..<strandCount {
-                    let strand = LivingSignalMath.liquidStrand(
-                        center: center,
-                        baseRadius: baseRadius,
-                        time: effectiveTime,
-                        strandIndex: index,
-                        strandCount: strandCount,
-                        bands: activeBands,
-                        strength: effectiveStrength,
-                        sampleCount: samples,
-                        level: lv
-                    )
-                    let path = Self.closedPath(from: strand.points)
-                    let dir = LivingSignalMath.strandRand(index, salt: 70) > 0.5 ? 1.0 : -1.0
-                    let angle = effectiveTime * 0.38 * dir + LivingSignalMath.strandRand(index, salt: 71) * tau
-                    let opacityNorm = LivingSignalMath.clamp01((strand.opacity - 0.25) / 0.60)
-                    let widthNorm = LivingSignalMath.clamp01((strand.strokeWidth - 0.8) / 1.0)
-                    let baseWispAlpha = 0.16 + 0.22 * opacityNorm
-                    let wispWidth = Double(LivingSignalTokens.wispStrokeWidthMin) + widthSpan * widthNorm
-                    var strandCtx = ctx
-                    strandCtx.opacity = LivingSignalMath.clamp01(
-                        baseWispAlpha * (isDark ? 0.96 : 0.78) * (0.68 + 0.32 * (0.35 + 0.65 * lv * strength))
-                    )
-                    strandCtx.stroke(
-                        path,
-                        with: .conicGradient(gradient, center: center, angle: .radians(angle)),
-                        lineWidth: CGFloat(wispWidth)
-                    )
+                    for index in 0..<currents {
+                        let strand = LivingSignalMath.liquidStrand(
+                            center: center,
+                            baseRadius: baseRadius,
+                            time: effectiveTime,
+                            strandIndex: index * 3,
+                            strandCount: LivingSignalTokens.defaultStrandCount,
+                            bands: activeBands,
+                            strength: effectiveStrength * 0.96,
+                            sampleCount: samples,
+                            level: lv
+                        )
+                        let path = Self.closedPath(from: strand.points)
+                        let dir = LivingSignalMath.strandRand(index, salt: 70) > 0.5 ? 1.0 : -1.0
+                        let phase = LivingSignalMath.strandRand(index, salt: 71) * tau
+                        let angle = effectiveTime * 0.38 * dir + phase + 1.1
+                        let focus = LivingSignalMath.clamp01((strand.opacity - 0.25) / 0.60)
+                        let baseSheen = LivingSignalTokens.auroraSilkSheenOpacityMin + sheenSpan * focus
+                        let width = (4.0 + 2.5 * focus) * strokeScale
+                        var layerCtx = ctx
+                        layerCtx.opacity = LivingSignalMath.clamp01(
+                            baseSheen * (isDark ? 1.0 : 0.85) * (0.76 + 0.24 * (0.35 + 0.65 * lv * strength))
+                        )
+                        layerCtx.stroke(
+                            path,
+                            with: .conicGradient(gradient, center: center, angle: .radians(angle)),
+                            style: StrokeStyle(lineWidth: CGFloat(width), lineCap: .round, lineJoin: .round)
+                        )
+                    }
                 }
-            }
-            .blur(radius: 1.7)
-            .blendMode(blend)
+                .blur(radius: CGFloat(sheenBlur))
+                .blendMode(blend)
 
-            // Layer 4: Subtle atmospheric fine film grain strictly along the hollow aurora annulus.
-            Canvas { ctx, size in
-                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-                let unit = Double(min(size.width, size.height))
-                let baseRadius = unit * 0.245
-                let seed: UInt32 = reduceMotion ? 17 : UInt32(truncatingIfNeeded: max(0, Int(effectiveTime * 18))) &+ 17
-                let dots = LivingSignalMath.deterministicGrainPoints(seed: seed, count: 72, size: size)
-                let innerR = baseRadius * 0.48
-                let outerR = baseRadius * 1.62
-                for dot in dots {
-                    let dist = hypot(dot.x - Double(center.x), dot.y - Double(center.y))
-                    guard dist >= innerR && dist <= outerR else { continue }
-                    let color = dot.bright ? palette[0] : palette[palette.count - 1]
-                    ctx.fill(
-                        Path(CGRect(x: dot.x, y: dot.y, width: dot.size, height: dot.size)),
-                        with: .color(color.opacity(dot.alpha * (0.45 + 0.45 * strength)))
-                    )
+                // Layer 4: Subtle atmospheric fine film grain strictly along the hollow aurora annulus.
+                Canvas { ctx, size in
+                    let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                    let unit = Double(min(size.width, size.height))
+                    let baseRadius = unit * 0.250
+                    let seed: UInt32 = reduceMotion ? 17 : UInt32(truncatingIfNeeded: max(0, Int(effectiveTime * 18))) &+ 17
+                    let dots = LivingSignalMath.deterministicGrainPoints(seed: seed, count: 64, size: size)
+                    let innerR = baseRadius * 0.48
+                    let outerR = baseRadius * 1.62
+                    for dot in dots {
+                        let dist = hypot(dot.x - Double(center.x), dot.y - Double(center.y))
+                        guard dist >= innerR && dist <= outerR else { continue }
+                        let color = dot.bright ? palette[0] : palette[palette.count - 1]
+                        ctx.fill(
+                            Path(CGRect(x: dot.x, y: dot.y, width: dot.size, height: dot.size)),
+                            with: .color(color.opacity(dot.alpha * (0.45 + 0.45 * strength)))
+                        )
+                    }
                 }
             }
         }

@@ -382,4 +382,21 @@ import Testing
         }
         #expect(prev > 0.5 && prev < 0.8)
     }
+
+    @Test func velvetyAuroraOrbDefaultsToSixDiffusedCurrentsWhilePreservingLegacyAPI() {
+        #expect(LivingSignalTokens.auroraCurrentCount == 6)
+        #expect(LivingSignalTokens.auroraOuterMistBlurRadius >= 16.0 && LivingSignalTokens.auroraOuterMistBlurRadius <= 24.0)
+        #expect(LivingSignalTokens.auroraMidBloomBlurRadius == 9.0)
+        #expect(LivingSignalTokens.auroraSilkSheenBlurRadius == 4.0)
+        #expect(LivingSignalTokens.auroraSilkSheenOpacityMin == 0.10)
+        #expect(LivingSignalTokens.auroraSilkSheenOpacityMax == 0.18)
+
+        let legacyOrb = LivingOrbView(level: 0.5, strandCount: 20)
+        #expect(legacyOrb.strandCount == 20)
+        #expect(legacyOrb.auroraCurrentCount == 6)
+
+        let velvetOrb = LivingOrbView(level: 0.5, strandCount: 6)
+        #expect(velvetOrb.strandCount == 6)
+        #expect(velvetOrb.auroraCurrentCount == 6)
+    }
 }

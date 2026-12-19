@@ -397,7 +397,8 @@ struct PopoverView: View {
                     TeammatesView(
                         actors: state.actors,
                         connectedNames: connectedActorNames,
-                        speechLevel: state.overlay.model.micLevel
+                        speechLevel: state.overlay.model.micLevel,
+                        onRename: { state.promptRenameActor($0) }
                     )
                 } else {
                     Spacer(minLength: 0)
@@ -577,9 +578,10 @@ struct PopoverView: View {
                 HStack(spacing: 6) {
                     LivingActorAvatar(
                         actorId: ActiveActors.shortName(for: activeTaskActorName),
-                        size: 20,
+                        size: 22,
                         speaking: activeTaskActor?.speaking ?? false,
-                        speechLevel: state.overlay.model.micLevel
+                        speechLevel: state.overlay.model.micLevel,
+                        provider: activeTaskActor.flatMap { ActiveActors.provider(for: $0, fallback: state.provider) } ?? state.provider
                     )
                     Text(activeTaskActorName)
                         .font(.system(size: 11.5, weight: .semibold))
@@ -691,13 +693,14 @@ struct PopoverView: View {
             } label: {
                 HStack(spacing: 6) {
                     if !footerActors.isEmpty {
-                        HStack(spacing: -5) {
+                        HStack(spacing: -1) {
                             ForEach(footerActors) { actor in
                                 LivingActorAvatar(
                                     actorId: ActiveActors.shortName(for: actor.name),
-                                    size: 16,
+                                    size: 18,
                                     speaking: actor.speaking,
-                                    speechLevel: state.overlay.model.micLevel
+                                    speechLevel: state.overlay.model.micLevel,
+                                    provider: ActiveActors.provider(for: actor)
                                 )
                                 .overlay(Circle().stroke(P.surface, lineWidth: 1))
                             }

@@ -56,7 +56,29 @@ struct LightspeedProofView: View {
             endPoint: .trailing
         )
 
-        return VStack(alignment: .leading, spacing: 10) {
+        let beamFadeMask = LinearGradient(
+            stops: [
+                .init(color: .black, location: 0.0),
+                .init(color: .black, location: 0.56),
+                .init(color: .black.opacity(0.50), location: 0.82),
+                .init(color: .clear, location: 1.0),
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+
+        let legacyFadeMask = LinearGradient(
+            stops: [
+                .init(color: .black, location: 0.0),
+                .init(color: .black, location: 0.48),
+                .init(color: .black.opacity(0.45), location: 0.78),
+                .init(color: .clear, location: 1.0),
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+
+        return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     XdiveMark(size: 16)
@@ -89,9 +111,9 @@ struct LightspeedProofView: View {
                 .accessibilityHidden(true)
             }
 
-            // Lane 1: xdive — 3 parallel prismatic threads (Hear / Plan / Act) snapping to Done in 0.3s
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
+            // Lane 1: xdive — containerless luminous lightspeed beams fading smoothly to opacity 0 on the right.
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
                     Text("xdive")
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(P.ink)
@@ -99,31 +121,29 @@ struct LightspeedProofView: View {
 
                     GeometryReader { geo in
                         let fullW = max(12, geo.size.width)
-                        let beamW = max(8, fullW * CGFloat(xdiveProgress))
+                        let beamW = max(12, fullW * CGFloat(xdiveProgress))
                         ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(P.glassWell)
-
                             // Ambient luminous beam bloom
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            Capsule()
                                 .fill(prismGradient)
-                                .frame(width: beamW)
-                                .opacity(0.32)
+                                .frame(width: beamW, height: 12)
+                                .opacity(0.36)
                                 .blur(radius: 5)
 
                             // Three parallel sub-agent micro-tracks firing concurrently
-                            VStack(spacing: 2) {
+                            VStack(spacing: 2.5) {
                                 ForEach(0..<3, id: \.self) { lane in
                                     let stagger = max(0.0, min(1.0, (xdiveProgress - Double(lane) * 0.06) / max(0.2, 1.0 - Double(lane) * 0.06)))
                                     Capsule()
                                         .fill(prismGradient)
-                                        .frame(width: max(6, fullW * CGFloat(stagger)), height: 2.5)
-                                        .opacity(0.92)
+                                        .frame(width: max(8, fullW * CGFloat(stagger)), height: 2.5)
+                                        .opacity(0.95)
                                 }
                             }
-                            .padding(.vertical, 3)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .frame(width: beamW, height: 16, alignment: .leading)
+                        .mask(beamFadeMask)
                     }
                     .frame(height: 16)
 
@@ -140,8 +160,8 @@ struct LightspeedProofView: View {
                     .frame(width: 58, alignment: .trailing)
                 }
 
-                // Lane 2: Copy-paste chatbot — sluggish single-threaded sequential crawl
-                HStack(spacing: 6) {
+                // Lane 2: Copy-paste AI — containerless gray bar fading smoothly to opacity 0 on its trailing right end.
+                HStack(spacing: 8) {
                     Text("Copy-paste AI")
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(P.ink3)
@@ -149,18 +169,21 @@ struct LightspeedProofView: View {
 
                     GeometryReader { geo in
                         let fullW = max(12, geo.size.width)
+                        let grayW = max(24, fullW * CGFloat(legacyProgress))
                         ZStack(alignment: .leading) {
                             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(P.glassWell)
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(P.ink3.opacity(0.34))
-                                .frame(width: max(10, fullW * CGFloat(legacyProgress)))
+                                .fill(P.ink3.opacity(0.42))
+                                .frame(width: grayW, height: 14)
+                                .mask(legacyFadeMask)
+
                             Text(legacyStage)
                                 .font(.system(size: 9.5, weight: .medium))
                                 .foregroundStyle(P.ink2)
-                                .padding(.leading, 7)
+                                .padding(.leading, 6)
                                 .lineLimit(1)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: 16)
                     }
                     .frame(height: 16)
 
@@ -171,36 +194,7 @@ struct LightspeedProofView: View {
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .background {
-            ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                    .fill(P.glassWell)
-                Ellipse()
-                    .fill(P.prismCobalt.opacity(0.55))
-                    .frame(width: 120, height: 48)
-                    .blur(radius: 26)
-                    .offset(x: 16, y: -18)
-                Ellipse()
-                    .fill(P.prismWarm.opacity(0.45))
-                    .frame(width: 96, height: 40)
-                    .blur(radius: 24)
-                    .offset(x: -54, y: -16)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [P.glassRim.opacity(0.65), P.glassBorder, P.glassBorder.opacity(0.4)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.75
-                )
-        )
+        .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
         .obLabel("Lightspeed comparison: xdive finishes in 0.3 seconds with voice and parallel agents compared to about 18 seconds in copy-paste chat.")
     }

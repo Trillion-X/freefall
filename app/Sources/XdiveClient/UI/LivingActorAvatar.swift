@@ -302,6 +302,7 @@ public struct LivingActorAvatar: View {
     public let size: CGFloat
     public let speaking: Bool
     public let speechLevel: Double
+    public let provider: String?
     public let lookOverride: CGPoint?
     public let blinkOverride: Double?
     public let mouthOverride: Double?
@@ -317,6 +318,7 @@ public struct LivingActorAvatar: View {
         size: CGFloat = 20,
         speaking: Bool = false,
         speechLevel: Double = 0,
+        provider: String? = nil,
         lookOverride: CGPoint? = nil,
         blinkOverride: Double? = nil,
         mouthOverride: Double? = nil
@@ -325,6 +327,7 @@ public struct LivingActorAvatar: View {
         self.size = size
         self.speaking = speaking
         self.speechLevel = speechLevel
+        self.provider = provider
         self.lookOverride = lookOverride
         self.blinkOverride = blinkOverride
         self.mouthOverride = mouthOverride
@@ -334,9 +337,17 @@ public struct LivingActorAvatar: View {
         LivingCharacterTraits.forActor(actorId)
     }
 
+    /// Resolves the provider brand from explicit `provider` metadata or actor identifier tokens.
+    public var resolvedBrand: ProviderBrand? {
+        ProviderBrand.infer(actorId: actorId, actorName: nil, explicitProvider: provider)
+    }
+
     public var body: some View {
         let paused = reduceMotion || staticShot
         let tTraits = traits
+        let badgeBrand = resolvedBrand
+        let badgeSize = max(8.5, round(size * 0.44))
+
         return TimelineView(.animation(paused: paused)) { ctx in
             let now = ctx.date.timeIntervalSinceReferenceDate
             let gaze = resolvedGaze(traits: tTraits, now: now, paused: paused)
@@ -357,6 +368,12 @@ public struct LivingActorAvatar: View {
             }
         }
         .frame(width: size, height: size)
+        .overlay(alignment: .bottomTrailing) {
+            if let badgeBrand, size >= 15 {
+                ProviderCornerBadge(brand: badgeBrand, badgeSize: badgeSize)
+                    .offset(x: size * 0.08, y: size * 0.08)
+            }
+        }
         .background {
             if !staticShot {
                 AvatarAnchorRepresentable(anchor: anchor)

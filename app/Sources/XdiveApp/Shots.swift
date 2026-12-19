@@ -280,9 +280,9 @@ enum Shots {
         let t4 = TaskRecord(id: "5", title: "Book Thursday 3 pm with Sam", state: "stopped", started: now.addingTimeInterval(-90000), ended: now.addingTimeInterval(-89991), mode: "background")
         s.tasks = [current, t1, t2, t3, t4]
         s.actors = [
-            ActorSeen(id: "ai:a", name: "Ada", voice: "af_heart", working_on: "Cutting the forehand edit", speaking: true),
-            ActorSeen(id: "ai:b", name: "Theo", voice: "am_adam", working_on: "Moving the Elestio database", speaking: false),
-            ActorSeen(id: "ai:c", name: "Mina", voice: "bf_emma", working_on: nil, speaking: false),
+            ActorSeen(id: "ai:claude:a", name: "Ada", voice: "af_heart", working_on: "Cutting the forehand edit", speaking: true, provider: "claude"),
+            ActorSeen(id: "ai:openai:b", name: "Theo", voice: "am_adam", working_on: "Moving the Elestio database", speaking: false, provider: "openai"),
+            ActorSeen(id: "ai:gemini:c", name: "Mina", voice: "bf_emma", working_on: nil, speaking: false, provider: "gemini"),
         ] + (1...24).map { i in
             ActorSeen(id: "actor:claude:hist-\(i)", name: i.isMultiple(of: 2) ? "Claude Code in pf-work" : "Claude Code in brianakhtar",
                       voice: nil, working_on: "Historical transcript snippet #\(i)", speaking: false)
