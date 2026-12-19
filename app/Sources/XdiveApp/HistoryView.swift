@@ -8,6 +8,7 @@ import SwiftUI
 /// - Groups tasks cleanly by day (`Today`, `Yesterday`, `Earlier`) with inline search and rich six-clock inspection.
 struct SettingsHistoryPane: View {
     @ObservedObject var state: AppState
+    var onCompactTitleChange: ((Bool) -> Void)? = nil
     @ViewState var selection: String?
     @ViewState var query = ""
     @ViewState private var copiedTaskID: String?
@@ -27,7 +28,7 @@ struct SettingsHistoryPane: View {
     }
 
     var body: some View {
-        SettingsPaneScroll {
+        SettingsPaneScroll(pane: .history, onCompactTitleChange: onCompactTitleChange) {
             if state.tasks.isEmpty {
                 emptyStateCard
             } else {

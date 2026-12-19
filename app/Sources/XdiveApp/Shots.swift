@@ -986,22 +986,20 @@ enum Shots {
                 SettingsSidebarColumn(
                     selectedPane: .constant(pane),
                     searchText: .constant(""),
-                    profile: settings.sidebarProfileSummary
+                    profile: settings.sidebarProfileSummary,
+                    showTrafficLights: true
                 )
                 .frame(width: SettingsMetrics.sidebarIdealWidth)
                 .padding(.vertical, 10)
                 .padding(.leading, 10)
 
                 VStack(alignment: .leading, spacing: 0) {
-                    if pane != .profiles {
-                        Text(pane.rawValue)
-                            .font(T.title)
-                            .foregroundStyle(P.ink)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, SettingsMetrics.contentHorizontalPadding)
-                            .padding(.top, 16)
-                            .padding(.bottom, 8)
-                    }
+                    SettingsStaticToolbarHeader(
+                        title: pane.rawValue,
+                        canGoBack: pane != .general,
+                        canGoForward: false,
+                        showCompactTitle: false
+                    )
 
                     Group {
                         if pane == .profiles {

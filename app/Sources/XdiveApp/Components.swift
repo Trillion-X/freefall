@@ -369,6 +369,7 @@ struct UnifiedActionRow<Icon: View, Trailing: View>: View {
     var selected: Bool = false
     var horizontalPadding: CGFloat = 10
     var verticalPadding: CGFloat = 6
+    var hoverHighlight: Bool = false
     @ViewBuilder let icon: () -> Icon
     @ViewBuilder let trailing: () -> Trailing
 
@@ -416,10 +417,10 @@ struct UnifiedActionRow<Icon: View, Trailing: View>: View {
         .padding(.vertical, verticalPadding)
         .background(
             RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                .fill(hovered ? P.glassHover : Color.clear)
+                .fill(hoverHighlight && hovered ? P.glassHover : Color.clear)
         )
         .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-        .onHover { hovered = $0 }
+        .onHover { if hoverHighlight { hovered = $0 } }
     }
 }
 

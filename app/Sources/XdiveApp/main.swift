@@ -115,6 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         // Move legacy ~/.freefall and Freefall Application Support/Logs folders once on upgrade (V58).
         XdiveDataMove.migrateHomeDirs()
+        state.appearanceMode.applyToApp()
         // Apps a crashed or killed run asked for their accessibility tree go back first.
         try? FileManager.default.createDirectory(at: UpdateController.profile, withIntermediateDirectories: true)
         SecureFieldMask.manualStateFile = UpdateController.profile.appendingPathComponent("manual-accessibility.json")
@@ -263,7 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.isReleasedWhenClosed = false
         panel.isMovable = false
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
-        panel.appearance = NSApp.effectiveAppearance
+        panel.appearance = state.appearanceMode.nsAppearance
         panel.setAccessibilityLabel("xdive popover")
         panel.onDismiss = { [weak self] in self?.closePopover() }
         panel.contentViewController = host
@@ -457,6 +458,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         p.hidesOnDeactivate = false
         p.isReleasedWhenClosed = false
         p.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        p.appearance = state.appearanceMode.nsAppearance
         p.setAccessibilityLabel("xdive command box")
         p.setFrameOrigin(CommandBox.floatingOrigin(size: p.frame.size, visibleFrame: screen.visibleFrame))
         stopPanelWatch()
@@ -782,12 +784,12 @@ enum AppWindows {
             style.insert(.fullSizeContentView)
         case "settings":
             view = AnyView(SettingsView(state: state))
-            title = "Settings"
-            style.insert([.resizable, .fullSizeContentView])
+            title = ""
+            style = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         case "history":
             view = AnyView(SettingsView(state: state, initialPane: .history))
-            title = "Settings"
-            style.insert([.resizable, .fullSizeContentView])
+            title = ""
+            style = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         case "disclosure":
             view = AnyView(DisclosureView(state: state, done: onboardingDone))
             title = "What xdive sends"
@@ -798,14 +800,20 @@ enum AppWindows {
         let w = NSWindow(contentViewController: host)
         w.styleMask = style
         w.title = title
+        w.appearance = state.appearanceMode.nsAppearance
         if name == "onboarding" {
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
         }
         if name == "settings" || name == "history" {
-            // Native macOS 26 Liquid Glass NavigationSplitView chrome: content runs cleanly under the bar.
+            // TRUE native macOS 26 Tahoe unified split-view toolbar + floating Liquid Glass sidebar:
+            // empty title + hidden titlebar + unified toolbar style pulls the traffic lights inside
+            // the top of the floating Liquid Glass sidebar and aligns the detail < > capsule with them.
+            w.title = ""
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
+            w.toolbarStyle = .unified
+            w.isMovableByWindowBackground = true
             w.minSize = NSSize(width: 740, height: 520)
         }
         return w

@@ -91,13 +91,13 @@ enum AgentSeatNamesStore {
 
 /// Real UI in Settings > Models for viewing & renaming active agent seats and default agent names.
 struct AgentSeatNamesSection: View {
-    @State private var defaultNames: [AgentSeatNamesStore.DefaultSeatName] = []
-    @State private var savedSeats: [AgentSeatNamesStore.SavedSeat] = []
-    @State private var showingAddName = false
-    @State private var newNameDraft = ""
-    @State private var newSexDraft = "female"
-    @State private var editingSeatID: String?
-    @State private var editingSeatName = ""
+    @ViewState private var defaultNames: [AgentSeatNamesStore.DefaultSeatName] = []
+    @ViewState private var savedSeats: [AgentSeatNamesStore.SavedSeat] = []
+    @ViewState private var showingAddName = false
+    @ViewState private var newNameDraft = ""
+    @ViewState private var newSexDraft = "female"
+    @ViewState private var editingSeatID: String?
+    @ViewState private var editingSeatName = ""
 
     var body: some View {
         SettingsSection(title: "Agent names") {
