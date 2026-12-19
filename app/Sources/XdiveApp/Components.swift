@@ -405,6 +405,15 @@ struct UnifiedActionRow<Icon: View, Trailing: View>: View {
         let isDark = colorScheme == .dark
         let tileSize: CGFloat = 34
         let tileShape = RoundedRectangle(cornerRadius: round(tileSize * 0.27), style: .continuous)
+        let tileFill: Color = isDark
+            ? Color.white.opacity(selected ? 0.16 : 0.09)
+            : Color.white
+        let tileBorder: Color = isDark
+            ? Color.white.opacity(selected ? 0.18 : 0.11)
+            : Color.black.opacity(selected ? 0.14 : 0.09)
+        let tileShadowOpacity: Double = isDark
+            ? (selected ? 0.24 : 0.14)
+            : (selected ? 0.08 : 0.04)
 
         HStack(spacing: Theme.Space.s12) {
             if wrapIconInTile {
@@ -412,21 +421,16 @@ struct UnifiedActionRow<Icon: View, Trailing: View>: View {
                     .frame(width: tileSize, height: tileSize)
                     .background(
                         tileShape
-                            .fill(isDark ? Color.white.opacity(0.09) : Color.white)
+                            .fill(tileFill)
                             .shadow(
-                                color: Color.black.opacity(isDark ? 0.14 : 0.045),
-                                radius: 1.5,
-                                y: 0.75
+                                color: Color.black.opacity(tileShadowOpacity),
+                                radius: 1,
+                                y: 0.5
                             )
                     )
                     .overlay(
                         tileShape
-                            .strokeBorder(
-                                selected
-                                    ? OB.ok.opacity(0.65)
-                                    : (isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)),
-                                lineWidth: selected ? 1.0 : 0.5
-                            )
+                            .strokeBorder(tileBorder, lineWidth: 0.5)
                     )
                     .accessibilityHidden(true)
             } else {
