@@ -85,29 +85,23 @@ extension OnboardingView {
                     Text("Looking for agents on this Mac").font(.callout).foregroundStyle(OB.ink2)
                 }
                 .obLabel("Looking for agents on this Mac")
-            } else if signedInCLIs.isEmpty {
-                if !additionalInstalledHarnesses.isEmpty {
-                    installedHarnessesGrid
-                        .padding(8)
-                        .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
-                } else {
-                    Text("No signed-in agent found on this Mac. Set one up below.")
-                        .font(.callout).foregroundStyle(OB.ink2)
-                        .obLabel("No signed-in agent found on this Mac. Set one up below.")
-                }
+            } else if signedInCLIs.isEmpty && additionalInstalledHarnesses.isEmpty {
+                Text("No signed-in agent found on this Mac. Set one up below.")
+                    .font(.callout).foregroundStyle(OB.ink2)
+                    .obLabel("No signed-in agent found on this Mac. Set one up below.")
             } else {
-                // Zero headings, zero subtitles, zero badges, zero dividers — pure quiet selection inside Liquid Glass.
-                VStack(spacing: 4) {
+                // ONE uniform row list for every provider and installed harness —
+                // zero second-class mini-card grid, zero headings, zero subtitles, zero badges, zero dividers.
+                VStack(spacing: 2) {
                     ForEach(signedInCLIs, id: \.self) { cli in
                         accountRow(cli)
                     }
-                    if !additionalInstalledHarnesses.isEmpty {
-                        installedHarnessesGrid
-                            .padding(.top, 8)
+                    ForEach(additionalInstalledHarnesses) { harness in
+                        installedHarnessRow(harness)
                     }
                 }
-                .padding(.vertical, 8)
-                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 6)
                 .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
             }
             if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.codex]) || state.chatgptSigningIn != .idle {
@@ -140,24 +134,26 @@ extension OnboardingView {
         }
     }
 
-    func accountRow(_ cli: AgentCLI) -> some View {
-        let info = accountDisplay(cli)
-        let rowID = "cli:\(cli.rawValue)"
+    /// Single shared row layout used by EVERY provider and installed harness:
+    /// same height, same alignment, real official logo on left, name beside it, clean Use / Add key on right.
+    private func uniformAgentRow(
+        rowID: String,
+        logoKey: String,
+        name: String,
+        buttonTitle: String,
+        controlLabel: String,
+        hint: String,
+        selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
         let hovered = hoveredAgentRow == rowID
-        let selected: Bool = {
-            if selectedHarnessID != nil { return false }
-            switch cli.route {
-            case .provider(let name): return state.provider == name
-            case .manual: return false
-            }
-        }()
         return HStack(spacing: 12) {
             ProviderLogoView(
-                provider: accountProviderKey(cli),
-                size: 19,
+                provider: logoKey,
+                size: 18,
                 foreground: selected ? OB.actionText : nil
             )
-            .frame(width: 36, height: 36)
+            .frame(width: 32, height: 32)
             .background(
                 RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                     .fill(selected ? P.canopy : P.glassElevated)
@@ -166,25 +162,26 @@ extension OnboardingView {
                 RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                     .strokeBorder(selected ? Color.clear : P.glassBorder, lineWidth: 0.5)
             )
-            Text(info.name)
-                .font(.system(size: 14, weight: .semibold))
+            Text(name)
+                .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(P.ink)
+                .lineLimit(1)
             Spacer(minLength: 10)
             if selected {
                 Label("Selected", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(OB.accentText).labelStyle(.titleAndIcon)
-                    .obLabel("\(info.name): selected")
+                    .obLabel("\(name): selected")
             } else {
-                Button { use(cli) } label: {
-                    Text(info.button)
+                Button(action: action) {
+                    Text(buttonTitle)
                         .frame(minWidth: 56)
                 }
                 .buttonStyle(OBSecondaryButton())
-                .obControl(info.controlLabel, hint: info.hint)
+                .obControl(controlLabel, hint: hint)
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
                 .fill(hovered ? P.glassHover : Color.clear)
@@ -194,81 +191,46 @@ extension OnboardingView {
         }
     }
 
-    /// Clean, zero-subtitle, zero-badge adaptive grid of installed local harnesses & runtimes
-    /// (T3 Code, OpenCode, Hermes, Cursor, Ollama, MLX, etc.).
-    private var installedHarnessesGrid: some View {
-        let items = additionalInstalledHarnesses
-        let colCount = items.count >= 5 ? 3 : 2
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: colCount)
-        return LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
-            ForEach(items) { harness in
-                installedHarnessRow(harness)
+    func accountRow(_ cli: AgentCLI) -> some View {
+        let info = accountDisplay(cli)
+        let selected: Bool = {
+            if selectedHarnessID != nil { return false }
+            switch cli.route {
+            case .provider(let name): return state.provider == name
+            case .manual: return false
             }
-        }
-        .padding(.horizontal, 4)
-        .padding(.bottom, 2)
+        }()
+        return uniformAgentRow(
+            rowID: "cli:\(cli.rawValue)",
+            logoKey: accountProviderKey(cli),
+            name: info.name,
+            buttonTitle: info.button,
+            controlLabel: info.controlLabel,
+            hint: info.hint,
+            selected: selected,
+            action: { use(cli) }
+        )
     }
 
     private func installedHarnessRow(_ item: HarnessStatus) -> some View {
-        let rowID = "harness:\(item.id)"
-        let hovered = hoveredAgentRow == rowID
         let isLocalRuntime = item.id == "ollama" || item.id == "mlx"
         let selected = selectedHarnessID == item.id || (selectedHarnessID == nil && isLocalRuntime && state.provider == "Local")
-
-        return Button {
-            selectedHarnessID = item.id
-            if isLocalRuntime {
-                pick("Local")
-                withAnimation(pageAnimation) { manualOpen = true }
-            }
-        } label: {
-            HStack(spacing: 10) {
-                ProviderLogoView(
-                    provider: item.id,
-                    size: 16,
-                    foreground: selected ? OB.actionText : nil
-                )
-                .frame(width: 28, height: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(selected ? P.canopy : P.glassElevated)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(selected ? Color.clear : P.glassBorder, lineWidth: 0.5)
-                )
-
-                Text(item.definition.name)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(P.ink)
-                    .lineLimit(1)
-
-                Spacer(minLength: 4)
-
-                if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(OB.accentText)
+        return uniformAgentRow(
+            rowID: "harness:\(item.id)",
+            logoKey: item.id,
+            name: item.definition.name,
+            buttonTitle: "Use",
+            controlLabel: item.definition.name,
+            hint: "Use \(item.definition.name)",
+            selected: selected,
+            action: {
+                selectedHarnessID = item.id
+                if isLocalRuntime {
+                    pick("Local")
+                    withAnimation(pageAnimation) { manualOpen = true }
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                    .fill(selected ? OB.cardOn : (hovered ? P.glassHover : P.glassWell.opacity(0.45)))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                    .strokeBorder(selected ? P.canopy.opacity(0.60) : P.glassBorder.opacity(0.6), lineWidth: selected ? 1 : 0.5)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .onHover { isOver in
-            hoveredAgentRow = isOver ? rowID : (hoveredAgentRow == rowID ? nil : hoveredAgentRow)
-        }
-        .obControl(item.definition.name, hint: "Use \(item.definition.name)", value: selected ? "Selected" : "Not selected")
+        )
     }
 
     func use(_ cli: AgentCLI) {
