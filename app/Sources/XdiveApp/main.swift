@@ -18,10 +18,49 @@ import SwiftUI
 //                                     every onboarding screen to PNG (ImageRenderer, light
 //                                     and dark); needs no visible screen
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+/// Borderless, transparent, non-activating `NSPanel` for the menu-bar popover.
+/// SwiftUI renders the unified `PopoverBubbleShape` (including the seamless
+/// gradient top arrow caret, crisp hairline border, and ambient drop shadow)
+/// so AppKit never paints a flat gray `NSPopover` triangle seam.
+final class PopoverPanel: NSPanel {
+    var onDismiss: (() -> Void)?
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    override func cancelOperation(_ sender: Any?) {
+        onDismiss?()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { // Escape
+            onDismiss?()
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "w" {
+            onDismiss?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
     let state = AppState.shared
     var statusItem: NSStatusItem?
-    let popover = NSPopover()
+    /// Borderless transparent menu-bar popover panel (replaces AppKit `NSPopover`).
+    var popoverPanel: PopoverPanel?
+    private let popoverAnchor = PopoverAnchorState()
+    private var popoverMonitors: [Any] = []
+    private var popoverSpaceObserver: NSObjectProtocol?
+    private var popoverScreen: NSScreen?
+    private var popoverLastBubbleSize = CGSize(width: PopoverView.fixedWidth, height: 200)
+    var isPopoverShown: Bool { popoverPanel?.isVisible == true }
     var windows: [String: NSWindow] = [:]
     var hotkey: Hotkey?
     var stopHotkey: Hotkey?
@@ -83,7 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let u = UpdateController(state: state)
         u.changed = { [weak self] in self?.refreshUpdateItem() }
         state.openUpdate = { [weak self, weak u] in
-            self?.popover.performClose(nil)
+            self?.closePopover()
             u?.menuAction()
         }
         updates = u
@@ -96,10 +135,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         item.button?.setAccessibilityLabel("xdive")
         statusItem = item
-
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
 
         state.overlay.model.visible = state.showBuddy
         state.overlay.model.followPointer = state.followCursor
@@ -164,62 +199,208 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         showCommandBox()
     }
 
-    /// The menu-bar click and the open shortcut both come here. The popover
-    /// is sized for the screen of the icon before it is shown, and checked
-    /// once shown: if any of it is outside that screen's visible frame
-    /// (under the menu bar, behind the notch, past an edge), the floating
-    /// window opens on that screen instead (public #1007, #854).
+    /// The menu-bar click and the open shortcut both come here. Opens the unified
+    /// borderless transparent `PopoverPanel` positioned directly below the `X`
+    /// status button so the gradient-filled triangle tip touches under the icon,
+    /// clamped horizontally inside the active screen's `visibleFrame`. Falls back
+    /// to the floating window when the menu-bar icon is hidden or behind a notch.
     func showCommandBox() {
-        guard !popover.isShown else { return }
+        guard !isPopoverShown else { return }
         if let p = commandPanel, p.isVisible {  // already open, maybe because the popover did not fit
             p.makeKeyAndOrderFront(nil)
             return
         }
-        guard commandBoxPresentation == .popover, let b = statusItem?.button, let screen = b.window?.screen else {
+        guard commandBoxPresentation == .popover,
+              let buttonFrame = statusItemButtonScreenFrame(),
+              let screen = statusItem?.button?.window?.screen else {
             showCommandPanel()
             return
         }
         commandPanel?.close()
-        let controller = commandView(on: screen).makeController()
-        popover.contentSize = NSSize(width: PopoverView.fixedWidth, height: controller.preferredContentSize.height)
-        popover.appearance = NSApp.effectiveAppearance
-        popover.contentViewController = controller
-        popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
-    }
+        popoverScreen = screen
 
-    func commandView(on screen: NSScreen) -> PopoverView {
-        PopoverView(state: state, openSettings: { [weak self] in self?.show("settings") },
-                    openHistory: { [weak self] in self?.show("history") },
-                    openGuide: { [weak self] in self?.openInteractiveGuide() },
-                    maximumHeight: CommandBox.maxHeight(visibleFrame: screen.visibleFrame))
-    }
+        let maxHeight = min(CommandBox.maxHeight(visibleFrame: screen.visibleFrame), PopoverView.maxCompactHeight)
+        let measured = commandView(on: screen, showArrow: true, arrowOffsetX: nil).makeController().preferredContentSize
+        let initialBubbleSize = CGSize(
+            width: PopoverView.fixedWidth,
+            height: min(max(measured.height, 120), maxHeight)
+        )
+        popoverLastBubbleSize = initialBubbleSize
 
-    /// Watches the shown popover's window; AppKit can move or grow it after
-    /// it opens (the opening animation, content that grows).
-    private var popoverWatch: [NSObjectProtocol] = []
+        let placement = PopoverPlacement.compute(
+            bubbleSize: initialBubbleSize,
+            buttonFrame: buttonFrame,
+            visibleFrame: screen.visibleFrame
+        )
+        popoverAnchor.arrowOffsetX = placement.arrowOffsetX
 
-    func popoverDidShow(_ notification: Notification) {
-        // Check initial placement once when opened; never teleport an already-open
-        // popover into a second floating window below the notch when the user expands
-        // its inline controls drawer.
+        let hostView = PopoverPanelHostView(
+            anchor: popoverAnchor,
+            buildContent: { [weak self] arrowX in
+                guard let self else { return PopoverView(state: AppState.shared) }
+                return self.commandView(on: screen, showArrow: true, arrowOffsetX: arrowX)
+            },
+            onSizeChange: { [weak self] newSize in
+                self?.repositionPopover(bubbleSize: newSize)
+            }
+        )
+        let host = NSHostingController(rootView: hostView)
+        host.sizingOptions = [.preferredContentSize]
+        host.view.wantsLayer = true
+        host.view.layer?.backgroundColor = NSColor.clear.cgColor
+
+        let panel = PopoverPanel(
+            contentRect: placement.panelFrame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .popUpMenu
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.isMovable = false
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
+        panel.appearance = NSApp.effectiveAppearance
+        panel.setAccessibilityLabel("xdive popover")
+        panel.onDismiss = { [weak self] in self?.closePopover() }
+        panel.contentViewController = host
+        panel.setFrame(placement.panelFrame, display: true)
+
+        popoverPanel = panel
+        installPopoverDismissMonitors(panel: panel)
+        panel.orderFrontRegardless()
+        panel.makeKey()
         keepPopoverOnScreen()
     }
 
-    func popoverDidClose(_ notification: Notification) {
-        popoverWatch.forEach(NotificationCenter.default.removeObserver)
-        popoverWatch = []
+    func commandView(on screen: NSScreen, showArrow: Bool = true, arrowOffsetX: CGFloat? = nil) -> PopoverView {
+        PopoverView(state: state, openSettings: { [weak self] in self?.show("settings") },
+                    openHistory: { [weak self] in self?.show("history") },
+                    openGuide: { [weak self] in self?.openInteractiveGuide() },
+                    maximumHeight: CommandBox.maxHeight(visibleFrame: screen.visibleFrame),
+                    showArrow: showArrow,
+                    arrowOffsetX: arrowOffsetX)
     }
 
-    /// The popover's content (the box under its arrow) must lie inside the
-    /// visible frame of its screen on initial open; otherwise it gives way to
-    /// the floating window there. Uses 16 pt top tolerance for AppKit's popover
-    /// arrow/shadow so a valid menu-bar popover never false-teleports.
+    private func statusItemButtonScreenFrame() -> CGRect? {
+        guard let b = statusItem?.button, let w = b.window else { return nil }
+        return w.convertToScreen(b.convert(b.bounds, to: nil))
+    }
+
+    private func installPopoverDismissMonitors(panel: PopoverPanel) {
+        removePopoverDismissMonitors()
+        let mouseMask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let globalMouse = NSEvent.addGlobalMonitorForEvents(matching: mouseMask, handler: { [weak self] _ in
+            guard let self else { return }
+            if let btn = self.statusItemButtonScreenFrame(), btn.contains(NSEvent.mouseLocation) {
+                return
+            }
+            self.closePopover()
+        }) {
+            popoverMonitors.append(globalMouse)
+        }
+        if let localMouse = NSEvent.addLocalMonitorForEvents(matching: mouseMask, handler: { [weak self, weak panel] event in
+            guard let self, let panel, panel.isVisible else { return event }
+            if let btn = self.statusItemButtonScreenFrame(), btn.contains(NSEvent.mouseLocation) {
+                return event
+            }
+            if event.window === panel {
+                let bubbleRect = PopoverPlacement.bubbleFrameInPanel(panelSize: panel.frame.size)
+                if !bubbleRect.contains(event.locationInWindow) {
+                    self.closePopover()
+                }
+                return event
+            }
+            if let w = event.window, panel.childWindows?.contains(w) == true || w.className.contains("Menu") {
+                return event
+            }
+            self.closePopover()
+            return event
+        }) {
+            popoverMonitors.append(localMouse)
+        }
+        if let localKey = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self, weak panel] event in
+            guard let self, let panel, panel.isVisible, event.window === panel else { return event }
+            if event.keyCode == 53 {
+                self.closePopover()
+                return nil
+            }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "w" {
+                self.closePopover()
+                return nil
+            }
+            return event
+        }) {
+            popoverMonitors.append(localKey)
+        }
+        popoverSpaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.closePopover()
+        }
+    }
+
+    private func removePopoverDismissMonitors() {
+        for monitor in popoverMonitors {
+            NSEvent.removeMonitor(monitor)
+        }
+        popoverMonitors.removeAll()
+        if let observer = popoverSpaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            popoverSpaceObserver = nil
+        }
+    }
+
+    func closePopover() {
+        removePopoverDismissMonitors()
+        popoverPanel?.orderOut(nil)
+        popoverPanel = nil
+        popoverScreen = nil
+    }
+
+    /// Re-anchors the open `PopoverPanel` whenever SwiftUI content grows or shrinks
+    /// (e.g., expanding steps or dismissing an answer) so the arrow tip stays pinned
+    /// beneath the menu-bar `X` icon and never drifts off-screen.
+    func repositionPopover(bubbleSize: CGSize) {
+        guard isPopoverShown else { return }
+        let clamped = CGSize(
+            width: PopoverView.fixedWidth,
+            height: min(max(bubbleSize.height, 120), PopoverView.maxCompactHeight)
+        )
+        popoverLastBubbleSize = clamped
+        keepPopoverOnScreen()
+    }
+
+    /// Clamps the popover horizontally to the active screen's `visibleFrame` and
+    /// passes the exact clamped `arrowOffsetX` into `PopoverView` so the triangle
+    /// caret always points straight at the menu-bar `X` icon (even near display edges).
+    /// Falls back to the floating command panel only if the bubble cannot fit on screen.
     func keepPopoverOnScreen() {
-        guard popover.isShown, let v = popover.contentViewController?.view, let w = v.window,
-              let screen = w.screen ?? statusItem?.button?.window?.screen else { return }
-        let content = w.convertToScreen(v.convert(v.bounds, to: nil))
-        if CommandBox.fits(content, in: screen.visibleFrame, tolerance: 16) { return }
-        popover.performClose(nil)
+        guard let panel = popoverPanel, panel.isVisible,
+              let screen = statusItem?.button?.window?.screen ?? popoverScreen ?? panel.screen,
+              let buttonFrame = statusItemButtonScreenFrame() else { return }
+        let placement = PopoverPlacement.compute(
+            bubbleSize: popoverLastBubbleSize,
+            buttonFrame: buttonFrame,
+            visibleFrame: screen.visibleFrame
+        )
+        if abs((popoverAnchor.arrowOffsetX ?? -1) - placement.arrowOffsetX) > 0.25 {
+            popoverAnchor.arrowOffsetX = placement.arrowOffsetX
+        }
+        if abs(panel.frame.minX - placement.panelFrame.minX) > 0.5
+            || abs(panel.frame.minY - placement.panelFrame.minY) > 0.5
+            || abs(panel.frame.width - placement.panelFrame.width) > 0.5
+            || abs(panel.frame.height - placement.panelFrame.height) > 0.5 {
+            panel.setFrame(placement.panelFrame, display: true)
+        }
+        if CommandBox.fits(placement.bubbleFrame, in: screen.visibleFrame, tolerance: 16) { return }
+        closePopover()
         showCommandPanel(on: screen)
     }
 
@@ -250,7 +431,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// another app is in front.
     func showCommandPanel(on screen: NSScreen? = nil) {
         NSApp.activate(ignoringOtherApps: true)
-        popover.performClose(nil)
+        closePopover()
         if let p = commandPanel, p.isVisible, screen == nil || p.screen == screen {
             p.makeKeyAndOrderFront(nil)
             return
@@ -259,7 +440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let screens = NSScreen.screens
         let pointer = CommandBox.visibleFrame(at: NSEvent.mouseLocation, screens: screens.map { ($0.frame, $0.visibleFrame) })
         guard let screen = screen ?? screens.first(where: { $0.visibleFrame == pointer }) ?? NSScreen.main else { return }
-        let host = NSHostingController(rootView: commandView(on: screen).background(P.surface))
+        let host = NSHostingController(rootView: commandView(on: screen, showArrow: false).background(P.surface))
         host.sizingOptions = [.preferredContentSize]
         host.view.setFrameSize(host.preferredContentSize)  // placed from its real size, as the popover
         let p = NSPanel(contentViewController: host)
@@ -372,12 +553,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     @objc func togglePopover() {
         guard let b = statusItem?.button else { return }
         if let e = NSApp.currentEvent, e.type == .rightMouseUp || e.modifierFlags.contains(.control) {
-            popover.performClose(nil)
+            closePopover()
             statusMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: b.bounds.height + 4), in: b)
             return
         }
-        if popover.isShown {
-            popover.performClose(nil)
+        if isPopoverShown {
+            closePopover()
         } else if let p = commandPanel, p.isVisible {
             p.close()
         } else {
@@ -433,7 +614,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     /// Returnable, self-demonstrating interactive guide powered by canonical tools/guided-tours.
     @objc func openInteractiveGuide() {
-        popover.performClose(nil)
+        closePopover()
         commandPanel?.orderOut(nil)
         let sockPath = Self.controlSocketPath(listeningPort: state.brain.listeningPort, brainURL: state.brainURL)
         DispatchQueue.global(qos: .userInitiated).async {
@@ -561,7 +742,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func show(_ name: String) {
-        popover.performClose(nil)
+        closePopover()
         if let w = windows[name] {
             w.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -606,7 +787,7 @@ enum AppWindows {
             view = AnyView(DisclosureView(state: state, done: onboardingDone))
             title = "What xdive sends"
         default:
-            view = AnyView(PopoverView(state: state).background(.regularMaterial))
+            view = AnyView(PopoverView(state: state, showArrow: false).background(P.surface))
         }
         let host = NSHostingController(rootView: view)
         let w = NSWindow(contentViewController: host)

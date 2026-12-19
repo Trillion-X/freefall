@@ -19,6 +19,10 @@ struct PopoverView: View {
     static let fixedWidth: CGFloat = 360
     /// Hard compact ceiling so the popover never overflows the screen.
     static let maxCompactHeight: CGFloat = 420
+    /// Continuous corner radius of the unified popover card silhouette.
+    static let cornerRadius: CGFloat = PopoverBubbleShape.defaultCornerRadius
+    /// Height of the seamless top arrow caret pointing at the menu-bar icon.
+    static let arrowHeight: CGFloat = PopoverBubbleShape.defaultArrowHeight
 
     @ObservedObject var state: AppState
     var openSettings: () -> Void = {}
@@ -29,12 +33,19 @@ struct PopoverView: View {
     var maximumHeight: CGFloat?
     /// Step trace is collapsed by default so the active card reads cleanly in 0.5 seconds.
     var initialStepsExpanded: Bool = false
+    /// Whether to include the seamless top arrow caret (true in the menu-bar popover
+    /// and screenshots; false in the detached floating fallback window).
+    var showArrow: Bool = true
+    /// Horizontal center of the top arrow caret in local coordinates (`0...fixedWidth`).
+    /// `nil` centers the caret at `fixedWidth / 2`.
+    var arrowOffsetX: CGFloat? = nil
 
     @ViewState private var activityHeight: CGFloat = 0
     @State private var stepsExpanded: Bool
     @State private var focusedActorID: String?
     @State private var stepsHovered = false
     @State private var micHovered = false
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.popoverShotStatic) private var shotStatic
 
@@ -44,7 +55,9 @@ struct PopoverView: View {
         openHistory: @escaping () -> Void = {},
         openGuide: @escaping () -> Void = {},
         maximumHeight: CGFloat? = nil,
-        initialStepsExpanded: Bool = false
+        initialStepsExpanded: Bool = false,
+        showArrow: Bool = true,
+        arrowOffsetX: CGFloat? = nil
     ) {
         self.state = state
         self.openSettings = openSettings
@@ -52,6 +65,8 @@ struct PopoverView: View {
         self.openGuide = openGuide
         self.maximumHeight = maximumHeight
         self.initialStepsExpanded = initialStepsExpanded
+        self.showArrow = showArrow
+        self.arrowOffsetX = arrowOffsetX
         _stepsExpanded = State(initialValue: initialStepsExpanded)
     }
 
@@ -95,12 +110,22 @@ struct PopoverView: View {
     }
 
     var body: some View {
+        let activeArrowHeight: CGFloat = showArrow ? Self.arrowHeight : 0
+        let bubbleShape = PopoverBubbleShape(
+            cornerRadius: Self.cornerRadius,
+            arrowWidth: PopoverBubbleShape.defaultArrowWidth,
+            arrowHeight: activeArrowHeight,
+            arrowOffsetX: arrowOffsetX
+        )
+
         ZStack(alignment: .top) {
-            // Subtle optical prism refraction along the active glass edge;
-            // restrained and calm at rest, deepens smoothly while actively listening/acting.
+            popoverGlassBacking
+
+            // Continuous optical prism refraction flowing smoothly from the triangle
+            // tip (y = 0) down through the header and softly fading to 0 around y = 140pt.
+            // Never clipped internally — the outer PopoverBubbleShape is the single clip.
             prismaticEdgeRefraction
                 .frame(width: Self.fixedWidth)
-                .clipped()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
 
@@ -138,75 +163,108 @@ struct PopoverView: View {
 
                 footer
             }
-            .padding(16)
+            .padding(.top, activeArrowHeight + 16)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
             .frame(width: Self.fixedWidth)
-            .clipped()
         }
         .frame(width: Self.fixedWidth)
         .frame(maxHeight: effectiveMaxHeight)
         .fixedSize(horizontal: false, vertical: true)
-        .background(popoverGlassBacking)
-        .clipped()
+        .clipShape(bubbleShape)
+        .overlay(
+            bubbleShape
+                .inset(by: 0.75)
+                .strokeBorder(popoverSpecularRim, lineWidth: 0.75)
+                .allowsHitTesting(false)
+        )
+        .overlay(
+            bubbleShape
+                .strokeBorder(P.glassBorder, lineWidth: 0.75)
+                .allowsHitTesting(false)
+        )
+        .contentShape(bubbleShape)
         .animation(.easeOut(duration: 0.18), value: stepsExpanded)
         .animation(Theme.Motion.snappy, value: focusedActorID)
     }
 
-    /// Crisp high-contrast Liquid Glass backing with a subtle top specular hairline
-    /// so text remains razor-sharp over both bright white webpages and dark terminals.
+    /// Crisp high-contrast Liquid Glass backing spanning the entire unified
+    /// `PopoverBubbleShape` (from the triangle apex at `y = 0` to the bottom edge)
+    /// with a gentle continuous top-to-bottom depth gradient and zero interior seams.
     private var popoverGlassBacking: some View {
         let solid = Theme.Accessibility.reduceTransparency || Theme.Accessibility.increaseContrast
-        return ZStack(alignment: .top) {
-            solid ? P.surface : P.popoverGlassBacking
-            LinearGradient(
-                colors: [Color.clear, P.glassRim.opacity(0.60), Color.clear],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(height: 1)
-            .allowsHitTesting(false)
+        return Group {
+            if solid {
+                P.surface
+            } else {
+                ZStack {
+                    P.popoverGlassBacking
+                    LinearGradient(
+                        colors: colorScheme == .dark
+                            ? [Color.white.opacity(0.045), Color.white.opacity(0.012), Color.clear]
+                            : [Color.white.opacity(0.42), Color.white.opacity(0.10), Color.clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+            }
         }
     }
 
-    /// Subtle optical glass prism refraction along the top-right edge.
-    /// Calm whisper at rest; blooms softly when actively listening, live, or acting.
+    /// Subtle inner top-edge specular catchlight that follows the unified
+    /// `PopoverBubbleShape` contour up into the arrow tip and dissolves smoothly.
+    private var popoverSpecularRim: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: P.glassRim.opacity(colorScheme == .dark ? 0.55 : 0.85), location: 0.0),
+                .init(color: P.glassRim.opacity(colorScheme == .dark ? 0.18 : 0.35), location: 0.18),
+                .init(color: Color.clear, location: 0.42),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    /// Continuous optical Liquid Glass prism refraction starting at `y = 0` (so warm
+    /// light flows unbroken all the way into the rounded triangle tip) and feathering
+    /// smoothly to 0.0 around `y = 140pt` with zero horizontal cut line.
     private var prismaticEdgeRefraction: some View {
-        let boost: Double = isActivelyEngaged ? 1.0 : 0.55
-        return ZStack(alignment: .topTrailing) {
-            HStack(spacing: -28) {
+        let boost: Double = isActivelyEngaged ? 1.0 : 0.65
+        return ZStack(alignment: .top) {
+            HStack(spacing: -26) {
                 Ellipse()
                     .fill(P.prismWarm.opacity(boost))
-                    .frame(width: 112, height: 50)
-                    .blur(radius: 28)
+                    .frame(width: 124, height: 76)
+                    .blur(radius: 34)
                 Ellipse()
                     .fill(P.prismCoral.opacity(boost))
-                    .frame(width: 96, height: 48)
-                    .blur(radius: 30)
+                    .frame(width: 108, height: 72)
+                    .blur(radius: 36)
                 Ellipse()
                     .fill(P.prismViolet.opacity(boost))
-                    .frame(width: 92, height: 50)
-                    .blur(radius: 30)
+                    .frame(width: 104, height: 74)
+                    .blur(radius: 36)
                 Ellipse()
                     .fill(P.prismCobalt.opacity(boost))
-                    .frame(width: 108, height: 52)
-                    .blur(radius: 30)
+                    .frame(width: 120, height: 76)
+                    .blur(radius: 34)
             }
-            .offset(x: 24, y: -28)
-
-            LinearGradient(
-                colors: [
-                    Color.clear,
-                    P.prismWarm.opacity(0.60 * boost),
-                    P.prismCoral.opacity(0.50 * boost),
-                    P.prismCobalt.opacity(0.60 * boost),
-                    Color.clear,
-                ],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(height: 1)
-            .padding(.horizontal, 28)
+            .offset(x: 8, y: -24)
         }
-        .frame(maxWidth: .infinity, alignment: .top)
+        .frame(width: Self.fixedWidth, height: 148, alignment: .top)
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .black, location: 0.0),
+                    .init(color: .black.opacity(0.92), location: 0.16),
+                    .init(color: .black.opacity(0.46), location: 0.46),
+                    .init(color: .black.opacity(0.10), location: 0.78),
+                    .init(color: .clear, location: 1.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
     }
 
     private var activity: some View {
@@ -888,5 +946,46 @@ private struct AnswerMicroActionButton: View {
         .onHover { hovered = $0 }
         .help(tooltip)
         .accessibilityLabel(label)
+    }
+}
+
+/// Live horizontal arrow-caret anchor shared between `AppDelegate`'s borderless
+/// `PopoverPanel` and SwiftUI `PopoverView` so clamping near display edges updates
+/// the caret offset seamlessly without tearing down the view hierarchy.
+final class PopoverAnchorState: ObservableObject {
+    @Published var arrowOffsetX: CGFloat?
+}
+
+/// Transparent shadow-bleed container for `PopoverPanel`: SwiftUI draws the clean
+/// ambient shadow around the unified `PopoverBubbleShape` while reporting layout
+/// height changes back to AppKit so the arrow tip stays pinned beneath the `X` icon.
+struct PopoverPanelHostView: View {
+    @ObservedObject var anchor: PopoverAnchorState
+    let buildContent: (CGFloat?) -> PopoverView
+    let onSizeChange: (CGSize) -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        buildContent(anchor.arrowOffsetX)
+            .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+                guard size.width > 0, size.height > 0 else { return }
+                onSizeChange(size)
+            }
+            .shadow(
+                color: Color.black.opacity(isDark ? 0.58 : 0.16),
+                radius: 20,
+                x: 0,
+                y: 12
+            )
+            .shadow(
+                color: Color.black.opacity(isDark ? 0.32 : 0.07),
+                radius: 3,
+                x: 0,
+                y: 1
+            )
+            .padding(.top, PopoverPlacement.shadowTop)
+            .padding(.bottom, PopoverPlacement.shadowBottom)
+            .padding(.horizontal, PopoverPlacement.shadowHorizontal)
     }
 }
