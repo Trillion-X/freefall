@@ -131,6 +131,17 @@ import Testing
               "example_models": ["qwen3:8b"]
             },
             {
+              "id": "muse-glimmer-local",
+              "name": "Muse Glimmer 1.5 (30B Local)",
+              "kind": "local",
+              "default_base_url": "http://127.0.0.1:8182/v1",
+              "api_style": "openai-compatible",
+              "requires_api_key": false,
+              "license": "Apache-2.0",
+              "notes": "1M context, computer-use + coding + vision",
+              "example_models": ["muse-glimmer-1.5-30b"]
+            },
+            {
               "id": "openrouter",
               "name": "OpenRouter",
               "kind": "cloud",
@@ -143,11 +154,24 @@ import Testing
         }
         """
         let templates = try BYOProviderCatalog.decode(Data(json.utf8))
-        #expect(templates.count == 2)
+        #expect(templates.count == 3)
         #expect(templates[0].id == "ollama")
         #expect(templates[0].requiresAPIKey == false)
-        #expect(templates[1].id == "openrouter")
-        #expect(templates[1].requiresAPIKey == true)
+        #expect(templates[1].id == "muse-glimmer-local")
+        #expect(templates[1].defaultBaseURL == "http://127.0.0.1:8182/v1")
+        #expect(templates[1].license == "Apache-2.0")
+        #expect(templates[1].notes?.contains("1M context") == true)
+        #expect(templates[1].exampleModels == ["muse-glimmer-1.5-30b"])
+        #expect(templates[2].id == "openrouter")
+        #expect(templates[2].requiresAPIKey == true)
+
+        let defaults = BYOProviderCatalog.loadOrDefault(from: [])
+        let glimmer = defaults.first(where: { $0.id == "muse-glimmer-local" })
+        #expect(glimmer?.name == "Muse Glimmer 1.5 (30B Local)")
+        #expect(glimmer?.defaultBaseURL == "http://127.0.0.1:8182/v1")
+        #expect(glimmer?.exampleModels.contains("muse-glimmer-1.5-30b") == true)
+        #expect(glimmer?.license == "Apache-2.0")
+        #expect(glimmer?.notes?.contains("vision") == true)
     }
 
     @Test func byoModelValidationEnforcesLoopbackHTTPAndSafeKeyRefs() {
@@ -169,6 +193,21 @@ import Testing
             #expect(normalized.apiKeyRef == nil)
         } else {
             Issue.record("expected local loopback http URL to pass validation")
+        }
+
+        let glimmerLocal = BYOModelEntry(
+            displayName: "Muse Glimmer 1.5 (30B Local)",
+            providerId: "muse-glimmer-local",
+            baseURL: "http://127.0.0.1:8182/v1",
+            modelId: "muse-glimmer-1.5-30b"
+        )
+        if case .success(let normalized) = glimmerLocal.validated() {
+            #expect(normalized.baseURL == "http://127.0.0.1:8182/v1")
+            #expect(normalized.modelId == "muse-glimmer-1.5-30b")
+            #expect(normalized.apiStyle == "openai-compatible")
+            #expect(normalized.apiKeyRef == nil)
+        } else {
+            Issue.record("expected local Muse Glimmer 1.5 loopback http URL to pass validation")
         }
 
         let cloud = BYOModelEntry(

@@ -126,7 +126,7 @@ public enum ProviderBrand: String, CaseIterable, Sendable, Equatable {
         case "openrouter", "open-router": return .openrouter
         case "deepseek": return .deepseek
         case "groq": return .groq
-        case "local", "lm-studio", "lm studio", "lmstudio", "on-device", "demo": return .local
+        case "local", "lm-studio", "lm studio", "lmstudio", "muse-glimmer-local", "muse-glimmer", "muse-glimmer-1.5-30b", "on-device", "demo": return .local
         case "custom", "custom-mcp", "custom-acp", "custom-openai-compatible", "cline", "roo-code", "mastra": return .custom
         default: break
         }
@@ -155,7 +155,7 @@ public enum ProviderBrand: String, CaseIterable, Sendable, Equatable {
         if tokens.contains("groq") { return .groq }
         if tokens.contains("t3") || tokens.contains("t3code") { return .t3Code }
         if tokens.contains("pi") { return .pi }
-        if tokens.contains("local") || tokens.contains("lmstudio") { return .local }
+        if tokens.contains("local") || tokens.contains("lmstudio") || tokens.contains("glimmer") { return .local }
         if tokens.contains("mcp") || tokens.contains("acp") || tokens.contains("custom") || tokens.contains("cline") || tokens.contains("roo") || tokens.contains("mastra") {
             return .custom
         }

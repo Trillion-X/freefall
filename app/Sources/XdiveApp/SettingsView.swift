@@ -595,7 +595,7 @@ private struct HarnessesAndBYOModelsSection: View {
 
     private let store = BYOModelStore()
     private let featuredPresetIds = [
-        "ollama", "lm-studio", "mlx-local", "openrouter", "groq", "deepseek", "custom-openai-compatible",
+        "ollama", "lm-studio", "mlx-local", "muse-glimmer-local", "openrouter", "groq", "deepseek", "custom-openai-compatible",
     ]
 
     private var installedCount: Int { harnesses.filter(\.installed).count }
@@ -747,7 +747,7 @@ private struct HarnessesAndBYOModelsSection: View {
             }
 
             if customModels.isEmpty {
-                Text("No custom models added yet. Add Ollama, LM Studio, MLX Local, OpenRouter, Groq, DeepSeek, or any custom endpoint.")
+                Text("No custom models added yet. Add Ollama, LM Studio, MLX Local, Muse Glimmer 1.5, OpenRouter, Groq, DeepSeek, or any custom endpoint.")
                     .font(T.callout).foregroundStyle(P.ink3)
                     .padding(.vertical, Theme.Space.s6)
             } else {
@@ -788,6 +788,12 @@ private struct HarnessesAndBYOModelsSection: View {
                         }
                     }
                 }
+            }
+
+            if let meta = selectedPresetSubtitle {
+                Text(meta)
+                    .font(T.caption)
+                    .foregroundStyle(P.ink3)
             }
 
             VStack(alignment: .leading, spacing: Theme.Space.s6) {
@@ -891,8 +897,17 @@ private struct HarnessesAndBYOModelsSection: View {
         .background(GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.button))
     }
 
+    private var selectedPresetSubtitle: String? {
+        guard let preset = selectedTemplate else { return nil }
+        let parts = [preset.license, preset.notes].compactMap { raw -> String? in
+            let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     private func reloadAll() {
-        providerTemplates = BYOProviderCatalog.load()
+        providerTemplates = BYOProviderCatalog.loadOrDefault()
         customModels = store.load()
         refreshHarnesses()
     }
@@ -906,10 +921,14 @@ private struct HarnessesAndBYOModelsSection: View {
         guard let preset = providerTemplates.first(where: { $0.id == presetId }) else { return }
         draftBaseURL = preset.defaultBaseURL
         draftAPIStyle = preset.apiStyle
-        if draftDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        let trimmedName = draftDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let knownPresetNames = Set(providerTemplates.map(\.name))
+        if trimmedName.isEmpty || knownPresetNames.contains(trimmedName) {
             draftDisplayName = preset.name
         }
-        if draftModelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        let trimmedModel = draftModelId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let knownExampleModels = Set(providerTemplates.flatMap(\.exampleModels))
+        if (trimmedModel.isEmpty || knownExampleModels.contains(trimmedModel)),
            let sample = preset.exampleModels.first {
             draftModelId = sample
         }
