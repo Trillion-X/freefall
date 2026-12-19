@@ -1545,9 +1545,10 @@ struct ProfileSetupView: View {
 
             HStack(alignment: .top, spacing: 10) {
                 LiveListeningOptionCard(
-                    symbol: "person.wave.2",
+                    isolateOwner: true,
+                    ownerSeed: activeProfile?.name ?? "You",
                     title: "Only my voice",
-                    subtitle: "Responds only when it recognizes you.",
+                    subtitle: "Focuses on you and filters out others.",
                     selected: controller.voiceGateEnabled
                 ) {
                     guard !controller.voiceGateEnabled else { return }
@@ -1555,9 +1556,10 @@ struct ProfileSetupView: View {
                 }
 
                 LiveListeningOptionCard(
-                    symbol: "person.2.wave.2",
+                    isolateOwner: false,
+                    ownerSeed: activeProfile?.name ?? "You",
                     title: "Anyone nearby",
-                    subtitle: "Responds to anyone speaking in the room.",
+                    subtitle: "Listens clearly to everyone in the room.",
                     selected: !controller.voiceGateEnabled
                 ) {
                     guard controller.voiceGateEnabled else { return }
@@ -1602,7 +1604,8 @@ struct ProfileSetupView: View {
 /// Active card wears an elevated Liquid Glass face + subtle accent border & check indicator;
 /// inactive card sits calm and flat with zero mental toggle inversion.
 private struct LiveListeningOptionCard: View {
-    let symbol: String
+    let isolateOwner: Bool
+    let ownerSeed: String
     let title: String
     let subtitle: String
     let selected: Bool
@@ -1613,31 +1616,21 @@ private struct LiveListeningOptionCard: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(selected ? P.ink : P.ink3)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                                .fill(selected ? P.glassWell : P.glassWell.opacity(0.55))
-                        )
-                        .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 10) {
+                LiveListeningAvatarStage(isolateOwner: isolateOwner, ownerSeed: ownerSeed, active: selected)
 
+                VStack(alignment: .leading, spacing: 3) {
                     Text(title)
                         .font(.system(size: 13, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? P.ink : P.ink2)
                         .lineLimit(1)
 
-                    Spacer(minLength: 0)
+                    Text(subtitle)
+                        .font(T.callout)
+                        .foregroundStyle(selected ? P.ink2 : P.ink3)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                Text(subtitle)
-                    .font(T.callout)
-                    .foregroundStyle(selected ? P.ink2 : P.ink3)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(Theme.Space.s12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1666,6 +1659,96 @@ private struct LiveListeningOptionCard: View {
         .accessibilityLabel(title)
         .accessibilityHint(subtitle)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Visual 5-avatar stage demonstrating voice isolation vs room-wide listening at a glance.
+/// - `isolateOwner == true`: center avatar stays sharp & full color with soft focus ring while 4 surrounding
+///   avatars are desaturated, dimmed, and softly blurred out (noise-canceled).
+/// - `isolateOwner == false`: all 5 avatars stay razor-sharp, full color, and in focus together.
+private struct LiveListeningAvatarStage: View {
+    let isolateOwner: Bool
+    let ownerSeed: String
+    let active: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.profileShotStatic) private var isStatic
+
+    // 4 surrounding people positioned in an organic balanced orbit around the center speaker
+    private static let surrounding: [(seed: String, dx: CGFloat, dy: CGFloat, size: CGFloat)] = [
+        ("Maya",  -66, -11, 22),
+        ("Devon", -36,  14, 21),
+        ("Sora",   38, -13, 21),
+        ("Liam",   68,  10, 22),
+    ]
+
+    var body: some View {
+        let stageShape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+        let isDark = colorScheme == .dark
+
+        ZStack {
+            // Subtle recessed optical stage inside the card
+            stageShape
+                .fill(isDark ? Color.white.opacity(active ? 0.035 : 0.02) : Color.black.opacity(active ? 0.03 : 0.02))
+
+            // Subtle concentric soundwave / focus ring behind the active focus zone
+            if isolateOwner {
+                Circle()
+                    .stroke(
+                        LinearGradient(
+                            colors: [P.glassRim.opacity(isDark ? 0.34 : 0.55), P.hairlineStrong.opacity(0.25)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+                    .frame(width: 44, height: 44)
+                Circle()
+                    .fill(P.canopy.opacity(isDark ? 0.14 : 0.09))
+                    .frame(width: 42, height: 42)
+                    .blur(radius: 8)
+            } else {
+                // Soft wide acoustic field spanning all 5 voices in focus
+                Capsule()
+                    .stroke(P.hairlineStrong.opacity(isDark ? 0.35 : 0.45), lineWidth: 0.75)
+                    .frame(width: 176, height: 46)
+            }
+
+            // 4 surrounding avatars
+            ForEach(Array(Self.surrounding.enumerated()), id: \.offset) { _, peer in
+                LivingActorAvatar(
+                    actorId: peer.seed,
+                    size: peer.size,
+                    speaking: false,
+                    speechLevel: 0,
+                    provider: nil,
+                    showCornerBadge: false
+                )
+                .saturation(isolateOwner ? 0.0 : 1.0)
+                .opacity(isolateOwner ? (isDark ? 0.28 : 0.34) : (active ? 0.96 : 0.88))
+                .blur(radius: isolateOwner ? 1.35 : 0.0)
+                .offset(x: peer.dx, y: peer.dy)
+            }
+
+            // Center owner avatar (always sharp & full color)
+            LivingActorAvatar(
+                actorId: ownerSeed,
+                size: isolateOwner ? 30 : 25,
+                speaking: false,
+                speechLevel: 0,
+                provider: nil,
+                showCornerBadge: false
+            )
+            .shadow(
+                color: Color.black.opacity(isDark ? 0.40 : 0.14),
+                radius: isolateOwner ? 6 : 3,
+                y: 2
+            )
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 68)
+        .clipShape(stageShape)
+        .accessibilityHidden(true)
     }
 }
 
