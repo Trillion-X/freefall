@@ -29,7 +29,7 @@ from . import flow_dispatch, harnesses_and_byo, placed_items, proactive, profile
 from .hearing import Hearing, clean_name, listener_id
 from .seats import from_config as seats_from_config
 from .seats import greet as seats_greet
-from ..live.local_actors import LiveActorRegistry
+from ..live import LiveActorRegistry
 from ..redact import redact
 from .session import PLANNER_NAME as PLANNER_NAME
 from .session import Session, log
@@ -183,13 +183,26 @@ class Hub:
         self._active_wakes: set[str] = set()  # listener client ids currently running a wake turn
         # Unified Two-Way Live Actor Space (V80-18): ONE actor registry combining
         # socket-present actors, Antigravity subagents/sessions, T3 threads, and active CLI harnesses.
+        # Canonical implementation lives in tools/actor-rows-from-ai-sessions/do-work/local_actors.py.
+        _agy_env = os.environ.get("XDIVE_ANTIGRAVITY_ROOTS")
+        _t3_env = os.environ.get("XDIVE_T3_THREADS_ROOTS")
         self.live_actors: LiveActorRegistry = (
             live_actor_registry
             if live_actor_registry is not None
             else LiveActorRegistry(
                 hearing=self.hearing,
                 active_wakes=self._active_wakes,
-                inbox_dir=actor_inbox_dir,
+                antigravity_roots=(
+                    [Path(p).expanduser() for p in _agy_env.split(os.pathsep) if p.strip()] if _agy_env else None
+                ),
+                t3_roots=[Path(p).expanduser() for p in _t3_env.split(os.pathsep) if p.strip()] if _t3_env else None,
+                harness_loader=harnesses_and_byo.list_harnesses,
+                is_busy=wake.is_busy,
+                extra_ignored_executables=("xdive", "freefall"),
+                inbox_dir=(
+                    actor_inbox_dir if actor_inbox_dir is not None else (Path.home() / ".xdive" / "actor-inbox")
+                ),
+                signing_key_path=Path.home() / ".xdive" / "steering.key",
             )
         )
         if self.live_actors.hearing is None:

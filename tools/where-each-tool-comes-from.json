@@ -6,19 +6,20 @@
       "from": {
         "repo": "https://github.com/Trillion-X/tool-registry.git",
         "path": "tools/actor-rows-from-ai-sessions",
-        "commit": "1f9f46c74230a5844b7876fc50a22a85cfa253ba"
+        "commit": "111c5c276e5b156e547e13d1fd1e6933a5cb4c82"
       },
       "synced": true,
-      "copied_at_commit": "1f9f46c74230a5844b7876fc50a22a85cfa253ba",
-      "copied_at_files_blake3": "67a5a9cc0479a4db945405545a17e0307d25a081d7b716375828f5b24cf36f5b",
-      "closure_blake3": "44cd1bc9b9c95ed7319c2092e6e6112ff48cac46381f9e5c3a61cedd273f1650",
+      "copied_at_commit": "111c5c276e5b156e547e13d1fd1e6933a5cb4c82",
+      "copied_at_files_blake3": "407ca8650904d786dd403ea91ffa4e4a7e66c5e1607cb3a5eab6f4510ebbb7a1",
+      "closure_blake3": "e69746184dd9ae610abc82cf76903e7b3ad4cd06819e9d98a1f47d457ecb321b",
       "needs_tools": [],
       "files": {
-        "README.md": "501b8c164a0ac29f6f43fbd1108f17059c7e0dea41ed3579dbfbc33c1fe57642",
-        "part.json": "31570a14d02f044add202930f98d4376d9a611f96936eef28d34a8d1c2b53e02",
+        "README.md": "aeaed6fe1219a12f9c8a67f59041d23647a40a90351ae660ea389528e37c0824",
+        "do-work/local_actors.py": "c032b4bb5fcb20c9bf4459b9454b829035fc412f6a3eb0687814b6c8ca24efc8",
+        "part.json": "f1b5654dc2068e7426c470b0cbf565d2b06bb08500d4ed2a0336af4bae34e2fa",
         "produce_actor_rows.py": "4211f7f4c0957ef0b6b7f2d4a15cbbad4b83b3f747d9c42c0d436e233893e431",
         "sources.json": "9ec75739d0c9c9f465fee0a4c942557b17985b84ca8cb0ffbb38a905d8045fe5",
-        "what-this-tool-does-and-how-to-run-it.json": "7ca5344a9ff3a98152abc6c09b422f60b8ce32f8d67cfec7ef9797d5d9081c9e"
+        "what-this-tool-does-and-how-to-run-it.json": "c51abcb307bc0293b106a2e7369dc659193f28ff2e776fa5bbedfa91d53dafe9"
       },
       "source": {
         "repo": "https://github.com/Trillion-X/tool-registry.git",
@@ -470,6 +471,63 @@
         "path": "tools/audio-transcription"
       },
       "executable_files": []
+    },
+    "share-cursors-between-people-and-computers": {
+      "at": "tools/share-cursors-between-people-and-computers",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/share-cursors-between-people-and-computers",
+        "commit": "111c5c276e5b156e547e13d1fd1e6933a5cb4c82",
+        "paths": [
+          "do-work/cli.py",
+          "do-work/fingers.py",
+          "do-work/gesture_tracker.py",
+          "do-work/point/__init__.py",
+          "do-work/point/dexter.py",
+          "do-work/point/gestures.py",
+          "do-work/point/wire.py",
+          "do-work/rows.py",
+          "do-work/space_layer.py",
+          "do-work/sync.py",
+          "do-work/sync_transports.mjs",
+          "do-work/sync_transports.py",
+          "read-data/default-gestures.json",
+          "read-data/settings.json",
+          "read-data/sync-policies.json",
+          "what-this-tool-does-and-how-to-run-it.json"
+        ]
+      },
+      "synced": true,
+      "copied_at_commit": "111c5c276e5b156e547e13d1fd1e6933a5cb4c82",
+      "copied_at_files_blake3": "af053cf6a8003ba43574a58e098a0e191e7a5df472b19545a82139bbb8a2feaf",
+      "closure_blake3": "b40bbb40e90bade2868c0848a7597f119d8c2c1f2295d0891caab6614a253594",
+      "needs_tools": [],
+      "files": {
+        "README.md": "28a43346452f45c6c0433a22f10b9f657ba1e80d21f5b70dcf30dd8f7c54fbb8",
+        "do-work/cli.py": "baeb91a6a9af55072d3d8aab28414d4a426ae6d14565e85003f3d49294a35d92",
+        "do-work/fingers.py": "451619270fed1c345ea7b57fc6b19da00154e86033420eb89ca42478635de53f",
+        "do-work/gesture_tracker.py": "3b6e03a8d3c08e948c8bf1c4a8f58ba6ee7ff96e7a12ec7af020629db1bfcac3",
+        "do-work/point/__init__.py": "9a02180c501ec9e929c56344d04d1b42067dcf2bee8d05de721f02cb16bb9b7c",
+        "do-work/point/dexter.py": "dccf411c0308eac4ddd8fd10923e13f72bde3db62e16d06248d7b8452f2b71be",
+        "do-work/point/gestures.py": "3c2f6e29e99a1be19fa1af1b19df442c3d515d5d2a71d624646a21754f6d20c3",
+        "do-work/point/wire.py": "842c946f853a80b6021b9e54e1e4236e016a14ad4b6675fb815c55ec2a246c81",
+        "do-work/rows.py": "d71011495181389d869787c0bd73ef09b25c84bf745dd253673a6cefbc788cfb",
+        "do-work/space_layer.py": "6cd9038cacf344cd4f490525334cb3767b0d309a78f3da3d58c2beaae5ffb9ee",
+        "do-work/sync.py": "e9af147fcd11b513092e76b090763557ebc22eab18d57dbc242980d83466695c",
+        "do-work/sync_transports.mjs": "7ecfc88a40f62b42833e88cbe43c7a576f24cb180a2aec6e9733a734ee267c4a",
+        "do-work/sync_transports.py": "ca16dae08ddf5e3fca072bfc4779e33f0324199d28729cc134328bb9c4b60dac",
+        "part.json": "4fd34ee1435391467d0e9cbcca092c914d58e3a816f4f04b34a3abe512edc8cf",
+        "read-data/default-gestures.json": "bb2bae3c7dc383a895fbf58675f28c2906b5d5645ea309e1471a15891588631d",
+        "read-data/settings.json": "321387c82ef96172c6009cbc2d902ae3de488908d137b1b51beaeb6455547f1d",
+        "read-data/sync-policies.json": "e817704641c23aef7e7a2ebe691e9d405a249f8b6178fa148b5834e9642c43a7",
+        "what-this-tool-does-and-how-to-run-it.json": "8b497fdec8aa0dd19aa8c7a74240c25d7a728898c0122750389b3371aed0ade5"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/share-cursors-between-people-and-computers"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
     }
   },
   "module_requests": "relative",

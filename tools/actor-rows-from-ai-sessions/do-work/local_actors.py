@@ -1,13 +1,13 @@
-"""Unified Two-Way Live Actor Space (V80-18).
+"""Unified Two-Way Live Actor Space.
 
 ONE unified actor space — never a separate passive status list.
 
-Every real running agent on this Mac enters the exact same `xdive` actor registry:
-  1. Socket-connected `present` / MCP actors (e.g. Neon on `op: "present"`)
+Every real running agent on this computer enters the exact same actor registry:
+  1. Socket-connected `present` / MCP actors (e.g. a live agent on `op: "present"`)
   2. Running Antigravity subagents & sessions (`~/.t3/userdata/providers/antigravity/`)
   3. Active T3 Code threads (`~/.t3/userdata/threads/`)
   4. Active CLI/harness processes (`claude`, `codex`, `opencode`, `hermes`, `pi`,
-     `cursor`, `agy`, `t3`, etc. — driven by V80-7 harness registry definitions)
+     `cursor`, `agy`, `t3`, etc. — driven by canonical harness registry definitions)
 
 Each actor carries real identity, real `provider`, `ephemeral` flag, `status`
 (`working` | `idle` | `dissolving`), and native steering `transport`.
@@ -22,10 +22,10 @@ Two-way steering (`steer_actor` / `route_to_actor`) accepts `voice`, `text`, and
 `gesture` modalities and routes directly via each actor's native transport:
   - Socket-connected `present` actors -> live queue / wake event on their socket
   - File/inbox-backed or CLI/T3/AGY actors -> HMAC-SHA256 signed steering
-    envelope in `~/.xdive/actor-inbox/<actor_id>.jsonl` AND/OR registered
-    harness bridge hook / wake command.
+    envelope in `~/.local/share/actor-sessions/actor-inbox/<actor_id>.jsonl`
+    (or caller-configured `inbox_dir`) AND/OR registered harness bridge hook.
 
-Live discovery NEVER injects fake fixture actors (`Ada`, `Theo`, `Mina`).
+Live discovery NEVER injects fake fixture actors.
 """
 
 from __future__ import annotations
@@ -41,14 +41,11 @@ import shlex
 import subprocess
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from ..server.hearing import Hearing, Listener
+from typing import Any
 
 VALID_MODALITIES = frozenset({"voice", "text", "gesture"})
 VALID_STATUSES = frozenset({"working", "idle", "dissolving"})
@@ -56,13 +53,17 @@ VALID_STATUSES = frozenset({"working", "idle", "dissolving"})
 DEFAULT_ACTIVE_WINDOW_S = 180.0
 DEFAULT_WORKING_WINDOW_S = 30.0
 DEFAULT_DISSOLVE_GRACE_S = 3.0
-DEFAULT_INBOX_DIR = Path.home() / ".xdive" / "actor-inbox"
-DEFAULT_SIGNING_KEY_PATH = Path.home() / ".xdive" / "steering.key"
+DEFAULT_INBOX_DIR = Path(
+    os.environ.get("ACTOR_INBOX_DIR") or (Path.home() / ".local" / "share" / "actor-sessions" / "actor-inbox")
+)
+DEFAULT_SIGNING_KEY_PATH = Path(
+    os.environ.get("ACTOR_SIGNING_KEY_PATH") or (Path.home() / ".local" / "share" / "actor-sessions" / "steering.key")
+)
 
-# Default V80-7-aligned harness catalog fallback used when canonical
+# Default harness catalog fallback used when canonical
 # `tools/route-model-calls/read-data/agent-harnesses.json` is unavailable in an
-# isolated checkout or CI container. When available, `harnesses_and_byo.list_harnesses()`
-# enriches/overrides this table automatically (zero single-vendor lock-in).
+# isolated checkout or CI container. When available (or via `harness_loader`),
+# canonical harness definitions enrich/override this table automatically.
 DEFAULT_HARNESS_SPECS: tuple[dict[str, Any], ...] = (
     {
         "id": "claude-code",
@@ -180,8 +181,6 @@ _IGNORED_EXECUTABLES = frozenset(
         "nvim",
         "nano",
         "pytest",
-        "xdive",
-        "freefall",
     }
 )
 
@@ -237,6 +236,12 @@ _WHERE_PROVIDER_KEYS: tuple[tuple[str, str, str], ...] = (
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._:-]+")
 _ROLE_RE = re.compile(r"(?:^|[\n.;])\s*(?:role|agent)\s*[:=]\s*([^\n.;]{2,64})", re.IGNORECASE)
 _TASK_BOLD_RE = re.compile(r"implementing\s+\*\*([^*\n]{2,80})\*\*", re.IGNORECASE)
+
+
+def name_pattern(name: str) -> re.Pattern[str]:
+    """Match an actor name across space/hyphen/underscore separators, never inside a longer word."""
+    words = re.findall(r"[^\W_]+", name)
+    return re.compile(r"(?<![^\W_])" + r"[\s\-_]*".join(map(re.escape, words)) + r"(?![^\W_])", re.IGNORECASE)
 
 
 def normalize_provider(raw: str | None, *, default: str = "custom") -> str:
@@ -318,7 +323,7 @@ class ProcessInfo:
 
 @dataclass
 class LiveActor:
-    """One real live actor in the unified `xdive` actor space."""
+    """One real live actor in the unified actor space."""
 
     id: str
     name: str
@@ -373,7 +378,7 @@ class LiveActor:
         }
 
     def to_actor_seen(self) -> dict[str, Any]:
-        """Wire shape compatible with `actors.updated` -> `AppState` -> `TeammatesView`."""
+        """Wire shape compatible with `actors.updated` -> UI roster."""
         return {
             "id": self.id,
             "name": self.name,
@@ -384,7 +389,7 @@ class LiveActor:
         }
 
     def to_fan_row(self) -> dict[str, Any]:
-        """Row shape compatible with `fan_out` and `Session.fan_rows`."""
+        """Row shape compatible with fan-out routing."""
         return {
             "name": self.name,
             "chat": self.id,
@@ -400,15 +405,35 @@ class LiveActor:
         }
 
 
-def load_harness_catalog(*, probe_v80_7: bool = True) -> list[dict[str, Any]]:
-    """Load harness definitions from V80-7 registry (`harnesses_and_byo`) merged with defaults."""
+def _read_sibling_harnesses() -> list[dict[str, Any]]:
+    """Read sibling `route-model-calls/read-data/agent-harnesses.json` when present."""
+    try:
+        tools_dir = Path(__file__).resolve().parents[2]
+        candidate = tools_dir / "route-model-calls" / "read-data" / "agent-harnesses.json"
+        if not candidate.is_file():
+            return []
+        raw = json.loads(candidate.read_text(encoding="utf-8"))
+        items = raw.get("harnesses") if isinstance(raw, dict) else raw
+        return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+    except Exception:
+        return []
+
+
+def load_harness_catalog(
+    *,
+    probe_v80_7: bool = True,
+    harness_loader: Callable[[], dict[str, Any] | list[dict[str, Any]]] | None = None,
+) -> list[dict[str, Any]]:
+    """Load harness definitions from a caller loader or sibling registry data merged with defaults."""
     by_id: dict[str, dict[str, Any]] = {spec["id"]: dict(spec) for spec in DEFAULT_HARNESS_SPECS}
     if probe_v80_7:
         try:
-            from ..server import harnesses_and_byo
-
-            out = harnesses_and_byo.list_harnesses()
-            for item in out.get("harnesses") or []:
+            if harness_loader is not None:
+                raw = harness_loader()
+                items = raw.get("harnesses") if isinstance(raw, dict) else raw
+            else:
+                items = _read_sibling_harnesses()
+            for item in items or []:
                 if not isinstance(item, dict) or not item.get("id"):
                     continue
                 hid = str(item["id"]).strip().lower()
@@ -513,12 +538,16 @@ def _extract_flag_value(tokens: list[str], flags: list[str]) -> str | None:
     return None
 
 
-def _match_harness_binary(tokens: list[str], binary_map: dict[str, dict[str, Any]]) -> tuple[dict[str, Any], int] | None:
+def _match_harness_binary(
+    tokens: list[str],
+    binary_map: dict[str, dict[str, Any]],
+    ignored: frozenset[str] = _IGNORED_EXECUTABLES,
+) -> tuple[dict[str, Any], int] | None:
     """Find a harness binary in argv tokens, handling direct executables and node/npx/env wrappers."""
     if not tokens:
         return None
     first_base = Path(tokens[0]).name.lower()
-    if first_base in _IGNORED_EXECUTABLES:
+    if first_base in ignored:
         return None
     if first_base in binary_map:
         return binary_map[first_base], 0
@@ -529,7 +558,7 @@ def _match_harness_binary(tokens: list[str], binary_map: dict[str, dict[str, Any
             if tok.startswith("-"):
                 continue
             base = Path(tok).name.lower()
-            if base in _IGNORED_EXECUTABLES:
+            if base in ignored:
                 return None
             if base in binary_map:
                 return binary_map[base], idx
@@ -545,7 +574,21 @@ def _extract_process_task(tokens: list[str], bin_idx: int) -> str | None:
         if skip_next:
             skip_next = False
             continue
-        if tok in ("--cd", "-C", "--cwd", "--add-dir", "--project", "--resume", "--session", "--session-id", "--conversation", "--model", "-m", "--output-format", "--input-format"):
+        if tok in (
+            "--cd",
+            "-C",
+            "--cwd",
+            "--add-dir",
+            "--project",
+            "--resume",
+            "--session",
+            "--session-id",
+            "--conversation",
+            "--model",
+            "-m",
+            "--output-format",
+            "--input-format",
+        ):
             skip_next = True
             continue
         if tok.startswith("-"):
@@ -570,6 +613,7 @@ def discover_process_actors(
     cwd_reader: Callable[[int], str | None] | None = None,
     clock: Callable[[], float] = time.monotonic,
     own_pid: int | None = None,
+    extra_ignored_executables: Iterable[str] | None = None,
 ) -> list[LiveActor]:
     """Discover currently running CLI/harness agent processes."""
     binary_map: dict[str, dict[str, Any]] = {}
@@ -579,6 +623,10 @@ def discover_process_actors(
             if b:
                 binary_map[b] = spec
 
+    ignored = _IGNORED_EXECUTABLES
+    if extra_ignored_executables:
+        ignored = ignored | frozenset(str(x).strip().lower() for x in extra_ignored_executables if str(x).strip())
+
     my_pid = os.getpid() if own_pid is None else own_pid
     now = clock()
     actors: list[LiveActor] = []
@@ -586,7 +634,7 @@ def discover_process_actors(
         if proc.pid == my_pid or "Z" in (proc.stat or ""):
             continue
         tokens = _split_argv(proc.command)
-        matched = _match_harness_binary(tokens, binary_map)
+        matched = _match_harness_binary(tokens, binary_map, ignored)
         if matched is None:
             continue
         spec, bin_idx = matched
@@ -722,9 +770,7 @@ def _infer_agy_identity(
     # 2. Name / Role extraction
     explicit_name = meta.get("role") or meta.get("name") or meta.get("title")
     name: str | None = str(explicit_name).strip() if isinstance(explicit_name, str) and explicit_name.strip() else None
-    working_on: str | None = (
-        str(meta.get("working_on") or meta.get("task") or "").strip() or None
-    )
+    working_on: str | None = str(meta.get("working_on") or meta.get("task") or "").strip() or None
 
     first_content = ""
     for row in head[:3]:
@@ -795,9 +841,7 @@ def _infer_agy_status(
     if last_type == "PLANNER_RESPONSE" and last_status == "DONE":
         if isinstance(tool_calls, list) and tool_calls:
             # Subagent calling send_message as its final step is finished.
-            tool_names = {
-                str(tc.get("name") or "") for tc in tool_calls if isinstance(tc, dict)
-            }
+            tool_names = {str(tc.get("name") or "") for tc in tool_calls if isinstance(tc, dict)}
             if tool_names == {"send_message"}:
                 return "idle"
             return "working" if age_s <= working_window_s else "idle"
@@ -950,7 +994,7 @@ def _session_id_from_where(where: dict[str, str]) -> str | None:
     return None
 
 
-def _provider_from_listener(listener: Listener) -> tuple[str, str | None]:
+def _provider_from_listener(listener: Any) -> tuple[str, str | None]:
     explicit = getattr(listener, "provider", None)
     if explicit:
         prov = normalize_provider(explicit)
@@ -990,8 +1034,9 @@ def _harness_for_provider(provider: str) -> str | None:
 
 def discover_socket_actors(
     *,
-    hearing: Hearing | None,
+    hearing: Any,
     active_wakes: set[str] | None = None,
+    is_busy: Callable[[str], bool] | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> list[LiveActor]:
     """Project live socket-connected (`present` / `listen`) listeners into LiveActors."""
@@ -1011,15 +1056,11 @@ def discover_socket_actors(
         session_id = _session_id_from_where(listener.where)
         seat = hearing._seat_shown(listener)  # read-only lookup, never creates a seat
         display_name = listener.name or (seat or {}).get("name") or listener.kind or listener.client
-        voice = (
-            hearing.voices.get(display_name)
-            or (seat or {}).get("voice")
-            or None
-        )
-        from ..server import wake
+        voice = hearing.voices.get(display_name) or (seat or {}).get("voice") or None
 
         held = hearing.held(listener)
-        busy = listener.waiting > 0 or listener.client in wakes or wake.is_busy(listener.client)
+        wake_busy = bool(is_busy(listener.client)) if is_busy is not None else False
+        busy = listener.waiting > 0 or listener.client in wakes or wake_busy
         status = "working" if (busy or held) else "idle"
         ephemeral = bool(getattr(listener, "ephemeral", False))
         if not ephemeral and listener.kind and "subagent" in listener.kind.lower():
@@ -1063,14 +1104,14 @@ HarnessBridgeHook = Callable[[LiveActor, dict[str, Any]], Any]
 
 
 def _default_antigravity_roots() -> list[Path]:
-    env = os.environ.get("XDIVE_ANTIGRAVITY_ROOTS")
+    env = os.environ.get("ACTOR_ANTIGRAVITY_ROOTS")
     if env:
         return [Path(p).expanduser() for p in env.split(os.pathsep) if p.strip()]
     return [Path.home() / ".t3" / "userdata" / "providers" / "antigravity"]
 
 
 def _default_t3_roots() -> list[Path]:
-    env = os.environ.get("XDIVE_T3_THREADS_ROOTS")
+    env = os.environ.get("ACTOR_T3_THREADS_ROOTS")
     if env:
         return [Path(p).expanduser() for p in env.split(os.pathsep) if p.strip()]
     return [Path.home() / ".t3" / "userdata" / "threads"]
@@ -1082,13 +1123,16 @@ class LiveActorRegistry:
     def __init__(
         self,
         *,
-        hearing: Hearing | None = None,
+        hearing: Any = None,
         active_wakes: set[str] | None = None,
         antigravity_roots: list[Path] | None = None,
         t3_roots: list[Path] | None = None,
         process_scanner: Callable[[], list[ProcessInfo]] | None = None,
         cwd_reader: Callable[[int], str | None] | None = None,
         harness_catalog: list[dict[str, Any]] | None = None,
+        harness_loader: Callable[[], dict[str, Any] | list[dict[str, Any]]] | None = None,
+        is_busy: Callable[[str], bool] | None = None,
+        extra_ignored_executables: Iterable[str] | None = None,
         inbox_dir: Path | None = None,
         signing_key: bytes | None = None,
         signing_key_path: Path | None = None,
@@ -1109,6 +1153,9 @@ class LiveActorRegistry:
         self.process_scanner = process_scanner if process_scanner is not None else default_process_scanner
         self.cwd_reader = cwd_reader
         self._harness_catalog = harness_catalog
+        self._harness_loader = harness_loader
+        self._is_busy = is_busy
+        self._extra_ignored_executables = tuple(extra_ignored_executables) if extra_ignored_executables else ()
         self._probe_v80_7 = probe_v80_7
         self.inbox_dir = Path(inbox_dir) if inbox_dir is not None else DEFAULT_INBOX_DIR
         self._signing_key = signing_key
@@ -1125,7 +1172,10 @@ class LiveActorRegistry:
     @property
     def harness_catalog(self) -> list[dict[str, Any]]:
         if self._harness_catalog is None:
-            self._harness_catalog = load_harness_catalog(probe_v80_7=self._probe_v80_7)
+            self._harness_catalog = load_harness_catalog(
+                probe_v80_7=self._probe_v80_7,
+                harness_loader=self._harness_loader,
+            )
         return self._harness_catalog
 
     @property
@@ -1190,6 +1240,7 @@ class LiveActorRegistry:
         socket_actors = discover_socket_actors(
             hearing=self.hearing,
             active_wakes=self.active_wakes,
+            is_busy=self._is_busy,
             clock=self.clock,
         )
         agy_actors = discover_antigravity_actors(
@@ -1210,6 +1261,7 @@ class LiveActorRegistry:
             scanner=self.process_scanner,
             cwd_reader=self.cwd_reader,
             clock=self.clock,
+            extra_ignored_executables=self._extra_ignored_executables,
         )
 
         unified: list[LiveActor] = []
@@ -1314,7 +1366,7 @@ class LiveActorRegistry:
         ]
 
     def to_actor_seen_rows(self) -> list[dict[str, Any]]:
-        """Unified live actors shaped for `actors.updated` -> SwiftUI `AppState` -> `TeammatesView`."""
+        """Unified live actors shaped for `actors.updated` UI roster events."""
         return [a.to_actor_seen() for a in self.actors(include_dissolving=True)]
 
     def to_fan_rows(self) -> list[dict[str, Any]]:
@@ -1345,7 +1397,6 @@ class LiveActorRegistry:
         """Find the first live actor explicitly named in spoken/typed `text`."""
         if not text:
             return None
-        from ..server.hearing import name_pattern
 
         matches: list[tuple[int, int, LiveActor]] = []
         for actor in self._tracked.values():

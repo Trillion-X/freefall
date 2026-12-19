@@ -57,6 +57,61 @@
         "reads": "the camera (or a recording), the gesture model in the cache by BLAKE3",
         "writes": "the cursor store"
       }
+    },
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:share-space-layers",
+        "label": "Share interactive actor screen layers across N people, M spaces, and K AI agents",
+        "job": "Publish, filter, revoke, and BLAKE3-sync actor space layers and cursors with fail-closed space-members ACL checks",
+        "module": "do-work/space_layer.py",
+        "reads": "space grants and layer items",
+        "writes": "space layer store and BLAKE3 content-addressed snapshots"
+      }
+    },
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:resolve-gesture-tracking-and-bindings",
+        "label": "Track palm-normalized gestures, gaze calibration, and per-profile gesture bindings",
+        "job": "Smooth fingertips with velocity-adaptive gain, pinch hysteresis, 2-finger scroll, dwell pose gates, 9-point affine gaze calibration, and custom profile gesture-to-action bindings",
+        "module": "do-work/gesture_tracker.py",
+        "reads": "read-data/default-gestures.json and per-profile overrides",
+        "writes": "nothing"
+      }
+    },
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:sync-layers-hybrid-transport",
+        "label": "Sync lightweight actor layer deltas over Tailscale/LAN P2P or optional provider-agnostic cloud relay",
+        "job": "Enforce local-device execution for heavy AI compute (stt, tts, vision, local_llm), validate Tailscale CGNAT/MagicDNS/LAN peers, sign and verify HMAC capability envelopes, and fail over automatically between tailscale_p2p and cloud_sync",
+        "module": "do-work/sync_transports.mjs",
+        "reads": "read-data/sync-policies.json",
+        "writes": "signed layer deltas and optional provider-agnostic cloud snapshots"
+      }
+    },
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:embed-xdive-b2b-sdk",
+        "label": "Drop-in B2B embeddable xdive live overlay SDK",
+        "job": "Mount a zero-dependency pointer-events:none transparent overlay canvas with 60fps cubic Bezier actor cursors, live floating cards/annotations, N x N per-actor visibility filtering, inline Allow/Stop approval gate, and voice/gesture event bus over Tailscale P2P, Cloud Sync, or Local Only",
+        "module": "show/embed-sdk/xdive-embed.mjs",
+        "reads": "read-data/sync-policies.json",
+        "writes": "overlay DOM/canvas and signed layer deltas via configured transport"
+      }
+    },
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:run-pointer-lane",
+        "label": "Run a fast pointer lane from masked target frames to gated pointer command lines",
+        "job": "Decode strict protocol-106 msgpack step rows, classify move/click/double/right/scroll/hold-drag gestures, enforce URL and frame-guard safety, and dispatch ordinary pointer command lines",
+        "module": "do-work/point/__init__.py",
+        "reads": "target frame stream and pointer server configuration",
+        "writes": "gated pointer command lines via caller dispatch callback"
+      }
     }
   ]
 }
