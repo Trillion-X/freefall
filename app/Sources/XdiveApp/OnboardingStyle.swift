@@ -20,8 +20,8 @@ enum OB {
     static let actionTextHex = Pair(light: 0xFFFFFF, dark: 0xFFFFFF)
     /// Accent text (links, "Selected"): passes AA on surface, card, and selected card.
     static let accentTextHex = Pair(light: 0xB81414, dark: 0xFF8282)
-    /// Granted / completed semantic emerald.
-    static let okHex = Pair(light: 0x12734B, dark: 0x4FCF94)
+    /// Granted / connected / selected semantic vibrant green (passes AA >= 4.5:1 on surface & card in both modes).
+    static let okHex = Pair(light: 0x137A38, dark: 0x30D158)
     static let lineHex = Pair(light: 0xDDD8CE, dark: 0x2A2D36)
     /// Hero text on the atmospheric glass band.
     static let heroInkHex = Pair(light: 0x191919, dark: 0xFFFFFF)
@@ -214,7 +214,7 @@ struct OBChoiceCard: View {
                     Spacer(minLength: 4)
                     if selected {
                         Label("Selected", systemImage: "checkmark.circle.fill")
-                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(OB.accentText)
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(OB.ok)
                             .labelStyle(.titleAndIcon)
                     }
                 }

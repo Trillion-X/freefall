@@ -1,3 +1,4 @@
+import AppKit
 import XdiveClient
 import XdiveCore
 import SwiftUI
@@ -8,14 +9,26 @@ enum KeyCheckPhase: Equatable {
     case done(KeyCheck.Verdict)
 }
 
-/// Step 1, Agent: accounts already signed in on this Mac first ("Use
-/// ChatGPT"), then Configure manually (a key into the login Keychain,
-/// checked before it is saved, or Ollama on this Mac), then the Demo model.
+private enum OnboardingAgentHelp {
+    static let connectAnyAI = SettingHelpContent(
+        id: "onboarding.connect-any-ai",
+        title: "Connect any AI",
+        summary: "Paste this setup prompt into any chat you already use — Claude, ChatGPT, Cursor, T3 Code, Antigravity, phone, or teammates. Connect as many at once as you want, with zero API keys."
+    )
+}
+
+/// Step 2, Connect any AI:
+/// 1. Primary zero-key path: copy a 1-line setup prompt and paste it into any AI chat anywhere.
+/// 2. Multi-connect any detected apps/harnesses on this Mac (vibrant green Connected, never single-select).
+/// 3. Optional collapsed disclosure for standalone API keys (never shown by default).
 extension OnboardingView {
     static let manualProviders: [(value: String, title: String)] = [
         ("OpenAI", "OpenAI"), ("Anthropic", "Anthropic"), ("Gemini", "Gemini"),
         ("OpenRouter", "OpenRouter"), ("DeepSeek", "DeepSeek"), ("Local", "Ollama"),
     ]
+
+    static let universalConnectPrompt =
+        "Connect to my xdive session on this Mac using the xdive MCP server (setup docs: https://goxdive.com/setup) so you can see my screen, draw on your own layer, and talk with me live."
 
     var chosen: BrainLaunch.Provider { BrainLaunch.provider(named: state.provider) }
     var hasKey: Bool { chosen.keyAccount.map { state.keyIsSaved($0) } ?? true }
@@ -23,12 +36,10 @@ extension OnboardingView {
     var checkingAccounts: Bool { state.agentAccounts.isEmpty || state.agentAccounts.values.contains(.checking) }
     var signedInCLIs: [AgentCLI] { AgentAccounts.signedIn(state.agentAccounts) }
 
-    /// Open when nothing is signed in, or when a manual provider is already
-    /// set up (its key saved, or Ollama). A first run on the default provider
-    /// with no key and a signed-in account keeps it folded: the account comes first.
+    /// Collapsed by default in the Connect-any-AI flow; opens only when explicitly toggled
+    /// (or when a static test requests `manualOpen == true`).
     var showManual: Bool {
-        let manual = Self.manualProviders.contains { $0.value == state.provider }
-        return manualOpen ?? (signedInCLIs.isEmpty && !checkingAccounts || manual && hasKey)
+        manualOpen ?? false
     }
 
     /// Who receives data with this provider, from the same rule as the
@@ -43,7 +54,7 @@ extension OnboardingView {
 
     func pick(_ name: String) {
         let before = state.provider
-        state.chooseModel(name)  // restarts a running brain (Run onboarding again)
+        state.chooseModel(name)
         if state.provider != before {
             keyDraft = KeychainDraft()
             keyCheck = .idle
@@ -55,16 +66,105 @@ extension OnboardingView {
 
     @ViewBuilder var agentStep: some View {
         VStack(alignment: .leading, spacing: 14) {
-            signedInSection
-            manualSection
+            universalConnectCard
+            detectedAppsSection
+            optionalManualDisclosure
         }
-        // Ask each agent CLI whether it is signed in, once, when this page shows.
         .onAppear { if state.agentAccounts.isEmpty && !isStatic { state.checkAgentAccounts() } }
     }
 
-    // MARK: Agents on this Mac
+    // MARK: - 1. Primary Hero: Connect any AI chat (Zero API keys, infinite simultaneous AIs)
 
-    /// Installed V80-7 local harnesses not already shown in `signedInCLIs` (no duplicate Codex / Claude / Antigravity rows).
+    private var universalConnectCard: some View {
+        let isDark = scheme == .dark
+        let tileSize: CGFloat = 34
+        let tileShape = RoundedRectangle(cornerRadius: round(tileSize * 0.27), style: .continuous)
+
+        return UnifiedActionCard(spacing: 0, showBorder: true) {
+            HStack(spacing: Theme.Space.s12) {
+                Image(systemName: copiedConnectPrompt ? "checkmark" : "link")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(copiedConnectPrompt ? OB.ok : P.ink)
+                    .frame(width: tileSize, height: tileSize)
+                    .background(
+                        tileShape
+                            .fill(isDark ? Color.white.opacity(0.09) : Color.white)
+                            .shadow(
+                                color: Color.black.opacity(isDark ? 0.14 : 0.045),
+                                radius: 1.5,
+                                y: 0.75
+                            )
+                    )
+                    .overlay(
+                        tileShape
+                            .strokeBorder(
+                                copiedConnectPrompt
+                                    ? OB.ok.opacity(0.65)
+                                    : (isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)),
+                                lineWidth: copiedConnectPrompt ? 1.0 : 0.5
+                            )
+                    )
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text("Paste into any AI chat")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(P.ink)
+                            .lineLimit(1)
+                        if isStatic {
+                            Image(systemName: "questionmark.circle")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundStyle(P.ink3)
+                                .accessibilityHidden(true)
+                        } else {
+                            SettingHelpButton(OnboardingAgentHelp.connectAnyAI)
+                        }
+                    }
+                    Text(copiedConnectPrompt
+                        ? "Copied. Paste into Claude, ChatGPT, Cursor, or any chat."
+                        : "Works with every AI you already pay for")
+                        .font(T.callout)
+                        .foregroundStyle(copiedConnectPrompt ? OB.ok : P.ink2)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: Theme.Space.s8)
+
+                Button {
+                    copyUniversalConnectPrompt()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: copiedConnectPrompt ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(copiedConnectPrompt ? OB.ok : P.ink)
+                        Text(copiedConnectPrompt ? "Copied" : "Copy setup prompt")
+                            .foregroundStyle(copiedConnectPrompt ? OB.ok : P.ink)
+                    }
+                }
+                .buttonStyle(OBSecondaryButton())
+                .fixedSize()
+                .obControl(
+                    "Copy setup prompt",
+                    hint: "Copies a one-line setup prompt to paste into any AI chat so it joins your screen with zero API keys."
+                )
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private func copyUniversalConnectPrompt() {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(Self.universalConnectPrompt, forType: .string)
+        withAnimation(.easeOut(duration: 0.18)) {
+            copiedConnectPrompt = true
+        }
+    }
+
+    // MARK: - 2. Detected apps on this Mac (Multi-connect — never mutually exclusive single-pick)
+
     var additionalInstalledHarnesses: [HarnessStatus] {
         var covered = Set<String>()
         for cli in signedInCLIs {
@@ -77,21 +177,15 @@ extension OnboardingView {
         return detectedHarnesses.filter { $0.installed && !covered.contains($0.id) }
     }
 
-    @ViewBuilder var signedInSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    @ViewBuilder var detectedAppsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
             if checkingAccounts {
                 HStack(spacing: 8) {
                     if isStatic { Image(systemName: "hourglass").foregroundStyle(OB.ink2) } else { ProgressView().controlSize(.small) }
-                    Text("Looking for agents on this Mac").font(.callout).foregroundStyle(OB.ink2)
+                    Text("Looking for AI apps on this Mac").font(.callout).foregroundStyle(OB.ink2)
                 }
-                .obLabel("Looking for agents on this Mac")
-            } else if signedInCLIs.isEmpty && additionalInstalledHarnesses.isEmpty {
-                Text("No signed-in agent found on this Mac. Set one up below.")
-                    .font(.callout).foregroundStyle(OB.ink2)
-                    .obLabel("No signed-in agent found on this Mac. Set one up below.")
-            } else {
-                // ONE canonical divider-free `UnifiedActionCard` + `UnifiedActionRow` list
-                // shared with Settings > Profiles — zero headings, zero subtitles, zero badges, zero dividers.
+                .obLabel("Looking for AI apps on this Mac")
+            } else if !signedInCLIs.isEmpty || !additionalInstalledHarnesses.isEmpty {
                 UnifiedActionCard(spacing: 4, showBorder: true) {
                     ForEach(signedInCLIs, id: \.self) { cli in
                         accountRow(cli)
@@ -99,13 +193,6 @@ extension OnboardingView {
                     ForEach(additionalInstalledHarnesses) { harness in
                         installedHarnessRow(harness)
                     }
-                }
-            }
-            if !checkingAccounts, [.signedOut, .apiKeyOnly].contains(state.agentAccounts[.codex]) || state.chatgptSigningIn != .idle {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Sign in with ChatGPT to use your plan without an API key.")
-                        .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
-                    ChatGPTSignInControls(state: state)
                 }
             }
         }
@@ -119,133 +206,173 @@ extension OnboardingView {
         }
     }
 
-    /// Minimal display strings for a signed-in agent CLI (name + crisp quiet button, zero subtitle).
-    private func accountDisplay(_ cli: AgentCLI) -> (name: String, button: String, controlLabel: String, hint: String) {
+    private func accountDisplayName(_ cli: AgentCLI) -> String {
         switch cli {
-        case .codex:
-            return ("ChatGPT", "Use", "Use ChatGPT", "Use your ChatGPT account")
-        case .claude:
-            return ("Claude", "Add key", "Add Anthropic key", "Connect Claude with an Anthropic API key")
-        case .antigravity:
-            return ("Antigravity", "Add key", "Add Gemini key", "Connect Antigravity with a Gemini API key")
+        case .codex: return "ChatGPT"
+        case .claude: return "Claude"
+        case .antigravity: return "Antigravity"
         }
     }
 
-    /// Single shared `UnifiedActionRow` used by EVERY provider and installed harness:
-    /// same height, same alignment, real official logo on left, name beside it, clean Use / Add key on right.
+    private func accountID(_ cli: AgentCLI) -> String {
+        switch cli {
+        case .codex: return "cli:codex"
+        case .claude: return "cli:claude"
+        case .antigravity: return "cli:antigravity"
+        }
+    }
+
+    private func isAccountConnected(_ cli: AgentCLI) -> Bool {
+        if connectedAgentIDs.contains(accountID(cli)) { return true }
+        if case .provider(let name) = cli.route, state.provider == name { return true }
+        return false
+    }
+
     private func uniformAgentRow(
         logoKey: String,
         name: String,
-        buttonTitle: String,
-        controlLabel: String,
-        hint: String,
-        selected: Bool,
+        connected: Bool,
         action: @escaping () -> Void
     ) -> some View {
         UnifiedActionRow(
             title: name,
-            selected: selected,
+            selected: connected,
             verticalPadding: 5
         ) {
             ProviderLogoView(
                 provider: logoKey,
                 size: 18,
-                foreground: selected ? OB.actionText : nil
+                foreground: nil
             )
         } trailing: {
-            if selected {
-                Label("Selected", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(OB.accentText).labelStyle(.titleAndIcon)
-                    .obLabel("\(name): selected")
+            if connected {
+                Button(action: action) {
+                    Label("Connected", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(OB.ok)
+                        .labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(.plain)
+                .obControl("\(name): connected", hint: "Disconnect \(name) from onboarding selection")
             } else {
                 Button(action: action) {
-                    Text(buttonTitle)
-                        .frame(minWidth: 56)
+                    Text("Connect")
+                        .frame(minWidth: 64)
                 }
                 .buttonStyle(OBSecondaryButton())
-                .obControl(controlLabel, hint: hint)
+                .obControl("Connect \(name)", hint: "Connect \(name) alongside your other AIs")
             }
         }
     }
 
     func accountRow(_ cli: AgentCLI) -> some View {
-        let info = accountDisplay(cli)
-        let selected: Bool = {
-            if selectedHarnessID != nil { return false }
-            switch cli.route {
-            case .provider(let name): return state.provider == name
-            case .manual: return false
-            }
-        }()
+        let name = accountDisplayName(cli)
+        let id = accountID(cli)
+        let connected = isAccountConnected(cli)
         return uniformAgentRow(
             logoKey: accountProviderKey(cli),
-            name: info.name,
-            buttonTitle: info.button,
-            controlLabel: info.controlLabel,
-            hint: info.hint,
-            selected: selected,
-            action: { use(cli) }
+            name: name,
+            connected: connected,
+            action: { toggleAccount(cli, id: id) }
         )
     }
 
     private func installedHarnessRow(_ item: HarnessStatus) -> some View {
         let isLocalRuntime = item.id == "ollama" || item.id == "mlx"
-        let selected = selectedHarnessID == item.id || (selectedHarnessID == nil && isLocalRuntime && state.provider == "Local")
+        let connected = connectedAgentIDs.contains(item.id)
+            || (isLocalRuntime && state.provider == "Local")
         return uniformAgentRow(
             logoKey: item.id,
             name: item.definition.name,
-            buttonTitle: "Use",
-            controlLabel: item.definition.name,
-            hint: "Use \(item.definition.name)",
-            selected: selected,
+            connected: connected,
             action: {
-                selectedHarnessID = item.id
-                if isLocalRuntime {
-                    pick("Local")
-                    withAnimation(pageAnimation) { manualOpen = true }
+                if connectedAgentIDs.contains(item.id) {
+                    connectedAgentIDs.remove(item.id)
+                } else {
+                    connectedAgentIDs.insert(item.id)
+                    if isLocalRuntime {
+                        pick("Local")
+                    }
                 }
             }
         )
     }
 
-    func use(_ cli: AgentCLI) {
-        selectedHarnessID = nil
-        switch cli.route {
-        case .provider(let name):
-            pick(name)
-            withAnimation(pageAnimation) { manualOpen = false }
-        case .manual(let name):
-            pick(name)
-            withAnimation(pageAnimation) { manualOpen = true }
+    private func toggleAccount(_ cli: AgentCLI, id: String) {
+        if connectedAgentIDs.contains(id) {
+            connectedAgentIDs.remove(id)
+        } else {
+            connectedAgentIDs.insert(id)
+            if case .provider(let name) = cli.route {
+                pick(name)
+            }
         }
     }
 
-    // MARK: Inline key setup (shown only when a key provider is chosen or no signed-in account exists)
+    // MARK: - 3. Optional standalone API key setup (Collapsed by default, custom styling, zero blue system borders)
+
+    @ViewBuilder var optionalManualDisclosure: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(pageAnimation) {
+                    manualOpen = !showManual
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: showManual ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(OB.ink2)
+                    Text("Use your own API key instead (optional)")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(OB.ink2)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .obControl(
+                "Use your own API key instead",
+                hint: "Optional: expand to paste an API key for a standalone built-in voice brain"
+            )
+
+            if showManual {
+                manualSection
+            }
+        }
+    }
 
     @ViewBuilder var manualSection: some View {
-        if showManual {
-            VStack(alignment: .leading, spacing: 14) {
-                OBSegments(label: "Provider", options: Self.manualProviders,
-                           selection: Binding(get: { state.provider }, set: { pick($0) }))
-                if Self.manualProviders.contains(where: { $0.value == state.provider }) {
-                    if state.provider == "Local" {
-                        Text(BrainLaunch.localPullHint(model: state.model))
-                            .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        keyRow
-                    }
-                    modelRow
-                    ModelPicksNote(provider: state.provider, model: state.model)
-                    Text(dataLine(state.provider)).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink)
-                }
-                if !state.chatgptSignIn.usable, state.chatgptSignIn != .unchecked, state.chatgptSignIn != .missing {
-                    Label("ChatGPT plan: \(state.chatgptSignIn.summary)", systemImage: "info.circle")
+        VStack(alignment: .leading, spacing: 14) {
+            OBSegments(label: "Provider", options: Self.manualProviders,
+                       selection: Binding(get: { state.provider }, set: { pick($0) }))
+            if Self.manualProviders.contains(where: { $0.value == state.provider }) {
+                if state.provider == "Local" {
+                    Text(BrainLaunch.localPullHint(model: state.model))
                         .font(.callout).foregroundStyle(OB.ink2).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    keyRow
                 }
+                modelRow
+                Text(dataLine(state.provider)).font(.system(.callout, weight: .semibold)).foregroundStyle(OB.ink)
             }
-            .padding(18)
-            .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
         }
+        .padding(16)
+        .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
+    }
+
+    private func obInputBox<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let isDark = scheme == .dark
+        return content()
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .fill(isDark ? Color.white.opacity(0.065) : Color.black.opacity(0.045))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                    .strokeBorder(P.glassBorder, lineWidth: 0.75)
+            )
     }
 
     @ViewBuilder var keyRow: some View {
@@ -260,9 +387,13 @@ extension OnboardingView {
                         if isStatic {
                             OBFieldLook(text: "Paste your \(chosen.name) key", placeholder: true)
                         } else {
-                            SecureField("Paste your \(chosen.name) key", text: $keyDraft.value)
-                                .textFieldStyle(.roundedBorder).font(.body)
-                                .onSubmit(checkAndSaveKey)
+                            obInputBox {
+                                SecureField("Paste your \(chosen.name) key", text: $keyDraft.value)
+                                    .textFieldStyle(.plain)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(OB.ink)
+                                    .onSubmit(checkAndSaveKey)
+                            }
                         }
                     }
                     .obControl("\(chosen.name) API key", hint: "Checked with \(chosen.name), then saved to the login Keychain, never to a file. Return does this.")
@@ -304,30 +435,31 @@ extension OnboardingView {
                 if isStatic {
                     OBFieldLook(text: state.model, mono: true).frame(width: 220)
                 } else {
-                    TextField("Model", text: $state.model).font(.system(.body, design: .monospaced))
-                        .textFieldStyle(.roundedBorder).frame(width: 220)
-                        .onSubmit { state.applyBrainSettings() }  // as in Settings: a running brain picks it up
+                    obInputBox {
+                        TextField("Model", text: $state.model)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .foregroundStyle(OB.ink)
+                            .onSubmit { state.applyBrainSettings() }
+                    }
+                    .frame(width: 220)
                 }
             }
             .obControl("Model name", hint: "The model id for \(chosen.name). The default is fine.")
         }
     }
 
-    /// Asks the provider whether the key works (one free request, no
-    /// screenshot), then saves it. A refused key is not saved; with no answer
-    /// the user may save it anyway.
     func checkAndSaveKey() {
         guard chosen.keyAccount != nil, keyDraft.canSave, keyCheck != .checking else { return }
         let provider = chosen.name, key = keyDraft.value
         keyCheck = .checking
         Task { @MainActor in
-            // Where the brain will send this key: a custom base URL (a gateway) when one is set.
             let base = KeyCheck.vendor(provider: provider).flatMap { state.brainBaseURL(vendor: $0) }
             let env = ProcessInfo.processInfo.environment
             let cleartext = (env["XDIVE_ALLOW_CLEARTEXT_BASE_URL"] ?? XdiveDataMove.legacyEnv("ALLOW_CLEARTEXT_BASE_URL", in: env)) == "1"
             let verdict = await KeyCheck.check(provider: provider, key: key, baseURL: base, allowCleartext: cleartext,
                                                send: Self.send)
-            guard state.provider == provider, keyDraft.value == key else { return }  // changed meanwhile
+            guard state.provider == provider, keyDraft.value == key else { return }
             keyCheck = .done(verdict)
             if verdict.saves { saveKey() }
         }
@@ -340,7 +472,6 @@ extension OnboardingView {
         }
     }
 
-    /// The key check's network: an ephemeral session (no cookies, no cache).
     static func send(_ request: URLRequest) async -> Int? {
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }

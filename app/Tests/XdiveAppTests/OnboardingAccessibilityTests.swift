@@ -78,7 +78,7 @@ func spoken(_ step: OnboardingStep, _ state: AppState) async -> [OBAccessibility
 /// What each screen must give VoiceOver, controls and text.
 let expectedLabels: [OnboardingStep: [String]] = [
     .welcome: ["Step 1 of 5: Welcome", "Meet xdive", "Lightspeed comparison", "Continue"],
-    .agent: ["Step 2 of 5: Agent", "Pick your agent", "Use ChatGPT", "Back", "Continue"],
+    .agent: ["Step 2 of 5: Agent", "Connect any AI", "Copy setup prompt", "Use your own API key instead", "Back", "Continue"],
     .share: ["Step 2 of 5: Agent, what is sent", "What is sent, and to whom", "xdive sends your screen",
              "Share: Whole screen", "Share: Private mode: one app", "Back", "I understand"],
     .permissions: ["Step 3 of 5: Permissions", "Let xdive see, hear and act", "Accessibility: ", "Screen Recording: ",
@@ -128,25 +128,27 @@ let expectedLabels: [OnboardingStep: [String]] = [
 }
 
 @MainActor
-@Test func theAgentPageIsRuthlesslyMinimalWithSignedInAccountsBeforeManualSetup() async {
+@Test func theAgentPagePrioritizesUniversalConnectAndMultiConnectOverApiKeys() async {
     let state = onboardingState()
     var labels = await spoken(.agent, state).map(\.label)
-    #expect(labels.contains("Use ChatGPT"))
-    // Stripped clutter must never reappear on Pick your agent.
-    for forbidden in ["Signed in on this Mac", "Check again", "Configure manually",
-                      "Just looking? Use the Demo model", "See it work first", "Skip", "Lightspeed"] {
-        #expect(!labels.contains { $0.contains(forbidden) }, "Unexpected clutter on agent step: \(forbidden)")
+    #expect(labels.contains("Connect any AI"))
+    #expect(labels.contains("Copy setup prompt"))
+    #expect(labels.contains("Use your own API key instead"))
+    // Stripped legacy Freefall clutter must never reappear on Connect any AI.
+    for forbidden in ["Pick your agent", "Add Anthropic key", "Add Gemini key", "Signed in on this Mac",
+                      "Check again", "Configure manually", "Just looking? Use the Demo model",
+                      "See it work first", "Skip", "Lightspeed"] {
+        #expect(!labels.contains { $0.contains(forbidden) }, "Unexpected legacy clutter on agent step: \(forbidden)")
     }
-    // Folded while an account is signed in and no key is saved: no key field yet.
+    // API key wall stays collapsed by default (even when nothing is signed in locally).
     #expect(!labels.contains("OpenAI API key"))
-    // Nothing signed in: the inline key setup is open, with the checked key field.
     state.agentAccounts = [.codex: .signedOut, .claude: .missing, .antigravity: .timedOut]
     labels = await spoken(.agent, state).map(\.label)
-    #expect(!labels.contains("Use ChatGPT"))
-    #expect(labels.contains("OpenAI API key") && labels.contains("Check and save key"))
-    // A Claude sign-in leads to an Anthropic key, never to the Claude plan.
+    #expect(labels.contains("Copy setup prompt"))
+    #expect(!labels.contains("OpenAI API key"))
+    // Detected Claude shows Connect (multi-connect), never "Add Anthropic key".
     state.agentAccounts = [.codex: .missing, .claude: .signedIn, .antigravity: .missing]
     labels = await spoken(.agent, state).map(\.label)
-    #expect(labels.contains("Add Anthropic key"))
-    #expect(!labels.contains { $0.hasPrefix("Use Claude") })
+    #expect(labels.contains("Connect Claude"))
+    #expect(!labels.contains("Add Anthropic key"))
 }

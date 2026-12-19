@@ -871,6 +871,11 @@ enum AppWindows {
         if name == "onboarding" {
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
+            w.isMovableByWindowBackground = true
+            w.backgroundColor = NSColor(name: nil) { app in
+                Theme.isDark(app) ? NSColor(hex: OB.surfaceHex.dark) : NSColor(hex: OB.surfaceHex.light)
+            }
+            w.setContentSize(OnboardingView.size)
         }
         if name == "settings" || name == "history" {
             // TRUE native macOS 26 Tahoe unified split-view toolbar + floating Liquid Glass sidebar:
