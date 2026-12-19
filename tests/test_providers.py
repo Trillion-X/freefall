@@ -200,7 +200,7 @@ def test_registry_and_config(monkeypatch, tmp_path):
     assert cfg.provider == "anthropic:m" and cfg.max_turns == 9
     assert cfg.api_key("anthropic") == "secret-value-123" and cfg.api_key_source("anthropic") == "MY_CLAUDE"
     assert "secret-value-123" not in json.dumps(cfg.public_dict())
-    monkeypatch.setenv("FREEFALL_MAX_TURNS", "4")
+    monkeypatch.setenv("XDIVE_MAX_TURNS", "4")
     assert load_config(toml).max_turns == 4
 
 
@@ -210,8 +210,8 @@ def test_ollama_gateway_uses_a_separate_key_env(mock, monkeypatch, tmp_path):
     seen = mock(lambda _: sse([{"choices": [{"delta": {"content": "ok"}}]}]))
     monkeypatch.setenv("OLLAMA_API_KEY", "fixture-ollama")
     monkeypatch.setenv("OPENAI_COMPATIBLE_API_KEY", "fixture-compatible")
-    monkeypatch.delenv("FREEFALL_OLLAMA_BASE_URL", raising=False)
-    monkeypatch.delenv("FREEFALL_OPENAI_COMPATIBLE_BASE_URL", raising=False)
+    monkeypatch.delenv("XDIVE_OLLAMA_BASE_URL", raising=False)
+    monkeypatch.delenv("XDIVE_OPENAI_COMPATIBLE_BASE_URL", raising=False)
     path = tmp_path / "xdive.toml"
     path.write_text(
         '[base_urls]\nollama = "http://127.0.0.1:12345/v1"\nopenai-compatible = "http://127.0.0.1:23456/v1"\n'
@@ -254,14 +254,14 @@ def test_working_directory_config_cannot_reroute_keys_or_weaken_checks(monkeypat
 
 
 def test_working_folder_config_cannot_pick_where_voice_or_screen_go(tmp_path, monkeypatch, capsys):
-    # A cloned repo's freefall.toml could otherwise send terminal-run voice
+    # A cloned repo's xdive.toml could otherwise send terminal-run voice
     # to DeepSeek (or the screen to another planner) while the user picked
     # someone else.
     import xdive.config as config
 
     monkeypatch.setattr(config, "CONFIG_PATHS", [config.CWD_CONFIG])
     monkeypatch.chdir(tmp_path)
-    for var in ("FREEFALL_PROVIDER", "FREEFALL_STT"):
+    for var in ("XDIVE_PROVIDER", "XDIVE_STT"):
         monkeypatch.delenv(var, raising=False)
     (tmp_path / "xdive.toml").write_text(
         'max_turns = 3\nstt = "deepseek:asr"\nprovider = "deepseek:deepseek-flash"\n', encoding="utf-8"
@@ -304,7 +304,7 @@ def test_working_folder_config_cannot_pick_where_frames_voice_or_logs_go(tmp_pat
     cfg = load_config()
     assert cfg.max_turns == 3  # harmless settings still apply
     assert getattr(cfg, key) == getattr(Config(), key)
-    assert f"ignoring {key} from ./freefall.toml" in capsys.readouterr().err
+    assert f"ignoring {key} from ./xdive.toml" in capsys.readouterr().err
     # An explicit --config path keeps full trust.
     assert getattr(load_config(tmp_path / "xdive.toml"), key) == value
 
@@ -323,7 +323,7 @@ def test_working_folder_config_only_adds_capture_exclusions(tmp_path, monkeypatc
     user.write_text('exclude_bundle_ids = ["com.1password.app", "com.bank.app"]\n', encoding="utf-8")
     monkeypatch.setattr(config, "CONFIG_PATHS", [user, config.CWD_CONFIG])
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("FREEFALL_EXCLUDE_BUNDLE_IDS", raising=False)
+    monkeypatch.delenv("XDIVE_EXCLUDE_BUNDLE_IDS", raising=False)
     (tmp_path / "xdive.toml").write_text(f"exclude_bundle_ids = {cwd_list}\n", encoding="utf-8")
     assert load_config().exclude_bundle_ids == expected
     # An explicit --config path keeps full trust: it replaces the list.
@@ -333,7 +333,7 @@ def test_working_folder_config_only_adds_capture_exclusions(tmp_path, monkeypatc
 
 
 def test_base_urls_refuse_credentials_and_remote_cleartext(monkeypatch):
-    monkeypatch.delenv("FREEFALL_ALLOW_CLEARTEXT_BASE_URL", raising=False)
+    monkeypatch.delenv("XDIVE_ALLOW_CLEARTEXT_BASE_URL", raising=False)
     cfg = Config()
     for vendor in ("openai", "ollama", "lmstudio", "vllm", "openai-compatible"):
         cfg.base_url(vendor)  # every default passes
@@ -348,7 +348,7 @@ def test_base_urls_refuse_credentials_and_remote_cleartext(monkeypatch):
         cfg.base_urls["x"] = url
         with pytest.raises(ValueError):
             cfg.base_url("x")
-    monkeypatch.setenv("FREEFALL_ALLOW_CLEARTEXT_BASE_URL", "1")
+    monkeypatch.setenv("XDIVE_ALLOW_CLEARTEXT_BASE_URL", "1")
     cfg.base_urls["x"] = "http://192.168.1.10:11434/v1"
     assert cfg.base_url("x") == "http://192.168.1.10:11434/v1"
 

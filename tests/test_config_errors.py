@@ -32,7 +32,7 @@ def test_doctor_reports_explicit_config_errors_before_checking_permissions(kind,
 
 def test_explicit_config_expands_home(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("FREEFALL_MAX_TURNS", raising=False)
+    monkeypatch.delenv("XDIVE_MAX_TURNS", raising=False)
     (tmp_path / "freefall-test.toml").write_text("max_turns = 29\n", encoding="utf-8")
     assert config.load_config("~/freefall-test.toml").max_turns == 29
 
@@ -40,15 +40,15 @@ def test_explicit_config_expands_home(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     ("env_name", "bad_value", "expected"),
     [
-        ("FREEFALL_FPS", "four", "must be a number"),
-        ("FREEFALL_FPS", "", "must be a number"),
-        ("FREEFALL_FPS", "nan", "must be a finite number"),
-        ("FREEFALL_FPS", "inf", "must be a finite number"),
-        ("FREEFALL_MAX_TURNS", "abc", "must be an integer"),
-        ("FREEFALL_MAX_TURNS", "", "must be an integer"),
-        ("FREEFALL_MAX_TURNS", "3.5", "must be an integer"),
-        ("FREEFALL_POINTER_MAX_PRESSES", "notanint", "must be an integer"),
-        ("FREEFALL_POINTER_MAX_SECONDS", "soon", "must be a number"),
+        ("XDIVE_FPS", "four", "must be a number"),
+        ("XDIVE_FPS", "", "must be a number"),
+        ("XDIVE_FPS", "nan", "must be a finite number"),
+        ("XDIVE_FPS", "inf", "must be a finite number"),
+        ("XDIVE_MAX_TURNS", "abc", "must be an integer"),
+        ("XDIVE_MAX_TURNS", "", "must be an integer"),
+        ("XDIVE_MAX_TURNS", "3.5", "must be an integer"),
+        ("XDIVE_POINTER_MAX_PRESSES", "notanint", "must be an integer"),
+        ("XDIVE_POINTER_MAX_SECONDS", "soon", "must be a number"),
     ],
 )
 def test_invalid_numeric_env_raises_config_error(env_name, bad_value, expected, monkeypatch, tmp_path):
@@ -61,17 +61,17 @@ def test_invalid_numeric_env_raises_config_error(env_name, bad_value, expected, 
 @pytest.mark.parametrize("argv", [["doctor"], ["run", "--dry-run", "--text", "hi"], ["serve"]])
 def test_cli_exits_2_on_invalid_numeric_env(argv, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(config, "CONFIG_PATHS", [tmp_path / "absent.toml"])
-    monkeypatch.setenv("FREEFALL_FPS", "four")
+    monkeypatch.setenv("XDIVE_FPS", "four")
     assert main(argv) == 2
     captured = capsys.readouterr()
-    assert "error: FREEFALL_FPS must be a number" in captured.err
+    assert "error: XDIVE_FPS must be a number" in captured.err
     assert captured.out == ""
 
 
 def test_valid_numeric_env_overrides_load(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "CONFIG_PATHS", [tmp_path / "absent.toml"])
-    monkeypatch.setenv("FREEFALL_FPS", "4.5")
-    monkeypatch.setenv("FREEFALL_MAX_TURNS", "12")
+    monkeypatch.setenv("XDIVE_FPS", "4.5")
+    monkeypatch.setenv("XDIVE_MAX_TURNS", "12")
     cfg = config.load_config()
     assert cfg.fps == 4.5
     assert cfg.max_turns == 12
@@ -80,9 +80,9 @@ def test_valid_numeric_env_overrides_load(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     ("env", "value"),
     [
-        ("FREEFALL_MAX_TURNS", "abc"),
-        ("FREEFALL_FPS", "fast"),
-        ("FREEFALL_DISPLAY", "main"),
+        ("XDIVE_MAX_TURNS", "abc"),
+        ("XDIVE_FPS", "fast"),
+        ("XDIVE_DISPLAY", "main"),
     ],
 )
 def test_invalid_env_var_raises_config_error(env, value, monkeypatch, tmp_path):
@@ -94,14 +94,14 @@ def test_invalid_env_var_raises_config_error(env, value, monkeypatch, tmp_path):
 
 def test_cli_reports_invalid_env_var_cleanly(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(config, "CONFIG_PATHS", [tmp_path / "absent.toml"])
-    monkeypatch.setenv("FREEFALL_MAX_TURNS", "abc")
+    monkeypatch.setenv("XDIVE_MAX_TURNS", "abc")
 
     assert main(["doctor"]) == 2
     captured = capsys.readouterr()
-    assert "FREEFALL_MAX_TURNS" in captured.err
+    assert "XDIVE_MAX_TURNS" in captured.err
     assert captured.out == ""
 
     assert main(["notes", "--json"]) == 2
     captured = capsys.readouterr()
     payload = json.loads(captured.out)
-    assert "FREEFALL_MAX_TURNS" in payload["error"]
+    assert "XDIVE_MAX_TURNS" in payload["error"]

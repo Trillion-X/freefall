@@ -1,0 +1,144 @@
+// tools/screens/show/screen-layer-host/bridge.ts
+//
+// Bidirectional live sync bridge for the Screen-Layer Host:
+// - Connects over WebSocket (/ws) + REST (/api/state, /api/marks, /api/styles,
+//   /api/tools, /api/items, /api/layers, /api/screens/patch, /api/screens/revert)
+//   when hosted over HTTP(S).
+// - Notifies WKWebView Swift host via window.webkit.messageHandlers.xdiveLayer when present.
+// - Never fails or throws noisy errors in offline / file:// / standalone test mode.
+
+import type { BridgeEvent } from './types.ts';
+
+export interface LiveTransportCallbacks {
+  onServerSnapshot: (snapshot: Record<string, unknown>) => void;
+  onServerMessage: (message: Record<string, unknown>) => void;
+}
+
+export class LiveBridgeTransport {
+  private ws: WebSocket | null = null;
+  private reconnectTimer: number | null = null;
+  private closed = false;
+  private readonly apiBase: string | null;
+  private readonly wsUrl: string | null;
+  private readonly callbacks: LiveTransportCallbacks;
+
+  constructor(callbacks: LiveTransportCallbacks) {
+    this.callbacks = callbacks;
+    const params = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+    const offline = params.get('offline') === '1' || params.get('standalone') === '1';
+    const isHttp = typeof window !== 'undefined' && (window.location.protocol === 'http:' || window.location.protocol === 'https:');
+    const explicitApi = params.get('api');
+    const explicitWs = params.get('ws');
+
+    if (offline || (!isHttp && !explicitApi && !explicitWs)) {
+      this.apiBase = null;
+      this.wsUrl = null;
+    } else {
+      this.apiBase = explicitApi ?? '';
+      if (explicitWs) {
+        this.wsUrl = explicitWs;
+      } else if (isHttp) {
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        this.wsUrl = `${proto}//${window.location.host}/ws`;
+      } else {
+        this.wsUrl = null;
+      }
+    }
+  }
+
+  start(): void {
+    if (this.apiBase !== null) {
+      void this.fetchInitialState();
+    }
+    if (this.wsUrl) {
+      this.connectWs();
+    }
+  }
+
+  stop(): void {
+    this.closed = true;
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    try {
+      this.ws?.close();
+    } catch {
+      // ignore
+    }
+    this.ws = null;
+  }
+
+  private async fetchInitialState(): Promise<void> {
+    if (this.apiBase === null) return;
+    try {
+      const res = await fetch(`${this.apiBase}/api/state`, { headers: { accept: 'application/json' } });
+      if (!res.ok) return;
+      const data = (await res.json()) as Record<string, unknown>;
+      if (data && typeof data === 'object') {
+        this.callbacks.onServerSnapshot(data);
+      }
+    } catch {
+      // Offline or daemon not started yet; local state stays active.
+    }
+  }
+
+  private connectWs(): void {
+    if (this.closed || !this.wsUrl || typeof WebSocket === 'undefined') return;
+    try {
+      const ws = new WebSocket(this.wsUrl);
+      this.ws = ws;
+      ws.addEventListener('message', (ev) => {
+        try {
+          const parsed = JSON.parse(String(ev.data)) as Record<string, unknown>;
+          if (parsed && typeof parsed === 'object') {
+            this.callbacks.onServerMessage(parsed);
+          }
+        } catch {
+          // Ignore malformed frames
+        }
+      });
+      ws.addEventListener('close', () => {
+        if (this.ws === ws) this.ws = null;
+        if (!this.closed) {
+          this.reconnectTimer = window.setTimeout(() => this.connectWs(), 2000);
+        }
+      });
+      ws.addEventListener('error', () => {
+        // Silent auto-reconnect handled on close
+      });
+    } catch {
+      // WebSocket unavailable in environment
+    }
+  }
+
+  sendNative(event: BridgeEvent): void {
+    try {
+      const wk = (window as unknown as {
+        webkit?: { messageHandlers?: { xdiveLayer?: { postMessage?: (msg: unknown) => void } } };
+      }).webkit;
+      wk?.messageHandlers?.xdiveLayer?.postMessage?.(event);
+    } catch {
+      // Not running inside WKWebView
+    }
+  }
+
+  postRest(path: string, body: Record<string, unknown>, method: 'POST' | 'PATCH' | 'DELETE' = 'POST'): void {
+    if (this.apiBase === null) return;
+    void fetch(`${this.apiBase}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }).catch(() => {});
+  }
+
+  sendWs(message: Record<string, unknown>): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send(JSON.stringify(message));
+      } catch {
+        // ignore
+      }
+    }
+  }
+}

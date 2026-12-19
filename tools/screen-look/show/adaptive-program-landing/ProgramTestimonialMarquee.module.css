@@ -1,0 +1,103 @@
+/* Appearance only.
+ *
+ * The moving parts — viewport, track, duplicated set, edge mask, keyframes and
+ * the reduced-motion stop — used to live here and now belong to the shared
+ * MarqueeRail in packages/ui. They left because they were MECHANISM, and this
+ * file is this page's LOOK. What stayed is what a designer would change: the
+ * card, the quote, the name under it, and the clip frame beside them.
+ *
+ * The `92s` that used to sit in the component beside these rules is gone for
+ * the same reason: a duration is not a speed. The rail is given pixels per
+ * second and measures its own width, so adding testimonials no longer changes
+ * how fast the row moves.
+ */
+
+.root {
+  display: grid;
+  gap: 12px;
+  margin: 28px calc(50% - 50vw) 30px;
+  width: 100vw;
+}
+
+.row {
+  min-width: 0;
+}
+
+/* Every quote card in a row is the SAME height, and no word of a quote or a name is cut off. A clip keeps its fixed height
+ * (its 16/9 frame sets its width, never the row's height); a quote card is at least that tall and stretches to the tallest
+ * quote in its row, so a long quote shows in full instead of being clamped, and the cards stay one even band. Before Dec 3
+ * 2026 the quote was clamped at five lines and the name ellipsised, and the design judge's page-copy-cut-off rule found
+ * twelve cut quotes and names on ethosschooloftennis.com at 390 px. */
+.card,
+.mediaCard {
+  background: var(--surface-3);
+  border: 1px solid var(--border-primary);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-tint) 4%, transparent), 0 10px 28px -18px color-mix(in srgb, var(--shadow-tint) 35%, transparent);
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.mediaCard {
+  align-self: flex-start;
+  height: var(--proof-card-height, 176px);
+  overflow: hidden;
+}
+
+.card {
+  align-self: stretch;
+  min-height: var(--proof-card-height, 176px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px 16px;
+  width: clamp(260px, 24vw, 320px);
+}
+
+.quote {
+  color: var(--ink);
+  font-size: 0.93rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.attribution {
+  color: color-mix(in srgb, var(--ink) 50%, transparent);
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.35;
+  margin-top: auto;
+  overflow-wrap: anywhere;
+}
+
+/* A clip rides the same row as the quotes at the same height, so its width
+ * follows its 16/9 frame rather than the other way round. */
+.mediaCard {
+  aspect-ratio: 16 / 9;
+  background: var(--on-media-dark);
+}
+
+.media {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .root {
+    margin: 24px 0 28px;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .root {
+    --proof-card-height: 164px;
+  }
+
+  .card {
+    width: min(78vw, 300px);
+  }
+}

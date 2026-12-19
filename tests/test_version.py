@@ -22,7 +22,7 @@ def test_the_version_is_a_release_version():
 
 
 def test_the_package_reports_it():
-    assert freefall.__version__ == VERSION
+    assert xdive.__version__ == VERSION
 
 
 def test_the_client_crates_and_their_lock_entries_carry_it():

@@ -78,7 +78,7 @@ def test_missing_canonical_space_layer_tool_fails_closed(tmp_path: Path, monkeyp
     empty_reg = tmp_path / "empty-registry"
     empty_reg.mkdir()
     monkeypatch.setattr(tools_root, "root", lambda: empty_tools)
-    monkeypatch.setenv("FREEFALL_TOOL_REGISTRY", str(empty_reg))
+    monkeypatch.setenv("XDIVE_TOOL_REGISTRY", str(empty_reg))
 
     with pytest.raises(FileNotFoundError, match="share-cursors-between-people-and-computers"):
         space_layers.cursor_tool_root(require_space_layer=True)
@@ -286,7 +286,7 @@ def test_canonical_space_layer_staged_and_registry_resolution(tmp_path: Path, mo
     assert Path(gt_mod.__file__).resolve().is_relative_to(canonical_root)
     assert space_layers.default_gestures_path().is_file()
 
-    # Verify staged app-bundle resolution via tools_root.root() with FREEFALL_TOOL_REGISTRY unset
+    # Verify staged app-bundle resolution via tools_root.root() with XDIVE_TOOL_REGISTRY unset
     staged_tools = tmp_path / "staged-tools"
     staged_tool = staged_tools / "share-cursors-between-people-and-computers"
     (staged_tool / "do-work").mkdir(parents=True)
@@ -298,7 +298,7 @@ def test_canonical_space_layer_staged_and_registry_resolution(tmp_path: Path, mo
     ):
         shutil.copy2(canonical_root / rel, staged_tool / rel)
 
-    monkeypatch.delenv("FREEFALL_TOOL_REGISTRY", raising=False)
+    monkeypatch.delenv("XDIVE_TOOL_REGISTRY", raising=False)
     monkeypatch.setattr(tools_root, "root", lambda: staged_tools)
     assert space_layers.cursor_tool_root(require_space_layer=True) == staged_tool.resolve()
 

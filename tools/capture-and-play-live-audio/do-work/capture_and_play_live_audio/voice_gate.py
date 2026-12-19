@@ -474,12 +474,14 @@ def lets_through(kind: str, stop_or_pause: bool, source: str = "live") -> bool:
 
 
 class VoiceGate:
-    def __init__(self, log, *, enabled: bool = True, prints_path: Path | None = None):
+    def __init__(self, log, *, enabled: bool = True, prints_path: Path | None = None, on_reject=None):
         self._log = log
         self.enabled: bool = bool(enabled)
         self._prints_path: Path | None = Path(prints_path) if prints_path is not None else None
         self._ready = None  # (who_is_in, measure, prints) once the model loaded; a str reason when it did not
         self._reason_logged = False
+        self.on_reject = on_reject
+        self.last_rejection: dict | None = None
 
     def set_enabled(self, enabled: bool) -> bool:
         """Toggle speaker-ID lock ('Only my voice') live without restarting the app."""
@@ -575,12 +577,57 @@ class VoiceGate:
     async def _timed(self, measure, pcm: bytes):
         started = time.perf_counter()
         vector = await asyncio.to_thread(self._measure_sync, measure, pcm)
-        return vector, (time.perf_counter() - started) * 1000
+        speech_ms = (len(pcm) / float(BRAIN_RATE * 2)) * 1000.0 if pcm else 0.0
+        return vector, (time.perf_counter() - started) * 1000.0, speech_ms
 
-    async def judge(self, task) -> str:
-        """Waits for a started measurement, asks the tool's judge_me, and logs the verdict with its ms."""
-        vector, ms = await task
+    @staticmethod
+    def _owner_similarity(who_is_in, vector, prints) -> float | None:
+        if vector is None:
+            return None
+        alike_fn = getattr(who_is_in, "alike", None)
+        if callable(alike_fn):
+            scores = [
+                float(alike_fn(vector, sample))
+                for entry in (prints or ())
+                if isinstance(entry, dict) and entry.get("me")
+                for sample in (entry.get("samples") or ())
+            ]
+            if scores:
+                return max(scores)
+        best_of_fn = getattr(who_is_in, "best_of", None)
+        if callable(best_of_fn):
+            _who, score, _unsure = best_of_fn(vector, prints)
+            return None if score is None else float(score)
+        return None
+
+    async def judge(self, task, *, stop_or_pause: bool = False, source: str = "live") -> str:
+        """Wait for a started measurement, judge the speaker, log timing, and record structured rejections."""
+        result = await task
+        if isinstance(result, tuple) and len(result) >= 3:
+            vector, ms, speech_ms = result[0], float(result[1]), float(result[2])
+        else:
+            vector, ms = result[0], float(result[1])
+            speech_ms = 0.0
         who_is_in, _measure, prints = self._ready
         kind = who_is_in.judge_me(vector, prints)
+        rules = getattr(who_is_in, "VOICE_RULES", {}) or {}
+        threshold = float(rules.get("person_at_least", 0.62))
+        similarity = self._owner_similarity(who_is_in, vector, prints)
+
+        if not lets_through(kind, stop_or_pause, source=source):
+            rejection = {
+                "timestamp": time.time(),
+                "similarity": None if similarity is None else round(similarity, 4),
+                "threshold": round(threshold, 4),
+                "reason": kind,
+                "speech_ms": round(speech_ms, 1),
+            }
+            self.last_rejection = rejection
+            if callable(self.on_reject):
+                try:
+                    self.on_reject(dict(rejection))
+                except Exception as exc:
+                    self._log(f"voice gate on_reject callback failed: {exc}")
+
         self._log(f"voice gate: {kind} in {ms:.0f} ms")
         return kind

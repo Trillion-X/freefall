@@ -165,13 +165,13 @@ def test_filter_actor_surfaces_via_canonical_module():
 
 def test_spawn_command_is_harness_agnostic_across_t3_claude_codex_agy(monkeypatch):
     # When t3 is absent, spawn_command falls back cleanly to claude/codex/agy with zero T3 coupling
-    monkeypatch.delenv("FREEFALL_SPAWN_HARNESS", raising=False)
+    monkeypatch.delenv("XDIVE_SPAWN_HARNESS", raising=False)
     monkeypatch.setattr(wake.shutil, "which", lambda cmd, path=None: f"/bin/{cmd}" if cmd == "claude" else None)
     cmd = wake.spawn_command(project=".", title="No T3 needed")
     assert cmd == ["/bin/claude", "--print", "--output-format", "json"]
 
-    # Explicit FREEFALL_SPAWN_HARNESS=codex selects codex even if t3 is installed
-    monkeypatch.setenv("FREEFALL_SPAWN_HARNESS", "codex")
+    # Explicit XDIVE_SPAWN_HARNESS=codex selects codex even if t3 is installed
+    monkeypatch.setenv("XDIVE_SPAWN_HARNESS", "codex")
     monkeypatch.setattr(wake.shutil, "which", lambda cmd, path=None: f"/bin/{cmd}")
     cmd_codex = wake.spawn_command(project="/tmp/proj", title="Codex worker")
     assert cmd_codex == ["/bin/codex", "exec", "--cd", "/tmp/proj", "--json", "-"]

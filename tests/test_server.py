@@ -69,7 +69,7 @@ async def client(mode="dry-run", **create):
                 modes=["dry-run", "background", "drive"],
                 **create,
             )
-            await until(ws, "session.created", brain="freefall/0.2")
+            await until(ws, "session.created", brain="xdive/0.3.0")
             await until(ws, "computer.label.updated", label="Listening")
             await ws.send(frame())
             await send(ws, "media.frame.meta", seq=17, display=7)
@@ -322,11 +322,11 @@ def test_http_auth(monkeypatch):
     import httpx
     import secrets
 
-    monkeypatch.delenv("FREEFALL_MCP_TOKEN", raising=False)
-    with pytest.raises(ValueError, match="FREEFALL_MCP_TOKEN"):
+    monkeypatch.delenv("XDIVE_MCP_TOKEN", raising=False)
+    with pytest.raises(ValueError, match="XDIVE_MCP_TOKEN"):
         build(http=True).streamable_http_app()
     token = secrets.token_hex(32)
-    monkeypatch.setenv("FREEFALL_MCP_TOKEN", token)
+    monkeypatch.setenv("XDIVE_MCP_TOKEN", token)
 
     async def run():
         app = build(http=True).streamable_http_app()
@@ -342,7 +342,7 @@ def test_http_auth(monkeypatch):
                 headers=[auth, ("Accept", "application/json, text/event-stream")],
                 json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
             )
-            assert response.status_code == 200 and "freefall_observe" in response.text
+            assert response.status_code == 200 and "xdive_observe" in response.text
 
     asyncio.run(run())
 
@@ -355,18 +355,18 @@ def test_sdk_tools():
         ):
             tools = (await c.list_tools()).tools
             assert len(tools) == 10 and all(t.description and t.inputSchema for t in tools)
-            assert (await c.call_tool("freefall_observe", {})).content[1].mimeType == "image/jpeg"
-            assert (await c.call_tool("freefall_set_mode", {"mode": "drive"})).isError
+            assert (await c.call_tool("xdive_observe", {})).content[1].mimeType == "image/jpeg"
+            assert (await c.call_tool("xdive_set_mode", {"mode": "drive"})).isError
             q = dict(name="ok", kind="predicate", instructions="Ready?")
-            assert "probability" in (await c.call_tool("freefall_decide", {"questions": [q]})).content[0].text
-            assert "denied" in (await c.call_tool("freefall_act", {"lines": ['type "sudo test"']})).content[0].text
-            assert (await c.call_tool("freefall_act", {"lines": ["click 500 500"]})).isError
-            result = await c.call_tool("freefall_run_task", {"text": "hello"})
+            assert "probability" in (await c.call_tool("xdive_decide", {"questions": [q]})).content[0].text
+            assert "denied" in (await c.call_tool("xdive_act", {"lines": ['type "sudo test"']})).content[0].text
+            assert (await c.call_tool("xdive_act", {"lines": ["click 500 500"]})).isError
+            result = await c.call_tool("xdive_run_task", {"text": "hello"})
             key = json.loads(result.content[0].text)["task_id"]
             await until(ws, "computer.commands")
-            assert not (await c.call_tool("freefall_stop", {})).isError
-            assert "stopped" in (await c.call_tool("freefall_task_status", {"id": key})).content[0].text
-            assert "hello" in (await c.call_tool("freefall_tasks", {})).content[0].text
+            assert not (await c.call_tool("xdive_stop", {})).isError
+            assert "stopped" in (await c.call_tool("xdive_task_status", {"id": key})).content[0].text
+            assert "hello" in (await c.call_tool("xdive_tasks", {})).content[0].text
 
     asyncio.run(run())
 
@@ -391,8 +391,8 @@ def test_local_observe_uses_capture_settings(monkeypatch):
         self.capture_once()
         return self
 
-    monkeypatch.setattr("xdive.screen.pick_display", lambda _: display)
-    monkeypatch.setattr("xdive.screen.make_backend", lambda *_: Backend())
+    monkeypatch.setattr("xdive.screen.displays.pick_display", lambda _: display)
+    monkeypatch.setattr("xdive.screen.backends.make_backend", lambda *_: Backend())
     monkeypatch.setattr(Capturer, "start", capture_one)
 
     async def run():
@@ -405,7 +405,7 @@ def test_local_observe_uses_capture_settings(monkeypatch):
         )
         session = Session(cfg)
         async with create_connected_server_and_client_session(build(session)) as client:
-            result = await client.call_tool("freefall_observe", {})
+            result = await client.call_tool("xdive_observe", {})
         assert not result.isError
         with Image.open(BytesIO(b64decode(result.content[1].data))) as image:
             assert image.size == (64, 48)

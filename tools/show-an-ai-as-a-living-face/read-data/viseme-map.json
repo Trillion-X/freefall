@@ -1,0 +1,22 @@
+{
+  "source": "Rhubarb Lip Sync mouth shapes (MIT; shapes A to H and X as its README defines them), mapped to VRM 1.0 preset expressions by this tool. The mapping is a choice of this tool and is judged on the rendered frames.",
+  "shapes": {
+    "X": {},
+    "A": {},
+    "B": {"ih": 0.25},
+    "C": {"ee": 0.6},
+    "D": {"aa": 0.9},
+    "E": {"oh": 0.7},
+    "F": {"ou": 0.7},
+    "G": {"ih": 0.4},
+    "H": {"ee": 0.4}
+  },
+  "amplitude": {
+    "expression": "aa",
+    "window_sec": 0.01,
+    "floor": 0.08,
+    "gain": 1.6,
+    "max": 0.9,
+    "why": "Used only when no Rhubarb binary is given: the open mouth follows the WAV's loudness envelope, normalised to the clip's peak."
+  }
+}

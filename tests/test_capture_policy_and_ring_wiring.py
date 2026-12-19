@@ -3,7 +3,7 @@
 Verifies:
 1. `brain_tools.json` declares `capture-the-screen` as `"from": "registry"` with
    `do-work/capture_the_screen/*.py` and `read-data/capture-policy.json`, and canonical
-   `capture_the_screen` imports cleanly via `tools_root` and `FREEFALL_TOOL_REGISTRY`.
+   `capture_the_screen` imports cleanly via `tools_root` and `XDIVE_TOOL_REGISTRY`.
 2. Adaptive resolution selection (1024px routine vs 1280px detail/annotation),
    0-1000 coordinate round-trip across resolution switches and multi-monitor displays,
    and click-retry exponential backoff + automatic resolution escalation.
@@ -38,7 +38,7 @@ def _canonical_tool_available() -> bool:
 
 _REQUIRES_CANONICAL_TOOL = pytest.mark.skipif(
     not _canonical_tool_available(),
-    reason="canonical tools/capture-the-screen (with policy.py) unavailable via tools_root or FREEFALL_TOOL_REGISTRY",
+    reason="canonical tools/capture-the-screen (with policy.py) unavailable via tools_root or XDIVE_TOOL_REGISTRY",
 )
 
 
@@ -85,7 +85,7 @@ def test_missing_canonical_tool_fails_closed(tmp_path: Path, monkeypatch: pytest
     empty_reg = tmp_path / "empty-registry"
     empty_reg.mkdir()
     monkeypatch.setattr(tools_root, "root", lambda: empty_tools)
-    monkeypatch.setenv("FREEFALL_TOOL_REGISTRY", str(empty_reg))
+    monkeypatch.setenv("XDIVE_TOOL_REGISTRY", str(empty_reg))
 
     with pytest.raises(FileNotFoundError, match="capture-the-screen"):
         capture_policy.capture_tool_root(require_policy=True)
@@ -93,7 +93,7 @@ def test_missing_canonical_tool_fails_closed(tmp_path: Path, monkeypatch: pytest
 
 @_REQUIRES_CANONICAL_TOOL
 def test_canonical_capture_tool_imports_via_registry_and_tools_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    # 1. Verify import via current resolution (FREEFALL_TOOL_REGISTRY or tools_root)
+    # 1. Verify import via current resolution (XDIVE_TOOL_REGISTRY or tools_root)
     canonical_root = capture_policy.capture_tool_root(require_policy=True)
     policy_mod = capture_policy.policy_module()
     ring_mod = capture_policy.ring_buffer_module()
@@ -105,7 +105,7 @@ def test_canonical_capture_tool_imports_via_registry_and_tools_root(tmp_path: Pa
     assert hasattr(capturer_mod.Capturer, "set_resolution_mode")
     assert capture_policy.policy_path().is_file()
 
-    # 2. Verify staged app-bundle resolution via tools_root.root() with FREEFALL_TOOL_REGISTRY unset
+    # 2. Verify staged app-bundle resolution via tools_root.root() with XDIVE_TOOL_REGISTRY unset
     staged_tools = tmp_path / "staged-tools"
     staged_tool = staged_tools / "capture-the-screen"
     shutil.copytree(canonical_root / "do-work" / "capture_the_screen", staged_tool / "do-work" / "capture_the_screen")
@@ -114,7 +114,7 @@ def test_canonical_capture_tool_imports_via_registry_and_tools_root(tmp_path: Pa
         canonical_root / "read-data" / "capture-policy.json", staged_tool / "read-data" / "capture-policy.json"
     )
 
-    monkeypatch.delenv("FREEFALL_TOOL_REGISTRY", raising=False)
+    monkeypatch.delenv("XDIVE_TOOL_REGISTRY", raising=False)
     monkeypatch.setattr(tools_root, "root", lambda: staged_tools)
 
     assert capture_policy.capture_tool_root(require_policy=True) == staged_tool.resolve()

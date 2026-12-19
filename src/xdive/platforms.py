@@ -1,27 +1,15 @@
-"""The client's OS, from `platform` in session.create: macos, windows, linux.
-
-It decides which keyboard the planner writes for (ctrl shortcuts on Windows
-and Linux, where `cmd` is the Windows or Super key), which key combos the
-safety gate treats as deleting or as plain navigation, and which shell text
-it denies. A client that names no platform gets the brain's own OS.
-"""
+"""Thin glue loading canonical platform detection from tools/settings."""
 
 from __future__ import annotations
 
 import sys
 
-PLATFORMS = ("macos", "windows", "linux")
-PLATFORM_NAMES = {"macos": "macOS", "windows": "Windows", "linux": "Linux"}
+from ._budag import load_tool_file
 
-
-def local_platform() -> str:
-    """The brain's own OS: Windows when it runs there, else macOS."""
-    return "windows" if sys.platform == "win32" else "macos"
-
-
-def resolve_platform(platform: str | None) -> str:
-    if platform is None:
-        return local_platform()
-    if platform not in PLATFORMS:
-        raise ValueError(f"unknown platform {platform!r}")
-    return platform
+_mod = load_tool_file(
+    "settings",
+    "do-work/platforms.py",
+    alias=__name__,
+    voice_turn_cache_key="platforms",
+)
+sys.modules[__name__] = _mod

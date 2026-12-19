@@ -1,0 +1,211 @@
+{
+  "invoke": {"pages": {"package": "settings", "folder": "show"}},
+  "kind": "package-set-records",
+  "record_set": "settings-tool-rows",
+  "what_this_is": "The Workshop row for the settings folder: the one reader every Workshop tool uses to read the settings a person keeps for it as rows of their the settings table, by person, film, piece or account.",
+  "records": [
+    {
+      "payload": {
+        "uses_tools": [
+          "trillion-workshop/account-session",
+          "trillion-workshop/addressed-marks",
+          "trillion-workshop/admit-attachments-to-a-message",
+          "trillion-workshop/ai-tool-catalog",
+          "trillion-workshop/ambience",
+          "trillion-workshop/arrange-screens-in-panes",
+          "trillion-workshop/ask-questions-sort-answers-follow-up",
+          "trillion-workshop/browse-and-upload-my-files",
+          "trillion-workshop/browse-public-page",
+          "trillion-workshop/build-a-screen-from-patches",
+          "trillion-workshop/build-engine-modules-for-web-hosts",
+          "trillion-workshop/calendar",
+          "trillion-workshop/check-bundle-package-boundaries",
+          "trillion-workshop/choose-and-publish-screen-looks",
+          "trillion-workshop/command-palette",
+          "trillion-workshop/compare-each-device-copy-with-the-store-and-settle-conflicts",
+          "trillion-workshop/compare-plans-side-by-side-and-tell-a-person",
+          "trillion-workshop/content-identity",
+          "trillion-workshop/content-media-evidence",
+          "trillion-workshop/copy-records-into-this-browser",
+          "trillion-workshop/decide-when-things-show",
+          "trillion-workshop/decide-who-may-change-a-cap",
+          "trillion-workshop/decide-with-a-method",
+          "trillion-workshop/delight-moments",
+          "trillion-workshop/device-copy",
+          "trillion-workshop/documents",
+          "trillion-workshop/draw-the-apps-icon-in-every-size-from",
+          "trillion-workshop/edit-a-document-together",
+          "trillion-workshop/feel",
+          "trillion-workshop/file-content-renderer",
+          "trillion-workshop/find-anything-from-one-box",
+          "trillion-workshop/formula-engine",
+          "trillion-workshop/funnels-and-offers",
+          "trillion-workshop/graph-canvas",
+          "trillion-workshop/guided-overlay",
+          "trillion-workshop/hand-off-jobs-between-agents",
+          "trillion-workshop/hand-work-to-ais",
+          "trillion-workshop/headless-browser",
+          "trillion-workshop/hold-one-thing-until-done",
+          "trillion-workshop/http-client",
+          "trillion-workshop/keep-and-wake-ai-sessions-on-this-computer",
+          "trillion-workshop/keep-goals-and-focus",
+          "trillion-workshop/keep-lists-of-rows",
+          "trillion-workshop/keep-records-only-my-devices-can-read",
+          "trillion-workshop/keep-saved-actions-in-folders",
+          "trillion-workshop/let-someone-look-at-my-account-read",
+          "trillion-workshop/live-namespace",
+          "trillion-workshop/local-files",
+          "trillion-workshop/lock-out-stale-pages",
+          "trillion-workshop/make-screen-layouts-and-controls",
+          "trillion-workshop/make-things-feel-good",
+          "trillion-workshop/measurement-workspace",
+          "trillion-workshop/media-composition",
+          "trillion-workshop/media-playback",
+          "trillion-workshop/messages-screen",
+          "trillion-workshop/name-my-next-commitment",
+          "trillion-workshop/notifications",
+          "trillion-workshop/open-the-sharing-sheet-for-a-record-preview-the-copy",
+          "trillion-workshop/organize-the-sidebar",
+          "trillion-workshop/permission-lease",
+          "trillion-workshop/pick-a-screen-as-you-type",
+          "trillion-workshop/process-session",
+          "trillion-workshop/query-and-change-list-rows",
+          "trillion-workshop/read-and-write-mail",
+          "trillion-workshop/read-the-menu-bar-settings",
+          "trillion-workshop/recently-deleted-and-storage",
+          "trillion-workshop/record-audio",
+          "trillion-workshop/record-video",
+          "trillion-workshop/record-video-with-teleprompter",
+          "trillion-workshop/record-voice-and-meetings",
+          "trillion-workshop/records-door",
+          "trillion-workshop/refuse-a-change-made-from-an-open-page",
+          "trillion-workshop/refuse-requests-to-private-addresses",
+          "trillion-workshop/run-sql-in-my-database",
+          "trillion-workshop/run-work-later-or-on-a-repeat",
+          "trillion-workshop/say-why-a-call-failed",
+          "trillion-workshop/screen-arrangement",
+          "trillion-workshop/screen-look",
+          "trillion-workshop/screen-looks",
+          "trillion-workshop/screen-ready-records",
+          "trillion-workshop/screen-recording",
+          "trillion-workshop/screens",
+          "trillion-workshop/sealed-records",
+          "trillion-workshop/see-what-is-being-worked-on",
+          "trillion-workshop/see-what-my-ais-did",
+          "trillion-workshop/send-one-message-to-all-of-my-ais-at-once",
+          "trillion-workshop/send-requests-to-an-engine",
+          "trillion-workshop/send-to-a-place",
+          "trillion-workshop/send-to-trillion-from-my-browser",
+          "trillion-workshop/set-up-my-account",
+          "trillion-workshop/share-anything",
+          "trillion-workshop/show-any-file-as-itself",
+          "trillion-workshop/show-the-media-library-and-search-what-was",
+          "trillion-workshop/sidebar",
+          "trillion-workshop/sign-in",
+          "trillion-workshop/sign-in-with-a-passkey",
+          "trillion-workshop/social-posts",
+          "trillion-workshop/starting-set",
+          "trillion-workshop/take-payments",
+          "trillion-workshop/tours-screen",
+          "trillion-workshop/transcript-reader",
+          "trillion-workshop/turn-a-button-press-like-ask-my-ai",
+          "trillion-workshop/turn-any-recording-already-in-the-persons-files",
+          "trillion-workshop/turn-frames-into-slides",
+          "trillion-workshop/tweak-live-controls",
+          "trillion-workshop/ui",
+          "trillion-workshop/view-as",
+          "trillion-workshop/watch-my-sources",
+          "trillion-workshop/what-is-waiting-on-me",
+          "trillion-workshop/workflows",
+          "trillion-workshop/workspace-pieces",
+          "trillion-workshop/workspace-screens",
+          "trillion-workshop/write-a-post-for-each-place"
+        ],
+        "kind": "ai-tool-descriptor",
+        "id": "tool:read-a-tool-setting",
+        "label": "Read the settings a person keeps for a tool, for one person, film, piece or their whole account (runs on your computer)",
+        "job": "Read the settings a person keeps for one of their tools, choosing the row for this piece, else this film, else this person, else their whole account, or make the settings row to write",
+        "description": "A tool's settings are rows of the person's settings table (owner-places role settings) (record:setting:<workshop-folder>~<scope_kind>~<scope_id>; fields name, tool, scope_kind, scope_id, settings as JSON, from, status). read: give the records your AI read from the person's own store (or the path of the file holding them), the tool's folder and the scopes to try, most specific first; the answer is the settings of the first scope that has an active row, or the default given when none does. A row id given as settings_record is looked up in the rows handed in stored.records; with settings_record left out, the setting rows in stored.records are read. make: give the folder, scope, settings, name, tool and where the values came from, and the current rows in stored.records when they exist; the answer is keep: the row your AI keeps in the person's own store, with the the settings table row when asked, each with expected (the row as handed, or null when it was not there), so the store refuses a write made from a stale read. The same reader is a library for Python (read-data/settings.py) and JavaScript (read-data/settings.mjs) tools.",
+        "status": "active",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "settings_record": {
+              "description": "A record:setting as the person's own store gives it, its value, a list of them, the path of a JSON file holding them, or a row id found in stored.records."
+            },
+            "stored": {
+              "type": "object",
+              "description": "{records: [{id, type, value}]}: the rows your AI read from the person's own store. A row id in settings_record is looked up here; for make, the rows as they are now, so each kept row says what it expected."
+            },
+            "folder": {
+              "type": "string",
+              "description": "The Workshop folder whose settings to read, e.g. make-a-frame-contact-sheet-of-a-video-section."
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "piece",
+                      "film",
+                      "person",
+                      "account"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              },
+              "description": "Most specific first."
+            },
+            "default": {
+              "description": "What to answer when no row matches."
+            },
+            "tool": {
+              "type": "string",
+              "description": "Refuse a row written for another tool."
+            },
+            "make": {
+              "type": "object",
+              "description": "{folder, scope_kind, scope_id, settings, name, tool, from, status?}: make the row instead of reading one."
+            },
+            "with_list": {
+              "type": "boolean"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "description": "The last line printed: {\"result\": {found, id, settings}} for read, {\"result\": {keep}} for make, each kept row with expected; {\"error\": ...} with exit 2 when the request cannot be read."
+        },
+        "invoke": {
+          "kind": "on-your-computer",
+          "repository": "https://github.com/Trillion-X/trillion-workshop",
+          "get_it": [
+            "git clone https://github.com/Trillion-X/trillion-workshop.git"
+          ],
+          "run": "python3 -I trillion-workshop/tools/settings/do-work/read_setting.py < {input}",
+          "needs": [
+            "python"
+          ],
+          "say": "Read the person's settings table (owner-places role settings) rows for the tool from the person's own store (the rows of the settings table, or the row record:setting:<folder>~<scope_kind>~<scope_id>), and hand them in as stored.records (or write them to a file and pass that file as settings_record) with the folder and the scopes to try. A tool that takes settings_record in its own request reads it with read-data/settings.py or read-data/settings.mjs itself."
+        },
+        "maker": "maker:settings",
+        "licence_class": "licence:maker-own",
+        "placements": [
+          "placement:your-computer"
+        ],
+        "provenance": {
+          "source": "Ported from old Trillion's setting record kind: Trillion-X/trillion src/decision-store.mjs before 4ffa1dc4a2, lines 8 and 751-754 (setting(name) gives the value or null; setSetting writes { id: setting:<name>, type: setting })."
+        }
+      }
+    }
+  ]
+}

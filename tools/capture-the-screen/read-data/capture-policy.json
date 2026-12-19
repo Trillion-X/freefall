@@ -1,0 +1,97 @@
+{
+  "_what": "Pure DATA policy for tools/capture-the-screen: adaptive resolution selector (1024px routine / 1280px detail & annotation), 0-1000 normalized coordinate mapper, click-retry backoff policy (verified from Benson v0.5.5, MIT license), and 30-60 Hz local changed-frame ring buffer feeding 1-2 FPS duplex cloud models (GPT-Live-1.2 / Gemini Live).",
+  "_provenance": {
+    "adaptive_resolution_and_click_retry": "Benson v0.5.5 (MIT)",
+    "high_freq_ring_buffer": "V79-9 local 30-60 Hz change-detection keyframe picker -> 1-2 FPS duplex cloud models"
+  },
+  "resolution": {
+    "default_tier": "routine",
+    "escalate_on_retry_attempt": 1,
+    "tiers": {
+      "routine": {
+        "max_edge_px": 1024,
+        "jpeg_quality": 70,
+        "purpose": "Continuous observation, ambient monitoring, and routine screen reading"
+      },
+      "detail": {
+        "max_edge_px": 1280,
+        "jpeg_quality": 80,
+        "purpose": "Dense UI inspection, small text, OCR, and verification"
+      },
+      "annotation": {
+        "max_edge_px": 1280,
+        "jpeg_quality": 85,
+        "purpose": "Precision element targeting, overlay annotation, and click-retry recovery"
+      }
+    },
+    "task_tier_map": {
+      "routine": "routine",
+      "observe": "routine",
+      "watch": "routine",
+      "ambient": "routine",
+      "idle": "routine",
+      "navigate": "routine",
+      "detail": "detail",
+      "inspect": "detail",
+      "ocr": "detail",
+      "read_text": "detail",
+      "small_target": "detail",
+      "verify": "detail",
+      "annotation": "annotation",
+      "annotate": "annotation",
+      "click": "annotation",
+      "target": "annotation",
+      "draw": "annotation",
+      "overlay": "annotation"
+    }
+  },
+  "coordinates": {
+    "norm_min": 0,
+    "norm_max": 1000,
+    "origin": "top_left",
+    "clamp": true,
+    "clamp_inside_bounds": true
+  },
+  "click_retry": {
+    "max_attempts": 3,
+    "base_delay_ms": 250,
+    "backoff_multiplier": 2.0,
+    "max_delay_ms": 2000,
+    "verify_change_timeout_ms": 600,
+    "escalate_resolution_tier": "annotation",
+    "retryable_reasons": [
+      "no_screen_change",
+      "stale_frame",
+      "target_moved",
+      "transient_miss"
+    ],
+    "non_retryable_reasons": [
+      "person_busy",
+      "permission_denied",
+      "ambiguous_target",
+      "aborted"
+    ]
+  },
+  "ring_buffer": {
+    "min_sample_hz": 30.0,
+    "default_sample_hz": 30.0,
+    "max_sample_hz": 60.0,
+    "capacity_frames": 180,
+    "cloud_min_fps": 1.0,
+    "cloud_default_fps": 2.0,
+    "cloud_max_fps": 2.0,
+    "thumb_size": [96, 60],
+    "change_threshold_mean": 1.5,
+    "change_threshold_peak": 18.0,
+    "changed_pixel_fraction_min": 0.0005,
+    "min_event_gap_ms": 50.0,
+    "max_coalesce_window_ms": 180.0,
+    "baseline_settle_s": 1.0,
+    "heartbeat_s": 2.0,
+    "max_pending_keyframes": 32,
+    "duplex_cloud_targets": [
+      "gpt-live-1.2",
+      "gemini-live"
+    ]
+  }
+}

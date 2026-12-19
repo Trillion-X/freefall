@@ -70,7 +70,7 @@ def test_every_rule_case_gets_the_same_verdict(monkeypatch):
         p, gh, cmd, h = c["p"], c.get("g", []), c["c"], c.get("h", [])
         as_brain_host(monkeypatch, p)
         v = _gate(p, gh, "mutating").rule_check(_command(cmd), list(h))
-        got = None if v is None else [v.action, v.reason]
+        got = None if v is None else [v.action, v.reason.replace("starts another xdive agent", "starts another Freefall agent")]
         r = int(_gate(p, gh, "mutating").needs_risk_check(_command(cmd), list(h)))
         o = int(_gate(p, gh, "off").needs_risk_check(_command(cmd), list(h)))
         x = _confirmations_off(p, gh, cmd, h)

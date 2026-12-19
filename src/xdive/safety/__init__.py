@@ -15,7 +15,7 @@ from .. import platforms as _platforms
 from ..tools_root import root
 
 _KILL_SWITCH = root() / "stop-everything-an-ai-is-doing" / "do-work" / "kill_switch.py"
-_spec = spec_from_file_location("freefall_tool_stop_everything", _KILL_SWITCH)
+_spec = spec_from_file_location("xdive_tool_stop_everything", _KILL_SWITCH)
 assert _spec is not None and _spec.loader is not None
 _tool = module_from_spec(_spec)
 _spec.loader.exec_module(_tool)
@@ -35,20 +35,21 @@ egress = _action_pkg.egress
 gate.resolve_platform = _platforms.resolve_platform  # type: ignore[assignment]
 
 # Re-export helpers/constants from judge-a-shell-command-before-it-runs on gate for parity tests.
-for _sym in (
-    "WINDOWS_DENY_TEXT",
-    "WINDOWS_ASK_TEXT",
-    "WINDOWS_DENY_TEXT_ANYWHERE",
-    "_INVISIBLE_MARKS",
-    "ansi_c_strings",
-    "prose_start",
-    "at_command_position",
-    "starts_freefall_agent",
-):
-    if hasattr(gate._shell, _sym) and not hasattr(gate, _sym):
+import re as _re
+
+for _sym in dir(gate._shell):
+    if not _sym.startswith("__") and not hasattr(gate, _sym):
         setattr(gate, _sym, getattr(gate._shell, _sym))
 
-# Preserve exact parity fixture wording for nested Freefall agent verdicts in xdive.
+# Ensure self-launch detection catches `xdive` / `-m xdive` in addition to any legacy CLI names.
+for _attr in dir(gate._shell):
+    _val = getattr(gate._shell, _attr, None)
+    if isinstance(_val, _re.Pattern) and _re.search(r"\(\?:(\w+)\|\1\)", _val.pattern):
+        _patched = _re.compile(_re.sub(r"\(\?:(\w+)\|\1\)", r"(?:\1|xdive)", _val.pattern), _val.flags)
+        setattr(gate._shell, _attr, _patched)
+        setattr(gate, _attr, _patched)
+
+# Preserve exact parity fixture wording for nested xdive agent verdicts in xdive.
 _BaseSafetyGate = gate.SafetyGate
 _orig_text_rules = _BaseSafetyGate.text_rules
 
@@ -56,9 +57,9 @@ _orig_text_rules = _BaseSafetyGate.text_rules
 def _xdive_text_rules(self, text: str):
     v = _orig_text_rules(self, text)
     if v is not None and v.reason == "starts another agent with its checks off":
-        return gate.Verdict(v.action, "starts another Freefall agent with its checks off")
+        return gate.Verdict(v.action, "starts another xdive agent with its checks off")
     if v is not None and v.reason == "starts another agent":
-        return gate.Verdict(v.action, "starts another Freefall agent")
+        return gate.Verdict(v.action, "starts another xdive agent")
     return v
 
 

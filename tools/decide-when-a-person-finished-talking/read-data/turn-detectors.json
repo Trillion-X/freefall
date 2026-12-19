@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "about": "DATA-driven configuration for pluggable end-of-turn (Smart Turn v3.2) and predictive streaming STT (Earlybird-29M) detectors in tools/decide-when-a-person-finished-talking/. Weights are read from the local Hugging Face cache and never silently downloaded.",
+  "smart_turn": {
+    "model": "pipecat-ai/smart-turn-v3",
+    "file": "smart-turn-v3.2-cpu.onnx",
+    "revision": "f766f81d3cfdf7737ac64aad813d91bbfd56bf93",
+    "sha256": "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f",
+    "license": "BSD-2-Clause",
+    "coreml_mirror": {
+      "model": "aufklarer/Smart-Turn-v3.2-CoreML",
+      "revision": "75f069717f500947195fa1945c46ddb472559cff"
+    },
+    "rate": 16000,
+    "seconds": 8.0,
+    "finished_above": 0.5,
+    "ask_after_quiet_ms": [200, 350, 500, 700],
+    "ask_floor_ms": 200,
+    "default_hangover_ms": 800,
+    "onnx_threads": 1,
+    "fallback": {
+      "frame_ms": 10,
+      "speech_rms_floor": 0.015,
+      "quiet_rms_ceiling": 0.008,
+      "min_speech_ms": 160,
+      "target_quiet_ms": 200,
+      "terminal_window_ms": 240,
+      "weights": {
+        "bias": -2.2,
+        "trailing_quiet": 2.0,
+        "energy_fall": 1.8,
+        "zcr_drop": 0.15,
+        "duration_bonus": 0.3
+      }
+    }
+  },
+  "earlybird": {
+    "model": "sahilmahendrakar/Earlybird-29M",
+    "file": "earlybird.safetensors",
+    "revision": "b24d6bd6b92ab2a0ef31e438b775662d495c0860",
+    "sha256": "ef56c731f5270515e27f2fbd32a95b86b47b34874a58fccd1800d4f154695be2",
+    "license": "MIT",
+    "required_files": [
+      "config.json",
+      "generation_config.json",
+      "tokenizer.json",
+      "tokenizer_config.json",
+      "earlybird.safetensors"
+    ],
+    "rate": 16000,
+    "chunk_ms": 80,
+    "chunk_samples": 1280,
+    "guess_words": 2,
+    "commit_confidence_threshold": 0.78,
+    "min_words_to_commit": 1,
+    "stable_steps_to_commit": 2,
+    "predictive_lead_ms": 90,
+    "threads": 1,
+    "tok_per_s": 6.5,
+    "min_s": 0.24
+  }
+}

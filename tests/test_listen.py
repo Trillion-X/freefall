@@ -1,6 +1,6 @@
 """What the user says with push to talk reaches the agent they talk to.
 
-Each MCP client calls `freefall_listen` under the name it goes by. A final
+Each MCP client calls `xdive_listen` under the name it goes by. A final
 transcript goes to the client the user names, else to the most recently
 active client; with no listener it goes to the planner as before.
 """
@@ -210,7 +210,7 @@ def test_listen_needs_the_app():
 def test_push_to_talk_reaches_the_listening_agent_and_not_the_planner(monkeypatch):
     """The app's audio path end to end: PCM16 media frames and input.audio.end
     on the app's WebSocket, the brain's control socket (Hub.control), an MCP
-    client calling freefall_listen."""
+    client calling xdive_listen."""
 
     async def transcribe(pcm, rate):
         assert rate == 24000 and len(pcm) == 4800 * 2
@@ -238,7 +238,7 @@ def test_push_to_talk_reaches_the_listening_agent_and_not_the_planner(monkeypatc
                         return result["value"]
 
                 async with create_connected_server_and_client_session(build(HubBridge())) as c:
-                    listen = asyncio.create_task(c.call_tool("freefall_listen", {"timeout_s": 5, "name": "Claude"}))
+                    listen = asyncio.create_task(c.call_tool("xdive_listen", {"timeout_s": 5, "name": "Claude"}))
                     for _ in range(100):
                         if h.hearing.alive():
                             break
@@ -249,7 +249,7 @@ def test_push_to_talk_reaches_the_listening_agent_and_not_the_planner(monkeypatc
                     assert heard["heard"] and heard["text"] == "Claude, check the build"
                     assert heard["addressed"] == "Claude" and heard["to"] == "Claude"
                     assert not started
-                    quiet = await c.call_tool("freefall_listen", {"timeout_s": 0.05})
+                    quiet = await c.call_tool("xdive_listen", {"timeout_s": 0.05})
                     assert json.loads(quiet.content[0].text) == {"heard": False}
 
     asyncio.run(run())
@@ -403,7 +403,7 @@ def test_an_mcp_client_reads_who_it_is_and_says_its_kind():
                         return result["value"]
 
                 async with create_connected_server_and_client_session(build(HubBridge())) as c:
-                    me = json.loads((await c.read_resource("freefall://agent")).contents[0].text)
+                    me = json.loads((await c.read_resource("xdive://agent")).contents[0].text)
                     assert me["kind"] == "mcp" and me["given"] is None and me["id"].startswith("mcp_")
 
     asyncio.run(run())
@@ -453,7 +453,7 @@ def test_one_name_never_answers_for_two_agents_and_the_conversation_keeps_its_li
 @pytest.mark.parametrize("answers", [False, True])
 def test_speech_for_an_agent_not_listening_wakes_its_chat_and_nothing_is_spoken_for_it(monkeypatch, tmp_path, answers):
     """Jibran, Dec 16 2026 8:58 PM CST: "i say stuff outliud and no one is repsonding to me". A line for an agent that
-    is not inside freefall_listen goes into its chat as a new turn (the chat's own command, here a stand-in for
+    is not inside xdive_listen goes into its chat as a new turn (the chat's own command, here a stand-in for
     `t3 thread send <thread> -`), and nothing is spoken for it: no holding line (R147)."""
     import sys
 
@@ -491,14 +491,14 @@ def test_speech_for_an_agent_not_listening_wakes_its_chat_and_nothing_is_spoken_
                     where={"T3CODE_THREAD_ID": "import:claudeAgent:abc"},
                 )
                 assert await control(h, op="listen", client="mcp_1", name="Clive", timeout_s=0.01) == {"value": None}
-                await s.listen(b"\x00\x20" * 4800)  # nobody is inside freefall_listen now
+                await s.listen(b"\x00\x20" * 4800)  # nobody is inside xdive_listen now
                 for _ in range(200):
                     if got.exists():
                         break
                     await asyncio.sleep(0.01)
                 thread, words = got.read_text().split("|", 1)
                 assert thread == "import:claudeAgent:abc"
-                assert '"are you there"' in words and 'Do not call freefall_listen' in words
+                assert '"are you there"' in words and 'Do not call xdive_listen' in words
                 assert not h.hearing.listeners["mcp_1#clive"].heard  # in its chat, not queued as well
                 if answers:
                     await control(h, op="tasks", client="mcp_1")  # the woken chat calls back in time
@@ -683,7 +683,7 @@ def test_a_held_present_connection_wakes_the_chat_after_the_ttl(monkeypatch, tmp
                         break
                     await asyncio.sleep(0.01)
                 thread, words = got.read_text().split("|", 1)
-                assert thread == "import:claudeAgent:xyz" and 'Do not call freefall_listen' in words
+                assert thread == "import:claudeAgent:xyz" and 'Do not call xdive_listen' in words
                 reader.feed_eof()  # the MCP server exited
                 await held
                 assert h.hearing.listeners["mcp_9"].present == 0

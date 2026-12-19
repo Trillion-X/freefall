@@ -62,7 +62,7 @@ def test_the_lock_is_fixed_per_user_not_per_data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
-    assert real_lock_path() == tmp_path / ".freefall" / "acting.lock"
+    assert real_lock_path() == tmp_path / ".xdive" / "acting.lock"
 
 
 def test_a_live_run_refuses_while_another_agent_acts():

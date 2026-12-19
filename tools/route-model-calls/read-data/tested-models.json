@@ -1,0 +1,8 @@
+{
+  "about": "Models verified against the benchmark suite. Add an id only after passing verification.",
+  "updated": "2026-12-15",
+  "models": {
+    "openrouter": [],
+    "vercel": []
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "name": "kill_switch_proofs",
+  "native-extensions": ["nat"]
+}

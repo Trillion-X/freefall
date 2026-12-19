@@ -43,25 +43,25 @@ _audio_pkg.configure(
     tools_root=_tools_root.root,
     hearing_data=_load_hearing_data,
     voice_model_data=_load_voice_model_data,
-    registry_env_vars=("FREEFALL_TOOL_REGISTRY", "TOOL_REGISTRY_DIR"),
-    models_dir_envs=("FREEFALL_MODELS_DIR", "LIVE_AUDIO_MODELS_DIR"),
+    registry_env_vars=("XDIVE_TOOL_REGISTRY", "TOOL_REGISTRY_DIR"),
+    models_dir_envs=("XDIVE_MODELS_DIR", "LIVE_AUDIO_MODELS_DIR"),
     models_dir_app_name="xdive",
     models_dir_dot_name=".xdive",
-    speech_language_envs=("FREEFALL_SPEECH_LANGUAGE", "LIVE_AUDIO_SPEECH_LANGUAGE"),
-    earlybird_envs=("XDIVE_EARLYBIRD", "FREEFALL_EARLYBIRD", "LIVE_AUDIO_EARLYBIRD"),
-    people_prints_envs=("FREEFALL_PEOPLE_PRINTS", "LIVE_AUDIO_PEOPLE_PRINTS"),
-    log_prefix="[freefall]",
-    cli_name="freefall",
-    voice_extra_hint="pip install 'freefall[voice]'",
+    speech_language_envs=("XDIVE_SPEECH_LANGUAGE", "LIVE_AUDIO_SPEECH_LANGUAGE"),
+    earlybird_envs=("XDIVE_EARLYBIRD", "LIVE_AUDIO_EARLYBIRD"),
+    people_prints_envs=("XDIVE_PEOPLE_PRINTS", "LIVE_AUDIO_PEOPLE_PRINTS"),
+    log_prefix="[xdive]",
+    cli_name="xdive",
+    voice_extra_hint="install the voice extra ('xdive[voice]')",
     no_runtime_py_message=(
-        "On-device speech needs Python 3.12 or 3.13; Freefall runs on "
-        "{major}.{minor} here. Install Python 3.13, delete the .venv folder in the Freefall folder, then run: make app"
+        "On-device speech needs Python 3.12 or 3.13; xdive runs on "
+        "{major}.{minor} here. Install Python 3.13, delete the .venv folder in the xdive folder, then run: make app"
     ),
     no_runtime_extra_message=(
-        "On-device speech is not part of this brain (the local-stt extra). Freefall.dmg includes it; "
-        "for a source install with Python 3.12 or 3.13, run in the Freefall folder: make app"
+        "On-device speech is not part of this brain (the local-stt extra). xdive.dmg includes it; "
+        "for a source install with Python 3.12 or 3.13, run in the xdive folder: make app"
     ),
-    extra_polite_words=("freefall",),
+    extra_polite_words=("xdive",),
     vendors=_vendors,
     config_cls=Config,
     split_spec=split_spec,
@@ -89,6 +89,16 @@ for _name in _audio_pkg.SUBMODULES:
 
 _sources = sys.modules[f"{__name__}.sources"]
 _stt = sys.modules[f"{__name__}.stt"]
+_stt.vendors = _vendors
+_local_speech = sys.modules.get(f"{__name__}.local_speech")
+if _local_speech is not None:
+    _local_speech.NO_RUNTIME = _audio_pkg._runtime.get("no_runtime_extra_message")
+    _local_speech.UNSUPPORTED = _audio_pkg._runtime.get("no_runtime_py_message").format(
+        major=sys.version_info[0], minor=sys.version_info[1]
+    )
+_utterance = sys.modules.get(f"{__name__}.utterance")
+if _utterance is not None and hasattr(_utterance, "_BEFORE_NOT_A_COMMAND"):
+    _utterance._BEFORE_NOT_A_COMMAND.update({"type", "write", "say"})
 _vad = sys.modules[f"{__name__}.vad"]
 _voice = sys.modules[f"{__name__}.voice"]
 

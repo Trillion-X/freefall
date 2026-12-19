@@ -1,0 +1,41 @@
+{
+  "drafted_from": "tool:apply-a-view-patch's own row (its words, input schema, sample runs and steps) and what its sample runs answered here; read it before relying on it",
+  "start_here": "Say to your AI: \"Rebuild the answer a screen should show from the answer it holds and the changes it was sent\", with {\"previous\":\"{\\\"a\\\":1}\",\"answer\":{\"status\":200,\"text\":\"{\\\"a\\\":2}\"}}. It runs tool:apply-a-view-patch and answers {\"text\":\"{\\\"a\\\":2}\"}",
+  "lists": [],
+  "no_lists_because": "It names no list of yours: it takes its input and answers, and keeps no row.",
+  "workflows": [],
+  "tools": [
+    "tool:apply-a-view-patch",
+    "tool:make-a-view-patch"
+  ],
+  "instructions": [
+    "1. Say to your AI: \"Rebuild the answer a screen should show from the answer it holds and the changes it was sent\", and give it answer.",
+    "2. The AI calls do_one_thing_in_my_account at @tools with method tools:run, tool tool:apply-a-view-patch and its input (the worked example shows one).",
+    "3. Read what comes back: Give answer (what tool:make-a-view-patch returned: whole with text, or with patch) and previous, the JSON text the screen holds."
+  ],
+  "worked_examples": [
+    {
+      "title": "Rebuild an answer from its changes on its own sample",
+      "ask": "Rebuild the answer a screen should show from the answer it holds and the changes it was sent",
+      "mcp": {
+        "server": "{cli}",
+        "tool": "do_one_thing_in_my_account",
+        "input": {
+          "method": "tools:run",
+          "input": {
+            "tool": "tool:apply-a-view-patch",
+            "input": {
+              "previous": "{\"a\":1}",
+              "answer": {
+                "status": 200,
+                "text": "{\"a\":2}"
+              }
+            }
+          }
+        }
+      },
+      "given": "The input {\"previous\":\"{\\\"a\\\":1}\",\"answer\":{\"status\":200,\"text\":\"{\\\"a\\\":2}\"}}.",
+      "hands_back": "It answered {\"text\":\"{\\\"a\\\":2}\"}."
+    }
+  ]
+}

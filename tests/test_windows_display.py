@@ -11,7 +11,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows-only")
 
 def test_display_number_from_device_name():
     import xdive.types  # noqa: F401  (puts the capture tool on sys.path)
-from capture_the_screen.displays_win import _display_number
+    from capture_the_screen.displays_win import _display_number
 
     assert _display_number(r"\\.\DISPLAY1", 9) == 1
     assert _display_number(r"\\.\DISPLAY12", 9) == 12

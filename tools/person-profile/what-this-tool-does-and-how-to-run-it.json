@@ -1,0 +1,129 @@
+{
+  "kind": "tool-rows",
+  "record_set": "person-profile-tool-rows",
+  "what_this_is": "Canonical tool card for unified multimodal actor profiles (humans, AIs, services share one DATA schema): voice signature + caramel-2 local TTS config, silent speech model reference, face gaze affine calibration + accuracy receipt, preconfigured & custom gesture bindings, talk shortcut, and returnable re-calibratable setup readiness.",
+  "records": [
+    {
+      "id": "package::person-profile::tool::person-profile",
+      "address": "package::person-profile::tool::person-profile",
+      "path": [
+        "current-item",
+        "published-record"
+      ],
+      "payload": {
+        "uses_tools": [
+          "trillion-workshop/read-silently-mouthed-words-from-headphone-motion"
+        ],
+        "kind": "ai-tool-descriptor",
+        "id": "tool:person-profile",
+        "label": "Unified multimodal actor profile",
+        "status": "active",
+        "job": "Create, validate, calibrate, customize gestures on, and inspect returnable setup progress for one unified multimodal actor profile (human or AI)",
+        "description": "Manages ONE canonical DATA profile per actor (human, AI, service): display_name, actor_id, actor_kind, voice_signature (Nuraphone-style harmonic fingerprint bands + local TTS engine config including Apache-2.0 caramel-2 1.1B MLX 48kHz 6-tone <p:ms> 0.2s TTFA), silent_speech_model_ref (linked to canonical tool:read-silently-mouthed-words-from-headphone-motion), face_gaze_calibration (affine matrix + accuracy receipt), gesture_bindings (preconfigured + user-custom editable), talk_shortcut (e.g. ⌥X, Fn, ⌥Space), and completed_calibrations (every setup returnable & re-calibratable anytime, powering both Onboarding and Settings from one source of truth).",
+        "input_schema": {
+          "type": "object",
+          "required": [
+            "verb"
+          ],
+          "additionalProperties": true,
+          "properties": {
+            "verb": {
+              "type": "string",
+              "enum": [
+                "create",
+                "update-calibration",
+                "set-gesture",
+                "list-setups",
+                "validate",
+                "tts-config"
+              ]
+            },
+            "profile": {
+              "type": "object"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "voice_signature",
+                "silent_speech",
+                "face_gaze",
+                "hand_gestures",
+                "talk_shortcut"
+              ]
+            },
+            "data": {
+              "type": "object"
+            },
+            "gesture_id": {
+              "type": "string"
+            },
+            "action_spec": {
+              "type": "object"
+            },
+            "engine_id": {
+              "type": "string"
+            }
+          }
+        },
+        "output_schema": {
+          "type": "object",
+          "description": "create/update-calibration/set-gesture: { profile }; list-setups: { actor_id, display_name, actor_kind, completed_count, total_count, progress_ratio, all_complete, setups }; validate: { valid, errors }; tts-config: { engine }."
+        },
+        "invoke": {
+          "kind": "container",
+          "files": {
+            "package_files": [
+              {
+                "package": "person-profile",
+                "paths": [
+                  "do-work/person-profile.mjs",
+                  "read-data/profile-schema.json"
+                ],
+                "at": "/opt/person-profile"
+              }
+            ]
+          },
+          "workdir": "/opt/person-profile",
+          "stdout": "json",
+          "run": [
+            "node",
+            "do-work/person-profile.mjs"
+          ],
+          "stdin": {
+            "fill": {
+              "from": "input"
+            }
+          }
+        },
+        "result_selector": "$.result",
+        "needs": {
+          "expected_seconds": 1,
+          "network_egress": false,
+          "memory_mb": 128
+        },
+        "licence_class": "licence:maker-own",
+        "placements": [
+          "placement:small-container",
+          "placement:your-computer"
+        ],
+        "maker": "maker:person-profile",
+        "provenance": {
+          "source": "Trillion-X/tool-registry canonical V80-4 unified multimodal actor profile"
+        },
+        "verify": [
+          {
+            "kind": "sample-run",
+            "input": {
+              "verb": "create",
+              "display_name": "Ana Ruiz",
+              "actor_kind": "human",
+              "talk_shortcut": "⌥X"
+            },
+            "output_selector": "$.profile.voice_signature.preferred_tts_engine",
+            "contains": "caramel-2"
+          }
+        ]
+      }
+    }
+  ]
+}

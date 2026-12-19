@@ -1,0 +1,86 @@
+#![targets("x86_64-linux")]
+
+//! Verified pure-logic kill switch for `stop-everything-an-ai-is-doing`.
+//! Mirrors `do-work/kill_switch.py` and `read-data/kill-switch.json`.
+
+#[derive(Clone, Copy)]
+pub struct KillSwitch {
+    pub tripped: u64,
+    pub has_last_esc: u64,
+    pub last_esc_ms: u64,
+    pub window_ms: u64,
+}
+
+impl KillSwitch {
+    #[total]
+    pub fn new(window_ms: u64) -> KillSwitch
+        ensures { result.tripped ≡ 0 × result.has_last_esc ≡ 0 × result.window_ms ≡ window_ms }
+    {
+        KillSwitch { tripped: 0, has_last_esc: 0, last_esc_ms: 0, window_ms }
+    }
+
+    /// Pure action admission gate:
+    /// Once tripped (`tripped != 0`), MUST return denied (`0`) for EVERY actor and EVERY action.
+    #[total]
+    pub fn admit_action(&self, _actor: u64, _action: u64) -> u64
+        ensures { result ≡ specs.admit_of_flag self.now.tripped }
+        ensures tripped_denies { self.now.tripped ≢ 0 → result ≡ 0 }
+        ensures allow_iff_armed { (result ≡ 1) ↔ (self.now.tripped ≡ 0) }
+    {
+        if self.tripped == 0 { 1 } else { 0 }
+    }
+
+    /// Unconditional trip (latch).
+    #[total]
+    pub fn trip(&mut self)
+        ensures { self.new.tripped ≡ 1 × self.new.has_last_esc ≡ 0 }
+        ensures stays_tripped { self.new.tripped ≢ 0 }
+    {
+        self.tripped = 1;
+        self.has_last_esc = 0;
+        self.last_esc_ms = 0;
+    }
+
+    /// Feed an Esc key-down at timestamp `t_ms`.
+    /// Two Esc presses within `window_ms` trip the kill switch; an already-tripped switch stays tripped.
+    #[total]
+    pub fn on_escape(&mut self, t_ms: u64) -> u64
+        ensures latch_monotone { self.old.tripped ≢ 0 → self.new.tripped ≢ 0 }
+        ensures double_esc_trips {
+            self.old.has_last_esc ≡ 1
+            → self.old.last_esc_ms ≤ t_ms
+            → t_ms - self.old.last_esc_ms ≤ self.old.window_ms
+            → self.new.tripped ≢ 0 × result ≡ 1
+        }
+    {
+        if self.has_last_esc != 0 && self.last_esc_ms <= t_ms {
+            let delta = t_ms - self.last_esc_ms;
+            if delta <= self.window_ms {
+                self.tripped = 1;
+                self.has_last_esc = 0;
+                self.last_esc_ms = 0;
+                return 1;
+            }
+        }
+        self.has_last_esc = 1;
+        self.last_esc_ms = t_ms;
+        0
+    }
+
+    /// Explicit reset:
+    ///   - `authorized == 0` leaves state untouched (cannot clear a tripped switch).
+    ///   - `authorized != 0` clears `tripped` and `has_last_esc` cleanly.
+    #[total]
+    pub fn reset(&mut self, authorized: u64) -> u64
+        ensures unauthorized_keeps_trip { authorized ≡ 0 → self.new.tripped ≡ self.old.tripped × result ≡ 0 }
+        ensures authorized_clears { authorized ≢ 0 → self.new.tripped ≡ 0 × self.new.has_last_esc ≡ 0 × result ≡ 1 }
+    {
+        if authorized == 0 {
+            return 0;
+        }
+        self.tripped = 0;
+        self.has_last_esc = 0;
+        self.last_esc_ms = 0;
+        1
+    }
+}

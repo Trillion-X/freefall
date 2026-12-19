@@ -34,7 +34,7 @@ def _node() -> str:
 
 
 def _registry_tools_dir() -> Path:
-    reg = Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
+    reg = Path(os.environ.get("XDIVE_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
     return reg / "tools"
 
 
@@ -504,12 +504,12 @@ def get_tts_engine_config(engine_id: str = "caramel-2") -> dict:
 
 
 def default_profiles_path() -> Path:
-    override = os.environ.get("FREEFALL_PROFILES_FILE")
+    override = os.environ.get("XDIVE_PROFILES_FILE")
     return Path(override) if override else Path.home() / ".xdive" / "actor-profiles.json"
 
 
 def default_dynamic_tours_path() -> Path:
-    override = os.environ.get("FREEFALL_DYNAMIC_TOURS_FILE")
+    override = os.environ.get("XDIVE_DYNAMIC_TOURS_FILE")
     return Path(override) if override else Path.home() / ".xdive" / "moment-tours.json"
 
 

@@ -1,0 +1,137 @@
+{
+  "about": "Open DATA descriptor rows mapping placed board item kinds to their canonical renderer owners. Unknown kinds fall back to the fallback descriptor (link-card) with zero hardcoded switches.",
+  "fallback": {
+    "kind": "url",
+    "label": "Link",
+    "renderer_owner": "link-card",
+    "renderer": "link-card",
+    "interactive": true,
+    "resizable": true,
+    "supports_improve": false,
+    "default_size": { "width": 360, "height": 140 },
+    "mime_prefixes": [],
+    "extensions": []
+  },
+  "kinds": [
+    {
+      "kind": "image",
+      "label": "Image",
+      "renderer_owner": "show-any-file-as-itself",
+      "renderer": "image",
+      "interactive": true,
+      "resizable": true,
+      "supports_improve": false,
+      "default_size": { "width": 420, "height": 320 },
+      "mime_prefixes": ["image/"],
+      "extensions": [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".avif"]
+    },
+    {
+      "kind": "video",
+      "label": "Video",
+      "renderer_owner": "show-any-file-as-itself",
+      "renderer": "video",
+      "interactive": true,
+      "resizable": true,
+      "supports_improve": false,
+      "default_size": { "width": 520, "height": 340 },
+      "mime_prefixes": ["video/"],
+      "extensions": [".mp4", ".webm", ".mov", ".m4v"]
+    },
+    {
+      "kind": "audio",
+      "label": "Audio",
+      "renderer_owner": "show-any-file-as-itself",
+      "renderer": "audio",
+      "interactive": true,
+      "resizable": true,
+      "supports_improve": false,
+      "default_size": { "width": 380, "height": 120 },
+      "mime_prefixes": ["audio/"],
+      "extensions": [".mp3", ".wav", ".m4a", ".ogg", ".flac"]
+    },
+    {
+      "kind": "pdf",
+      "label": "PDF",
+      "renderer_owner": "show-any-file-as-itself",
+      "renderer": "pdf",
+      "interactive": true,
+      "resizable": true,
+      "supports_improve": false,
+      "default_size": { "width": 540, "height": 640 },
+      "mime_prefixes": ["application/pdf"],
+      "extensions": [".pdf"]
+    },
+    {
+      "kind": "markdown",
+      "label": "Markdown",
+      "renderer_owner": "show-any-file-as-itself",
+      "renderer": "markdown",
+      "interactive": true,
+      "resizable": true,
+      "supports_improve": false,
+      "default_size": { "width": 440, "height": 340 },
+      "mime_prefixes": ["text/markdown"],
+      "extensions": [".md", ".mdx"]
+    },
+    {
+      "kind": "code",
+      "label": "Code",
+      "renderer_owner": "show-any-file-as-itself",
+      "renderer": "code",
+      "interactive": true,
+      "resizable": true,
+      "supports_improve": false,
+      "default_size": { "width": 500, "height": 360 },
+      "mime_prefixes": ["text/x-", "application/javascript", "application/json", "application/typescript"],
+      "extensions": [".ts", ".tsx", ".js", ".mjs", ".py", ".rs", ".swift", ".go", ".json", ".css", ".html", ".sh", ".sql", ".yaml", ".yml"]
+    },
+    {
+      "kind": "screen",
+      "label": "Screen",
+      "renderer_owner": "screens",
+      "renderer": "a2ui-screen",
+      "interactive": true,
+      "resizable": true,
+      "supports_improve": true,
+      "default_size": { "width": 440, "height": 360 },
+      "mime_prefixes": ["application/vnd.trillion.a2ui+json"],
+      "extensions": [".a2ui.json"]
+    },
+    {
+      "kind": "board",
+      "label": "Board",
+      "renderer_owner": "graph-canvas",
+      "renderer": "nested-board",
+      "interactive": true,
+      "resizable": true,
+      "supports_improve": false,
+      "default_size": { "width": 560, "height": 420 },
+      "mime_prefixes": ["application/vnd.trillion.board+json"],
+      "extensions": [".board.json"]
+    },
+    {
+      "kind": "url",
+      "label": "Link",
+      "renderer_owner": "link-card",
+      "renderer": "link-card",
+      "interactive": true,
+      "resizable": true,
+      "supports_improve": false,
+      "default_size": { "width": 360, "height": 140 },
+      "mime_prefixes": ["text/uri-list"],
+      "extensions": []
+    },
+    {
+      "kind": "note",
+      "label": "Note",
+      "renderer_owner": "show-any-file-as-itself",
+      "renderer": "note-card",
+      "interactive": true,
+      "resizable": true,
+      "supports_improve": false,
+      "default_size": { "width": 320, "height": 220 },
+      "mime_prefixes": ["text/plain"],
+      "extensions": [".txt"]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "public": [
+    "do-work/person-profile.mjs",
+    "read-data/profile-schema.json"
+  ]
+}

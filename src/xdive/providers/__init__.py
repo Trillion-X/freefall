@@ -31,28 +31,28 @@ if _ROUTE_SRC not in sys.path:
 import providers as _canonical_providers  # noqa: E402
 
 _canonical_providers.configure(
-    app_name="Freefall",
-    client_name="freefall",
-    client_title="Freefall",
+    app_name="xdive",
+    client_name="xdive",
+    client_title="xdive",
     client_version=__version__,
-    service_name="freefall",
-    user_agent="freefall/0.1",
-    config_hint="in the app, Settings > Models; in ~/.config/freefall/config.toml",
+    service_name="xdive",
+    user_agent="xdive/0.1",
+    config_hint="in the app, Settings > Models; in ~/.config/xdive/config.toml",
     default_data_dir=Path.home() / ".xdive",
     cache_key_prefix="xdive",
-    openrouter_title="Freefall",
-    codex_tool_name="freefall_commands",
+    openrouter_title="xdive",
+    codex_tool_name="xdive_commands",
     demo_script=(
         "wait 200\n"
         "click 200 200\n"
-        'type "hello from Freefall"\n'
+        'type "hello from xdive"\n'
         'done "finished the scripted demo"\n'
     ),
-    codex_bin_envs=("FREEFALL_CODEX_BIN", "MODEL_CODEX_BIN"),
-    fake_script_envs=("FREEFALL_FAKE_SCRIPT_FILE", "MODEL_FAKE_SCRIPT_FILE"),
-    fake_ttft_envs=("FREEFALL_FAKE_TTFT_MS", "MODEL_FAKE_TTFT_MS"),
-    fake_chunk_envs=("FREEFALL_FAKE_CHUNK_MS", "MODEL_FAKE_CHUNK_MS"),
-    fake_unreliable_envs=("FREEFALL_FAKE_UNRELIABLE", "MODEL_FAKE_UNRELIABLE"),
+    codex_bin_envs=("XDIVE_CODEX_BIN", "MODEL_CODEX_BIN"),
+    fake_script_envs=("XDIVE_FAKE_SCRIPT_FILE", "MODEL_FAKE_SCRIPT_FILE"),
+    fake_ttft_envs=("XDIVE_FAKE_TTFT_MS", "MODEL_FAKE_TTFT_MS"),
+    fake_chunk_envs=("XDIVE_FAKE_CHUNK_MS", "MODEL_FAKE_CHUNK_MS"),
+    fake_unreliable_envs=("XDIVE_FAKE_UNRELIABLE", "MODEL_FAKE_UNRELIABLE"),
     is_loopback=_is_loopback,
     redact=redact,
     redact_provider_text=redact_provider_text,
@@ -74,12 +74,12 @@ for _name in _canonical_providers.SUBMODULES:
 
 # Keep module-level compatibility constants aligned with xdive branding.
 _http_mod = sys.modules[f"{__name__}._http"]
-_http_mod.USER_AGENT = "freefall/0.1"  # type: ignore[attr-defined]
+_http_mod.USER_AGENT = "xdive/0.1"  # type: ignore[attr-defined]
 
 _chatgpt_mod = sys.modules[f"{__name__}.chatgpt"]
-_chatgpt_mod.TOOL_NAME = "freefall_commands"  # type: ignore[attr-defined]
+_chatgpt_mod.TOOL_NAME = "xdive_commands"  # type: ignore[attr-defined]
 if hasattr(_chatgpt_mod, "TOOL_SPEC") and isinstance(_chatgpt_mod.TOOL_SPEC, dict):
-    _chatgpt_mod.TOOL_SPEC["name"] = "freefall_commands"
+    _chatgpt_mod.TOOL_SPEC["name"] = "xdive_commands"
 if hasattr(_chatgpt_mod, "_tool_preamble"):
     _chatgpt_mod.TOOL_PREAMBLE = _chatgpt_mod._tool_preamble()  # type: ignore[attr-defined]
 

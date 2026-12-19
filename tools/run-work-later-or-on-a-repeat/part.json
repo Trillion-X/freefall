@@ -1,0 +1,20 @@
+{
+  "exports": {
+    "timed-action": "do-work/timed-action.mjs",
+    "quiet-hours.json": "do-work/quiet-hours.json"
+  },
+  "imported_by": [
+    "tools/keep-and-wake-ai-sessions-on-this-computer",
+    "tools/keep-lists-of-rows",
+    "Trillion-X/trillion-apps",
+    "Trillion-X/trillion"
+  ],
+  "public": [
+    "do-work/timed-action.mjs",
+    "do-work/quiet-hours.json",
+    "built-stored-bytes/timed-action/timed_action.js",
+    "built-stored-bytes/timed-action/timed_action_bg.wasm",
+    "built-stored-bytes/component/timed-action.wasm",
+    "do-work/timed-action-in-a-page.mjs"
+  ]
+}

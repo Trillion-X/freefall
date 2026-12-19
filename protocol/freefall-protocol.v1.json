@@ -73,10 +73,11 @@
         "type": {"enum": [
           "session.create", "input.text.append", "input.audio.end", "mic.set", "computer.command.results", "computer.input.nack",
           "task.activate", "task.dismiss", "task.finish", "confirm.reply", "client.state", "media.frame.meta",
-          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set", "voices.set", "agent.name",
+          "live.start", "live.stop", "ax.result", "ax.elements", "memory.set", "answer.insert", "draw.event", "routines.set", "voices.set", "agent.name", "seats.set",
           "session.created", "computer.label.updated", "input.audio.ended", "computer.commands", "computer.safety.started",
           "computer.safety.finished", "confirm.request", "ink.draw", "say", "task.updated", "clock.report", "error",
-          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated", "actors.updated", "mic.state", "pointer.taken",
+          "live.state", "live.transcript", "live.activity", "ax.query", "agents.updated", "actors.updated", "placed.updated",
+          "watch.link", "screen_layer.ready", "voice_gate_rejected", "mic.state", "pointer.taken",
           "clock.sync", "clock.sync.reply"
         ]},
         "id": {"type": "string", "minLength": 1, "maxLength": 128},
@@ -105,6 +106,7 @@
         {"if": {"properties": {"type": {"const": "answer.insert"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AnswerInsert"}}}},
         {"if": {"properties": {"type": {"const": "draw.event"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/DrawEvent"}}}},
         {"if": {"properties": {"type": {"const": "agent.name"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/AgentName"}}}},
+        {"if": {"properties": {"type": {"const": "seats.set"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/SeatsSet"}}}},
         {"if": {"properties": {"type": {"const": "clock.sync"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/ClockSync"}}}},
         {"if": {"properties": {"type": {"const": "session.created"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/SessionCreated"}}}},
         {"if": {"properties": {"type": {"const": "computer.label.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LabelUpdated"}}}},
@@ -124,6 +126,10 @@
         {"if": {"properties": {"type": {"const": "live.transcript"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveTranscript"}}}},
         {"if": {"properties": {"type": {"const": "live.activity"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/LiveActivity"}}}},
         {"if": {"properties": {"type": {"const": "ax.query"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AXQuery"}}}},
+        {"if": {"properties": {"type": {"const": "placed.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/PlacedUpdated"}}}},
+        {"if": {"properties": {"type": {"const": "watch.link"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/WatchLink"}}}},
+        {"if": {"properties": {"type": {"const": "screen_layer.ready"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/ScreenLayerReady"}}}},
+        {"if": {"properties": {"type": {"const": "voice_gate_rejected"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/VoiceGateRejected"}}}},
         {"if": {"properties": {"type": {"const": "agents.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/AgentsUpdated"}}}},
         {"if": {"properties": {"type": {"const": "actors.updated"}}}, "then": {"$ref": "#/$defs/BrainEnvelope", "properties": {"data": {"$ref": "#/$defs/ActorsUpdated"}}}}
       ]
@@ -435,7 +441,8 @@
         "id": {"type": "string", "description": "This MCP connection, new each time the agent's freefall mcp starts."},
         "name": {"type": ["string", "null"], "description": "The name it answers to: the one the user gave it (agent.name), else the one it chose; saying it sends speech to it."},
         "kind": {"type": ["string", "null"], "description": "What the MCP client calls itself (clientInfo.name: claude-code, codex ...)."},
-        "listening": {"type": "boolean", "description": "It is waiting in freefall_listen right now."}
+        "listening": {"type": "boolean", "description": "It is waiting in freefall_listen right now."},
+        "seat": {"type": ["object", "null"], "description": "Assigned dynamic seat record for this agent."}
       }
     },
     "ActorsUpdated": {
@@ -453,7 +460,9 @@
         "name": {"type": "string"},
         "voice": {"type": ["string", "null"], "description": "The voice it speaks in."},
         "working_on": {"type": ["string", "null"], "description": "What it is working on now, in the row's own words."},
-        "speaking": {"type": "boolean", "description": "Its voice is playing right now."}
+        "speaking": {"type": "boolean", "description": "Its voice is playing right now."},
+        "provider": {"type": ["string", "null"], "description": "Optional provider or harness identifier (e.g. claude, openai, gemini, opencode)."},
+        "on_call": {"type": ["boolean", "null"], "description": "True when actively connected to the live call; false when passively discovered."}
       }
     },
     "AgentName": {
@@ -480,8 +489,8 @@
     "PointerTaken": {
       "x-events": ["pointer.taken"], "x-direction": "brain-to-client",
       "description": "A person's mouse or key input is in use, so an act line was refused and nothing was posted (hands win, V12-2). idle_s is the seconds since that input, as the client reported it.",
-      "type": "object", "additionalProperties": false, "required": ["idle_s"],
-      "properties": {"idle_s": {"type": "number", "minimum": 0}},
+      "type": "object", "additionalProperties": false, "required": [],
+      "properties": {"idle_s": {"type": "number", "minimum": 0}, "holder": {"type": ["string", "null"]}},
       "examples": [{"idle_s": 0.2}]
     },
     "AudioEnded": {
@@ -644,6 +653,42 @@
       "type": "object", "required": ["query_id"], "additionalProperties": false,
       "properties": {"query_id": {"type": "string"}, "app": {"type": ["string", "null"]}},
       "examples": [{"query_id": "ax_1"}]
+    },
+    "SeatsSet": {
+      "x-events": ["seats.set"], "x-direction": "client-to-brain",
+      "type": "object", "required": ["key"], "additionalProperties": false,
+      "properties": {"key": {"type": "string"}, "name": {"type": ["string", "null"]}, "voice": {"type": ["string", "null"]}},
+      "examples": [{"key": "session:abc", "name": "Maya"}]
+    },
+    "PlacedUpdated": {
+      "x-events": ["placed.updated"], "x-direction": "brain-to-client",
+      "type": "object", "required": ["items"], "additionalProperties": false,
+      "properties": {"items": {"type": "array", "items": {"type": "object"}}},
+      "examples": [{"items": []}]
+    },
+    "WatchLink": {
+      "x-events": ["watch.link"], "x-direction": "brain-to-client",
+      "type": "object", "required": ["task_id", "url"], "additionalProperties": false,
+      "properties": {"task_id": {"type": "integer"}, "url": {"type": "string"}},
+      "examples": [{"task_id": 1, "url": "http://127.0.0.1:8797/watch/1"}]
+    },
+    "ScreenLayerReady": {
+      "x-events": ["screen_layer.ready"], "x-direction": "brain-to-client",
+      "type": "object", "required": ["url", "ws_url"], "additionalProperties": false,
+      "properties": {"url": {"type": "string"}, "ws_url": {"type": "string"}},
+      "examples": [{"url": "http://127.0.0.1:8766", "ws_url": "ws://127.0.0.1:8766/ws"}]
+    },
+    "VoiceGateRejected": {
+      "x-events": ["voice_gate_rejected"], "x-direction": "brain-to-client",
+      "type": "object", "required": ["reason"], "additionalProperties": true,
+      "properties": {
+        "timestamp": {"type": "number"},
+        "similarity": {"type": ["number", "null"]},
+        "threshold": {"type": "number"},
+        "reason": {"type": "string"},
+        "speech_ms": {"type": "number"}
+      },
+      "examples": [{"timestamp": 1.0, "similarity": 0.31, "threshold": 0.62, "reason": "other", "speech_ms": 840.0}]
     }
   }
 }

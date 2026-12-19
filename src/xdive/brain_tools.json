@@ -1,6 +1,142 @@
 {
-  "_what": "The copied tools the brain imports, and the files of each it needs. The build (scripts/dmg_brain.py stage_tools) copies each listed file from the repo's tools/<name>/ into the app at Contents/Resources/brain/tools/<name>/, where freefall.tools_root finds them. Patterns are relative to the tool folder.",
+  "_what": "The copied tools the brain imports, and the files of each it needs. The build (scripts/dmg_brain.py stage_tools) copies each listed file from the repo's tools/<name>/ into the app at Contents/Resources/brain/tools/<name>/, where xdive.tools_root finds them. Patterns are relative to the tool folder.",
   "tools": {
+    "addressed-marks": {
+      "files": [
+        "do-work/marks_store.py",
+        "do-work/marks.mjs",
+        "starting-marks.json",
+        "read-data/*",
+        "show/*.ts",
+        "show/*.tsx",
+        "what-this-tool-does-and-how-to-run-it.json"
+      ]
+    },
+    "graph-canvas": {
+      "files": [
+        "show/*.ts",
+        "show/*.tsx",
+        "what-this-tool-does-and-how-to-run-it.json"
+      ]
+    },
+    "keep-a-space-board": {
+      "files": [
+        "do-work/board_store.py",
+        "read-data/item-kinds.json",
+        "read-data/resolve-item-kind.mjs",
+        "src/*",
+        "part.json"
+      ]
+    },
+    "screens": {
+      "files": [
+        "show/built/screen-layer-host.html",
+        "show/built/screen-layer-host.js",
+        "show/built/screen-layer-host.css",
+        "show/placeable-surface-host/PlaceableSurfaceHost.tsx",
+        "show/a2ui-messages.mjs",
+        "show/load-screen.mjs",
+        "show/saved-screen.mjs",
+        "kits/screens.json"
+      ]
+    },
+    "build-a-screen-from-patches": {
+      "files": [
+        "read-data/recipe-versions.mjs",
+        "read-data/screen-patch-tools.mjs",
+        "read-data/screen-spec.json",
+        "read-data/screen-spec.mjs",
+        "read-data/view-patch.json",
+        "read-data/view-patch.mjs",
+        "read-data/declared-props.json"
+      ]
+    },
+    "share-anything": {
+      "files": [
+        "do-work/share-anything.mjs",
+        "do-work/end-shares-whose-condition-failed.mjs",
+        "read-data/share-anything.json",
+        "read-data/share-label.mjs",
+        "kits/*.json",
+        "what-this-tool-does-and-how-to-run-it.json"
+      ]
+    },
+    "show-any-file-as-itself": {
+      "files": [
+        "do-work/*.mjs",
+        "read-data/*.mjs",
+        "read-data/*.ts",
+        "show/*.tsx",
+        "show/*.ts",
+        "what-this-tool-does-and-how-to-run-it.json"
+      ]
+    },
+    "screen-look": {
+      "files": [
+        "colour-ladder.json",
+        "device-hosts.json",
+        "embedded-faces.json",
+        "look-follow-system.json",
+        "look-over-time.json",
+        "look-readability.json",
+        "one-look-rules.json",
+        "one-look-surfaces.json",
+        "paired-surfaces.json",
+        "reference-adaptation-contract.json",
+        "see-through.json",
+        "read-data/tokens-on-element.json"
+      ]
+    },
+    "keep-secrets-out-of-answers": {
+      "files": [
+        "do-work/redact.py",
+        "read-data/redact-rules.json",
+        "part.json"
+      ]
+    },
+    "gate-telemetry-by-privacy": {
+      "files": [
+        "do-work/privacy.py",
+        "do-work/telemetry.py",
+        "read-data/telemetry-privacy.json",
+        "what-this-tool-does-and-how-to-run-it.json"
+      ]
+    },
+    "read-what-is-on-screen": {
+      "files": [
+        "do-work/elements.py",
+        "do-work/app_notes.py",
+        "do-work/read-what-is-on-screen.mjs",
+        "read-data/rules.json",
+        "what-this-tool-does-and-how-to-run-it.json"
+      ]
+    },
+    "talk-to-my-ais-by-voice": {
+      "files": [
+        "do-work/python/voice_turn/*.py",
+        "do-work/python/voice_turn/brain/*.py",
+        "do-work/python/voice_turn/server/*.py",
+        "read-data/*.json",
+        "what-this-tool-does-and-how-to-run-it.json"
+      ]
+    },
+    "run-work-later-or-on-a-repeat": {
+      "files": [
+        "do-work/python/*.py",
+        "do-work/quiet-hours.json",
+        "what-this-tool-does-and-how-to-run-it.json"
+      ]
+    },
+    "settings": {
+      "files": [
+        "do-work/config.py",
+        "do-work/datadir.py",
+        "do-work/platforms.py",
+        "do-work/read_setting.py",
+        "read-data/settings.py",
+        "what-this-tool-does-and-how-to-run-it.json"
+      ]
+    },
     "check-an-action-before-an-ai-takes-it": {
       "files": [
         "do-work/one_actor_at_a_time.py",
@@ -38,7 +174,9 @@
     },
     "content-identity": {
       "files": [
-        "read-data/made_from.py"
+        "read-data/made_from.py",
+        "read-data/identity.mjs",
+        "read-data/blake3.mjs"
       ]
     },
     "tell-our-own-voice-from-what-was-heard": {
@@ -64,10 +202,19 @@
         "src/call_types.py",
         "src/loopback.py",
         "src/redact.py",
+        "src/accounts.py",
+        "src/catalog.py",
+        "src/first_model.py",
+        "src/instant.py",
+        "src/open_links.py",
+        "src/tlds.py",
+        "src/vendors.py",
         "src/providers/*.py",
+        "src/live/*.py",
         "do-work/harnesses-and-byo.mjs",
         "read-data/agent-harnesses.json",
         "read-data/byo-providers.json",
+        "read-data/*.json",
         "tool.json"
       ]
     },
@@ -205,6 +352,9 @@
       "from": "registry",
       "files": [
         "do-work/step_log.py",
+        "do-work/event_store.py",
+        "do-work/progress_switch.py",
+        "do-work/watch_controller.py",
         "read-data/step-log.json",
         "migrations/001-room-steps.sql"
       ]
@@ -212,7 +362,13 @@
     "serve-a-page-on-this-computer-with-a-token": {
       "from": "registry",
       "files": [
-        "do-work/serve_page.py"
+        "do-work/serve_page.py",
+        "do-work/room_ask.py",
+        "do-work/room_comments.py",
+        "do-work/room_page.py",
+        "do-work/room_serve.py",
+        "do-work/watch_page.py",
+        "do-work/watch_server.py"
       ]
     },
     "show-an-ai-as-a-living-face": {
@@ -230,6 +386,11 @@
         "do-work/*.plist",
         "do-work/*.swift",
         "read-data/*"
+      ]
+    },
+    "quote-untrusted-words": {
+      "files": [
+        "read-data/*.mjs"
       ]
     }
   }

@@ -21,7 +21,7 @@ MINIMAL = '[keys]\nollama = "OLLAMA_API_KEY"\n'
 
 @pytest.fixture(autouse=True)
 def _no_provider_env(monkeypatch):
-    monkeypatch.delenv("FREEFALL_PROVIDER", raising=False)
+    monkeypatch.delenv("XDIVE_PROVIDER", raising=False)
 
 
 def config_file(tmp_path, text):
@@ -48,7 +48,7 @@ def test_a_config_without_a_provider_uses_the_app_choice(tmp_path):
 
 
 def test_the_environment_counts_as_the_users_choice(tmp_path, monkeypatch):
-    monkeypatch.setenv("FREEFALL_PROVIDER", "ollama:llava:13b")
+    monkeypatch.setenv("XDIVE_PROVIDER", "ollama:llava:13b")
     cfg = load_config(config_file(tmp_path, MINIMAL), app_provider=APP_DEFAULT)
     assert cfg.provider == "ollama:llava:13b"
 

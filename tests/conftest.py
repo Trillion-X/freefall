@@ -16,9 +16,9 @@ import pytest
 
 # The voice gate reads the enrolled voice prints and the installed voice model from this computer. A test run must not
 # depend on them: with no prints file here the gate is off (its log says so), and each test that wants the gate sets it.
-_NO_PRINTS = os.path.join(tempfile.mkdtemp(prefix="freefall-tests-"), "no-prints", "voice-print.json")
-os.environ["FREEFALL_PEOPLE_PRINTS"] = _NO_PRINTS
-os.environ["FREEFALL_MODELS_DIR"] = os.path.join(os.path.dirname(_NO_PRINTS), "models")
+_NO_PRINTS = os.path.join(tempfile.mkdtemp(prefix="xdive-tests-"), "no-prints", "voice-print.json")
+os.environ["XDIVE_PEOPLE_PRINTS"] = _NO_PRINTS
+os.environ["XDIVE_MODELS_DIR"] = os.path.join(os.path.dirname(_NO_PRINTS), "models")
 
 ISSUE = "issue #63"
 
@@ -92,8 +92,8 @@ def _no_real_speech_models(tmp_path_factory: pytest.TempPathFactory, monkeypatch
     """Push to talk falls back to a speech model downloaded on this computer:
     tests never see the real models folder, or a developer's downloaded model
     would answer where the test expects an error. Tests that need one set
-    FREEFALL_MODELS_DIR themselves."""
-    monkeypatch.setenv("FREEFALL_MODELS_DIR", str(tmp_path_factory.mktemp("speech-models")))
+    XDIVE_MODELS_DIR themselves."""
+    monkeypatch.setenv("XDIVE_MODELS_DIR", str(tmp_path_factory.mktemp("speech-models")))
 
 
 @pytest.fixture(autouse=True)
@@ -118,6 +118,24 @@ def _conversation_rows_stay_in_the_test(tmp_path_factory: pytest.TempPathFactory
 
 
 @pytest.fixture(autouse=True)
+def _step_log_never_hits_live_db(monkeypatch: pytest.MonkeyPatch):
+    """Tests must never shell out to psql against a live database on every WireSink command."""
+    from xdive.room import step_log
+
+    class _NoopStepLog:
+        def __init__(self, data_dir=None):
+            self.rows = []
+
+        def keep(self, *args, **kwargs):
+            self.rows.append((args, kwargs))
+
+        def read(self, *args, **kwargs):
+            return []
+
+    monkeypatch.setattr(step_log, "StepLog", _NoopStepLog)
+
+
+@pytest.fixture(autouse=True)
 def _say_lines_never_reach_this_computers_speakers(monkeypatch: pytest.MonkeyPatch):
     """A voice server running on the test's computer would speak every test's
     `say` lines: tests post to a recorder instead (tests/test_speak.py)."""
@@ -138,6 +156,11 @@ def _say_lines_never_reach_this_computers_speakers(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(speak.Speaker, "stop", unstopped)
     monkeypatch.setattr(speak.Speaker, "voices", no_server)
     monkeypatch.setattr(speak, "SAID", said, raising=False)
+    from xdive.server import seats as _seats
+    import xdive.server as _server_pkg
+
+    monkeypatch.setattr(_seats, "from_config", lambda *a, **kw: None)
+    monkeypatch.setattr(_server_pkg, "seats_from_config", lambda *a, **kw: None)
 
 
 @pytest.fixture(autouse=True)

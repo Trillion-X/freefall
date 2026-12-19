@@ -13,9 +13,9 @@ from test_server import client, until
 def test_speaker_is_off_without_a_server_and_refuses_one_off_this_mac(monkeypatch):
     cfg = load_config(overrides={"speak": ""})
     assert Speaker.from_config(cfg) is None
-    monkeypatch.setenv("FREEFALL_VOICE_LOCAL_BASE_URL", "http://example.com:8179/v1")
+    monkeypatch.setenv("XDIVE_VOICE_LOCAL_BASE_URL", "http://example.com:8179/v1")
     assert Speaker.from_config(load_config()) is None
-    monkeypatch.setenv("FREEFALL_VOICE_LOCAL_BASE_URL", "http://127.0.0.1:8179/v1")
+    monkeypatch.setenv("XDIVE_VOICE_LOCAL_BASE_URL", "http://127.0.0.1:8179/v1")
     speaker = Speaker.from_config(load_config(overrides={"voice": "record:voice:clive"}))
     assert speaker.base_url == "http://127.0.0.1:8179/v1" and speaker.voice == "record:voice:clive"
 
@@ -90,7 +90,7 @@ def test_a_batch_with_any_other_line_is_not_said_without_a_frame():
 
 def test_the_apps_voices_set_reaches_a_say_from_the_named_mcp_client():
     """The whole wire: the app sends voices.set on its WebSocket, an MCP client named
-    "Claude" (freefall_listen name) sends act over the control socket, and its say is
+    "Claude" (xdive_listen name) sends act over the control socket, and its say is
     spoken in the voice the app set for "Claude"; another client keeps its own."""
     from test_server import send
     from test_task_ids_across_sessions import app_session, control, hub

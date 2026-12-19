@@ -1,4 +1,4 @@
-import { createHeardEcho } from '../read-data/heard-echo.mjs';
+import { createHeardEcho, evaluateAcousticEchoPolicy } from '../read-data/heard-echo.mjs';
 // The notification owner's selector is a pure two-shape adapter: explicit channel ids,
 // or every current channel except those the row excludes. No delivery owner is imported.
 const kindChannels=(kind,channels)=>Array.isArray(kind.channels)?kind.channels
@@ -10,5 +10,9 @@ export async function checkHeardEcho(input = {}) {
  if(!Array.isArray(input.notices))throw new Error('Supply the notices this account actually kept.');
  const at=typeof input.at==='number'?input.at:Date.parse(input.at);
  if(!Number.isFinite(at))throw new Error('Supply the time these words were heard.');
- return {echo:createHeardEcho({data,tellRows,kindChannels}).echoOf(input.text,at,input.notices)};
+ const echo=createHeardEcho({data,tellRows,kindChannels}).echoOf(input.text,at,input.notices);
+ if(input.acoustic || input.echo_suppression_policy){
+  return {echo,policy:evaluateAcousticEchoPolicy({lexicalEcho:echo,acoustic:input.acoustic??{},policy:input.echo_suppression_policy??null})};
+ }
+ return {echo};
 }

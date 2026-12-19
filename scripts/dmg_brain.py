@@ -1,4 +1,4 @@
-"""Build helper for Freefall.dmg: the bundled brain, its signature, the notary plan.
+"""Build helper for xdive.dmg: the bundled brain, its signature, the notary plan.
 
 Called by scripts/build_dmg.sh; each step is a subcommand so it can be run
 and tested on its own:
@@ -402,12 +402,12 @@ def stage_tools(brain: Path, root: Path = ROOT) -> list[str]:
     rows = json.loads((root / "src" / "xdive" / "brain_tools.json").read_text(encoding="utf-8"))["tools"]
     copied = []
     for name, row in rows.items():
-        # `from: registry` rows are the tool registry's copy (private data lives there, never in this public repo):
-        # FREEFALL_TOOL_REGISTRY names the registry checkout; by default it is the registry under the build machine's home.
-        if row.get("from") == "registry":
-            source = Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or Path.home() / "dev" / "tool-registry") / "tools" / name
+        # Prefer the repo's synced tools/<name>/ copy; fall back to XDIVE_TOOL_REGISTRY when a registry-only tool is not copied locally.
+        local_source = root / "tools" / name
+        if row.get("from") == "registry" and not local_source.is_dir():
+            source = Path(os.environ.get("XDIVE_TOOL_REGISTRY") or Path.home() / "dev" / "tool-registry") / "tools" / name
         else:
-            source = root / "tools" / name
+            source = local_source
         for pattern in row["files"]:
             matches = sorted(p for p in source.glob(pattern) if p.is_file())
             if not matches:
@@ -759,14 +759,14 @@ def sign(app: Path, identity: str | None, work: Path, local: bool = False) -> No
 def plan(env: dict[str, str]) -> dict:
     """What build_dmg.sh can do with this environment. Never prints values.
 
-    FREEFALL_SIGN_ID              "Developer ID Application: Name (TEAMID)" in the login keychain
-    FREEFALL_NOTARY_PROFILE       a notarytool keychain profile (xcrun notarytool store-credentials NAME)
-    or FREEFALL_NOTARY_KEY, FREEFALL_NOTARY_KEY_ID, FREEFALL_NOTARY_ISSUER
+    XDIVE_SIGN_ID                 "Developer ID Application: Name (TEAMID)" in the login keychain
+    XDIVE_NOTARY_PROFILE          a notarytool keychain profile (xcrun notarytool store-credentials NAME)
+    or XDIVE_NOTARY_KEY, XDIVE_NOTARY_KEY_ID, XDIVE_NOTARY_ISSUER
                              an App Store Connect API key file (.p8), its key id and issuer id
     """
-    identity = env.get("FREEFALL_SIGN_ID", "").strip()
-    profile = env.get("FREEFALL_NOTARY_PROFILE", "").strip()
-    key = [env.get(k, "").strip() for k in ("FREEFALL_NOTARY_KEY", "FREEFALL_NOTARY_KEY_ID", "FREEFALL_NOTARY_ISSUER")]
+    identity = env.get("XDIVE_SIGN_ID", "").strip()
+    profile = env.get("XDIVE_NOTARY_PROFILE", "").strip()
+    key = [env.get(k, "").strip() for k in ("XDIVE_NOTARY_KEY", "XDIVE_NOTARY_KEY_ID", "XDIVE_NOTARY_ISSUER")]
     notary: list[str] = []
     missing: list[str] = []
     if profile:
@@ -774,17 +774,17 @@ def plan(env: dict[str, str]) -> dict:
     elif all(key):
         notary = ["--key", key[0], "--key-id", key[1], "--issuer", key[2]]
     elif any(key):
-        names = ("FREEFALL_NOTARY_KEY", "FREEFALL_NOTARY_KEY_ID", "FREEFALL_NOTARY_ISSUER")
+        names = ("XDIVE_NOTARY_KEY", "XDIVE_NOTARY_KEY_ID", "XDIVE_NOTARY_ISSUER")
         missing = [n for n, v in zip(names, key) if not v]
     else:
-        missing = ["FREEFALL_NOTARY_PROFILE (or FREEFALL_NOTARY_KEY, FREEFALL_NOTARY_KEY_ID, FREEFALL_NOTARY_ISSUER)"]
-    local = env.get("FREEFALL_LOCAL_IDENTITY", "").strip()
+        missing = ["XDIVE_NOTARY_PROFILE (or XDIVE_NOTARY_KEY, XDIVE_NOTARY_KEY_ID, XDIVE_NOTARY_ISSUER)"]
+    local = env.get("XDIVE_LOCAL_IDENTITY", "").strip()
     if not identity and local:
         return {
             "mode": "local",
             "identity": local,
             "notary": [],
-            "why": "FREEFALL_LOCAL_SIGN: this Mac's own signing identity, so macOS permissions survive rebuilds; "
+            "why": "XDIVE_LOCAL_SIGN: this Mac's own signing identity, so macOS permissions survive rebuilds; "
             "not notarized, for this Mac only",
         }
     if not identity:
@@ -792,7 +792,7 @@ def plan(env: dict[str, str]) -> dict:
             "mode": "adhoc",
             "identity": "",
             "notary": [],
-            "why": "FREEFALL_SIGN_ID is not set: ad-hoc signature, notarization skipped",
+            "why": "XDIVE_SIGN_ID is not set: ad-hoc signature, notarization skipped",
         }
     if not notary and any(key):
         # Half a notary setup is a mistake, not a choice: stop instead of
@@ -803,7 +803,7 @@ def plan(env: dict[str, str]) -> dict:
             "notary": [],
             "why": "notary key partly set, missing "
             + ", ".join(missing)
-            + " (set all three, or FREEFALL_NOTARY_PROFILE, or none)",
+            + " (set all three, or XDIVE_NOTARY_PROFILE, or none)",
         }
     if not notary:
         return {

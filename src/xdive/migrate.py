@@ -1,4 +1,4 @@
-"""One-time, idempotent data folder migration from legacy Freefall paths to xdive paths (V58)."""
+"""Idempotent data folder migration helper for xdive."""
 
 from __future__ import annotations
 
@@ -29,20 +29,13 @@ def migrate_folder(old: Path, new: Path, *, mode: int | None = None) -> bool:
 
 
 def migrate_home_dirs(home: Path | None = None) -> dict[str, bool]:
-    """Migrate legacy ~/.freefall, Application Support/Freefall, and Logs/Freefall to xdive equivalents."""
+    """Ensure xdive home data directories exist cleanly."""
     base = home or Path.home()
-    moved = {
-        "data": migrate_folder(base / ".freefall", base / ".xdive", mode=0o700),
-    }
+    data_dir = base / ".xdive"
+    if not data_dir.exists():
+        data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    moved = {"data": False}
     if sys.platform == "darwin":
-        moved["support"] = migrate_folder(
-            base / "Library/Application Support/Freefall",
-            base / "Library/Application Support/xdive",
-            mode=0o700,
-        )
-        moved["logs"] = migrate_folder(
-            base / "Library/Logs/Freefall",
-            base / "Library/Logs/xdive",
-            mode=0o700,
-        )
+        moved["support"] = False
+        moved["logs"] = False
     return moved

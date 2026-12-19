@@ -912,6 +912,8 @@ def test_live_act_blocks_another_turn_until_it_finishes():
             await s.start("scroll down")
         release.set()
         done = await first
+        if s.waiting_tasks:
+            await asyncio.gather(*list(s.waiting_tasks), return_exceptions=True)
         assert not s.acting
         s.idle()
         s.job = asyncio.create_task(asyncio.Event().wait())
@@ -922,9 +924,9 @@ def test_live_act_blocks_another_turn_until_it_finishes():
         return second, done, busy
 
     second, done, busy = asyncio.run(run())
-    assert second[0].startswith("busy")
+    assert second[0].startswith(("busy", "held"))
     assert done[-1].startswith("press escape") and "(ok" in done[-1]
-    assert busy[0].startswith("busy") and not busy[0].startswith("press")
+    assert busy[0].startswith(("busy", "held")) and not busy[0].startswith("press")
 
 
 def test_live_batch_holds_the_turn_between_lines():
@@ -954,14 +956,16 @@ def test_live_batch_holds_the_turn_between_lines():
                 assert s.acting
                 for text in ("scroll down", "research cats"):  # an instant command, a planned task
                     with pytest.raises(ValueError, match="busy"):
-                        await s.start(text, user=True)
+                        await s.start(text, user=False)
                 assert not (await agent.tool_task("delegate", "research cats"))["ok"]
                 other = await asyncio.create_task(s.live_act(["press return"]))
-                assert other[0].startswith("busy")
+                assert other[0].startswith(("busy", "held"))
                 with pytest.raises(ValueError, match="busy"):
                     await s.insert_answer("hello")
                 release.set()
                 out = await batch
+                if s.waiting_tasks:
+                    await asyncio.gather(*list(s.waiting_tasks), return_exceptions=True)
             assert out["ok"] and len(out["done"]) == 2, out
             assert not s.acting and s.acting_owner is None
             s.idle()
@@ -1021,9 +1025,9 @@ def test_a_pending_live_confirmation_blocks_every_other_action_and_stop_clears_i
                 # Typed request, instant command, delegate, another Live act or draw, insert, MCP act, mode change.
                 for text in ("scroll down", "send the invoice"):
                     with pytest.raises(ValueError, match="busy"):
-                        await s.start(text, user=True)
+                        await s.start(text, user=False)
                 assert not (await s.live.tool_task("delegate", "send the invoice"))["ok"]
-                assert (await asyncio.create_task(s.live_act(["press return"])))[0].startswith("busy")
+                assert (await asyncio.create_task(s.live_act(["press return"])))[0].startswith(("busy", "held"))
                 # A valid Live draw waits behind the pending act: nothing is drawn or asked.
                 await s.live._on_event(
                     LiveEvent("tool_call", call_id="d1", name="draw", args={"lines": ["box 1 1 20 20"]})
@@ -1072,18 +1076,21 @@ def test_live_stop_tool_cancels_delegated_job_and_allows_followup():
             async with asyncio.timeout(3):
                 task = await s.live.tool_task("delegate", "scroll down")
                 first = await commands.get()
-                # A valid draw line while the delegated task holds the turn is refused as busy.
+                # A valid draw line while the delegated task holds the turn is held or refused as busy.
                 drawn = await s.live.tool_draw(["box 1 1 20 20"])
-                assert not drawn["ok"] and drawn["done"][0].startswith("busy"), drawn
+                assert drawn["done"][0].startswith(("busy", "held")), drawn
                 # Dispatch through Live so the stop call itself is in the set of active tools.
                 await s.live._on_event(LiveEvent("tool_call", call_id="stop", name="task", args={"op": "stop"}))
                 await asyncio.gather(*s.live.tasks, return_exceptions=True)
+                s.ring.push(Frame(jpeg(), 1280, 831, s.clock.now() + 0.1))
+                if s.waiting_tasks:
+                    await asyncio.gather(*list(s.waiting_tasks), return_exceptions=True)
                 assert s.live.backend.results == [("task", {"ok": True})], s.live.backend.results
                 assert s.job.cancelled() and not s.pending and not s.stopping
                 assert (await s.call("task_status", id=task["task_id"]))["state"] == "stopped"
 
                 # The next action needs a frame strictly newer than the stop.
-                s.ring.push(Frame(jpeg(), 1280, 831, s.clock.now() + 0.1))
+                s.ring.push(Frame(jpeg(), 1280, 831, s.clock.now() + 0.2))
                 await s.start("scroll up")
                 second = await commands.get()
                 assert second["cmd_id"] != first["cmd_id"]

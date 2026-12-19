@@ -650,11 +650,11 @@ async def _run_all(args) -> dict:
                 jitter = lambda: rng.uniform(1 - args.jitter, 1 + args.jitter)  # noqa: E731
                 stt_holder["stt"] = BenchSTT(sc.transcript, args.stt_ms * jitter() / 1000)
                 os.environ.update(
-                    FREEFALL_FAKE_SCRIPT_FILE=str(script),
-                    FREEFALL_FAKE_TTFT_MS=str(args.ttft_ms * jitter()),
-                    FREEFALL_FAKE_CHUNK_MS="10",
-                    FREEFALL_FAKE_DECIDE_MS=str(args.decide_ms),
-                    FREEFALL_FAKE_ANSWERS=json.dumps({"step_done": 0.95, "risk": 0, "needs_replan": 0.05}),
+                    XDIVE_FAKE_SCRIPT_FILE=str(script),
+                    XDIVE_FAKE_TTFT_MS=str(args.ttft_ms * jitter()),
+                    XDIVE_FAKE_CHUNK_MS="10",
+                    XDIVE_FAKE_DECIDE_MS=str(args.decide_ms),
+                    XDIVE_FAKE_ANSWERS=json.dumps({"step_done": 0.95, "risk": 0, "needs_replan": 0.05}),
                 )
                 pcm = mix_noise(pcm_clean, rng)
                 before = set(runs_dir.glob("*.jsonl")) if runs_dir.exists() else set()
@@ -778,7 +778,7 @@ def main() -> int:
         ap.error("--endpoint is vad or release:MS")
     import xdive
 
-    print(f"brain from {Path(freefall.__file__).parent}")
+    print(f"brain from {Path(xdive.__file__).parent}")
     Path(args.scratch).mkdir(parents=True, exist_ok=True)
     saved = {k: v for k, v in vars(args).items() if k != "scratch"}  # no local paths in shared results
     if args.replay:

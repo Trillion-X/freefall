@@ -1,0 +1,77 @@
+{
+  "_what": "DATA-driven acoustic echo suppression policy for tools/tell-our-own-voice-from-what-was-heard. Combines hardware/OS process-tap VQE metadata (such as macOS Core Audio Process Tap + LocalVQE AEC) and speaker RMS ducking ratio with lexical echo detection so caller code carries zero hardcoded thresholds or backend names.",
+  "schema_version": "1.0.0",
+  "default_backend": "local-vqe-coreaudio-process-tap",
+  "backends": {
+    "local-vqe-coreaudio-process-tap": {
+      "engine": "LocalVQE",
+      "capture_mechanism": "core-audio-process-tap",
+      "platform": "darwin",
+      "min_os_major": 14,
+      "min_os_minor": 2,
+      "reference_tap_mode": "global-output-excluding-self-or-target-pid",
+      "supports_full_duplex_barge_in": true,
+      "erle_trusted_db": 12.0,
+      "aec_converged_min_ms": 150
+    },
+    "voice-processing-io": {
+      "engine": "AVAudioEngine-VoiceProcessingIO",
+      "capture_mechanism": "apple-vpio-hal",
+      "platform": "darwin",
+      "min_os_major": 13,
+      "min_os_minor": 0,
+      "reference_tap_mode": "hal-duplex-reference",
+      "supports_full_duplex_barge_in": true,
+      "erle_trusted_db": 10.0,
+      "aec_converged_min_ms": 200
+    },
+    "software-ducking-only": {
+      "engine": "software-ducking",
+      "capture_mechanism": "none",
+      "platform": "any",
+      "supports_full_duplex_barge_in": false,
+      "erle_trusted_db": null,
+      "aec_converged_min_ms": null
+    }
+  },
+  "thresholds": {
+    "speaker_active_rms_min": 0.015,
+    "speaker_ducking_ratio_suppress_max": 0.35,
+    "speaker_ducking_ratio_barge_in_min": 1.35,
+    "lexical_share_strict_when_vqe_active": 0.85,
+    "vqe_residual_suppression_db_min": 12.0,
+    "playback_overlap_grace_ms": 250
+  },
+  "decisions": {
+    "suppress_as_echo": {
+      "is_echo": true,
+      "action": "retain_as_generated_context",
+      "allow_barge_in": false
+    },
+    "allow_human_barge_in": {
+      "is_echo": false,
+      "action": "accept_as_user_speech",
+      "allow_barge_in": true
+    },
+    "accept_user_speech": {
+      "is_echo": false,
+      "action": "accept_as_user_speech",
+      "allow_barge_in": false
+    },
+    "flag_uncertain_residual": {
+      "is_echo": true,
+      "action": "retain_as_generated_context",
+      "allow_barge_in": false
+    }
+  },
+  "reasons": {
+    "lexical_match_confirmed": "lexical-echo-match",
+    "lexical_match_with_active_speaker": "lexical-echo-with-speaker-playback",
+    "lexical_match_through_vqe_residual": "lexical-echo-residual-past-vqe",
+    "acoustic_speaker_dominated_no_vqe": "acoustic-speaker-bleed-without-vqe",
+    "acoustic_vqe_active_human_barge_in": "vqe-process-tap-active-human-barge-in",
+    "acoustic_barge_in_above_ducking_ratio": "mic-exceeds-speaker-barge-in-ratio",
+    "lexical_suppressed_by_high_energy_barge_in": "strong-vqe-barge-in-overrides-weak-lexical",
+    "no_echo_detected": "clear-human-speech"
+  }
+}

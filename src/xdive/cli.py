@@ -1,4 +1,4 @@
-"""freefall run | doctor | replay | bench | serve | mcp | update"""
+"""xdive run | doctor | replay | bench | serve | mcp | update"""
 
 from __future__ import annotations
 
@@ -111,6 +111,8 @@ def _config_from_args(args) -> Config:
 def _key_vendor(spec: str) -> str | None:
     """The vendor whose key a spec needs (None = no key needed; each alias's key_vendor in vendors.json)."""
     vendor, rest = split_spec(spec)
+    if vendor in ("", "off", "none"):
+        return None
     if vendor == "structured":
         return _key_vendor(rest)
     if vendor in {"jev", "typesafe"} and rest.startswith("openrouter:"):
@@ -144,7 +146,7 @@ def _perm_checks_windows() -> list[tuple[str, str, str]]:
     try:
         import sounddevice
     except ImportError:
-        rows.append(("Microphone", "not checked", "--voice needs pip install 'freefall[voice]'"))
+        rows.append(("Microphone", "not checked", "--voice needs pip install 'xdive[voice]'"))
     except Exception:  # PortAudio missing or broken; doctor must still finish.
         rows.append(("Microphone", "unavailable", "--voice could not load PortAudio"))
     else:
@@ -348,11 +350,11 @@ APP_ID = "ai.xdive.app"
 APP_PROVIDERS = app_name_table()
 # Set by xdive.app on the brain it starts: the key env var names it supplied
 # from the Keychain (names only, never values). Present = the app started us.
-APP_KEYS_ENV = "FREEFALL_APP_KEYS"
+APP_KEYS_ENV = "XDIVE_APP_KEYS"
 
 
 def app_keychain_service() -> str:
-    return os.environ.get("FREEFALL_KEYCHAIN_SERVICE") or APP_ID
+    return os.environ.get("XDIVE_KEYCHAIN_SERVICE") or APP_ID
 
 
 def _run_quiet(argv: list[str]):
@@ -460,19 +462,19 @@ def doctor_fixes(
     is always a fix, never "All good".
 
     `app_installed`: xdive.app is on this Mac. The terminal's permissions
-    are then not fixes (they only matter for `freefall run` in this terminal, and
+    are then not fixes (they only matter for `xdive run` in this terminal, and
     turning them on does nothing for the app); see terminal_permission_fixes."""
     fixes: list[str] = [] if app_installed else terminal_permission_fixes(perms, host_app)
     _model_fixes(fixes, key_vendors, local_up, cfg, app)
     return fixes
 
 
-CLI_TRY = 'freefall run --text "open the Downloads folder"'
+CLI_TRY = 'xdive run --text "open the Downloads folder"'
 
 
 def all_good_line(has_app: bool, terminal_ready: bool) -> str:
     """What to try when nothing needs fixing. With xdive.app installed the
-    terminal's grants are notes, not fixes, so `freefall run` is suggested only
+    terminal's grants are notes, not fixes, so `xdive run` is suggested only
     when this terminal has them: otherwise it fails here and sends people
     back to granting the terminal."""
     if not has_app:
@@ -517,7 +519,7 @@ def _model_fixes(
     if not usable and sys.platform == "win32":
         fixes.append(
             "No model is reachable. Set $env:OPENROUTER_API_KEY in PowerShell or start Ollama. "
-            "For an offline demo run freefall run --provider fake:demo --text hi"
+            "For an offline demo run xdive run --provider fake:demo --text hi"
         )
     elif not usable:
         fixes.append(
@@ -526,7 +528,7 @@ def _model_fixes(
             "use your ChatGPT plan: install the Codex CLI, run codex login, then --provider chatgpt:. "
             "Using the app instead? Paste the key in xdive.app > Settings > Models; the app hands it "
             "only to the brain it starts, not to this terminal. To try it with no model at all: "
-            "freefall run --provider fake:demo --text hi"
+            "xdive run --provider fake:demo --text hi"
         )
     elif not _vendor_has_key(cfg, cfg.provider):
         # The key's vendor, not the spec's: claude:... and openai-responses:...
@@ -582,7 +584,7 @@ def doctor_notes(cfg: Config) -> list[str]:
 def pointer_check(cfg: Config, probe=None) -> tuple[str, str | None]:
     """(status line, fix or None) for the pointer lane. Sends no frames."""
     if not cfg.pointer or cfg.pointer.strip().lower() in ("off", "none"):
-        return "off (optional: FREEFALL_POINTER=dexter and FREEFALL_DEXTER_URL=ws://host:port/ws)", None
+        return "off (optional: XDIVE_POINTER=dexter and XDIVE_DEXTER_URL=ws://host:port/ws)", None
     from .cursors import PointerError, cleartext_remote, pointer_url
     from .cursors import probe as dexter_probe
 
@@ -595,8 +597,8 @@ def pointer_check(cfg: Config, probe=None) -> tuple[str, str | None]:
     except PointerError as exc:
         return f"NOT REACHABLE: {exc}", (
             f"The pointer lane is on but no dexter-server answers at {url}. Start one (on a Mac: "
-            "dexter-server serve --host 127.0.0.1 --port 8770 --device mlx), fix FREEFALL_DEXTER_URL, "
-            "or unset FREEFALL_POINTER."
+            "dexter-server serve --host 127.0.0.1 --port 8770 --device mlx), fix XDIVE_DEXTER_URL, "
+            "or unset XDIVE_POINTER."
         )
     line = f"{url} ok, {status}"
     if cleartext_remote(url):
@@ -650,7 +652,7 @@ def voice_check(cfg: Config, probe=None) -> tuple[str, str | None]:
     if status.startswith("REFUSED"):
         return line, (
             f"The local speech-to-text URL is not on this Mac ({base}). Set "
-            "FREEFALL_WHISPER_LOCAL_BASE_URL=http://127.0.0.1:8178/v1."
+            "XDIVE_WHISPER_LOCAL_BASE_URL=http://127.0.0.1:8178/v1."
         )
     return line, (
         f"Voice is set to stay on this Mac, but no local Whisper server answers at {base}. "
@@ -707,8 +709,8 @@ def _port_open(host: str, port: int) -> bool:
 
 def cmd_doctor(args) -> int:
     cfg = _config_from_args(args)
-    print(f"freefall {__version__} doctor\n")
-    print_report(f"Permissions of {_host_app()}, the app that runs this terminal (only for freefall run here):")
+    print(f"xdive {__version__} doctor\n")
+    print_report(f"Permissions of {_host_app()}, the app that runs this terminal (only for xdive run here):")
     perms = _perm_checks()
     for name, status, why in perms:
         print_report(why, first=f"  {name:<17} {status:<14} ", rest=" " * 32)
@@ -719,16 +721,16 @@ def cmd_doctor(args) -> int:
             lead = line[: len(line) - len(line.lstrip())]
             print_report(line.lstrip(), first=lead, rest=lead + "    ")
     try:
-        from ..screen import cursor_position, list_displays
+        from .screen import displays
 
         print("\nDisplays:")
         unit = "px" if sys.platform == "win32" else "pt"
-        for d in list_displays():
+        for d in displays.list_displays():
             main = " main" if d.is_main else ""
             print(
                 f"  id {d.display_id}{main}: origin ({d.x:.0f},{d.y:.0f}) {d.width_pt:.0f}x{d.height_pt:.0f} {unit} @{d.scale:g}x"
             )
-        cx, cy = cursor_position()
+        cx, cy = displays.cursor_position()
         print(f"  cursor at ({cx:.0f},{cy:.0f})")
     except Exception as exc:
         print(f"\nDisplays: error {exc}")
@@ -769,9 +771,9 @@ def cmd_doctor(args) -> int:
         print_report(line, rest="  ")
     brain_up = _port_open("127.0.0.1", 8765)
     if sys.platform == "win32":
-        how = "start with freefall serve"
+        how = "start with xdive serve"
     else:
-        how = "xdive.app starts one by itself; by hand: freefall serve"
+        how = "xdive.app starts one by itself; by hand: xdive serve"
     print_report("Brain on 127.0.0.1:8765: " + ("running" if brain_up else f"not running ({how})"), rest="  ")
     failed_pings = []
     if args.ping:
@@ -797,9 +799,9 @@ def cmd_doctor(args) -> int:
         up.add("chatgpt")  # the user's ChatGPT plan is a usable model with no key
     fixes = app_fixes + doctor_fixes(perms, keys, up, cfg, _host_app(), selection, app_installed=has_app)
     if has_app:
-        # Not fixes: turning these on helps only `freefall run` in this terminal, never xdive.app.
+        # Not fixes: turning these on helps only `xdive run` in this terminal, never xdive.app.
         for fix in terminal_permission_fixes(perms, _host_app()):
-            print(f"\nNote (only for freefall run in this terminal, xdive.app does not need it): {fix}")
+            print(f"\nNote (only for xdive run in this terminal, xdive.app does not need it): {fix}")
     if failed_pings:
         fixes.append(f"Check the ping results above for {', '.join(failed_pings)}. Verify the model name and access.")
     if point_fix:
@@ -843,11 +845,7 @@ async def _run_async(args, cfg: Config) -> int:
     from .act.agent_cursor import AgentCursor
     from .act.executor import Executor
     from .brain import Brain, BrainConfig, Printer, timing_table
-    from ..screen import make_backend
-    from ..screen import Capturer
-    from ..screen import cursor_position, pick_display
-    from ..screen import ChangeGate
-    from ..screen import FrameRing
+    from .screen import Capturer, ChangeGate, FrameRing, backends, displays
     from .clock import SessionClock
     from .decide import get_decider
     from .providers import get_provider
@@ -862,7 +860,7 @@ async def _run_async(args, cfg: Config) -> int:
     out = Printer(clock)
     tele = Telemetry(cfg.runs_dir, clock)
     mode = "LIVE" if live else "dry-run (nothing is injected)"
-    out(f"freefall {__version__} | mode={mode} | session {tele.session_id}")
+    out(f"xdive {__version__} | mode={mode} | session {tele.session_id}")
 
     provider = get_provider(cfg.provider, cfg)
     for note in cfg.kept_local:
@@ -883,8 +881,8 @@ async def _run_async(args, cfg: Config) -> int:
     )
 
     try:
-        display = pick_display(cfg.display)
-        backend = make_backend(args.capture_backend, cfg.exclude_bundle_ids)
+        display = displays.pick_display(cfg.display)
+        backend = backends.make_backend(args.capture_backend, cfg.exclude_bundle_ids)
     except Exception as exc:
         out(f"capture unavailable: {exc}")
         tele.close()
@@ -951,7 +949,7 @@ async def _run_async(args, cfg: Config) -> int:
         tasks=tasks,
         killswitch=killswitch,
         printer=out,
-        cursor=cursor_position,
+        cursor=displays.cursor_position,
         ax_chain=None if sys.platform == "win32" else element_chain,
         # Keyboard lines after a terminal confirmation go back to the target
         # app first (issue #236). Live only: dry-run never asks.
@@ -1101,7 +1099,7 @@ async def _voice_start(args, cfg: Config, decider, brain, out):
         vendor = split_spec(stt.name)[0]
         raise SystemExit(
             f"No key for speech to text {stt.name}, so nothing was recorded. Set "
-            f"{KEY_ENV_FOR.get(vendor, 'an API key for ' + vendor)}, pick another --stt, or run freefall doctor."
+            f"{KEY_ENV_FOR.get(vendor, 'an API key for ' + vendor)}, pick another --stt, or run xdive doctor."
         )
     first: asyncio.Future = asyncio.get_running_loop().create_future()
 
@@ -1319,25 +1317,15 @@ def cmd_replay(args) -> int:
 
 # ----------------------------------------------------------------------- bench
 def cmd_bench(args) -> int:
-    if args.target == "live" and sys.platform == "win32":
-        print("bench live requires the macOS app", file=sys.stderr)
-        return 2
     if args.target == "live":
-        from .bench_live import bench_live
-
-        cfg = _config_from_args(args)
-        try:
-            return asyncio.run(bench_live(args, cfg))
-        except KeyboardInterrupt:
-            return 130
-    from ..screen import make_backend
-    from ..screen import pick_display
-    from ..screen import encode_jpeg
+        print("live benchmark harness is not bundled in xdive", file=sys.stderr)
+        return 2
+    from .screen import backends, displays, encode_jpeg
 
     cfg = _config_from_args(args)
     try:
-        display = pick_display(cfg.display)
-        backend = make_backend(args.capture_backend, cfg.exclude_bundle_ids)
+        display = displays.pick_display(cfg.display)
+        backend = backends.make_backend(args.capture_backend, cfg.exclude_bundle_ids)
     except Exception as exc:
         print(f"capture unavailable: {exc}", file=sys.stderr)
         return 2
@@ -1388,7 +1376,7 @@ def cmd_models(args) -> int:
         caps = ",".join(c for c, on in (("images", m.vision), ("tools", m.tools)) if on) or "-"
         print(f"  {cat.vendor}:{m.id:<48} {caps:<13}{mark}")
     if not args.vision or not args.tools:
-        print(f"xdive needs both: freefall models --provider {cat.vendor} --vision --tools")
+        print(f"xdive needs both: xdive models --provider {cat.vendor} --vision --tools")
     return 0
 
 
@@ -1412,10 +1400,10 @@ class _ExactArgs(argparse.ArgumentParser):
 
 def build_parser() -> argparse.ArgumentParser:
     p = _ExactArgs(
-        prog="freefall",
+        prog="xdive",
         description="Voice-and-screen computer-use agent for macOS and Windows",
     )
-    p.add_argument("--version", action="version", version=f"freefall {__version__}")
+    p.add_argument("--version", action="version", version=f"xdive {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def common(sp):
@@ -1510,7 +1498,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     lb.add_argument("--decider", help="decider for the safety gate and check (default from config)")
     lb.add_argument("--stt", help="speech-to-text for the planner path")
-    lb.add_argument("--freefall", help="path to the native client (default app/build/xdive-client)")
+    lb.add_argument("--xdive", help="path to the native client (default app/build/xdive-client)")
     lb.add_argument("--fixture", help="path to FixtureApp.app (default app/build/FixtureApp.app)")
     lb.add_argument("--wav", help="request WAV (16-bit mono); default: generated with `say`")
     lb.add_argument("--timeout", type=float, default=40.0, help="seconds per run")
@@ -1536,7 +1524,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--only-named-hosted",
         action="store_true",
         help="use a hosted safety checker or speech-to-text only when you named it (config file, "
-        "FREEFALL_DECIDER / FREEFALL_STT or --decider / --stt), never just because its key is set",
+        "XDIVE_DECIDER / XDIVE_STT or --decider / --stt), never just because its key is set",
     )
     serve.set_defaults(func=cmd_serve)
     speech = sub.add_parser("speech-model", help="on-device speech-to-text: download, check or remove the model")
@@ -1564,16 +1552,13 @@ def build_parser() -> argparse.ArgumentParser:
     attach.add_argument("--home", default=None, help="override home directory for harness config discovery")
     attach.add_argument("--harness", action="append", dest="harnesses", help="limit to one or more harness ids")
     attach.set_defaults(func=cmd_attach_all)
-    from .update import add_parser as add_update_parser
-
-    add_update_parser(sub)  # freefall update check|download (design: src/xdive/update.py)
 
     notes = sub.add_parser("notes", help="per-app notes: instructions the model follows in one app only")
     notes.add_argument("--config", help="TOML config path")
     notes.add_argument("--json", action="store_true", help="one JSON object (xdive.app reads it)")
     nsub = notes.add_subparsers(dest="notes_cmd")
     nsub.add_parser("list", help="show every app's notes (the default)")
-    na = nsub.add_parser("add", help='add a note for an app: freefall notes add Mail "Sign emails with Best, Sam"')
+    na = nsub.add_parser("add", help='add a note for an app: xdive notes add Mail "Sign emails with Best, Sam"')
     na.add_argument("app")
     na.add_argument("text")
     nr = nsub.add_parser("remove", help="forget every note for an app")
@@ -1659,7 +1644,7 @@ def cmd_notes(args) -> int:
                 if shown := shown_name_hint(app, _running_apps()):
                     print(
                         f'note: macOS shows this app as "{shown}" here, and notes are matched by that name, '
-                        f'so these will not be used. Add them under it: freefall notes add "{shown}" "..."',
+                        f'so these will not be used. Add them under it: xdive notes add "{shown}" "..."',
                         file=sys.stderr,
                     )
             case "remove":
@@ -1674,7 +1659,7 @@ def cmd_notes(args) -> int:
             case _:
                 notes = store.all()
                 if not notes:
-                    print('no app notes yet: freefall notes add <App> "<note>"')
+                    print('no app notes yet: xdive notes add <App> "<note>"')
                 for app, lines in notes.items():
                     print(f"{app}:")
                     for line in lines:
@@ -1799,7 +1784,7 @@ def interpreter_line(executable: str | None = None, prefix: str | None = None, b
         origin = "bundled in xdive.app"
     elif prefix != base_prefix:
         origin = f"venv {prefix}"
-    elif p.name == "python" and (p.parent / "AppRun").is_file() and (p.parent / "usr/bin/freefall-linux").is_file():
+    elif p.name == "python" and (p.parent / "AppRun").is_file() and (p.parent / "usr/bin/xdive-linux").is_file():
         origin = "bundled in xdive AppImage"
     else:
         origin = "not bundled"
@@ -1841,7 +1826,7 @@ def cmd_serve(args):
         print(f"note: {cfg.provider_note}", flush=True)
     for note in serve_notes(cfg):
         print(f"note: {note}", flush=True)
-    if os.environ.get("FREEFALL_EXIT_WITH_APP") == "1":
+    if os.environ.get("XDIVE_EXIT_WITH_APP") == "1":
         exit_with_app()
     from .audio import local_speech
 

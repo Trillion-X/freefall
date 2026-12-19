@@ -34,6 +34,7 @@ from . import (
     placed_items,
     proactive,
     profiles_and_moment_tours,
+    screen_layer_bridge,
     shared_surfaces,
     space_layers,
     tours,
@@ -42,6 +43,7 @@ from . import (
 from .hearing import Hearing, clean_name, listener_id
 from .seats import from_config as seats_from_config
 from .seats import greet as seats_greet
+from .. import marks_adapter
 from ..audio import voice_gate
 from ..config import persist_config_bool
 from ..live import LiveActorRegistry
@@ -49,7 +51,7 @@ from ..redact import redact
 from .session import PLANNER_NAME as PLANNER_NAME
 from .session import Session, log
 
-NOT_RUNNING = "Freefall is not open: open the Freefall app, then talk with push to talk"
+NOT_RUNNING = "xdive is not open: open the xdive app, then talk with push to talk"
 
 
 def socket_path(port):
@@ -75,7 +77,7 @@ def socket_path(port):
 # The app that starts this brain puts a fresh random token here (public
 # #958). Read once and removed from the environment, so programs the brain
 # starts never inherit it; never logged, never written anywhere.
-OWNER_TOKEN_ENV = "FREEFALL_OWNER_TOKEN"
+OWNER_TOKEN_ENV = "XDIVE_OWNER_TOKEN"
 
 # The token itself never crosses the socket. The app sends a fresh nonce and
 # HMAC(token, APP_ROLE + nonce); the brain answers HMAC(token, BRAIN_ROLE +
@@ -255,7 +257,7 @@ class Hub:
                 t3_roots=[Path(p).expanduser() for p in _t3_env.split(os.pathsep) if p.strip()] if _t3_env else None,
                 harness_loader=harnesses_and_byo.list_harnesses,
                 is_busy=wake.is_busy,
-                extra_ignored_executables=("xdive", "freefall"),
+                extra_ignored_executables=("xdive",),
                 inbox_dir=(
                     actor_inbox_dir if actor_inbox_dir is not None else (Path.home() / ".xdive" / "actor-inbox")
                 ),
@@ -270,6 +272,7 @@ class Hub:
         self.hearing.can_wake = lambda listener: wake.command(listener.where) is not None
         self._telling: set[asyncio.Task] = set()
         self._control_tasks: set[asyncio.Task] = set()  # control requests in flight
+        self._screen_layer_bridge: screen_layer_bridge.ScreenLayerBridge | None = None
 
     _ANON_MCP_TRANSPORT_RE = re.compile(r"^mcp_[0-9a-f]{12,}$", re.IGNORECASE)
 
@@ -358,7 +361,7 @@ class Hub:
         if isinstance(raw_port, int) and not isinstance(raw_port, bool) and 1 <= raw_port <= 65535:
             port = raw_port
         else:
-            port = int(os.getenv("FREEFALL_PORT", "8765"))
+            port = int(os.getenv("XDIVE_PORT", "8765"))
         return harness_attach.invite_chat_payload(port=port)
 
     async def handle_actor_leave(self, req: dict) -> dict:
@@ -496,7 +499,7 @@ class Hub:
 
     async def refresh_actors_forever(self) -> None:
         """Continuously publish the unified real live actor space to connected apps (`actors.updated`).
-        When `FREEFALL_ACTORS_FILE` is explicitly set for proof fixtures, read that fixture file instead;
+        When `XDIVE_ACTORS_FILE` is explicitly set for proof fixtures, read that fixture file instead;
         live runtime NEVER injects fake fixture actors."""
         from ..actors import load_settings, read_brain_rows, shape_rows
 
@@ -504,7 +507,7 @@ class Hub:
         live_interval_s = float(settings.get("live_refresh_seconds", 2.0))
         while True:
             try:
-                if os.environ.get("FREEFALL_ACTORS_FILE"):
+                if os.environ.get("XDIVE_ACTORS_FILE"):
                     rows = await asyncio.to_thread(read_brain_rows, settings, seat_of=self.seat_of_session)
                     self.fan_rows = rows
                     self.set_actors(shape_rows(rows))
@@ -528,10 +531,21 @@ class Hub:
         return self._gesture_bindings
 
     def shared_surface_session(self) -> shared_surfaces.SharedSurfaceSession:
-        """Lazily initialize canonical WebRTC P2P shared-surface session manager (V80-22)."""
+        """Lazily initialize canonical WebRTC P2P shared-surface + share-anything session manager."""
         if self._shared_surface is None:
-            self._shared_surface = shared_surfaces.SharedSurfaceSession()
+            data_dir = Path(getattr(self.cfg, "data_dir", Path.home() / ".xdive")).expanduser() if self.cfg is not None else (Path.home() / ".xdive")
+            self._shared_surface = shared_surfaces.SharedSurfaceSession(grants_store_path=data_dir / "share-grants.json")
         return self._shared_surface
+
+    def screen_layer_bridge(self) -> screen_layer_bridge.ScreenLayerBridge:
+        """Lazily initialize the Screen-Layer HTTP + WebSocket Host Bridge."""
+        if self._screen_layer_bridge is None:
+            data_dir = Path(getattr(self.cfg, "data_dir", Path.home() / ".xdive")).expanduser() if self.cfg is not None else (Path.home() / ".xdive")
+            self._screen_layer_bridge = screen_layer_bridge.ScreenLayerBridge(
+                data_dir=data_dir,
+                space_store=self.space_layer_store(),
+            )
+        return self._screen_layer_bridge
 
     def seat_of_session(self, session_id):
         """The seat's {name, voice} for an AI session id, or None (no seat yet for it)."""
@@ -622,7 +636,7 @@ class Hub:
             task.add_done_callback(self._telling.discard)
 
     def wake_chat(self, listener, heard: dict) -> bool:
-        """The person spoke to an agent that is not inside freefall_listen: consult canonical
+        """The person spoke to an agent that is not inside xdive_listen: consult canonical
         harness/dispatch-or-spawn.mjs to wake an idle chat or auto-spawn a parallel thread when busy."""
         argv = wake.command(listener.where)
         if argv is None:
@@ -1619,7 +1633,13 @@ class Hub:
         if ws.request.path != "/v1/session":
             await ws.close(1008, "expected /v1/session")
             return
-        s = Session(self.cfg, ws, task_ids=self.task_ids, hearing=self.hearing)
+        s = Session(
+            self.cfg,
+            ws,
+            task_ids=self.task_ids,
+            hearing=self.hearing,
+            screen_layer_bridge=self._screen_layer_bridge,
+        )
         s.voice_gate.set_enabled(self.voice_gate_enabled)
         if self.voice_prints_path is not None:
             s.voice_gate._prints_path = self.voice_prints_path
@@ -1648,6 +1668,12 @@ class Hub:
             await s.emit("agents.updated", agents=self.hearing.agents())
             await s.emit("actors.updated", actors=self.actors)
             await s.emit("placed.updated", items=self.visible_placed_items())
+            if self._screen_layer_bridge is not None and self._screen_layer_bridge.url:
+                await s.emit(
+                    "screen_layer.ready",
+                    url=self._screen_layer_bridge.url,
+                    ws_url=self._screen_layer_bridge.ws_url,
+                )
             async for msg in ws:
                 try:
                     await s.receive(msg)
@@ -1766,7 +1792,19 @@ class Hub:
                 where = wake.clean_where(req.pop("where", None))  # which chat it is, to wake it (wake.py)
                 if client is not None:
                     self.hearing.touch(client, kind, where=where)
-                if req.get("op") == "present":
+                if req.get("op") in ("status", "hello"):
+                    bridge = self._screen_layer_bridge
+                    result = {
+                        "value": {
+                            "ok": True,
+                            "sessions": len(self.sessions),
+                            "actors": len(self.actors),
+                            "voice_gate_enabled": self.voice_gate_enabled,
+                            "screen_layer_url": bridge.url if bridge is not None else "",
+                            "screen_layer_ws_url": bridge.ws_url if bridge is not None else "",
+                        }
+                    }
+                elif req.get("op") == "present":
                     await self.stay_present(reader, writer, client, req)
                     return
                 if req.get("op") == "listen":
@@ -1904,19 +1942,53 @@ class Hub:
                     result = {"value": {**translated, "dispatched_act": dispatched_act}}
                 elif req.get("op") == "surface_stop":
                     result = {"value": await asyncio.to_thread(self.shared_surface_session().stop)}
+                elif req.get("op") == "share_grant":
+                    result = {"value": await asyncio.to_thread(self.shared_surface_session().grant_access, req)}
+                elif req.get("op") == "share_revoke":
+                    result = {"value": await asyncio.to_thread(self.shared_surface_session().revoke_access, req)}
+                elif req.get("op") == "share_access":
+                    result = {"value": await asyncio.to_thread(self.shared_surface_session().grants.access, grant=req["grant"])}
+                elif req.get("op") == "share_list":
+                    result = {"value": {"grants": await asyncio.to_thread(self.shared_surface_session().grants.list_grants)}}
+                elif req.get("op") == "act" and isinstance(req.get("lines"), list) and req["lines"] and all(
+                    isinstance(ln, str) and (ln.strip().split(None, 1)[0].lower() in marks_adapter.ALL_DRAW_VERBS or ln.strip().split(None, 1)[0].lower() in ("clear", "undo"))
+                    for ln in req["lines"] if isinstance(ln, str) and ln.strip()
+                ) and not self.sessions:
+                    agent = self.hearing.agent_of(client) if client else None
+                    made_by = str(req.get("by") or ((agent.name or agent.kind) if agent else None) or client or "actor:xdive")
+                    ops = await self.screen_layer_bridge().apply_act_draw_lines_and_broadcast(
+                        req["lines"],
+                        made_by=made_by,
+                        layer_path=req.get("layer_path"),
+                    )
+                    result = {"value": {"ok": True, "operations": ops}}
                 elif not self.sessions:
                     result = {"offline": True}
                 elif len(self.sessions) > 1:
                     raise ValueError("connect only one app for MCP control")
                 else:
                     # The voice the app set for this agent's name wins over the one
-                    # its MCP server was started with (FREEFALL_VOICE).
+                    # its MCP server was started with (XDIVE_VOICE).
                     if req.get("op") in ("act", "run_task"):
                         if voice := self.hearing.voice_for(client):
                             req["voice"] = voice
                         # Whose lines these are, for the conversation rows (conversation.py).
                         agent = self.hearing.agent_of(client) if client else None
                         req["by"] = (agent.name or agent.kind) if agent else None
+                        if req.get("op") == "act" and isinstance(req.get("lines"), list) and self._screen_layer_bridge is not None:
+                            draw_lines = [
+                                ln for ln in req["lines"]
+                                if isinstance(ln, str) and ln.strip() and (
+                                    ln.strip().split(None, 1)[0].lower() in marks_adapter.ALL_DRAW_VERBS
+                                    or ln.strip().split(None, 1)[0].lower() in ("clear", "undo")
+                                )
+                            ]
+                            if draw_lines:
+                                await self._screen_layer_bridge.apply_act_draw_lines_and_broadcast(
+                                    draw_lines,
+                                    made_by=str(req.get("by") or client or "actor:xdive"),
+                                    layer_path=req.get("layer_path"),
+                                )
                     result = {"value": await next(iter(self.sessions)).call(**req)}
             except (ValueError, PermissionError) as exc:
                 result = {"error": str(exc)}
@@ -2013,7 +2085,12 @@ def ws_logger() -> logging.Logger:
 async def serve(host, port, cfg):
     hub = Hub(cfg, owner_token=take_owner_token())
     path = socket_path(port)
+    bridge = hub.screen_layer_bridge()
     async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
+        try:
+            await bridge.start()
+        except Exception as exc:
+            log(f"screen-layer bridge start skipped: {exc}")
         if sys.platform == "win32":
             control = await _start_windows_control(hub, path)
         else:
@@ -2024,5 +2101,6 @@ async def serve(host, port, cfg):
                 await hub.sweep_agents()
             finally:
                 refresh.cancel()
+                await bridge.stop()
                 # Before the control server closes: it would wait for them.
                 await hub.cancel_control()

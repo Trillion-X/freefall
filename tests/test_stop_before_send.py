@@ -480,6 +480,7 @@ class LabelSession:
         self.acted: list = []
         self.action_times: list = []
         self.state: dict = {}  # client.state as Session holds it (hands_free reads human_idle_s)
+        self.cfg = type("_Cfg", (), {"data_dir": ""})()
 
     def validate_mode(self, mode):
         pass

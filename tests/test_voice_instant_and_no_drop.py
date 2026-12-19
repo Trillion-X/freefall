@@ -86,6 +86,6 @@ def test_wake_seeds_block_resolves_bundled_tools_root(monkeypatch, tmp_path):
     fake_script = tmp_path / "read-the-newest-seeds-about-a-subject" / "do-work" / "read-seeds.py"
     fake_script.parent.mkdir(parents=True)
     fake_script.write_text('import json; print(json.dumps({"block": "SEED_OK"}))')
-    monkeypatch.delenv("FREEFALL_SEEDS_READER", raising=False)
+    monkeypatch.delenv("XDIVE_SEEDS_READER", raising=False)
     monkeypatch.setattr(wake.tools_root, "root", lambda: tmp_path)
     assert wake.seeds_block("hello neon") == "SEED_OK"

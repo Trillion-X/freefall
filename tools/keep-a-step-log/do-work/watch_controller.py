@@ -1,0 +1,119 @@
+"""Live job progress watcher backed by sequenced JSONL events and spoken progress switch."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+if __package__:
+    from . import progress_switch as progress
+    from .event_store import Store
+else:
+    import sys
+    _HERE = str(Path(__file__).resolve().parent)
+    if _HERE not in sys.path:
+        sys.path.insert(0, _HERE)
+    import progress_switch as progress
+    from event_store import Store
+
+SILENT_AFTER_S = 60.0
+TICK_S = 5.0
+FAILED_WORDS = ("failed", "refused", "did not", "could not", "error", "timed out", "not run")
+
+Emit = Callable[..., Awaitable[None]]
+
+
+class Watch:
+    def __init__(
+        self,
+        data_dir: str | Path,
+        say: Callable[[str], object] | None = None,
+        *,
+        link_builder: Callable[[Store, Path, str], str] | None = None,
+    ):
+        self.data_dir = Path(data_dir).expanduser()
+        self.store = Store(self.data_dir)
+        self.say = say
+        self._link_builder = link_builder
+        self._jobs: dict[str, dict] = {}
+        self._ticker: asyncio.Task | None = None
+
+    def _speak(self, line: str) -> None:
+        if self.say is not None and progress.is_on(self.data_dir):
+            self.say(line[:200])
+
+    def link(self, job: str) -> str:
+        if self._link_builder is not None:
+            return self._link_builder(self.store, self.data_dir, job)
+        return f"/watch/{job}"
+
+    async def task(self, data: dict, emit: Emit) -> None:
+        """Record real job lifecycle events from a task update."""
+        job = str(data["task_id"])
+        title = data.get("title", "")
+        state = data.get("state", "")
+        notes = [str(n) for n in (data.get("notes") or [])]
+        st = self._jobs.get(job)
+        if st is None:
+            past = self.store.read(job=job)
+            st = self._jobs[job] = {
+                "notes": [e["text"] for e in past if e["kind"] in ("check", "failed")],
+                "started": any(e["kind"] == "started" for e in past),
+                "finished": any(e["kind"] == "finished" for e in past),
+                "said_for": None,
+            }
+            await emit("watch.link", task_id=data["task_id"], url=self.link(job))
+        if state == "active" and not st["started"]:
+            st["started"] = True
+            self.store.add(job, "started", title)
+            self._speak(f"Started: {title}.")
+        prev = st["notes"]
+        new = notes[len(prev) :] if notes[: len(prev)] == prev else [n for n in notes if n not in prev]
+        for note in new:
+            failed = any(w in note.lower() for w in FAILED_WORDS)
+            self.store.add(job, "failed" if failed else "check", note, ok=not failed)
+            if failed:
+                self._speak(note)
+        st["notes"] = prev + new
+        if state in ("done", "stopped") and not st["finished"]:
+            st["finished"] = True
+            outcome = "stopped" if state == "stopped" else "finished"
+            self.store.add(job, "finished", f"{outcome}: {title}")
+            self._speak(f"{outcome.capitalize()}: {title}.")
+        if self._ticker is None:
+            self._ticker = asyncio.get_running_loop().create_task(self._sweep())
+
+    def heard(self, text: str) -> bool:
+        """Record heard words; return True when the line toggled the progress switch."""
+        line = text.strip()
+        if not line:
+            return False
+        self.store.add("", "words", line)
+        on = progress.switch_in(line)
+        if on is None:
+            return False
+        progress.set_on(self.data_dir, on, line)
+        if on:
+            self._speak("Progress on.")
+        return True
+
+    async def _sweep(self) -> None:
+        while True:
+            await asyncio.sleep(TICK_S)
+            self.silent_check(time.time())
+
+    def silent_check(self, now: float) -> None:
+        for job, st in self._jobs.items():
+            if not st["started"] or st["finished"]:
+                continue
+            real = [e for e in self.store.read(job=job) if e["kind"] != "silence"]
+            if not real:
+                continue
+            last = real[-1]
+            if now - last["ts"] < SILENT_AFTER_S or st["said_for"] == last["seq"]:
+                continue
+            st["said_for"] = last["seq"]
+            self.store.add(job, "silence", f"No new event for {int(SILENT_AFTER_S)} s. Last real event: {last['text']}")
+            self._speak(f"No new event for a minute. Last event: {last['text']}")

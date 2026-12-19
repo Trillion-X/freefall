@@ -1,0 +1,6 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from std.Bool use cond
+
+abbrev pub admit_of_flag : ℕ → ℕ
+admit_of_flag tripped = cond (eqb tripped 0) 1 0

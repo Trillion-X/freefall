@@ -1,0 +1,7 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb, ltb
+from std.Bool use cond, ◌&&◌
+
+abbrev pub can_act_spec : ℕ → ℕ → ℕ → ℕ
+can_act_spec holder caller kill_tripped =
+    cond (eqb kill_tripped 0 && ltb 0 caller && eqb holder caller) 1 0

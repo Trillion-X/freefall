@@ -1,0 +1,4 @@
+{
+  "name": "acting_lock_proofs",
+  "native-extensions": ["nat"]
+}

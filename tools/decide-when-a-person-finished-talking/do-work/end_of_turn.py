@@ -13,7 +13,9 @@ onnxruntime. Samples are float32 in [-1, 1] at the model's rate; resampling is t
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -75,9 +77,51 @@ def _cached(repo: str, file: str, revision: str) -> Path:
 
 
 class Turn:
-    """One loaded end-of-turn model and the quiet points it is asked at."""
+    """One loaded end-of-turn model (or pluggable detector) and the quiet points it is asked at."""
 
-    def __init__(self, entry: dict, ask_floor_ms: int):
+    def __init__(
+        self,
+        entry: dict,
+        ask_floor_ms: int,
+        *,
+        detector: Any = None,
+        allow_fallback: bool = False,
+    ):
+        self.detector = detector
+        if detector is not None:
+            try:
+                self.rate = int(entry.get("rate", getattr(detector, "rate", 16000)))
+                seconds = float(entry.get("seconds", getattr(detector, "seconds", 8.0)))
+                self.samples = int(seconds * self.rate)
+                self.above = float(entry.get("finished_above", getattr(detector, "above", 0.5)))
+                raw_points = entry.get("ask_after_quiet_ms", getattr(detector, "ask_after_ms", (200,)))
+                self.ask_after_ms = tuple(sorted(q for q in (int(p) for p in raw_points) if q >= int(ask_floor_ms)))
+            except (AttributeError, KeyError, TypeError, ValueError) as exc:
+                raise TurnModelMissing(f"the turn entry of the answer row is incomplete ({exc})") from exc
+            self.filters = _mel_filters(self.rate)
+            self.session = getattr(detector, "session", None)
+            self.input = getattr(detector, "input", None)
+            self.model = str(entry.get("model", getattr(detector, "model", "pluggable")))
+            return
+
+        if allow_fallback:
+            try:
+                import smart_turn as _st
+            except ImportError:  # pragma: no cover - package import fallback
+                from . import smart_turn as _st
+
+            scorer = _st.SmartTurnScorer(entry, ask_floor_ms=ask_floor_ms, allow_fallback=True)
+            self.detector = scorer
+            self.rate = scorer.rate
+            self.samples = scorer.samples
+            self.above = scorer.above
+            self.ask_after_ms = scorer.ask_after_ms
+            self.filters = scorer.filters
+            self.session = scorer.session
+            self.input = scorer.input
+            self.model = scorer.model
+            return
+
         try:
             import onnxruntime as ort
         except ImportError as exc:
@@ -95,9 +139,59 @@ class Turn:
         self.filters = _mel_filters(self.rate)
         self.session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
         self.input = self.session.get_inputs()[0].name
+        self.model = str(entry["model"])
+
+    @classmethod
+    def from_config(
+        cls,
+        config_path: str | Path | None = None,
+        *,
+        entry: dict | None = None,
+        ask_floor_ms: int | None = None,
+        allow_fallback: bool = True,
+        model_path: str | Path | None = None,
+    ) -> Turn:
+        """Create a Turn backed by the DATA-driven Smart Turn v3.2 scorer in ``read-data/turn-detectors.json``."""
+        try:
+            import smart_turn as _st
+        except ImportError:  # pragma: no cover - package import fallback
+            from . import smart_turn as _st
+
+        scorer = _st.SmartTurnScorer(
+            entry=entry,
+            ask_floor_ms=ask_floor_ms,
+            allow_fallback=allow_fallback,
+            model_path=model_path,
+            config_path=config_path,
+        )
+        floor = int(scorer.config.get("ask_floor_ms", 200)) if ask_floor_ms is None else int(ask_floor_ms)
+        return cls(scorer.config, floor, detector=scorer)
+
+    def score_samples(self, x: np.ndarray) -> Any:
+        """Return a ``SmartTurnResult`` with probability, finished verdict, backend, and exact latency_ms."""
+        if self.detector is not None and hasattr(self.detector, "score_samples"):
+            return self.detector.score_samples(x)
+        try:
+            import smart_turn as _st
+        except ImportError:  # pragma: no cover - package import fallback
+            from . import smart_turn as _st
+
+        t0 = time.perf_counter()
+        prob = self.chance_samples(x)
+        latency_ms = (time.perf_counter() - t0) * 1000.0
+        return _st.SmartTurnResult(
+            probability=prob,
+            finished=prob > self.above,
+            backend="onnx" if self.session is not None else "custom",
+            latency_ms=latency_ms,
+            model=getattr(self, "model", "unknown"),
+            threshold=self.above,
+        )
 
     def chance_samples(self, x: np.ndarray) -> float:
         """The model's chance that the line `x` (float32 at self.rate) is finished. Only its last `seconds` count."""
+        if self.detector is not None:
+            return float(self.detector.chance_samples(x))
         x = x[-self.samples :]
         x = np.concatenate([np.zeros(self.samples - len(x), dtype=np.float32), x.astype(np.float32)])
         feats = log_mel(x, self.rate, self.filters)[None]

@@ -1,0 +1,81 @@
+#![targets("x86_64-linux")]
+
+//! Verified exclusive acting-lock mutual exclusion for `check-an-action-before-an-ai-takes-it`.
+//! Mirrors `do-work/one_actor_at_a_time.py` and `read-data/acting-lock.json`.
+
+#[derive(Clone, Copy)]
+pub struct ActingLock {
+    /// 0 = unlocked; > 0 = unique actor ID currently holding the lock.
+    pub holder: u64,
+}
+
+impl ActingLock {
+    #[total]
+    pub fn new() -> ActingLock
+        ensures { result.holder ≡ 0 }
+    {
+        ActingLock { holder: 0 }
+    }
+
+    /// Non-blocking exclusive lock acquisition:
+    /// - Succeeds (`1`) iff unlocked (`holder == 0`) and `caller > 0`.
+    /// - Fails (`0`, lock unchanged) when another actor (or any actor) holds the lock, or `caller == 0`.
+    #[total]
+    pub fn acquire(&mut self, caller: u64) -> u64
+        ensures free_succeeds {
+            self.old.holder ≡ 0 → 0 < caller → result ≡ 1 × self.new.holder ≡ caller
+        }
+        ensures busy_fails {
+            self.old.holder ≢ 0 → result ≡ 0 × self.new.holder ≡ self.old.holder
+        }
+        ensures zero_fails {
+            caller ≡ 0 → result ≡ 0 × self.new.holder ≡ self.old.holder
+        }
+    {
+        if caller == 0 || self.holder != 0 {
+            return 0;
+        }
+        self.holder = caller;
+        1
+    }
+
+    /// Holder-authenticated release:
+    /// - Clears lock to `0` and returns `1` ONLY when `caller > 0` and `caller == self.holder`.
+    /// - Release by a non-holder NEVER clears or mutates another actor's lock.
+    #[total]
+    pub fn release(&mut self, caller: u64) -> u64
+        ensures non_holder_preserves {
+            caller ≢ self.old.holder → result ≡ 0 × self.new.holder ≡ self.old.holder
+        }
+        ensures holder_clears {
+            0 < caller → self.old.holder ≡ caller → result ≡ 1 × self.new.holder ≡ 0
+        }
+        ensures zero_preserves {
+            caller ≡ 0 → result ≡ 0 × self.new.holder ≡ self.old.holder
+        }
+    {
+        if caller == 0 || self.holder != caller {
+            return 0;
+        }
+        self.holder = 0;
+        1
+    }
+
+    /// Action permission check combining acting lock and kill switch:
+    /// Returns `1` ONLY for the current lock holder (`caller > 0 && holder == caller`)
+    /// when the kill switch is NOT tripped (`kill_tripped == 0`).
+    #[total]
+    pub fn can_act(&self, caller: u64, kill_tripped: u64) -> u64
+        ensures { result ≡ specs.can_act_spec self.now.holder caller kill_tripped }
+        ensures exact_iff {
+            (result ≡ 1) ↔ (0 < caller × self.now.holder ≡ caller × kill_tripped ≡ 0)
+        }
+        ensures tripped_denies { kill_tripped ≢ 0 → result ≡ 0 }
+        ensures non_holder_denies { caller ≢ self.now.holder → result ≡ 0 }
+    {
+        if kill_tripped != 0 || caller == 0 || self.holder != caller {
+            return 0;
+        }
+        1
+    }
+}

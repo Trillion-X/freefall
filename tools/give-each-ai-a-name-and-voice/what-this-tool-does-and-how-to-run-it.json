@@ -1,6 +1,6 @@
 {
-  "what": "Gives each AI session a seat: a name from the caller's list and a voice of matching sex that no live seat holds; a resumed session keeps its seat.",
-  "how_to_run": "from seats import Seats; Seats(store_path, names, voices).assign(session_key, live=[...])",
-  "inputs": {"names": "list of {name, sex}", "voices": "list of {id, sex}", "store": "JSON file for the seats"},
+  "what": "Gives each AI session an unlimited spoken call-name (optional user favorites -> clean hint -> open phonetic syllable grammar with zero hardcoded finite list), least-used voice cycling, and optional provider metadata; resumed sessions keep their seat and custom renames.",
+  "how_to_run": "from seats import Seats; Seats(store_path, names, voices).assign(session_key, live=[...], provider='...', hint='...')",
+  "inputs": {"names": "optional list of {name, sex} user favorites (may be empty [])", "voices": "list of {id, sex}", "store": "JSON file for the seats"},
   "owner_reason": "voice-local-server does speech only; this is session identity. Checked: no registry tool held seat names or voice picks (grep seat-names, seats.json)."
 }

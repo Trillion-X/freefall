@@ -1,8 +1,156 @@
 
+import defaultEchoSuppressionPolicy from './echo-suppression.json' with { type: 'json' };
+
+export { defaultEchoSuppressionPolicy };
+
+/**
+ * Merge caller-supplied echo suppression DATA over the shipped defaults without mutating shared objects.
+ */
+export function loadEchoSuppressionPolicy(overrides = null) {
+  const base = defaultEchoSuppressionPolicy;
+  if (!overrides || typeof overrides !== 'object') {
+    return {
+      ...base,
+      backends: { ...base.backends },
+      thresholds: { ...base.thresholds },
+      decisions: { ...base.decisions },
+      reasons: { ...base.reasons },
+    };
+  }
+  return {
+    ...base,
+    ...overrides,
+    backends: { ...base.backends, ...(overrides.backends ?? {}) },
+    thresholds: { ...base.thresholds, ...(overrides.thresholds ?? {}) },
+    decisions: { ...base.decisions, ...(overrides.decisions ?? {}) },
+    reasons: { ...base.reasons, ...(overrides.reasons ?? {}) },
+  };
+}
+
+/**
+ * Combine lexical echo evidence (`echoOf` output or null) with hardware/OS acoustic echo-cancellation
+ * metadata (such as Core Audio Process Tap + LocalVQE state and speaker/mic RMS ducking ratio).
+ * Every threshold, backend capability, decision shape and reason string comes from DATA (`read-data/echo-suppression.json`
+ * or a caller-supplied `policy` override).
+ */
+export function evaluateAcousticEchoPolicy({ lexicalEcho = null, acoustic = {}, policy = null } = {}) {
+  const cfg = loadEchoSuppressionPolicy(policy);
+  const meta = acoustic && typeof acoustic === 'object' ? acoustic : {};
+  const thresholds = cfg.thresholds;
+  const decisions = cfg.decisions;
+  const reasons = cfg.reasons;
+
+  const processTapActive = meta.process_tap_active === true;
+  const vqeActive = meta.vqe_active !== undefined ? Boolean(meta.vqe_active) : processTapActive;
+  const requestedBackend = typeof meta.backend === 'string' && meta.backend.length > 0
+    ? meta.backend
+    : (vqeActive || processTapActive ? cfg.default_backend : null);
+  const backendSpec = requestedBackend ? (cfg.backends?.[requestedBackend] ?? null) : null;
+
+  const aecConvergedMs = Number.isFinite(meta.aec_converged_ms) ? meta.aec_converged_ms : null;
+  const aecConverged = meta.aec_converged === false
+    ? false
+    : meta.aec_converged === true
+      ? true
+      : aecConvergedMs !== null && Number.isFinite(backendSpec?.aec_converged_min_ms)
+        ? aecConvergedMs >= backendSpec.aec_converged_min_ms
+        : vqeActive;
+
+  const erleDb = Number.isFinite(meta.erle_db) ? meta.erle_db : null;
+  const erleThreshold = Number.isFinite(backendSpec?.erle_trusted_db)
+    ? backendSpec.erle_trusted_db
+    : thresholds.vqe_residual_suppression_db_min;
+
+  const effectiveVqe = vqeActive
+    && (backendSpec ? backendSpec.supports_full_duplex_barge_in === true : true)
+    && aecConverged;
+  const erleTrusted = erleDb !== null ? erleDb >= erleThreshold : effectiveVqe;
+  const strongVqe = effectiveVqe && erleTrusted;
+
+  const speakerRms = Number.isFinite(meta.speaker_rms) ? meta.speaker_rms : null;
+  const micRms = Number.isFinite(meta.mic_rms) ? meta.mic_rms : null;
+  const duckingRatio = Number.isFinite(meta.speaker_ducking_ratio)
+    ? meta.speaker_ducking_ratio
+    : (micRms !== null && speakerRms !== null && speakerRms > 0 ? micRms / speakerRms : null);
+
+  const playbackOverlapMs = Number.isFinite(meta.playback_overlap_ms) ? meta.playback_overlap_ms : null;
+  const speakerActive = meta.speaker_active !== undefined
+    ? Boolean(meta.speaker_active)
+    : (
+        (speakerRms !== null && speakerRms >= thresholds.speaker_active_rms_min)
+        || (playbackOverlapMs !== null && playbackOverlapMs >= 0 && playbackOverlapMs <= thresholds.playback_overlap_grace_ms)
+      );
+
+  const bargeInRatioMet = duckingRatio !== null && duckingRatio >= thresholds.speaker_ducking_ratio_barge_in_min;
+  const echoRatioMet = duckingRatio !== null && duckingRatio <= thresholds.speaker_ducking_ratio_suppress_max;
+
+  const hasLexical = Boolean(lexicalEcho && typeof lexicalEcho === 'object');
+  const lexicalShare = hasLexical && Number.isFinite(lexicalEcho.share) ? lexicalEcho.share : 0;
+
+  let decision;
+  let reason;
+
+  if (hasLexical) {
+    if (strongVqe && bargeInRatioMet && lexicalShare < thresholds.lexical_share_strict_when_vqe_active) {
+      decision = decisions.allow_human_barge_in;
+      reason = reasons.lexical_suppressed_by_high_energy_barge_in;
+    } else if (strongVqe) {
+      decision = decisions.suppress_as_echo;
+      reason = reasons.lexical_match_through_vqe_residual;
+    } else if (speakerActive) {
+      decision = decisions.suppress_as_echo;
+      reason = reasons.lexical_match_with_active_speaker;
+    } else {
+      decision = decisions.suppress_as_echo;
+      reason = reasons.lexical_match_confirmed;
+    }
+  } else if (speakerActive) {
+    if (strongVqe) {
+      decision = decisions.allow_human_barge_in;
+      reason = reasons.acoustic_vqe_active_human_barge_in;
+    } else if (bargeInRatioMet) {
+      decision = decisions.allow_human_barge_in;
+      reason = reasons.acoustic_barge_in_above_ducking_ratio;
+    } else if (echoRatioMet) {
+      decision = decisions.flag_uncertain_residual;
+      reason = reasons.acoustic_speaker_dominated_no_vqe;
+    } else {
+      decision = decisions.accept_user_speech;
+      reason = reasons.no_echo_detected;
+    }
+  } else {
+    decision = decisions.accept_user_speech;
+    reason = reasons.no_echo_detected;
+  }
+
+  return {
+    ...decision,
+    reason,
+    lexical_echo: lexicalEcho ?? null,
+    acoustic: {
+      backend: requestedBackend,
+      engine: backendSpec?.engine ?? null,
+      capture_mechanism: backendSpec?.capture_mechanism ?? null,
+      process_tap_active: processTapActive,
+      vqe_active: vqeActive,
+      effective_vqe: effectiveVqe,
+      aec_converged: aecConverged,
+      erle_db: erleDb,
+      erle_trusted: erleTrusted,
+      speaker_active: speakerActive,
+      speaker_rms: speakerRms,
+      mic_rms: micRms,
+      speaker_ducking_ratio: duckingRatio,
+      playback_overlap_ms: playbackOverlapMs,
+    },
+    evidence: lexicalEcho?.evidence ?? reason,
+  };
+}
+
 // The caller supplies account rows; no process-global opinion settings are retained.
 // The current notification owner passes its channel selector; keeping it injectable
 // avoids importing that owner's unrelated device delivery and permission machinery.
-export function createHeardEcho({ data, tellRows, kindChannels }) {
+export function createHeardEcho({ data, tellRows, kindChannels, echoSuppressionPolicy = null }) {
 // src/heard-echo.mjs
 //
 // Tells whether words a carrier heard in a room are Trillion's own voice coming back (src/inbound.mjs asks this for
@@ -149,5 +297,16 @@ function runsEcho(text, at, notices, options, config) {
     evidence: fill(config.evidence, { share: Math.round(share * 100), source, matched }) };
 }
 
-return { wordsOf, spokenTexts, contentWordsOf, echoOf };
+function evaluateWithEcho({ text, at, notices, options = {}, lexicalEcho, acoustic = {}, policy = null } = {}) {
+  const resolvedLexical = lexicalEcho !== undefined
+    ? lexicalEcho
+    : (text !== undefined ? echoOf(text, at, notices, options) : null);
+  return evaluateAcousticEchoPolicy({
+    lexicalEcho: resolvedLexical,
+    acoustic,
+    policy: policy ?? echoSuppressionPolicy,
+  });
+}
+
+return { wordsOf, spokenTexts, contentWordsOf, echoOf, evaluateAcousticEchoPolicy: evaluateWithEcho };
 }

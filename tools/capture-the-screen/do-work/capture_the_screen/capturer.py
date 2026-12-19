@@ -10,6 +10,7 @@ from PIL import Image
 
 from .types import Clock, DisplayGeometry, Frame
 from .gate import ChangeGate, encode_jpeg
+from .policy import ResolutionSpec, select_resolution
 from .ring import FrameRing
 
 
@@ -25,19 +26,29 @@ class Capturer:
         ring: FrameRing | None = None,
         *,
         fps: float = 4.0,
-        max_edge: int = 1280,
-        jpeg_quality: int = 70,
+        max_edge: int | None = None,
+        jpeg_quality: int | None = None,
         gate: ChangeGate | None = None,
         on_frame: Callable[[Frame], None] | None = None,
         on_capture_lost: Callable[[], None] | None = None,
+        resolution_mode: str | None = None,
+        policy: dict | None = None,
     ):
         self.backend = backend
         self.display = display
         self.clock = clock
         self.ring = ring or FrameRing()
         self.fps = fps
-        self.max_edge = max_edge
-        self.jpeg_quality = jpeg_quality
+        self._policy = policy
+        if resolution_mode is not None:
+            spec = select_resolution(resolution_mode, policy=policy)
+            self.resolution_tier: str | None = spec.tier
+            self.max_edge = spec.max_edge_px if max_edge is None else max_edge
+            self.jpeg_quality = spec.jpeg_quality if jpeg_quality is None else jpeg_quality
+        else:
+            self.resolution_tier = None
+            self.max_edge = 1280 if max_edge is None else max_edge
+            self.jpeg_quality = 70 if jpeg_quality is None else jpeg_quality
         self.gate = gate or ChangeGate()
         self.on_frame = on_frame
         self.on_capture_lost = on_capture_lost
@@ -45,6 +56,29 @@ class Capturer:
         self._thread: threading.Thread | None = None
         self.stats = {"grabs": 0, "kept": 0, "errors": 0, "grab_ms": 0.0, "encode_ms": 0.0}
         self.last_error: str | None = None
+
+    def set_resolution_mode(
+        self,
+        mode: str | None = None,
+        *,
+        task: str | None = None,
+        annotate: bool = False,
+        detail: bool = False,
+        retry_attempt: int = 0,
+    ) -> ResolutionSpec:
+        """Dynamically switch capture resolution (1024px routine / 1280px detail or annotation)."""
+        spec = select_resolution(
+            mode,
+            task=task,
+            annotate=annotate,
+            detail=detail,
+            retry_attempt=retry_attempt,
+            policy=self._policy,
+        )
+        self.resolution_tier = spec.tier
+        self.max_edge = spec.max_edge_px
+        self.jpeg_quality = spec.jpeg_quality
+        return spec
 
     def capture_once(self) -> Frame | None:
         t = self.clock.now()
@@ -64,6 +98,9 @@ class Capturer:
         jpeg = encode_jpeg(img, self.jpeg_quality)
         self.stats["encode_ms"] = round((time.monotonic() - t1) * 1000, 1)
         self.stats["kept"] += 1
+        meta = {"grab_ms": self.stats["grab_ms"], "encode_ms": self.stats["encode_ms"], "backend": self.backend.name}
+        if self.resolution_tier is not None:
+            meta["resolution_tier"] = self.resolution_tier
         frame = Frame(
             jpeg=jpeg,
             width=img.width,
@@ -72,7 +109,7 @@ class Capturer:
             display=self.display,
             changed=changed,
             diff=round(score, 2),
-            meta={"grab_ms": self.stats["grab_ms"], "encode_ms": self.stats["encode_ms"], "backend": self.backend.name},
+            meta=meta,
         )
         self.ring.push(frame)
         if self.on_frame:
