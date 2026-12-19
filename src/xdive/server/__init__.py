@@ -1992,8 +1992,9 @@ class Hub:
                     result = {"value": await next(iter(self.sessions)).call(**req)}
             except (ValueError, PermissionError) as exc:
                 result = {"error": str(exc)}
-            except Exception:
-                result = {"error": "control request failed"}
+            except Exception as exc:
+                log(f"control request {req.get('op')!r} failed: {type(exc).__name__}: {exc}")
+                result = {"error": f"control request failed ({type(exc).__name__}: {exc})"}
             try:
                 writer.write(json.dumps(result).encode() + b"\n")
                 await writer.drain()
