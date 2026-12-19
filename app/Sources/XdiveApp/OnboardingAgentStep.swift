@@ -139,35 +139,13 @@ extension OnboardingView {
     // MARK: - 1. Invite link per chat (Live invite for any single open chat or friend)
 
     private var inviteLinkPerChatCard: some View {
-        let isDark = scheme == .dark
-        let tileSize: CGFloat = 34
-        let tileShape = RoundedRectangle(cornerRadius: round(tileSize * 0.27), style: .continuous)
-
-        return UnifiedActionCard(spacing: 0, showBorder: true) {
+        UnifiedActionCard(spacing: 0, showBorder: true) {
             HStack(spacing: Theme.Space.s12) {
-                Image(systemName: copiedConnectPrompt ? "checkmark" : "link")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(copiedConnectPrompt ? OB.ok : P.ink)
-                    .frame(width: tileSize, height: tileSize)
-                    .background(
-                        tileShape
-                            .fill(isDark ? Color.white.opacity(0.09) : Color.white)
-                            .shadow(
-                                color: Color.black.opacity(isDark ? 0.14 : 0.045),
-                                radius: 1.5,
-                                y: 0.75
-                            )
-                    )
-                    .overlay(
-                        tileShape
-                            .strokeBorder(
-                                copiedConnectPrompt
-                                    ? OB.ok.opacity(0.65)
-                                    : (isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)),
-                                lineWidth: copiedConnectPrompt ? 1.0 : 0.5
-                            )
-                    )
-                    .accessibilityHidden(true)
+                SettingsSidebarIconTile(
+                    symbol: copiedConnectPrompt ? "checkmark" : "link",
+                    selected: copiedConnectPrompt,
+                    size: 34
+                )
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
@@ -240,36 +218,15 @@ extension OnboardingView {
     // MARK: - 2. Connect all (Installs real xdive MCP into every detected local app at once)
 
     private var connectAllCard: some View {
-        let isDark = scheme == .dark
         let allConnected = allConnectableAppsConnected
-        let tileSize: CGFloat = 34
-        let tileShape = RoundedRectangle(cornerRadius: round(tileSize * 0.27), style: .continuous)
 
         return UnifiedActionCard(spacing: 0, showBorder: true) {
             HStack(spacing: Theme.Space.s12) {
-                Image(systemName: allConnected ? "checkmark.circle.fill" : "bolt.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(allConnected ? OB.ok : P.ink)
-                    .frame(width: tileSize, height: tileSize)
-                    .background(
-                        tileShape
-                            .fill(isDark ? Color.white.opacity(0.09) : Color.white)
-                            .shadow(
-                                color: Color.black.opacity(isDark ? 0.14 : 0.045),
-                                radius: 1.5,
-                                y: 0.75
-                            )
-                    )
-                    .overlay(
-                        tileShape
-                            .strokeBorder(
-                                allConnected
-                                    ? OB.ok.opacity(0.65)
-                                    : (isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)),
-                                lineWidth: allConnected ? 1.0 : 0.5
-                            )
-                    )
-                    .accessibilityHidden(true)
+                SettingsSidebarIconTile(
+                    symbol: allConnected ? "checkmark.circle.fill" : "bolt.fill",
+                    selected: allConnected,
+                    size: 34
+                )
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
