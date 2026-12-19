@@ -1,13 +1,20 @@
-"""One Decisions request per shared observation."""
+"""One OpenAI Decisions API request per shared observation."""
 
+from __future__ import annotations
+
+import base64
 import os
 from time import perf_counter
 
 import httpx
 
-from ..providers._http import client
-from ..providers.openai_responses import image_part
+from ._http import client
 from .structured import answers, levels, validate
+
+
+def image_part(frame):
+    data = base64.b64encode(frame.jpeg).decode("ascii")
+    return {"type": "input_image", "image_url": "data:image/jpeg;base64," + data}
 
 
 def question(q):

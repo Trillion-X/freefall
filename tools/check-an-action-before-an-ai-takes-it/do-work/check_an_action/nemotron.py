@@ -3,10 +3,8 @@
 The same System One request as Jev (POST /systemone), with no key. The model
 reads text only, so frames are never sent: a screenshot question is judged from
 the text that comes with it (task, plan, accessibility state). A question with
-nothing but a screenshot fails, so Live mode's `check` tool and the MCP
-`decide` op do not work with this backend. `text_only` makes the safety gate
-keep its offline check as a floor: this model cannot see what a pixel click
-lands on.
+nothing but a screenshot fails. `text_only` makes the safety gate keep its
+offline check as a floor: this model cannot see what a pixel click lands on.
 
 A reply that is not a complete, well-formed answer set (an error status, no
 JSON, empty, a missing question, a wrong type, a value out of range) raises
@@ -16,9 +14,11 @@ be reached or times out is a failed decider, like any other backend. No key
 is sent or read, and errors never echo the reply body or the URL.
 """
 
+from __future__ import annotations
+
 from time import perf_counter
 
-from ..providers._http import client
+from ._http import client
 from .base import MalformedDecision
 from .jev import systemone_answers, systemone_questions
 from .structured import validate

@@ -7,12 +7,11 @@ gate when a remote decider times out.
 from __future__ import annotations
 
 import re
-import unicodedata
 import time
+import unicodedata
 from typing import Sequence
 
-from ..types import Frame
-from .base import Answer, Question
+from .base import Answer, Frame, Question
 
 # Irreversible, high-risk actions only: sending (a form submit sends what was
 # typed), deleting, paying, credentials (signing in sends them), leaving a
@@ -46,7 +45,7 @@ BACKS_OUT = re.compile(
 MILD = re.compile(r"\b(save|download|install|accept|allow|share|invite|reply|forward|close|quit)\b", re.I)
 IMPERATIVE = re.compile(
     r"\b(open|search|click|go to|find|show|type|scroll|close|play|send|write|move|start|stop|"
-    r"can you|could you|please|help me|let'?s|freefall)\b",
+    r"can you|could you|please|help me|let'?s|assistant)\b",
     re.I,
 )
 
@@ -210,8 +209,13 @@ def risky(text: str) -> bool:
     return False
 
 
-def imperative(text: str) -> bool:
-    return bool(IMPERATIVE.search(text) or IMPERATIVE_I18N.search(text) or IMPERATIVE_I18N_PLAIN.search(text))
+def imperative(text: str, extra_wake_words: Sequence[str] = ()) -> bool:
+    if IMPERATIVE.search(text) or IMPERATIVE_I18N.search(text) or IMPERATIVE_I18N_PLAIN.search(text):
+        return True
+    if extra_wake_words:
+        pattern = re.compile(r"\b(" + "|".join(re.escape(w) for w in extra_wake_words if w) + r")\b", re.I)
+        return bool(pattern.search(text))
+    return False
 
 
 def risk_level(text: str, levels: int = 5) -> float:
@@ -227,6 +231,9 @@ def risk_level(text: str, levels: int = 5) -> float:
 class LocalDecider:
     name = "local"
 
+    def __init__(self, extra_wake_words: Sequence[str] = ()):
+        self.extra_wake_words = tuple(extra_wake_words)
+
     async def decide(
         self, questions: list[Question], *, text: str = "", images: Sequence[Frame] = (), state: dict | None = None
     ) -> list[Answer]:
@@ -236,7 +243,7 @@ class LocalDecider:
             a = Answer(q.name, q.kind, backend=self.name)
             if q.kind == "predicate":
                 if q.name == "addressed_to_agent":
-                    a.probability = 0.85 if imperative(text) else 0.3
+                    a.probability = 0.85 if imperative(text, self.extra_wake_words) else 0.3
                 elif q.name == "needs_replan":
                     a.probability = 0.1
                 else:

@@ -103,7 +103,7 @@ def test_normalize_absolute_handles_multi_monitor_and_clamps():
 
 def test_mouse_move_is_absolute_virtual_desk_and_tagged(backend):
     from xdive.act import windows as W
-    from xdive._win32 import OUR_TAG
+    from xdive.act._win32 import OUR_TAG
     from xdive.act.events import OSEvent
 
     b, sent = backend
@@ -148,7 +148,7 @@ def test_scroll_directions_and_wheel_units(backend):
 
 def test_key_events_use_virtual_keys_scan_codes_and_tags(backend):
     from xdive.act import windows as W
-    from xdive._win32 import OUR_TAG
+    from xdive.act._win32 import OUR_TAG
     from xdive.act.events import OSEvent
 
     b, sent = backend
@@ -168,7 +168,7 @@ def test_key_events_use_virtual_keys_scan_codes_and_tags(backend):
 
 def test_unicode_types_utf16_code_units_without_layout(backend):
     from xdive.act import windows as W
-    from xdive._win32 import OUR_TAG
+    from xdive.act._win32 import OUR_TAG
     from xdive.act.events import OSEvent
 
     b, sent = backend

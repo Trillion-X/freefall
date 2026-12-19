@@ -1,7 +1,6 @@
 """Google Gemini Decision models on the Decisions API (`gemini-decision[:<model>]`).
 
-One POST /v1beta/decisions per shared observation, as documented at
-https://aistudio.google.com/docs/decisions-api:
+One POST /v1beta/decisions per shared observation:
 
     {"model": "gemini-decision-2",
      "input": [{"type": "text", "text": ...},
@@ -15,9 +14,6 @@ The reply's `answers` is keyed by the same question keys: a noul answer has
 id), `probabilities` and `confidence`; a score answer has `score` (the
 expected level), `probabilities` per level index and `confidence`. Only input
 tokens are billed; output tokens are always 0.
-
-Frames and text go to Google: the app names Google in its disclosure when the
-decider is this backend (FreefallCore/Disclosure.swift, `deciderVendor`).
 
 A reply that answered with nothing usable (an error status, a blocked input,
 an incomplete or wrong answer set, an out-of-range value) raises
@@ -35,7 +31,7 @@ from time import perf_counter
 
 import httpx
 
-from ..providers._http import client
+from ._http import client
 from .base import MalformedDecision
 from .structured import answers, levels, validate
 

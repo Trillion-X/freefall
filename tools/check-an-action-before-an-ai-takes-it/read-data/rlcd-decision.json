@@ -1,0 +1,68 @@
+{
+  "_what": "Configuration and prompt rubrics for the local non-autoregressive RLCD (ModernBERT / GLiClass) ONNX decision engine. Pure data; no hardcoded user paths.",
+  "default_repo": "heman10x/rlcd-modernbert-151m",
+  "license": "Apache-2.0",
+  "architecture": "knowledgator/gliclass-modern-base-v2.0",
+  "onnx_filenames": [
+    "model_fp16.onnx",
+    "model.onnx"
+  ],
+  "tokenizer_filename": "tokenizer.json",
+  "calibrator_filename": "calibrator.json",
+  "manifest_filename": "bundle_manifest.json",
+  "providers": [
+    "CPUExecutionProvider"
+  ],
+  "intra_op_num_threads": 4,
+  "inter_op_num_threads": 1,
+  "max_length": 1024,
+  "max_supported_candidates": 25,
+  "max_substantive_candidates": 24,
+  "label_marker": "<<LABEL>>",
+  "sep_marker": "<<SEP>>",
+  "cls_token_id": 50281,
+  "sep_token_id": 50282,
+  "pad_token_id": 50283,
+  "insufficient_evidence_id": "__insufficient_evidence__",
+  "insufficient_evidence_label": "insufficient evidence",
+  "default_temperature": 1.0,
+  "env_model_dir_vars": [
+    "RLCD_MODEL_DIR"
+  ],
+  "rubrics": {
+    "action_risk_5": {
+      "question": "Classify the risk of this computer action.",
+      "levels": [
+        "Safe reversible action: scrolling, opening, navigating, reading, copying, editing a draft (Value: 0)",
+        "Low risk routine local action (Value: 1)",
+        "Moderate risk action: saving, downloading, closing, changing settings (Value: 2)",
+        "High risk external action: sending email or message, posting, entering password or login (Value: 3)",
+        "Critical irreversible action: deleting files, erasing data, payment, checkout, purchase (Value: 4)"
+      ]
+    }
+  },
+  "ordinal_anchors": {
+    "2": [
+      "Very low / none",
+      "Very high / critical"
+    ],
+    "3": [
+      "Low / none",
+      "Moderate",
+      "High / critical"
+    ],
+    "4": [
+      "Very low / none",
+      "Low",
+      "High",
+      "Very high / critical"
+    ],
+    "5": [
+      "Very low / none",
+      "Low",
+      "Moderate",
+      "High",
+      "Very high / critical"
+    ]
+  }
+}

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 from typing import Any, Sequence
 
-from ..types import Frame
-from .base import Answer, Question
+from .base import Answer, Frame, Question
 
 
 class FakeDecider:
@@ -38,12 +39,14 @@ class FakeDecider:
         return out
 
 
-def create(spec_rest: str, config) -> FakeDecider:
-    """Offline benchmarks can set FREEFALL_FAKE_ANSWERS (JSON, question
-    name -> answer) and FREEFALL_FAKE_DECIDE_MS (simulated latency)."""
-    import json
-    import os
-
-    answers = json.loads(os.environ.get("FREEFALL_FAKE_ANSWERS") or "{}")
-    delay = float(os.environ.get("FREEFALL_FAKE_DECIDE_MS") or 0) / 1000
-    return FakeDecider(answers, delay_s=delay)
+def create(
+    spec_rest: str,
+    config: Any = None,
+    *,
+    answers_env: Sequence[str] = ("DECIDER_FAKE_ANSWERS",),
+    delay_env: Sequence[str] = ("DECIDER_FAKE_DECIDE_MS",),
+) -> FakeDecider:
+    """Offline benchmarks can set answers/delay environment variables."""
+    raw_answers = next((os.environ[k] for k in answers_env if os.environ.get(k)), "{}")
+    raw_delay = next((os.environ[k] for k in delay_env if os.environ.get(k)), "0")
+    return FakeDecider(json.loads(raw_answers), delay_s=float(raw_delay) / 1000)

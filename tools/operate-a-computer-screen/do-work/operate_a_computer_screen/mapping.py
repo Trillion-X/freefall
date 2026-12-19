@@ -11,8 +11,7 @@ NSScreen space is the bottom-left one).
 from __future__ import annotations
 
 from dataclasses import dataclass
-
-from ..types import DisplayGeometry, Frame
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -26,8 +25,10 @@ class Mapping:
     display_id: int = 0
 
     @classmethod
-    def for_frame(cls, frame: Frame) -> "Mapping":
-        d = frame.display or DisplayGeometry(0, 0.0, 0.0, float(frame.width), float(frame.height), 1.0)
+    def for_frame(cls, frame: Any) -> "Mapping":
+        d = getattr(frame, "display", None)
+        if d is None:
+            return cls(frame.width, frame.height, 0.0, 0.0, float(frame.width), float(frame.height), 0)
         return cls(frame.width, frame.height, d.x, d.y, d.width_pt, d.height_pt, d.display_id)
 
     def to_global(self, x: float, y: float) -> tuple[float, float]:

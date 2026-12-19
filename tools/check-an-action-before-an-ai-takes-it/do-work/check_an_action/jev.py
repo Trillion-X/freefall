@@ -5,6 +5,8 @@ model through OpenRouter's Decisions API (`jev:openrouter:typesafe/jev-1.14`,
 POST /decisions), so one OpenRouter key covers planner and decider.
 """
 
+from __future__ import annotations
+
 import base64
 import json
 import os
@@ -89,8 +91,8 @@ class JevDecider:
         headers = {"Authorization": f"Bearer {key}"}
         if images and not self.openrouter:
             headers["TypeSafe-Danger-Zone-Images"] = "true"
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.post(
+        async with httpx.AsyncClient(timeout=30) as http_client:
+            response = await http_client.post(
                 f"{self.base_url}/{path}",
                 json=body,
                 headers=headers,

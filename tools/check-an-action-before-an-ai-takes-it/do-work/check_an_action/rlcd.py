@@ -1,45 +1,33 @@
-"""Thin glue calling canonical tool-registry tools/check-an-action-before-an-ai-takes-it
-(`do-work/rlcd_decision.py`) as an offline, calibrated local non-autoregressive decider.
+"""Offline calibrated local non-autoregressive RLCD decider adapter.
 
-Zero ONNX, tokenization, calibration, or prompt-formatting logic lives here: every
-decision delegates to `tools/check-an-action-before-an-ai-takes-it/do-work/rlcd_decision.py`
-with its DATA config in `read-data/rlcd-decision.json`.
-
-If the canonical tool module, `onnxruntime`/`tokenizers`, or local model weights are
-absent, this adapter fails closed to the conservative `LocalDecider` heuristic.
-Corrupted or non-finite ONNX outputs raise `MalformedDecision` so the safety gate asks.
+Delegates inference to sibling `do-work/rlcd_decision.py` with DATA config in
+`read-data/rlcd-decision.json`. Fails closed to `LocalDecider` when ONNX
+runtimes or local weights are unavailable, and raises `MalformedDecision` on
+corrupted or non-finite ONNX outputs so the safety gate asks.
 """
 
 from __future__ import annotations
 
 import asyncio
 import importlib.util
-import os
 from pathlib import Path
 from typing import Any, Sequence
 
-from .. import tools_root
-from ..types import Frame
-from .base import Answer, MalformedDecision, Question
+from .base import Answer, Frame, MalformedDecision, Question
 from .local import LocalDecider
 from .structured import validate
 
 DEFAULT_MODEL = "heman10x/rlcd-modernbert-151m"
-_REL = Path("check-an-action-before-an-ai-takes-it") / "do-work" / "rlcd_decision.py"
-_ENV_MODEL_DIRS = ("XDIVE_RLCD_MODEL_DIR", "FREEFALL_RLCD_MODEL_DIR")
+DEFAULT_ENV_MODEL_DIRS: tuple[str, ...] = ("RLCD_MODEL_DIR",)
 _ENGINE_CACHE: dict[Path, Any] = {}
 
 
 def module_path() -> Path:
-    """Locate canonical rlcd_decision.py in staged brain tools or the tool registry."""
-    bundled = tools_root.root() / _REL
-    if bundled.exists():
-        return bundled
-    reg = Path(os.environ.get("FREEFALL_TOOL_REGISTRY") or (Path.home() / "dev" / "tool-registry"))
-    candidate = reg / "tools" / _REL
+    """Locate sibling do-work/rlcd_decision.py inside this tool folder."""
+    candidate = Path(__file__).resolve().parent.parent / "rlcd_decision.py"
     if candidate.exists():
         return candidate
-    raise FileNotFoundError(f"canonical rlcd_decision module not found at {bundled} or {candidate}")
+    raise FileNotFoundError(f"canonical rlcd_decision module not found at {candidate}")
 
 
 def _load_engine() -> Any:
@@ -47,7 +35,7 @@ def _load_engine() -> Any:
     cached = _ENGINE_CACHE.get(path)
     if cached is not None:
         return cached
-    spec = importlib.util.spec_from_file_location("xdive_tool_rlcd_decision", path)
+    spec = importlib.util.spec_from_file_location("check_an_action_rlcd_decision", path)
     if spec is None or spec.loader is None:
         raise FileNotFoundError(f"unable to load canonical rlcd_decision module from {path}")
     mod = importlib.util.module_from_spec(spec)
@@ -76,13 +64,20 @@ def _to_engine_questions(questions: Sequence[Question]) -> list[dict[str, Any]]:
 
 
 class RLCDDecider:
-    """Offline calibrated ModernBERT/RLCD ONNX decider backed by check-an-action-before-an-ai-takes-it."""
+    """Offline calibrated ModernBERT/RLCD ONNX decider."""
 
     text_only = True
 
-    def __init__(self, model: str = "", *, model_dir: str | Path | None = None):
+    def __init__(
+        self,
+        model: str = "",
+        *,
+        model_dir: str | Path | None = None,
+        env_vars: Sequence[str] = DEFAULT_ENV_MODEL_DIRS,
+    ):
         self.model = (model or "").strip() or DEFAULT_MODEL
         self.model_dir = model_dir
+        self.env_vars = tuple(env_vars)
         self.name = f"rlcd:{self.model}"
         self._fallback = LocalDecider()
 
@@ -131,7 +126,7 @@ class RLCDDecider:
                 state=state,
                 model_spec=self.model,
                 model_dir=self.model_dir,
-                env_vars=_ENV_MODEL_DIRS,
+                env_vars=self.env_vars,
             )
         except engine.RLCDUnavailableError as exc:
             return await self._fallback_decide(
@@ -160,5 +155,5 @@ class RLCDDecider:
         return out
 
 
-def create(spec_rest: str, config) -> RLCDDecider:
-    return RLCDDecider(spec_rest)
+def create(spec_rest: str, config: Any = None, *, env_vars: Sequence[str] = DEFAULT_ENV_MODEL_DIRS) -> RLCDDecider:
+    return RLCDDecider(spec_rest, env_vars=env_vars)
