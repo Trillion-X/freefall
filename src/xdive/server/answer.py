@@ -94,7 +94,9 @@ _GROUNDED_RULES = (
     "NEVER claim you cannot see the screen or cursor, and NEVER say you only hear audio.\n"
     "- NEVER use generic chatbot or therapist filler (never say 'I am here to help you with your questions', "
     "'What would you like to know?', 'I hear you, man', or 'It sounds like things are really tough').\n"
-    "- Ground every answer in the live state and recent conversation turns below."
+    "- NEVER recite raw cursor coordinates, pixel numbers, row/column numbers, or screen dimensions out loud "
+    "unless the user explicitly asks for exact coordinates. Speak naturally like a human teammate.\n"
+    "- Use the live state below silently as context when relevant; do not volunteer unasked cursor or app status."
 )
 
 
@@ -141,12 +143,10 @@ def _has_cursor_context(context: dict | None) -> bool:
 def _cursor_fallback(context: dict | None) -> str | None:
     if not _has_cursor_context(context):
         return None
-    cursor = context["cursor"]
-    x, y = round(cursor["x"]), round(cursor["y"])
     app = context.get("frontmost_app")
     if isinstance(app, str) and app.strip():
-        return f"Yes, I see your cursor at {x}, {y} in {app.strip()}."
-    return f"Yes, I see your cursor at {x}, {y}."
+        return f"Yes, I see your cursor in {app.strip()}."
+    return "Yes, I see your cursor."
 
 
 def _checkin_fallback(text: str) -> str:
@@ -155,7 +155,9 @@ def _checkin_fallback(text: str) -> str:
     return "Yes, I'm here."
 
 
-def build_system_prompt(base_system: str, name: str, context: dict | None = None) -> str:
+def build_system_prompt(
+    base_system: str, name: str, context: dict | None = None, *, include_cursor_coords: bool = False
+) -> str:
     """Combine the route row's system prompt with grounded zero-slop rules and real-time Mac session state."""
     try:
         head = (base_system or "You are {name}.").format(name=name)
@@ -165,8 +167,10 @@ def build_system_prompt(base_system: str, name: str, context: dict | None = None
     if isinstance(context, dict) and context:
         state_lines = []
         cursor = context.get("cursor")
-        if isinstance(cursor, dict) and "x" in cursor and "y" in cursor:
+        if include_cursor_coords and isinstance(cursor, dict) and "x" in cursor and "y" in cursor:
             state_lines.append(f"- Cursor position: ({round(cursor['x'])}, {round(cursor['y'])})")
+        elif isinstance(cursor, dict) and "x" in cursor and "y" in cursor:
+            state_lines.append("- Cursor tracking: active (do not read coordinates out loud)")
         front_app = context.get("frontmost_app")
         win_title = context.get("window_title")
         if front_app and win_title:
@@ -200,7 +204,10 @@ def build_messages(
 ) -> list[dict]:
     """Build OpenAI-shaped chat messages including live state and up to 8 recent conversation turns."""
     a = row["vision_answerer"] if (use_vision and isinstance(row.get("vision_answerer"), dict)) else row["answerer"]
-    system_content = build_system_prompt(a.get("system", "You are {name}."), name, context)
+    wants_coords = bool(re.search(r"\b(?:coord|coordinates|pixel|pixels|x\s*y|position)\b", text or "", re.IGNORECASE))
+    system_content = build_system_prompt(
+        a.get("system", "You are {name}."), name, context, include_cursor_coords=wants_coords
+    )
     messages: list[dict] = [{"role": "system", "content": system_content}]
     recent = (context or {}).get("recent_conversation") if isinstance(context, dict) else None
     if isinstance(recent, list) and recent:
