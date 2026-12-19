@@ -169,18 +169,52 @@ struct OnboardingVoiceTrialTests {
     @MainActor
     @Test func personalizeStepExposesAllFourEqualWeightPillars() async {
         let state = onboardingState()
+        state.activeProfileName = ""
         let entries = await spoken(.personalize, state)
         let labels = entries.map(\.label)
 
         #expect(labels.contains { $0.contains("Step 5 of 5: Personalize") })
         #expect(labels.contains { $0.contains("Personalize xdive") })
-        for pillar in ["Voice:", "Face:", "Silent speech:", "Custom gestures:"] {
-            #expect(entries.contains { $0.control && $0.label.hasPrefix(pillar) },
+        #expect(entries.contains { $0.control && $0.label == "First name" })
+        #expect(entries.contains { $0.control && $0.label == "Last name" })
+
+        // Fresh onboarding profile has all 4 pillars pending -> strictly "Set up"
+        for pillar in ["Voice: Set up", "Face: Set up", "Silent speech: Set up", "Custom gestures: Set up"] {
+            #expect(entries.contains { $0.control && $0.label == pillar },
                     "Missing equal-weight personalization control for \(pillar)")
         }
+
+        // Zero filler copy
+        for forbidden in ["Active profile", "Everything stays private", "Ways to interact", "Add voice", "Add face", "Customize", "Review"] {
+            #expect(!labels.contains { $0.localizedCaseInsensitiveContains(forbidden) },
+                    "Unexpected filler/legacy label on Personalize step: \(forbidden)")
+        }
+
         #expect(!entries.contains { $0.control && $0.label == "Skip" })
         #expect(entries.contains { $0.control && $0.label == "Back" })
         #expect(entries.contains { $0.control && $0.label == "Continue" })
+
+        // With completed pillars in previewSample, completed ones switch strictly to "Update"
+        // while pending Silent speech stays "Set up"
+        OBAccessibilityLog.entries = []
+        OBAccessibilityLog.recording = true
+        defer { OBAccessibilityLog.recording = false }
+        let previewRenderer = ImageRenderer(
+            content: OnboardingView(
+                state: state,
+                flow: .walked(to: .personalize),
+                previewGrants: [true, true, true],
+                profilePreview: ProfileSetupController.previewSample()
+            )
+            .environment(\.onboardingStatic, true)
+        )
+        previewRenderer.scale = 0.25
+        #expect(previewRenderer.cgImage != nil)
+        let sampleLabels = OBAccessibilityLog.entries.map(\.label)
+        #expect(sampleLabels.contains("Voice: Update"))
+        #expect(sampleLabels.contains("Face: Update"))
+        #expect(sampleLabels.contains("Silent speech: Set up"))
+        #expect(sampleLabels.contains("Custom gestures: Update"))
     }
 
     @MainActor
