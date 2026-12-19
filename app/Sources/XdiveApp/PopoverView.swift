@@ -26,7 +26,6 @@ struct PopoverView: View {
 
     @ObservedObject var state: AppState
     var openSettings: () -> Void = {}
-    var openHistory: () -> Void = {}
     var openGuide: () -> Void = {}
     /// The tallest the box may be on the screen it opens on (`CommandBox.maxHeight`);
     /// nil for previews and `--shot` renders. Always bounded by `maxCompactHeight`.
@@ -57,7 +56,6 @@ struct PopoverView: View {
     init(
         state: AppState,
         openSettings: @escaping () -> Void = {},
-        openHistory: @escaping () -> Void = {},
         openGuide: @escaping () -> Void = {},
         maximumHeight: CGFloat? = nil,
         initialStepsExpanded: Bool = false,
@@ -66,7 +64,6 @@ struct PopoverView: View {
     ) {
         self.state = state
         self.openSettings = openSettings
-        self.openHistory = openHistory
         self.openGuide = openGuide
         self.maximumHeight = maximumHeight
         self.initialStepsExpanded = initialStepsExpanded
@@ -395,7 +392,6 @@ struct PopoverView: View {
             .accessibilityLabel(inviteCopied ? "Copied invite" : "Invite chat")
 
             HStack(spacing: 2) {
-                GlassActionButton(icon: "clock.arrow.circlepath", tooltip: "History", action: openHistory)
                 GlassActionButton(icon: "gearshape", tooltip: "Settings (⌘,)", action: openSettings)
                 GlassActionButton(icon: "power", tooltip: "Quit xdive (⌘Q)", destructive: true) {
                     NSApp.terminate(nil)

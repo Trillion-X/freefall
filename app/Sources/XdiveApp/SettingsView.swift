@@ -2,7 +2,8 @@ import XdiveClient
 import XdiveCore
 import SwiftUI
 
-/// Centralized Grade-5 plain-English help popovers shared across Settings panes.
+/// Centralized Grade-5 plain-English help popovers shared across all Settings panes.
+/// Explanations live here in `?` popovers rather than verbose multi-line paragraphs under rows.
 enum SettingsHelpCatalog {
     static let agentAvatars = SettingHelpContent(
         id: "settings.agent-avatars",
@@ -49,16 +50,40 @@ enum SettingsHelpCatalog {
         summary: "Keeps the companion near your pointer while idle so you don't have to look across the screen."
     )
 
+    static let drawingOn = SettingHelpContent(
+        id: "settings.drawing-on",
+        title: "Draw on screen",
+        summary: "Lets xdive place boxes, arrows, numbered steps, and written notes directly on your screen. Press Esc to clear them, or click any mark to dismiss it."
+    )
+
     static let modelSeesDrawings = SettingHelpContent(
         id: "settings.model-sees-drawings",
         title: "Let the model see its drawings",
         summary: "Includes xdive's arrows and boxes in screenshots so the agent can check where it pointed. Always off in Private mode."
     )
 
+    static let pointerSpeed = SettingHelpContent(
+        id: "settings.pointer-speed",
+        title: "Pointer speed",
+        summary: "Sets how quickly the on-screen companion glides between targets when guiding or pointing."
+    )
+
+    static let dailyUpdates = SettingHelpContent(
+        id: "settings.daily-updates",
+        title: "Check for updates daily",
+        summary: "Checks GitHub once a day for a newer signed release and notifies you. Nothing downloads or installs without your OK."
+    )
+
+    static let confirmRisky = SettingHelpContent(
+        id: "settings.confirm-risky",
+        title: "Ask before risky actions",
+        summary: "Asks before sending, deleting, paying, or entering a password. When off, xdive still asks before quitting an app or closing a window or tab."
+    )
+
     static let countdown = SettingHelpContent(
         id: "settings.countdown",
         title: "Confirmation countdown",
-        summary: "How many seconds xdive waits for your OK before canceling a risky step. Nothing happens unless you click Now."
+        summary: "How many seconds xdive waits for your OK before canceling a risky step. Nothing happens unless you approve it."
     )
 
     static let allowDrive = SettingHelpContent(
@@ -73,16 +98,82 @@ enum SettingsHelpCatalog {
         summary: "How far you need to nudge your mouse before xdive pauses and hands control straight back to you."
     )
 
+    static let brainConnection = SettingHelpContent(
+        id: "settings.brain-connection",
+        title: "Brain connection",
+        summary: "Address of the local or remote xdive brain WebSocket. Default runs privately on this Mac."
+    )
+
+    static let autoStartBrain = SettingHelpContent(
+        id: "settings.auto-start-brain",
+        title: "Start brain automatically",
+        summary: "Starts a local brain on this Mac using your chosen model and Keychain keys whenever nothing is listening at a local brain URL."
+    )
+
+    static let chatgptPlan = SettingHelpContent(
+        id: "settings.chatgpt-plan",
+        title: "Use my ChatGPT plan",
+        summary: ChatGPTPlan.explainer
+    )
+
+    static let agentHarnesses = SettingHelpContent(
+        id: "settings.agent-harnesses",
+        title: "Agent harnesses",
+        summary: "Non-invasive local detection across CLI, IDE, and protocol harnesses installed on this Mac."
+    )
+
+    static let customModels = SettingHelpContent(
+        id: "settings.custom-models",
+        title: "Custom models",
+        summary: "Add Ollama, LM Studio, MLX Local, OpenRouter, Groq, DeepSeek, or any OpenAI-compatible, Anthropic, or Gemini endpoint."
+    )
+
+    static let apiKeys = SettingHelpContent(
+        id: "settings.api-keys",
+        title: "API keys",
+        summary: "Keys stay in your macOS login Keychain and are passed only to the local brain's environment — never written to files, logs, or sent over the network."
+    )
+
+    static let microphone = SettingHelpContent(
+        id: "settings.microphone",
+        title: "Microphone",
+        summary: "Opens while you hold the push-to-talk shortcut, or stays open while Live is on. Unplugged devices fall back to the system default."
+    )
+
     static let voiceLocal = SettingHelpContent(
         id: "settings.voice-local",
         title: "Voice stays on this Mac",
         summary: "Turns your speech into words right on your Mac so no audio leaves your computer. Live streaming stays off while this is on."
     )
 
+    static let voiceLanguage = SettingHelpContent(
+        id: "settings.voice-language",
+        title: "Spoken language",
+        summary: "The language you speak. Used by speech recognition and passed to the model so it reads your requests accurately."
+    )
+
+    static let speechRecognition = SettingHelpContent(
+        id: "settings.speech-recognition",
+        title: "Speech recognition",
+        summary: "Choose Cloud transcription or a local on-device model downloaded from Hugging Face so your voice never leaves this Mac."
+    )
+
+    static let speakReplies = SettingHelpContent(
+        id: "settings.speak-replies",
+        title: "Speak replies",
+        summary: "Answers are always written on screen. Turn this on to read replies out loud too."
+    )
+
     static let voiceEngine = SettingHelpContent(
         id: "settings.voice-engine",
         title: "Voice engine",
-        summary: "Choose whether spoken replies are generated locally on your Mac for free, or streamed from OpenAI using your API key."
+        summary: "Choose whether spoken replies are generated locally on this Mac for free, or streamed from OpenAI using your API key."
+    )
+
+    static let shortcuts = SettingHelpContent(
+        id: "settings.shortcuts",
+        title: "Keyboard shortcuts",
+        summary: "Press Esc twice anytime to stop everything — that emergency stop cannot be changed. Shortcuts macOS reserves (Spotlight, screenshots, app switching) are automatically refused."
     )
 
     static let shareScope = SettingHelpContent(
@@ -100,7 +191,19 @@ enum SettingsHelpCatalog {
     static let localMemory = SettingHelpContent(
         id: "settings.local-memory",
         title: "Local memory",
-        summary: "Saves a short summary of your recent tasks and preferences on this Mac so you don't have to repeat yourself."
+        summary: "Saves a short summary of your recent tasks and preferences in ~/.xdive/memory.json (readable only by you) so you don't have to repeat yourself."
+    )
+
+    static let appNotes = SettingHelpContent(
+        id: "settings.app-notes",
+        title: "Notes for one app",
+        summary: "Instructions the model follows in one app only (such as how to sign emails). Sent only while that app is active, and never disables safety confirmations."
+    )
+
+    static let diagnosticReport = SettingHelpContent(
+        id: "settings.diagnostic-report",
+        title: "Diagnostic report",
+        summary: DiagnosticReport.contents
     )
 
     static let allGeneral: [SettingHelpContent] = [
@@ -108,28 +211,56 @@ enum SettingsHelpCatalog {
     ]
 }
 
-/// Settings: Native macOS Liquid Glass `NavigationSplitView` sidebar + divider-free `UnifiedActionCard` panes.
+/// Canonical layout metrics shared across EVERY Settings tab so every toggle, segmented
+/// control, picker, stepper, and button aligns to one exact right-edge vertical axis.
+enum SettingsMetrics {
+    static let rowHorizontalPadding: CGFloat = 16
+    static let rowVerticalPadding: CGFloat = 10
+    static let rowMinHeight: CGFloat = 44
+    static let cardCornerRadius: CGFloat = Theme.Radius.card
+    static let contentHorizontalPadding: CGFloat = 24
+    static let sectionSpacing: CGFloat = 20
+    static let sidebarMinWidth: CGFloat = 212
+    static let sidebarIdealWidth: CGFloat = 224
+    static let sidebarMaxWidth: CGFloat = 244
+    static let windowWidth: CGFloat = 820
+    static let windowHeight: CGFloat = 600
+}
+
+/// Settings: Native macOS 26 Liquid Glass `NavigationSplitView` sidebar + unified
+/// `SettingsGroupCard` / `SettingsRow` panes with pixel-exact right-edge alignment.
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
-        case general = "General", profiles = "Profiles", voice = "Voice", models = "Models", safety = "Safety", shortcuts = "Shortcuts", privacy = "Privacy", about = "About"
+        case general = "General"
+        case history = "History"
+        case profiles = "Profiles"
+        case voice = "Voice"
+        case models = "Models"
+        case safety = "Safety"
+        case shortcuts = "Shortcuts"
+        case privacy = "Privacy"
+        case about = "About"
+
         var id: String { rawValue }
 
         var iconSymbol: String {
             switch self {
             case .general: return "gearshape.fill"
+            case .history: return "clock.arrow.circlepath"
             case .profiles: return "person.crop.circle.fill"
             case .voice: return "mic.fill"
             case .models: return "cpu"
             case .safety: return "shield.fill"
             case .shortcuts: return "command"
             case .privacy: return "lock.fill"
-            case .about: return "info"
+            case .about: return "info.circle.fill"
             }
         }
 
         var badgeTone: TactileIconBadge.Tone {
             switch self {
             case .general: return .graphite
+            case .history: return .teal
             case .profiles: return .cobalt
             case .voice: return .crimson
             case .models: return .indigo
@@ -145,6 +276,8 @@ struct SettingsView: View {
             switch self {
             case .general:
                 return ["general", "appearance", "avatar", "avatars", "globs", "characters", "notion", "geometric", "shapes", "vrm", "3d", "seed-san", "input mode", "speed", "buddy", "cursor", "drawing", "startup", "login", "updates", "onboarding", "tour"]
+            case .history:
+                return ["history", "tasks", "runs", "log", "logs", "recent", "replay", "timing", "conversations"]
             case .profiles:
                 return ["profiles", "profile", "voice signature", "face", "silent speech", "gestures", "biometrics", "account", "person"]
             case .voice:
@@ -158,7 +291,7 @@ struct SettingsView: View {
             case .privacy:
                 return ["privacy", "private mode", "screen", "memory", "notes", "permissions", "accessibility", "recording"]
             case .about:
-                return ["about", "version", "diagnostic", "report", "support"]
+                return ["about", "version", "diagnostic", "report", "support", "membership"]
             }
         }
 
@@ -175,7 +308,7 @@ struct SettingsView: View {
     }
 
     @ObservedObject var state: AppState
-    @ViewState var pane: Pane? = .general
+    @ViewState var pane: Pane?
     @ViewState var sidebarSearch = ""
     @StateObject var mic = MicrophonePermission()
     @StateObject var appNotes = AppNotesModel()
@@ -186,13 +319,28 @@ struct SettingsView: View {
     /// The app whose notes Remove is about to delete (asks first).
     @ViewState var removeNotesApp: String?
     @ViewState private var showingMembershipCard = false
+    @ViewState var keyDraft = KeychainDraft()
+    @ViewState var keyAccount = "OPENAI_API_KEY"
+    @ViewState var microphoneList: [AudioInputDevice] = []
+    @ViewState var launchAtLogin = false
+    @ViewState var launchNote: String?
+    @ViewState var memoryContents = MemoryStore.Contents()
+    @ViewState private var showingMemoryItems = false
+    @ViewState private var showingAdvancedBrain = false
+    @ViewState private var editingCustomModel = false
+    @ViewState private var customModelDraft = ""
+
+    init(state: AppState, initialPane: Pane = .general) {
+        self.state = state
+        _pane = ViewState(initialValue: initialPane)
+    }
 
     private var activeProfileDisplayName: String {
         let trimmed = state.activeProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Primary Profile" : trimmed
     }
 
-    private var sidebarProfileSummary: PersonProfileSummary {
+    var sidebarProfileSummary: PersonProfileSummary {
         PersonProfileSummary(
             id: "human:\(activeProfileDisplayName.lowercased().replacingOccurrences(of: " ", with: "-"))",
             name: activeProfileDisplayName,
@@ -209,56 +357,211 @@ struct SettingsView: View {
         )
     }
 
+    private var filteredPanes: [Pane] {
+        Pane.matching(sidebarSearch)
+    }
+
+    @ViewState private var hoveredSidebarPane: Pane?
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let isDark = colorScheme == .dark
         NavigationSplitView {
-            SettingsNativeSidebarList(
-                selectedPane: $pane,
-                searchText: $sidebarSearch,
-                profile: sidebarProfileSummary
+            List {
+                if sidebarSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Section {
+                        Button {
+                            withAnimation(Theme.Motion.snappy) {
+                                pane = .profiles
+                            }
+                        } label: {
+                            HStack(spacing: 10) {
+                                PersonalSignatureOrb(profile: sidebarProfileSummary, size: 30)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(sidebarProfileSummary.name)
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(P.ink)
+                                        .lineLimit(1)
+                                    Text("Active profile")
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(P.ink3)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(P.ink3)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill((pane ?? .general) == .profiles
+                                        ? (isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.065))
+                                        : Color.clear)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 6, bottom: 4, trailing: 6))
+                        .listRowBackground(Color.clear)
+                        .accessibilityLabel("Active profile: \(sidebarProfileSummary.name). Open Profiles settings.")
+                    }
+                }
+
+                if filteredPanes.isEmpty {
+                    VStack(spacing: 6) {
+                        Text("No matching settings")
+                            .font(T.callout)
+                            .foregroundStyle(P.ink3)
+                        Button("Clear search") { sidebarSearch = "" }
+                            .buttonStyle(LinkButton(color: P.ink2))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .listRowBackground(Color.clear)
+                } else {
+                    Section {
+                        ForEach(filteredPanes) { p in
+                            let isSelected = (pane ?? .general) == p
+                            let isHovered = hoveredSidebarPane == p
+                            Button {
+                                withAnimation(Theme.Motion.snappy) {
+                                    pane = p
+                                }
+                            } label: {
+                                HStack(spacing: 9) {
+                                    SettingsSidebarIconTile(
+                                        symbol: p.iconSymbol,
+                                        selected: isSelected,
+                                        size: 22
+                                    )
+                                    Text(p.rawValue)
+                                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                                        .foregroundStyle(isSelected ? P.ink : P.ink2)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(
+                                            isSelected
+                                                ? (isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.065))
+                                                : (isHovered ? (isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.035)) : Color.clear)
+                                        )
+                                )
+                                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .onHover { over in
+                                hoveredSidebarPane = over ? p : (hoveredSidebarPane == p ? nil : hoveredSidebarPane)
+                            }
+                            .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+                            .listRowBackground(Color.clear)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        }
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            .searchable(text: $sidebarSearch, placement: .sidebar, prompt: "Search settings")
+            .navigationSplitViewColumnWidth(
+                min: SettingsMetrics.sidebarMinWidth,
+                ideal: SettingsMetrics.sidebarIdealWidth,
+                max: SettingsMetrics.sidebarMaxWidth
             )
-            .navigationSplitViewColumnWidth(min: 204, ideal: 214, max: 236)
         } detail: {
-            Group {
-                switch pane ?? .general {
-                case .general: general
-                case .profiles: ProfileSetupView(state: state)
-                case .models: models
-                case .safety: safety
-                case .privacy: privacy
-                case .shortcuts: shortcuts
-                case .voice: voice
-                case .about: about
+            detailContent(for: pane ?? .general)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toggleStyle(CanopySwitch())
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if (pane ?? .general) != .profiles {
+                        Text((pane ?? .general).rawValue)
+                            .font(T.title)
+                            .foregroundStyle(P.ink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, SettingsMetrics.contentHorizontalPadding)
+                            .padding(.top, 16)
+                            .padding(.bottom, 8)
+                    }
                 }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .toggleStyle(CanopySwitch())
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if (pane ?? .general) != .profiles {
-                    Text((pane ?? .general).rawValue)
-                        .font(T.title)
-                        .foregroundStyle(P.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 22)
-                        .padding(.top, 14)
-                        .padding(.bottom, 6)
-                }
-            }
         }
         .navigationSplitViewStyle(.balanced)
         .tint(P.canopy)
-        .frame(width: 760, height: 580)
+        .frame(
+            minWidth: 740,
+            idealWidth: SettingsMetrics.windowWidth,
+            minHeight: 520,
+            idealHeight: SettingsMetrics.windowHeight
+        )
         .settingHelpPopoverOverlay()
     }
 
+    @ViewBuilder
+    func detailContent(for selectedPane: Pane) -> some View {
+        switch selectedPane {
+        case .general: general
+        case .history: SettingsHistoryPane(state: state)
+        case .profiles: ProfileSetupView(state: state)
+        case .voice: voice
+        case .models: models
+        case .safety: safety
+        case .shortcuts: shortcuts
+        case .privacy: privacy
+        case .about: about
+        }
+    }
+
     // MARK: - General
+
+    private enum ActionSpeedPreset: String, CaseIterable, Hashable {
+        case careful = "Careful"
+        case normal = "Normal"
+        case fast = "Fast"
+
+        init(speed: Double) {
+            if speed < 0.25 {
+                self = .careful
+            } else if speed > 0.75 {
+                self = .fast
+            } else {
+                self = .normal
+            }
+        }
+
+        var speedValue: Double {
+            switch self {
+            case .careful: return 0.0
+            case .normal: return 0.5
+            case .fast: return 1.0
+            }
+        }
+    }
 
     var general: some View {
         SettingsPaneScroll {
             VStack(alignment: .leading, spacing: Theme.Space.s8) {
                 Text("Appearance")
-                    .font(T.caption)
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(P.ink3)
                     .padding(.horizontal, Theme.Space.s4)
+
+                SettingsGroupCard {
+                    SettingsRow(title: "Theme") {
+                        SettingsSegmentedControl(
+                            selection: $state.appearanceMode,
+                            options: [
+                                (.system, "System"),
+                                (.light, "Light"),
+                                (.dark, "Dark"),
+                            ],
+                            accessibilityLabel: "Theme"
+                        )
+                        .frame(width: 216)
+                    }
+                }
 
                 AvatarStylePickerRow()
             }
@@ -269,21 +572,26 @@ struct SettingsView: View {
                     help: SettingsHelpCatalog.inputMode
                 ) {
                     ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent)
-                        .frame(width: 312)
+                        .frame(width: 296)
                 }
 
                 SettingsRow(
-                    title: "Speed",
-                    subtitle: "Careful waits for the screen to settle after every step.",
+                    title: "Action speed",
                     help: SettingsHelpCatalog.actionSpeed
                 ) {
-                    HStack(spacing: 8) {
-                        Text("Careful").font(T.caption).foregroundStyle(P.ink3)
-                        Slider(value: $state.speed, in: 0...1, step: 0.5)
-                            .frame(width: 140)
-                            .accessibilityLabel("Speed")
-                        Text("Fast").font(T.caption).foregroundStyle(P.ink3)
-                    }
+                    SettingsSegmentedControl(
+                        selection: Binding(
+                            get: { ActionSpeedPreset(speed: state.speed) },
+                            set: { state.speed = $0.speedValue }
+                        ),
+                        options: [
+                            (.careful, "Careful"),
+                            (.normal, "Normal"),
+                            (.fast, "Fast"),
+                        ],
+                        accessibilityLabel: "Action speed"
+                    )
+                    .frame(width: 216)
                 }
 
                 SettingsToggleRow(
@@ -309,41 +617,43 @@ struct SettingsView: View {
             SettingsSection(title: "Drawing on screen") {
                 SettingsToggleRow(
                     title: "Let xdive draw on my screen",
-                    subtitle: "Boxes, arrows, numbered steps, notes and written answers. Esc clears them; click one to dismiss it.",
+                    help: SettingsHelpCatalog.drawingOn,
                     isOn: $state.drawingOn
                 )
 
                 SettingsToggleRow(
                     title: "Let the model see its drawings",
-                    subtitle: "On: the drawings are in the screenshots, so the model can check where it drew. Private mode never includes them.",
                     help: SettingsHelpCatalog.modelSeesDrawings,
                     isOn: $state.drawingsVisible
                 )
 
-                SettingsRow(title: "Pointer speed") {
-                    Picker("Pointer speed", selection: $state.cursorSpeed) {
-                        Text("Slow").tag(Theme.Buddy.Speed.slow)
-                        Text("Normal").tag(Theme.Buddy.Speed.normal)
-                        Text("Fast").tag(Theme.Buddy.Speed.fast)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .frame(width: 210)
+                SettingsRow(
+                    title: "Pointer speed",
+                    help: SettingsHelpCatalog.pointerSpeed
+                ) {
+                    SettingsSegmentedControl(
+                        selection: $state.cursorSpeed,
+                        options: [
+                            (Theme.Buddy.Speed.slow, "Slow"),
+                            (Theme.Buddy.Speed.normal, "Normal"),
+                            (Theme.Buddy.Speed.fast, "Fast"),
+                        ],
+                        accessibilityLabel: "Pointer speed"
+                    )
+                    .frame(width: 216)
                 }
             }
 
             startupSection
-            safetySection
-            brainSection
 
             SettingsSection(title: "Setup") {
                 SettingsRow(title: "Onboarding") {
-                    Button("Run onboarding again") { state.runOnboarding() }
+                    Button("Run again") { state.runOnboarding() }
                         .buttonStyle(SecondaryButton())
                         .accessibilityHint("Opens the first-run setup from the start. Your settings and consent stay.")
                 }
                 SettingsRow(title: "Guided tour") {
-                    Button("Start interactive tour") { state.openInteractiveGuide() }
+                    Button("Start tour") { state.openInteractiveGuide() }
                         .buttonStyle(SecondaryButton())
                         .accessibilityHint("Starts the interactive guided walkthrough.")
                 }
@@ -353,93 +663,131 @@ struct SettingsView: View {
 
     // MARK: - Safety
 
-    var safetySection: some View {
-        SettingsSection(title: "Safety") {
-            SettingsToggleRow(
-                title: "Ask before sending, deleting, paying or entering a password",
-                subtitle: "Off: xdive asks only before quitting an app or closing a window or tab.",
-                isOn: $state.confirmRisky
-            )
+    var safety: some View {
+        SettingsPaneScroll {
+            SettingsSection(title: "Confirmations") {
+                SettingsToggleRow(
+                    title: "Ask before risky actions",
+                    help: SettingsHelpCatalog.confirmRisky,
+                    isOn: $state.confirmRisky
+                )
 
-            SettingsRow(
-                title: "Countdown",
-                subtitle: "How long a confirmation waits. If you don't choose Now, xdive does not do it.",
-                help: SettingsHelpCatalog.countdown
-            ) {
-                HStack(spacing: 8) {
-                    Text("\(state.countdown) s")
-                        .font(T.mono.monospacedDigit())
-                        .foregroundStyle(P.ink2)
-                    Stepper("", value: $state.countdown, in: 1...10)
-                        .labelsHidden()
+                SettingsRow(
+                    title: "Countdown",
+                    help: SettingsHelpCatalog.countdown
+                ) {
+                    SettingsStepperControl(
+                        value: $state.countdown,
+                        range: 1...10,
+                        valueText: "\(state.countdown) s",
+                        accessibilityLabel: "Confirmation countdown"
+                    )
                 }
             }
 
-            SettingsToggleRow(
-                title: "Allow Drive mode",
-                subtitle: "Drive uses your real mouse and keyboard. Press Esc twice to stop.",
-                help: SettingsHelpCatalog.allowDrive,
-                isOn: $state.driveConsent
-            )
+            SettingsSection(title: "Direct control") {
+                SettingsToggleRow(
+                    title: "Allow Drive mode",
+                    help: SettingsHelpCatalog.allowDrive,
+                    isOn: $state.driveConsent
+                )
 
-            SettingsRow(title: "Stop") {
-                Text("Esc twice, always on")
-                    .font(T.callout)
-                    .foregroundStyle(P.ink2)
-            }
-
-            SettingsRow(
-                title: "Pointer tolerance",
-                subtitle: state.pointerTolerance.note + " Used in Drive and Dry-run.",
-                help: SettingsHelpCatalog.pointerTolerance
-            ) {
-                Picker("Pointer tolerance", selection: $state.pointerTolerance) {
-                    ForEach(PointerTolerance.allCases, id: \.self) { Text($0.title).tag($0) }
+                SettingsRow(title: "Emergency stop") {
+                    HStack(spacing: 8) {
+                        Text("Always on")
+                            .font(T.caption)
+                            .foregroundStyle(P.ink3)
+                        Keycap(text: "Esc Esc")
+                    }
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 220)
+
+                SettingsRow(
+                    title: "Pointer tolerance",
+                    help: SettingsHelpCatalog.pointerTolerance
+                ) {
+                    SettingsSegmentedControl(
+                        selection: $state.pointerTolerance,
+                        options: PointerTolerance.allCases.map { ($0, $0.title) },
+                        accessibilityLabel: "Pointer tolerance"
+                    )
+                    .frame(width: 216)
+                }
             }
         }
     }
 
-    // MARK: - Brain
+    // MARK: - Your AI & Models
 
-    var brainSection: some View {
-        SettingsSection(title: "Brain") {
-            SettingsRow(title: "Brain") {
-                HStack(spacing: 8) {
-                    statusDot
-                    TextField("", text: $state.brainURL)
-                        .font(T.mono)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 210)
-                    if case .unreachable = state.status {
-                        Button("Retry") { state.connect() }
-                            .buttonStyle(SecondaryButton())
-                    }
+    /// Real selectable model choices per provider (from `ModelPicks.shared` + curated provider defaults),
+    /// so normal users pick from a clean dropdown instead of typing cryptic raw model IDs.
+    static func modelChoices(for providerName: String, currentModel: String, picks: ModelPicks = .shared) -> [String] {
+        let provider = BrainLaunch.provider(named: providerName)
+        var list: [String] = []
+        func add(_ id: String?) {
+            guard let raw = id?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return }
+            if !list.contains(raw) { list.append(raw) }
+        }
+
+        // 1. Measured benchmark picks for this vendor first
+        if let vp = picks.providers[provider.vendor] {
+            add(vp.bestOverall?.model)
+            add(vp.bestValue?.model)
+            add(vp.bestLocal?.model)
+        }
+        for row in picks.models where row.provider == provider.vendor {
+            add(row.model)
+        }
+
+        // 2. Provider default + curated real options
+        add(provider.defaultModel)
+        switch provider.vendor {
+        case "openai":
+            ["gpt-6-luna", "gpt-5.4", "gpt-5.4-mini", "gpt-4.1", "gpt-4.1-mini"].forEach(add)
+        case "anthropic":
+            ["claude-haiku-5-5", "claude-sonnet-4-6", "claude-opus-4-6"].forEach(add)
+        case "openrouter":
+            ["anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-4.6", "openai/gpt-5.4-mini", "google/gemini-3.1-flash-lite"].forEach(add)
+        case "gemini":
+            ["gemini-3.1-flash-lite", "gemini-2.5-pro", "gemini-2.5-flash"].forEach(add)
+        case "deepseek":
+            ["deepseek-flash", "deepseek-chat", "deepseek-reasoner"].forEach(add)
+        case "ollama":
+            ["qwen3-vl:4b-instruct", "qwen3-vl:8b-instruct", "llama3.2-vision:11b", "gemma3:12b"].forEach(add)
+        case "chatgpt":
+            ["default"].forEach(add)
+        default:
+            break
+        }
+
+        // 3. Preserve any custom/current model the user already has selected
+        add(currentModel)
+        return list
+    }
+
+    private static let customModelTag = "__xdive_custom_model__"
+
+    var yourAISection: some View {
+        let choices = Self.modelChoices(for: state.provider, currentModel: state.model)
+        let modelSelection = Binding<String>(
+            get: { editingCustomModel ? Self.customModelTag : state.model },
+            set: { picked in
+                if picked == Self.customModelTag {
+                    customModelDraft = state.model
+                    editingCustomModel = true
+                } else {
+                    editingCustomModel = false
+                    state.model = picked
+                    state.brainSettingsChanged()
                 }
             }
+        )
 
-            if let note = state.brainNote {
-                Text(note)
-                    .font(T.callout)
-                    .foregroundStyle(P.ink2)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-            }
-
-            SettingsToggleRow(
-                title: "Start the brain automatically",
-                subtitle: "When nothing answers at a local brain URL, xdive starts one with your model and keys.",
-                isOn: $state.autoStartBrain
-            )
-
-            SettingsRow(title: "Provider and model") {
+        return SettingsSection(title: "Your AI") {
+            SettingsRow(title: "Provider") {
                 HStack(spacing: 8) {
                     ProviderLogoView(provider: state.provider, size: 16)
-                    Picker("", selection: Binding(get: { state.provider }, set: { name in
+                    Picker("Provider", selection: Binding(get: { state.provider }, set: { name in
+                        editingCustomModel = false
                         state.provider = name
                         state.model = ModelChoice.preselectedModel(provider: name)
                         state.brainSettingsChanged()
@@ -447,21 +795,95 @@ struct SettingsView: View {
                         ForEach(BrainLaunch.providers, id: \.name) { Text($0.name).tag($0.name) }
                     }
                     .labelsHidden()
-                    .frame(width: 110)
-                    TextField("", text: $state.model)
-                        .font(T.mono)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 130)
-                        .onSubmit { state.brainSettingsChanged() }
+                    .fixedSize()
                 }
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                ModelPicksNote(provider: state.provider, model: state.model)
-                ChatGPTPlanRow(state: state)
+            SettingsRow(title: "Model") {
+                Picker("Model", selection: modelSelection) {
+                    ForEach(choices, id: \.self) { id in
+                        Text(id).tag(id)
+                    }
+                    Divider()
+                    Text("Custom…").tag(Self.customModelTag)
+                }
+                .labelsHidden()
+                .fixedSize()
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+
+            if editingCustomModel {
+                SettingsRow(title: "Custom model ID") {
+                    HStack(spacing: 8) {
+                        TextField("Model ID", text: $customModelDraft)
+                            .font(T.mono)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 180)
+                            .onSubmit { applyCustomModelDraft() }
+                        Button("Apply") { applyCustomModelDraft() }
+                            .buttonStyle(PrimaryButton())
+                            .disabled(customModelDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("Cancel") { editingCustomModel = false }
+                            .buttonStyle(SecondaryButton())
+                    }
+                }
+            }
+
+            SettingsRow(
+                title: "Status",
+                subtitle: state.status != .connected ? state.brainNote : nil
+            ) {
+                HStack(spacing: 8) {
+                    statusDot
+                    if case .unreachable = state.status {
+                        Button("Retry") { state.connect() }
+                            .buttonStyle(SecondaryButton())
+                    }
+                }
+            }
+
+            ChatGPTPlanRow(state: state)
+        }
+    }
+
+    private func applyCustomModelDraft() {
+        let trimmed = customModelDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        state.model = trimmed
+        editingCustomModel = false
+        state.brainSettingsChanged()
+    }
+
+    var advancedBrainSection: some View {
+        SettingsSection(title: "Advanced") {
+            SettingsRow(
+                title: "Connection & local engine",
+                subtitle: showingAdvancedBrain ? nil : "Local endpoint and automatic startup",
+                help: SettingsHelpCatalog.brainConnection
+            ) {
+                Button(showingAdvancedBrain ? "Hide" : "Show") {
+                    withAnimation(Theme.Motion.snappy) { showingAdvancedBrain.toggle() }
+                }
+                .buttonStyle(SecondaryButton())
+            }
+
+            if showingAdvancedBrain {
+                SettingsRow(
+                    title: "Endpoint URL",
+                    subtitle: state.brainNote,
+                    help: SettingsHelpCatalog.brainConnection
+                ) {
+                    TextField("", text: $state.brainURL)
+                        .font(T.mono)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 220)
+                }
+
+                SettingsToggleRow(
+                    title: "Start engine automatically",
+                    help: SettingsHelpCatalog.autoStartBrain,
+                    isOn: $state.autoStartBrain
+                )
+            }
         }
     }
 
@@ -470,91 +892,94 @@ struct SettingsView: View {
             switch state.status {
             case .connected: return ("Connected", P.landed)
             case .connecting: return ("Connecting", P.hold)
-            case .unreachable: return ("Not reachable", P.cutaway)
-            case .off: return ("Not connected", P.ink3)
+            case .unreachable: return ("Offline", P.cutaway)
+            case .off: return ("Off", P.ink3)
             }
         }()
-        return HStack(spacing: 5) {
+        return HStack(spacing: 6) {
             Circle().fill(color).frame(width: 6, height: 6)
-            Text(text).font(T.caption).foregroundStyle(P.ink2)
+            Text(text)
+                .font(T.caption)
+                .foregroundStyle(P.ink2)
+                .lineLimit(1)
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
-
-    // MARK: - Models
-
-    @ViewState var keyDraft = KeychainDraft()
-    @ViewState var keyAccount = "OPENAI_API_KEY"
 
     var models: some View {
         SettingsPaneScroll {
-            brainSection
+            yourAISection
             HarnessesAndBYOModelsSection()
             SettingsSection(title: "API keys") {
-                SettingsRow(title: "Key") {
+                SettingsRow(
+                    title: "Key",
+                    help: SettingsHelpCatalog.apiKeys
+                ) {
                     Picker("Key", selection: $keyAccount) {
                         ForEach(BrainLaunch.keyAccounts, id: \.self) { Text($0).font(T.mono) }
                     }
                     .labelsHidden()
-                    .frame(width: 220)
+                    .fixedSize()
                     .onChange(of: keyAccount) { _, _ in
                         keyDraft = KeychainDraft()
                     }
                 }
                 if KeychainStore.has(account: keyAccount) && !keyDraft.replacing {
-                    SettingsRow(title: "Saved in Keychain") {
-                        Button("Replace") { keyDraft.beginReplacement() }
-                            .buttonStyle(SecondaryButton())
+                    SettingsRow(title: "Keychain status") {
+                        HStack(spacing: 8) {
+                            Text("Saved")
+                                .font(T.caption)
+                                .foregroundStyle(P.landed)
+                            Button("Replace") { keyDraft.beginReplacement() }
+                                .buttonStyle(SecondaryButton())
+                        }
                     }
                 } else {
-                    HStack(spacing: 8) {
-                        SecureField("Paste the key", text: $keyDraft.value)
-                            .textFieldStyle(.roundedBorder)
-                        Button("Save") {
-                            if keyDraft.save(using: { KeychainStore.save($0, account: keyAccount) }) {
-                                state.keySaved(account: keyAccount)
+                    SettingsRow(
+                        title: "Key value",
+                        subtitle: keyDraft.saveFailed ? "Could not save to Keychain. Try again." : nil,
+                        subtitleColor: P.cutaway
+                    ) {
+                        HStack(spacing: 8) {
+                            SecureField("Paste API key", text: $keyDraft.value)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 190)
+                            Button("Save") {
+                                if keyDraft.save(using: { KeychainStore.save($0, account: keyAccount) }) {
+                                    state.keySaved(account: keyAccount)
+                                }
                             }
+                            .buttonStyle(PrimaryButton())
+                            .disabled(!keyDraft.canSave)
                         }
-                        .buttonStyle(PrimaryButton())
-                        .disabled(!keyDraft.canSave)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
                 }
-                if keyDraft.saveFailed {
-                    Text("Could not save to Keychain. Try again.")
-                        .font(T.callout)
-                        .foregroundStyle(P.cutaway)
-                        .padding(.horizontal, 10)
-                }
-                Text("Keys stay in your login Keychain. xdive hands the selected model's key (and the OpenAI key, for voice) only to the brain it starts on this Mac, as that process's environment: never over the network, never to files or logs. Saving a key or changing the model restarts that brain. A brain you start yourself, or a remote one, uses its own environment.")
-                    .font(T.callout)
-                    .foregroundStyle(P.ink2)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
             }
+            advancedBrainSection
         }
-    }
-
-    var safety: some View {
-        SettingsPaneScroll { safetySection }
     }
 
     // MARK: - Privacy
 
     var privacy: some View {
         SettingsPaneScroll {
-            SettingsSection(title: "What leaves your Mac") {
+            SettingsSection(title: "Screen sharing") {
                 SettingsRow(
                     title: "Share",
+                    subtitle: state.sendingText,
                     help: SettingsHelpCatalog.shareScope
                 ) {
-                    Picker("Share", selection: $state.captureMode) {
-                        Text("Whole screen").tag(CaptureMode.screen)
-                        Text("Private mode: one app").tag(CaptureMode.app)
-                    }
-                    .labelsHidden()
-                    .frame(width: 210)
+                    SettingsSegmentedControl(
+                        selection: $state.captureMode,
+                        options: [
+                            (CaptureMode.screen, "Whole screen"),
+                            (CaptureMode.app, "One app"),
+                        ],
+                        accessibilityLabel: "Share scope"
+                    )
+                    .frame(width: 216)
                 }
+
                 if state.captureMode == .app {
                     SettingsRow(title: "App to share") {
                         Picker("App to share", selection: $state.privateApp) {
@@ -562,32 +987,12 @@ struct SettingsView: View {
                             ForEach(Self.appChoices(state.privateApp), id: \.self) { Text($0).tag($0) }
                         }
                         .labelsHidden()
-                        .frame(width: 210)
+                        .fixedSize()
                     }
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(state.sendingText + ".").font(T.callout).foregroundStyle(P.ink2)
-                    Text(state.captureMode == .screen
-                         ? "Every window on the display you are using streams to the model while xdive runs, plus your voice and the text of the app you are using."
-                         : "Only that app's windows are sent; everything else is blacked out, and xdive reads and acts in that app only.")
-                        .font(T.callout).foregroundStyle(P.ink2)
-                    if state.companion.memoryEnabled {
-                        Text(state.shownRecipients.isEmpty ? Disclosure.memoryLocal : Disclosure.memorySent)
-                            .font(T.callout).foregroundStyle(P.ink2)
-                    }
-                    if appNotes.answer.enabled, !appNotes.answer.apps.isEmpty {
-                        Text(Disclosure.appNotesLine(recipient: state.notesRecipient))
-                            .font(T.callout).foregroundStyle(P.ink2)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-            }
 
-            SettingsSection(title: "What the model sees") {
                 SettingsToggleRow(
                     title: "Let the model see xdive",
-                    subtitle: "Off: the buddy, pills and popover are hidden from screen capture.",
                     help: SettingsHelpCatalog.modelSeesXdive,
                     isOn: $state.letModelSeeFreefall
                 )
@@ -601,17 +1006,18 @@ struct SettingsView: View {
                 permissionRow("Screen Recording", granted.screenRecordingWorks) {
                     PermissionsModel.open("Privacy_ScreenCapture")
                 }
-                permissionRow(ControlPermission.name(), granted.accessibility) {
+                permissionRow(
+                    ControlPermission.name(),
+                    granted.accessibility,
+                    subtitle: InputReadiness.staleGrantNote(granted) ?? ControlPermission.note()
+                ) {
                     PermissionsModel.open("Privacy_Accessibility")
                 }
-                if let note = ControlPermission.note() {
-                    Text(note).font(T.callout).foregroundStyle(P.ink2).padding(.horizontal, 10)
-                }
-                if let stale = InputReadiness.staleGrantNote(granted) {
-                    Text(stale).font(T.callout).foregroundStyle(P.ink2).padding(.horizontal, 10)
-                }
-                permissionRow("Microphone", mic.status == .authorized,
-                              button: mic.status == .notDetermined ? "Allow" : "Open") {
+                permissionRow(
+                    "Microphone",
+                    mic.status == .authorized,
+                    button: mic.status == .notDetermined ? "Allow" : "Open"
+                ) {
                     Task { await mic.resolve { PermissionsModel.open("Privacy_Microphone") } }
                 }
                 .disabled(mic.requesting)
@@ -630,11 +1036,22 @@ struct SettingsView: View {
         return apps
     }
 
-    func permissionRow(_ name: String, _ ok: Bool, button: String = "Open", action: @escaping () -> Void) -> some View {
-        SettingsRow(title: name) {
+    func permissionRow(
+        _ name: String,
+        _ ok: Bool,
+        subtitle: String? = nil,
+        button: String = "Open",
+        action: @escaping () -> Void
+    ) -> some View {
+        SettingsRow(title: name, subtitle: subtitle) {
             HStack(spacing: 8) {
-                Image(systemName: ok ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(ok ? P.landed : P.ink3)
+                Circle()
+                    .fill(ok ? P.landed : P.ink3.opacity(0.4))
+                    .frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
+                Text(ok ? "Allowed" : "Not allowed")
+                    .font(T.caption)
+                    .foregroundStyle(ok ? P.ink2 : P.ink3)
                 Button(button, action: action)
                     .buttonStyle(SecondaryButton())
             }
@@ -645,45 +1062,69 @@ struct SettingsView: View {
 
     var shortcuts: some View {
         SettingsPaneScroll {
-            SettingsSection(title: "Keys") {
-                SettingsRow(title: "Push to talk (hold)") {
-                    ShortcutRecorder(current: state.companion.talk, others: [state.companion.stop, state.companion.open],
-                                     clearable: false) { s in
+            SettingsSection(title: "Keyboard shortcuts") {
+                SettingsRow(
+                    title: "Push to talk (hold)",
+                    help: SettingsHelpCatalog.shortcuts
+                ) {
+                    ShortcutRecorder(
+                        current: state.companion.talk,
+                        others: [state.companion.stop, state.companion.open],
+                        clearable: false
+                    ) { s in
                         if let s { state.companion.talk = s }
                     }
                 }
-                SettingsRow(title: "Open the command box") {
-                    ShortcutRecorder(current: state.companion.open, others: [state.companion.talk, state.companion.stop],
-                                     clearable: true) { s in
+
+                SettingsRow(
+                    title: "Open command box",
+                    subtitle: state.openShortcutNote,
+                    subtitleColor: P.cutaway
+                ) {
+                    ShortcutRecorder(
+                        current: state.companion.open,
+                        others: [state.companion.talk, state.companion.stop],
+                        clearable: true
+                    ) { s in
                         state.companion.open = s
                     }
                 }
-                if let note = state.openShortcutNote {
-                    Text(note).font(T.callout).foregroundStyle(P.cutaway).padding(.horizontal, 10)
+
+                SettingsRow(title: "Stop everything") {
+                    HStack(spacing: 8) {
+                        Text("Always on")
+                            .font(T.caption)
+                            .foregroundStyle(P.ink3)
+                        Keycap(text: "Esc Esc")
+                    }
                 }
-                SettingsRow(title: "Stop everything") { Keycap(text: "Esc Esc") }
-                SettingsRow(title: "Also stop with") {
-                    ShortcutRecorder(current: state.companion.stop, others: [state.companion.talk, state.companion.open],
-                                     clearable: true) { s in
+
+                SettingsRow(
+                    title: "Extra stop shortcut",
+                    subtitle: state.shortcutNote,
+                    subtitleColor: P.cutaway
+                ) {
+                    ShortcutRecorder(
+                        current: state.companion.stop,
+                        others: [state.companion.talk, state.companion.open],
+                        clearable: true
+                    ) { s in
                         state.companion.stop = s
                     }
                 }
-                SettingsRow(title: "Confirm / cancel") {
-                    HStack { Keycap(text: "Return"); Keycap(text: "Esc") }
+
+                SettingsRow(title: "Confirm or cancel") {
+                    HStack(spacing: 6) {
+                        Keycap(text: "Return")
+                        Keycap(text: "Esc")
+                    }
                 }
-                if let note = state.shortcutNote {
-                    Text(note).font(T.callout).foregroundStyle(P.cutaway).padding(.horizontal, 10)
-                }
-                Text("Esc twice always stops everything and cannot be changed. Shortcuts macOS already uses (Spotlight, screenshots, app switching and others) are refused.")
-                    .font(T.callout)
-                    .foregroundStyle(P.ink2)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+
                 if state.companion.talk != .defaultTalk {
-                    Button("Restore ⌃⌥") { state.companion.talk = .defaultTalk }
-                        .buttonStyle(LinkButton())
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 4)
+                    SettingsRow(title: "Default talk shortcut") {
+                        Button("Restore ⌃⌥") { state.companion.talk = .defaultTalk }
+                            .buttonStyle(SecondaryButton())
+                    }
                 }
             }
         }
@@ -691,49 +1132,46 @@ struct SettingsView: View {
 
     // MARK: - Voice
 
-    @ViewState var microphoneList: [AudioInputDevice] = []
-
     var voice: some View {
         SettingsPaneScroll {
-            SettingsSection(title: "Voice") {
-                SettingsRow(title: "Microphone") {
-                    Picker("Microphone", selection: Binding(get: { state.companion.microphoneUID ?? "" },
-                                                            set: { state.companion.microphoneUID = $0.isEmpty ? nil : $0 })) {
+            SettingsSection(title: "Microphone") {
+                SettingsRow(
+                    title: "Input device",
+                    help: SettingsHelpCatalog.microphone
+                ) {
+                    Picker("Microphone", selection: Binding(
+                        get: { state.companion.microphoneUID ?? "" },
+                        set: { state.companion.microphoneUID = $0.isEmpty ? nil : $0 }
+                    )) {
                         Text("System default").tag("")
                         ForEach(microphoneList) { Text($0.name).tag($0.uid) }
-                        if let uid = state.companion.microphoneUID, MicrophoneChoice.resolve(uid: uid, in: microphoneList) == nil {
+                        if let uid = state.companion.microphoneUID,
+                           MicrophoneChoice.resolve(uid: uid, in: microphoneList) == nil {
                             Text("Not connected (system default)").tag(uid)
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 220)
+                    .fixedSize()
                 }
-                SettingsRow(title: "Format") {
-                    Text("24 kHz mono, 40 ms chunks").font(T.mono).foregroundStyle(P.ink2)
+
+                SettingsRow(title: "Audio format") {
+                    Text("24 kHz mono · 40 ms")
+                        .font(T.mono)
+                        .foregroundStyle(P.ink2)
                 }
-                Text("The microphone opens while you hold the talk keys, and stays open while Live is on. A chosen microphone that is unplugged falls back to the system default.")
-                    .font(T.callout)
-                    .foregroundStyle(P.ink2)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
             }
 
             SettingsSection(title: "Speech to text") {
                 SettingsToggleRow(
                     title: "Voice stays on this Mac",
-                    subtitle: "Your speech is turned into text on this Mac, never sent to a cloud service (by the speech model the Workshop keeps, or by a Whisper server on this Mac when none is found, \(BrainLaunch.Voice.localURL)). The text of your request still goes to the model you picked. Live mode stays off while this is on, because it streams your voice to its model.",
+                    subtitle: LocalSpeechModel.named(state.speechModel).map { "Using \($0.name) on this Mac" },
                     help: SettingsHelpCatalog.voiceLocal,
                     isOn: Binding(get: { state.voiceLocal }, set: { on in state.setVoiceLocal(on) })
                 )
-                if let m = LocalSpeechModel.named(state.speechModel) {
-                    Text("\(m.name) is picked below, in Speech recognition. Live mode stays off while it is, even with this switch off.")
-                        .font(T.callout)
-                        .foregroundStyle(P.ink2)
-                        .padding(.horizontal, 10)
-                }
+
                 SettingsRow(
                     title: "Language",
-                    subtitle: "The language you speak. It goes to speech to text and tells the model how to read your request."
+                    help: SettingsHelpCatalog.voiceLanguage
                 ) {
                     Picker("Language", selection: Binding(get: { state.voiceLanguage }, set: { code in
                         state.voiceLanguage = code
@@ -742,7 +1180,7 @@ struct SettingsView: View {
                         ForEach(BrainLaunch.Voice.languages, id: \.code) { Text($0.name).tag($0.code) }
                     }
                     .labelsHidden()
-                    .frame(width: 170)
+                    .fixedSize()
                 }
             }
 
@@ -751,22 +1189,27 @@ struct SettingsView: View {
             SettingsSection(title: "Spoken replies") {
                 SettingsToggleRow(
                     title: "Speak replies",
-                    subtitle: "Off by default. Answers are always written on screen; this reads them out loud too.",
+                    help: SettingsHelpCatalog.speakReplies,
                     isOn: $state.voiceOn
                 )
+
                 SettingsRow(
                     title: "Voice engine",
                     help: SettingsHelpCatalog.voiceEngine
                 ) {
-                    Picker("Voice engine", selection: $state.voiceEngine) {
-                        Text("This Mac's voice server").tag(SpeechSettings.Engine.voiceServer)
-                        Text("OpenAI (cloud)").tag(SpeechSettings.Engine.openai)
-                    }
-                    .labelsHidden()
+                    SettingsSegmentedControl(
+                        selection: $state.voiceEngine,
+                        options: [
+                            (SpeechSettings.Engine.voiceServer, "This Mac"),
+                            (SpeechSettings.Engine.openai, "OpenAI"),
+                        ],
+                        accessibilityLabel: "Voice engine"
+                    )
                     .frame(width: 210)
                     .disabled(!state.voiceOn)
                     .onChange(of: state.voiceEngine) { _, _ in state.voiceName = "" }
                 }
+
                 SettingsRow(title: "Voice") {
                     Picker("Voice", selection: $state.voiceName) {
                         Text("Default").tag("")
@@ -777,11 +1220,12 @@ struct SettingsView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 210)
+                    .fixedSize()
                     .disabled(!state.voiceOn)
                     .task { serverVoices = await VoiceServerSpeech.voices() }
                 }
-                SettingsRow(title: "Rate") {
+
+                SettingsRow(title: "Speech rate") {
                     HStack(spacing: 8) {
                         Text("Slow").font(T.caption).foregroundStyle(P.ink3)
                         Slider(value: $state.voiceRate, in: 0...1)
@@ -791,30 +1235,19 @@ struct SettingsView: View {
                     }
                     .disabled(!state.voiceOn)
                 }
-                SettingsRow(title: "Test") {
-                    Button("Play a test reply") { state.playTestReply() }
+
+                SettingsRow(title: "Test voice") {
+                    Button("Play sample") { state.playTestReply() }
                         .buttonStyle(SecondaryButton())
                         .disabled(!state.voiceOn)
                         .accessibilityHint("Speaks one sample line in the chosen voice. No microphone needed.")
                 }
-                Text(state.voiceEngine == .voiceServer
-                     ? "Spoken by this Mac's voice server: no key, nothing leaves your computer. The talk keys or Esc stop it at once."
-                     : (KeychainStore.has(account: "OPENAI_API_KEY")
-                        ? "Each reply's text goes to OpenAI with your OpenAI key and plays as it streams. The talk keys or Esc stop it at once."
-                        : "Needs an OpenAI key (Settings > Models). Until then replies are spoken by this Mac's voice server."))
-                    .font(T.callout)
-                    .foregroundStyle(P.ink2)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
             }
         }
         .onAppear { microphoneList = state.microphones.inputDevices() }
     }
 
     // MARK: - Startup
-
-    @ViewState var launchAtLogin = false
-    @ViewState var launchNote: String?
 
     var startupSection: some View {
         SettingsSection(title: "Startup") {
@@ -828,8 +1261,8 @@ struct SettingsView: View {
                 })
             )
             SettingsToggleRow(
-                title: "Check for updates once a day",
-                subtitle: "Asks GitHub for a newer signed release and only tells you; nothing downloads without your OK. Off: xdive checks only when you pick Check for Updates in the menu-bar icon's right-click menu.",
+                title: "Check for updates daily",
+                help: SettingsHelpCatalog.dailyUpdates,
                 isOn: $state.updateDaily
             )
         }
@@ -841,104 +1274,107 @@ struct SettingsView: View {
 
     // MARK: - Memory & App Notes
 
-    @ViewState var memoryContents = MemoryStore.Contents()
-
     var memorySection: some View {
-        SettingsSection(title: "Memory") {
+        let totalCount = memoryContents.preferences.count + memoryContents.tasks.count
+        return SettingsSection(title: "Local memory") {
             SettingsToggleRow(
-                title: "Remember my recent tasks and preferences",
-                subtitle: "Kept only on this Mac in ~/.xdive/memory.json (readable by you alone). A short summary goes to the model you picked with each request, so it plans with your context. Nothing else leaves the Mac.",
+                title: "Remember recent tasks and preferences",
                 help: SettingsHelpCatalog.localMemory,
                 isOn: $state.companion.memoryEnabled
             )
-            if memoryContents.isEmpty {
-                Text("Nothing remembered yet.")
-                    .font(T.callout)
-                    .foregroundStyle(P.ink3)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-            } else {
+
+            SettingsRow(
+                title: "Stored memory",
+                subtitle: memoryContents.isEmpty
+                    ? "Nothing remembered yet"
+                    : "\(totalCount) \(totalCount == 1 ? "item" : "items") saved locally"
+            ) {
+                HStack(spacing: 8) {
+                    if !memoryContents.isEmpty {
+                        Button(showingMemoryItems ? "Hide items" : "View items") {
+                            withAnimation(Theme.Motion.snappy) { showingMemoryItems.toggle() }
+                        }
+                        .buttonStyle(SecondaryButton())
+                    }
+                    Button("Clear memory") {
+                        state.clearMemory()
+                        memoryContents = state.memory.load()
+                        showingMemoryItems = false
+                    }
+                    .buttonStyle(SecondaryButton())
+                    .disabled(memoryContents.isEmpty)
+                }
+            }
+
+            if showingMemoryItems {
                 ForEach(memoryContents.preferences) { e in
                     SettingsRow(title: "Preference") {
-                        Text(e.text).font(T.callout).lineLimit(2).textSelection(.enabled)
+                        Text(e.text)
+                            .font(T.callout)
+                            .foregroundStyle(P.ink2)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .textSelection(.enabled)
                     }
                 }
                 ForEach(memoryContents.tasks) { e in
                     SettingsRow(title: "Task") {
-                        Text(e.text).font(T.callout).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        Text(e.text)
+                            .font(T.callout)
+                            .foregroundStyle(P.ink2)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
                     }
                 }
             }
-            HStack {
-                Button("Clear memory") {
-                    state.clearMemory()
-                    memoryContents = state.memory.load()
-                }
-                .buttonStyle(SecondaryButton())
-                .disabled(memoryContents.isEmpty)
-                Spacer()
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
         }
         .onAppear { memoryContents = state.memory.load() }
     }
 
     /// Per-app notes (#143): the brain keeps them and sends an app's notes
-    /// only while that app is the one Freefall works in or the one in front.
+    /// only while that app is the one xdive works in or the one in front.
     var appNotesSection: some View {
         SettingsSection(title: "Notes for one app") {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Instructions the model follows in one app only, such as how to sign emails in your mail app. An app's notes are sent only with requests while that app is the one xdive works in or the one in front, never for other apps. They never turn confirmations off.")
-                    .font(T.callout).foregroundStyle(P.ink2)
-                Text(Disclosure.appNotesLine(recipient: state.notesRecipient))
-                    .font(T.callout).foregroundStyle(P.ink2)
-                if !appNotes.answer.enabled {
-                    Text("Notes are off in the brain's config (app_notes = false), so none are sent.")
-                        .font(T.callout).foregroundStyle(P.ink3)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-
-            ForEach(appNotes.answer.appNames, id: \.self) { app in
-                SettingsRow(title: app) {
-                    HStack(alignment: .top, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(Array((appNotes.answer.apps[app] ?? []).enumerated()), id: \.offset) { _, line in
-                                Text(line).font(T.callout).lineLimit(2).textSelection(.enabled)
-                            }
-                        }
-                        Button("Remove") { removeNotesApp = app }
-                            .buttonStyle(SecondaryButton())
-                            .disabled(appNotes.working)
-                    }
-                }
-            }
-
-            SettingsRow(title: "App") {
+            SettingsRow(
+                title: "App",
+                subtitle: appNotes.answer.enabled ? nil : "Disabled in brain config (app_notes = false)",
+                help: SettingsHelpCatalog.appNotes
+            ) {
                 Picker("App", selection: $noteApp) {
                     Text("Choose a running app").tag("")
                     ForEach(appNotes.choices, id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden()
-                .frame(width: 210)
+                .fixedSize()
             }
 
-            HStack(spacing: 8) {
-                TextField("Note", text: $noteText, prompt: Text("One line, up to 200 characters"))
-                    .textFieldStyle(.roundedBorder)
-                Button("Add note") {
-                    appNotes.add(app: noteApp, note: noteText) { ok in if ok { noteText = "" } }
+            ForEach(appNotes.answer.appNames, id: \.self) { app in
+                SettingsRow(
+                    title: app,
+                    subtitle: (appNotes.answer.apps[app] ?? []).joined(separator: " · ")
+                ) {
+                    Button("Remove") { removeNotesApp = app }
+                        .buttonStyle(SecondaryButton())
+                        .disabled(appNotes.working)
                 }
-                .buttonStyle(SecondaryButton())
-                .disabled(appNotes.working || noteApp.isEmpty || noteText.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
 
-            if let why = appNotes.error {
-                Text(why).font(T.callout).foregroundStyle(P.cutaway).padding(.horizontal, 10)
+            SettingsRow(
+                title: "New note",
+                subtitle: appNotes.error,
+                subtitleColor: P.cutaway
+            ) {
+                HStack(spacing: 8) {
+                    TextField("Note", text: $noteText, prompt: Text("One line, up to 200 chars"))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 210)
+                    Button("Add note") {
+                        appNotes.add(app: noteApp, note: noteText) { ok in if ok { noteText = "" } }
+                    }
+                    .buttonStyle(SecondaryButton())
+                    .disabled(appNotes.working || noteApp.isEmpty || noteText.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             }
         }
         .confirmationDialog(
@@ -964,31 +1400,38 @@ struct SettingsView: View {
 
     var about: some View {
         SettingsPaneScroll {
-            UnifiedActionCard(spacing: 4) {
+            SettingsGroupCard {
                 HStack(spacing: 12) {
                     DropMark(size: 36)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("xdive").font(T.title).foregroundStyle(P.ink)
-                        Text("Version \(Freefall.version). Open source, model-agnostic.")
+                        Text("xdive")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(P.ink)
+                        Text("Version \(Freefall.version) · Open source, model-agnostic")
                             .font(T.callout)
                             .foregroundStyle(P.ink2)
                     }
-                    Spacer()
+                    Spacer(minLength: 12)
                     Button("Membership Card") { showingMembershipCard = true }
                         .buttonStyle(SecondaryButton())
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
+                .padding(.vertical, 12)
             }
             .sheet(isPresented: $showingMembershipCard) { MembershipCardSheet(state: state) }
 
-            SettingsSection(title: "Something not working?") {
-                SettingsRow(title: "Diagnostic report", subtitle: DiagnosticReport.contents) {
+            SettingsSection(title: "Diagnostics") {
+                SettingsRow(
+                    title: "Diagnostic report",
+                    help: SettingsHelpCatalog.diagnosticReport
+                ) {
                     HStack(spacing: 8) {
                         if let reportNote {
-                            Text(reportNote).font(T.caption).foregroundStyle(P.ink2)
+                            Text(reportNote)
+                                .font(T.caption)
+                                .foregroundStyle(P.landed)
                         }
-                        Button("Copy a report") {
+                        Button("Copy report") {
                             reportNote = state.pasteboard.write(state.diagnosticReport()) ? "Copied" : "Could not copy"
                         }
                         .buttonStyle(SecondaryButton())
@@ -999,24 +1442,60 @@ struct SettingsView: View {
     }
 }
 
-// MARK: - Shared Divider-Free Settings Layout Primitives (ZERO ALL-CAPS, ZERO Form Dividers)
+// MARK: - Unified Settings Primitives (ONE Card, ONE Row, ONE Segmented Control, ZERO Card-in-Card)
 
 struct SettingsPaneScroll<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
                 content()
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, SettingsMetrics.contentHorizontalPadding)
             .padding(.top, 8)
-            .padding(.bottom, 22)
+            .padding(.bottom, 24)
         }
     }
 }
 
-/// Clean sentence-case section heading placed ABOVE a canonical divider-free `UnifiedActionCard`.
+/// Canonical divider-free Settings card container:
+/// - Pure crisp `#FFFFFF` in Light mode with neutral `1pt` outer border & top catchlight (ZERO yellow/beige!)
+/// - Calm lifted neutral surface in Dark mode with subtle specular rim
+/// - ZERO horizontal padding on the container itself: every child `SettingsRow` enforces
+///   the exact canonical `16pt` left/right horizontal inset so every right-edge control aligns pixel-exact.
+struct SettingsGroupCard<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.cardCornerRadius, style: .continuous)
+
+        VStack(alignment: .leading, spacing: 0) {
+            content()
+        }
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack {
+                shape.fill(isDark ? Color.white.opacity(0.055) : Color.white)
+                    .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.04), radius: 2.5, y: 1)
+                shape.inset(by: 0.5)
+                    .stroke(Color.white.opacity(isDark ? 0.08 : 0.90), lineWidth: 1)
+                    .offset(y: 0.5)
+                    .mask(shape)
+                shape.strokeBorder(
+                    isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.085),
+                    lineWidth: 0.75
+                )
+            }
+        }
+        .clipShape(shape)
+    }
+}
+
+/// Clean sentence-case section heading placed ABOVE a canonical `SettingsGroupCard` (ZERO ALL-CAPS).
 struct SettingsSection<Content: View>: View {
     let title: String
     @ViewBuilder let content: () -> Content
@@ -1024,59 +1503,65 @@ struct SettingsSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s8) {
             Text(title)
-                .font(T.caption)
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(P.ink3)
                 .padding(.horizontal, Theme.Space.s4)
 
-            UnifiedActionCard(spacing: 4) {
+            SettingsGroupCard {
                 content()
             }
         }
     }
 }
 
-/// Divider-free settings row inside `UnifiedActionCard` with optional `?` help popover button.
+/// Canonical Settings row inside `SettingsGroupCard`:
+/// uniform `16pt` left and right padding, `10pt` vertical padding, `44pt` min height,
+/// clean 1-line title + optional `?` help popover button, and right-aligned control slot.
+/// Zero nested card boxes!
 struct SettingsRow<Trailing: View>: View {
     let title: String
     var subtitle: String? = nil
+    var subtitleColor: Color = P.ink3
     var help: SettingHelpContent? = nil
     @ViewBuilder let trailing: () -> Trailing
 
     @ViewState private var hovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let isDark = colorScheme == .dark
         HStack(alignment: .center, spacing: Theme.Space.s12) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(title)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(P.ink)
+                        .lineLimit(1)
                     if let help {
                         SettingHelpButton(help)
                     }
                 }
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(T.callout)
-                        .foregroundStyle(P.ink2)
+                        .font(T.caption)
+                        .foregroundStyle(subtitleColor)
+                        .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: Theme.Space.s8)
+            Spacer(minLength: Theme.Space.s12)
             trailing()
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                .fill(hovered ? P.glassHover : Color.clear)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
+        .background(hovered ? (isDark ? Color.white.opacity(0.04) : Color.black.opacity(0.025)) : Color.clear)
+        .contentShape(Rectangle())
         .onHover { hovered = $0 }
     }
 }
 
-/// Divider-free toggle row reusing `SettingsRow` + `CanopySwitchTrack`.
+/// Canonical toggle row reusing `SettingsRow` + `CanopySwitchTrack`.
 struct SettingsToggleRow: View {
     let title: String
     var subtitle: String? = nil
@@ -1097,7 +1582,110 @@ struct SettingsToggleRow: View {
     }
 }
 
-// MARK: - V80-7 Harnesses & BYO Models (Divider-Free UnifiedActionCard + @ViewState)
+/// Canonical tactile segmented picker aligned to `PrimaryButton` / `SecondaryButton` height (`28pt`)
+/// and exact `16pt` right-edge alignment inside `SettingsRow`:
+/// - Selected thumb wears `TactileButtonFace(primary: false)` (pure `#FFFFFF` + neutral-gray bevel in Light mode)
+/// - Track sits flush with zero AppKit `NSSegmentedControl` bezel overhang and zero nested gray row wrapper.
+struct SettingsSegmentedControl<Selection: Hashable>: View {
+    @Binding var selection: Selection
+    let options: [(value: Selection, label: String)]
+    var accessibilityLabel: String = ""
+
+    @ViewState private var hovered: Selection?
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let trackShape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+        let thumbRadius: CGFloat = Theme.Radius.button - 2
+
+        HStack(spacing: 2) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                let isSelected = selection == option.value
+                let isHovered = hovered == option.value
+                Button {
+                    withAnimation(Theme.Motion.snappy) {
+                        selection = option.value
+                    }
+                } label: {
+                    Text(option.label)
+                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? P.ink : P.ink2)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 24)
+                        .background {
+                            if isSelected {
+                                TactileButtonFace(primary: false, pressed: false, cornerRadius: thumbRadius)
+                            } else if isHovered && isEnabled {
+                                RoundedRectangle(cornerRadius: thumbRadius, style: .continuous)
+                                    .fill(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
+                            }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: thumbRadius, style: .continuous))
+                }
+                .buttonStyle(TactilePressStyle())
+                .onHover { over in
+                    hovered = over ? option.value : (hovered == option.value ? nil : hovered)
+                }
+                .accessibilityLabel("\(accessibilityLabel): \(option.label)")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .frame(height: TactileButtonStyle.height)
+        .background(
+            trackShape.fill(isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.055))
+        )
+        .overlay(
+            trackShape.strokeBorder(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.06), lineWidth: 0.5)
+        )
+        .opacity(isEnabled ? 1.0 : 0.5)
+        .animation(Theme.Motion.snappy, value: selection)
+    }
+}
+
+/// Compact tactile stepper (`−  3 s  +`) matching `SecondaryButton` height (`28pt`) and exact 16pt right edge.
+struct SettingsStepperControl: View {
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    let valueText: String
+    var accessibilityLabel: String = ""
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(valueText)
+                .font(T.mono.monospacedDigit())
+                .foregroundStyle(P.ink2)
+                .frame(minWidth: 32, alignment: .trailing)
+
+            Button {
+                if value > range.lowerBound { value -= 1 }
+            } label: {
+                Image(systemName: "minus")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .frame(width: 8)
+            }
+            .buttonStyle(SecondaryButton())
+            .disabled(value <= range.lowerBound)
+            .accessibilityLabel("Decrease \(accessibilityLabel)")
+
+            Button {
+                if value < range.upperBound { value += 1 }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .frame(width: 8)
+            }
+            .buttonStyle(SecondaryButton())
+            .disabled(value >= range.upperBound)
+            .accessibilityLabel("Increase \(accessibilityLabel)")
+        }
+    }
+}
+
+// MARK: - V80-7 Harnesses & Custom Models (Flat Top-Level SettingsSections, ZERO Card-in-Card)
 
 private struct HarnessesAndBYOModelsSection: View {
     @ViewState private var harnesses: [HarnessStatus] = []
@@ -1139,121 +1727,87 @@ private struct HarnessesAndBYOModelsSection: View {
     }
 
     var body: some View {
-        SettingsSection(title: "Harnesses & BYO Models") {
-            VStack(alignment: .leading, spacing: Theme.Space.s12) {
-                harnessesCard
-                byoModelsCard
-            }
-            .padding(6)
+        VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
+            harnessesSection
+            AgentSeatNamesSection()
+            customModelsSection
         }
         .onAppear(perform: reloadAll)
     }
 
-    private var harnessesCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s8) {
-            HStack(spacing: Theme.Space.s8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Agent Harnesses").font(T.headline).foregroundStyle(P.ink)
-                    Text("Non-invasive local detection across CLI, IDE, and protocol harnesses.")
-                        .font(T.caption).foregroundStyle(P.ink3)
-                }
-                Spacer()
-                Text(installedCount == 1 ? "1 detected" : "\(installedCount) detected")
-                    .font(T.caption)
-                    .foregroundStyle(installedCount > 0 ? P.landed : P.ink3)
-                    .padding(.horizontal, Theme.Space.s8)
-                    .padding(.vertical, 3)
-                    .background(
-                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
-                            .fill(installedCount > 0 ? P.landedSoft : P.glassWell)
-                    )
-                GlassActionButton(icon: "arrow.clockwise", tooltip: "Re-scan local harnesses") {
-                    refreshHarnesses()
+    private var harnessesSection: some View {
+        SettingsSection(title: "Agent harnesses") {
+            SettingsRow(
+                title: "Local harnesses",
+                subtitle: installedCount == 1 ? "1 detected on this Mac" : "\(installedCount) detected on this Mac",
+                help: SettingsHelpCatalog.agentHarnesses
+            ) {
+                HStack(spacing: 8) {
+                    if harnesses.count > visibleHarnesses.count || showAllHarnesses {
+                        Button(showAllHarnesses ? "Detected only" : "Show all (\(harnesses.count))") {
+                            withAnimation(Theme.Motion.snappy) { showAllHarnesses.toggle() }
+                        }
+                        .buttonStyle(SecondaryButton())
+                    }
+                    Button("Rescan") { refreshHarnesses() }
+                        .buttonStyle(SecondaryButton())
                 }
             }
 
             if harnesses.isEmpty {
-                Text("No harness catalog staged yet. Harnesses load automatically from route-model-calls.")
-                    .font(T.callout).foregroundStyle(P.ink3)
-                    .padding(.vertical, Theme.Space.s6)
-            } else {
-                VStack(spacing: Theme.Space.s4) {
-                    ForEach(visibleHarnesses) { item in
-                        harnessRow(item)
-                    }
+                SettingsRow(title: "No harnesses cataloged yet") {
+                    Text("Automatic")
+                        .font(T.caption)
+                        .foregroundStyle(P.ink3)
                 }
-                if harnesses.count > visibleHarnesses.count || showAllHarnesses {
-                    Button(showAllHarnesses ? "Show detected only" : "Show all \(harnesses.count) harnesses") {
-                        withAnimation(Theme.Motion.snappy) { showAllHarnesses.toggle() }
-                    }
-                    .buttonStyle(LinkButton(color: P.ink2))
-                    .padding(.top, 2)
+            } else {
+                ForEach(visibleHarnesses) { item in
+                    harnessRow(item)
                 }
             }
         }
-        .padding(Theme.Space.s8)
     }
 
     private func harnessRow(_ item: HarnessStatus) -> some View {
         let isProtocolReady = !item.installed && item.definition.category == "protocol"
         let dotColor: Color = item.installed ? P.landed : (isProtocolReady ? P.sky : P.ink3.opacity(0.4))
-        let badgeText: String = {
-            if item.socketConfigured { return "Connected · Socket" }
-            if item.installed { return "Installed · \(item.connectMode.uppercased())" }
-            if isProtocolReady { return "Ready · \(item.connectMode.uppercased())" }
+        let statusLabel: String = {
+            if item.socketConfigured { return "Connected" }
+            if item.installed { return "Installed" }
+            if isProtocolReady { return "Ready" }
             return "Not installed"
         }()
 
-        return HStack(spacing: Theme.Space.s8) {
+        return HStack(spacing: Theme.Space.s12) {
             ProviderLogoView(provider: item.id, size: 17)
                 .frame(width: 24, height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(P.glassWell)
-                )
-                .overlay(alignment: .bottomTrailing) {
-                    Circle()
-                        .fill(dotColor)
-                        .frame(width: 6, height: 6)
-                        .overlay(Circle().stroke(P.surface, lineWidth: 1))
-                        .offset(x: 1.5, y: 1.5)
-                }
             Text(item.definition.name)
-                .font(T.body)
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(item.installed || isProtocolReady ? P.ink : P.ink2)
-            Text(item.definition.category)
-                .font(T.caption)
-                .foregroundStyle(P.ink3)
-            Spacer()
-            Text(badgeText)
-                .font(T.caption)
-                .foregroundStyle(item.installed ? P.landed : (isProtocolReady ? P.sky : P.ink3))
-                .padding(.horizontal, Theme.Space.s6)
-                .padding(.vertical, 2)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
-                        .fill(item.installed ? P.landedSoft : P.glassElevated.opacity(0.55))
-                )
+            Spacer(minLength: Theme.Space.s12)
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 6, height: 6)
+                Text(statusLabel)
+                    .font(T.caption)
+                    .foregroundStyle(item.installed ? P.ink2 : P.ink3)
+            }
         }
-        .padding(.horizontal, Theme.Space.s8)
-        .padding(.vertical, Theme.Space.s6)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                .fill(item.installed ? P.glassElevated.opacity(0.5) : Color.clear)
-        )
+        .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
+        .padding(.vertical, 9)
+        .frame(minHeight: 40)
         .help(item.definition.connectHint)
     }
 
-    private var byoModelsCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s8) {
-            HStack(spacing: Theme.Space.s8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("BYO Models & Providers").font(T.headline).foregroundStyle(P.ink)
-                    Text("Bring local or cloud OpenAI-compatible, Anthropic, or Gemini endpoints.")
-                        .font(T.caption).foregroundStyle(P.ink3)
-                }
-                Spacer()
-                Button(showingAddForm ? "Close" : "+ Add Model / Provider") {
+    private var customModelsSection: some View {
+        SettingsSection(title: "Custom models") {
+            SettingsRow(
+                title: "Bring your own endpoint",
+                subtitle: customModels.isEmpty ? "Ollama, LM Studio, MLX, OpenRouter, Groq, DeepSeek" : "\(customModels.count) configured",
+                help: SettingsHelpCatalog.customModels
+            ) {
+                Button(showingAddForm ? "Close" : "Add model") {
                     withAnimation(Theme.Motion.snappy) {
                         showingAddForm.toggle()
                         draftError = nil
@@ -1264,29 +1818,20 @@ private struct HarnessesAndBYOModelsSection: View {
             }
 
             if showingAddForm {
-                addModelInlineForm
+                addModelInlineFields
             }
 
-            if customModels.isEmpty {
-                Text("No custom models added yet. Add Ollama, LM Studio, MLX Local, Muse Glimmer 1.5, OpenRouter, Groq, DeepSeek, or any custom endpoint.")
-                    .font(T.callout).foregroundStyle(P.ink3)
-                    .padding(.vertical, Theme.Space.s6)
-            } else {
-                VStack(spacing: Theme.Space.s6) {
-                    ForEach(customModels) { model in
-                        byoModelRow(model)
-                    }
-                }
+            ForEach(customModels) { model in
+                byoModelRow(model)
             }
         }
-        .padding(Theme.Space.s8)
     }
 
-    private var addModelInlineForm: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s8) {
+    private var addModelInlineFields: some View {
+        VStack(alignment: .leading, spacing: 10) {
             if !quickPresets.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Theme.Space.s6) {
+                    HStack(spacing: 6) {
                         ForEach(quickPresets) { preset in
                             let active = selectedPresetId == preset.id
                             Button {
@@ -1298,9 +1843,18 @@ private struct HarnessesAndBYOModelsSection: View {
                                         .font(T.caption)
                                         .foregroundStyle(active ? P.ink : P.ink2)
                                 }
-                                .padding(.horizontal, Theme.Space.s8)
-                                .padding(.vertical, 5)
-                                .glassControlFace(elevated: active, cornerRadius: Theme.Radius.chip)
+                                .padding(.horizontal, 9)
+                                .frame(height: 26)
+                                .background(
+                                    Group {
+                                        if active {
+                                            TactileButtonFace(primary: false, pressed: false, cornerRadius: Theme.Radius.chip)
+                                        } else {
+                                            RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                                                .fill(P.glassWell)
+                                        }
+                                    }
+                                )
                             }
                             .buttonStyle(TactilePressStyle())
                         }
@@ -1308,16 +1862,10 @@ private struct HarnessesAndBYOModelsSection: View {
                 }
             }
 
-            if let meta = selectedPresetSubtitle {
-                Text(meta)
-                    .font(T.caption)
-                    .foregroundStyle(P.ink3)
-            }
-
-            VStack(alignment: .leading, spacing: Theme.Space.s6) {
-                TextField("Display Name", text: $draftDisplayName, prompt: Text("e.g. Local Qwen3 or OpenRouter Sonnet"))
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("Display name", text: $draftDisplayName, prompt: Text("e.g. Local Qwen3 or OpenRouter Sonnet"))
                     .textFieldStyle(.roundedBorder)
-                TextField("Base URL", text: $draftBaseURL, prompt: Text("https://openrouter.ai/api/v1 or http://127.0.0.1:11434/v1"))
+                TextField("Base URL", text: $draftBaseURL, prompt: Text("https://openrouter.ai/api/v1"))
                     .font(T.mono)
                     .textFieldStyle(.roundedBorder)
                 TextField(
@@ -1328,8 +1876,8 @@ private struct HarnessesAndBYOModelsSection: View {
                 .font(T.mono)
                 .textFieldStyle(.roundedBorder)
 
-                HStack(spacing: Theme.Space.s8) {
-                    Picker("API Style", selection: $draftAPIStyle) {
+                HStack(spacing: 8) {
+                    Picker("API style", selection: $draftAPIStyle) {
                         Text("OpenAI-Compatible").tag("openai-compatible")
                         Text("Anthropic").tag("anthropic")
                         Text("Gemini").tag("gemini")
@@ -1337,20 +1885,18 @@ private struct HarnessesAndBYOModelsSection: View {
                     .labelsHidden()
                     .frame(width: 160)
 
-                    SecureField("API Key (optional, saved in Keychain)", text: $draftAPIKey)
+                    SecureField("API key (optional)", text: $draftAPIKey)
                         .textFieldStyle(.roundedBorder)
                 }
 
-                Text("Keys stay in your login Keychain via opaque account refs and are never written to preferences or JSON.")
-                    .font(T.caption).foregroundStyle(P.ink3)
-
                 if let draftError {
-                    Text(draftError).font(T.caption).foregroundStyle(P.cutaway)
+                    Text(draftError)
+                        .font(T.caption)
+                        .foregroundStyle(P.cutaway)
                 }
 
-                HStack(spacing: Theme.Space.s8) {
-                    Button("Save Model") { saveDraftModel() }
-                        .buttonStyle(PrimaryButton())
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
                     Button("Cancel") {
                         withAnimation(Theme.Motion.snappy) {
                             showingAddForm = false
@@ -1358,70 +1904,50 @@ private struct HarnessesAndBYOModelsSection: View {
                             draftAPIKey = ""
                         }
                     }
-                    .buttonStyle(LinkButton(color: P.ink2))
-                    Spacer()
+                    .buttonStyle(SecondaryButton())
+                    Button("Save model") { saveDraftModel() }
+                        .buttonStyle(PrimaryButton())
                 }
-                .padding(.top, 2)
             }
         }
-        .padding(Theme.Space.s12)
-        .glassControlFace(elevated: true, cornerRadius: Theme.Radius.card)
+        .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
+        .padding(.vertical, 12)
     }
 
     private func byoModelRow(_ model: BYOModelEntry) -> some View {
-        let hasKey = model.apiKeyRef.map { KeychainStore.has(account: $0) } ?? false
-        return HStack(spacing: Theme.Space.s8) {
+        HStack(spacing: Theme.Space.s12) {
             ProviderLogoView(provider: model.providerId, size: 17)
                 .frame(width: 24, height: 24)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(P.glassWell))
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: Theme.Space.s6) {
-                    Text(model.displayName).font(T.label).foregroundStyle(model.enabled ? P.ink : P.ink3)
-                    Text(model.modelId).font(T.mono).foregroundStyle(P.ink2).lineLimit(1)
-                    if hasKey {
-                        Text("Key in Keychain")
-                            .font(T.caption)
-                            .foregroundStyle(P.landed)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(
-                                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
-                                    .fill(P.landedSoft)
-                            )
-                    }
-                }
-                Text("\(model.baseURL) · \(model.apiStyle)")
-                    .font(T.caption).foregroundStyle(P.ink3).lineLimit(1).truncationMode(.middle)
+                Text(model.displayName)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(model.enabled ? P.ink : P.ink3)
+                    .lineLimit(1)
+                Text("\(model.modelId) · \(model.baseURL)")
+                    .font(T.caption)
+                    .foregroundStyle(P.ink3)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
-            Spacer()
-            Toggle("", isOn: Binding(
-                get: { model.enabled },
-                set: { enabled in
-                    if let next = try? store.setEnabled(id: model.id, enabled: enabled) {
-                        customModels = next
-                    }
+            Spacer(minLength: Theme.Space.s12)
+            Button {
+                let nextState = !model.enabled
+                if let next = try? store.setEnabled(id: model.id, enabled: nextState) {
+                    customModels = next
                 }
-            ))
-            .labelsHidden()
-            .toggleStyle(CanopySwitch())
+            } label: {
+                CanopySwitchTrack(isOn: model.enabled)
+            }
+            .buttonStyle(.plain)
             .accessibilityLabel("Enable \(model.displayName)")
 
             GlassActionButton(icon: "trash", tooltip: "Remove \(model.displayName)", destructive: true) {
                 removeModel(model)
             }
         }
-        .padding(.horizontal, Theme.Space.s8)
-        .padding(.vertical, Theme.Space.s6)
-        .glassControlFace(elevated: true, cornerRadius: Theme.Radius.button)
-    }
-
-    private var selectedPresetSubtitle: String? {
-        guard let preset = selectedTemplate else { return nil }
-        let parts = [preset.license, preset.notes].compactMap { raw -> String? in
-            let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return trimmed.isEmpty ? nil : trimmed
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        .padding(.horizontal, SettingsMetrics.rowHorizontalPadding)
+        .padding(.vertical, SettingsMetrics.rowVerticalPadding)
+        .frame(minHeight: SettingsMetrics.rowMinHeight)
     }
 
     private func reloadAll() {
@@ -1503,115 +2029,59 @@ private struct HarnessesAndBYOModelsSection: View {
     }
 }
 
-// MARK: - Native Apple Liquid Glass Sidebar (`NavigationSplitView` + Borderless Search + Tactile 3D Icons)
+// MARK: - Restrained Monochrome Sidebar Icon Tile (Zero Candy-Colored Rainbow Blobs)
 
-/// Live macOS `NavigationSplitView` sidebar column using `.listStyle(.sidebar)` so macOS 26 Tahoe
-/// renders the authentic floating Liquid Glass sidebar chrome (zero custom vertical hairline,
-/// borderless translucent search capsule, tactile 3D beveled `TactileIconBadge` icons).
-private struct SettingsNativeSidebarList: View {
-    @Binding var selectedPane: SettingsView.Pane?
-    @Binding var searchText: String
-    let profile: PersonProfileSummary
+/// Restrained, grown-up monochrome rounded-square icon tile for Settings sidebar rows:
+/// neutral frosted glass surface, subtle `1pt` top highlight, crisp monochrome SF Symbol.
+struct SettingsSidebarIconTile: View {
+    let symbol: String
+    var selected: Bool = false
+    var size: CGFloat = 22
 
-    @ViewState private var profileHovered = false
     @Environment(\.colorScheme) private var colorScheme
-
-    private var filteredPanes: [SettingsView.Pane] {
-        SettingsView.Pane.matching(searchText)
-    }
 
     var body: some View {
         let isDark = colorScheme == .dark
-        let profileSelected = (selectedPane ?? .general) == .profiles
+        let corner = max(5, round(size * 0.27))
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
 
-        VStack(alignment: .leading, spacing: 8) {
-            // 1. Borderless floating translucent search capsule (ZERO strokeBorder)
-            SettingsSidebarSearchPill(
-                searchText: $searchText,
-                isStatic: false,
-                onSubmitFirst: {
-                    if let first = filteredPanes.first {
-                        selectedPane = first
-                    }
-                }
-            )
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-
-            // 2. Active Profile card row (ZERO horizontal hairline divider below)
-            Button {
-                withAnimation(Theme.Motion.snappy) {
-                    searchText = ""
-                    selectedPane = .profiles
-                }
-            } label: {
-                HStack(spacing: 9) {
-                    PersonalSignatureOrb(profile: profile, size: 30)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(profile.name)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(P.ink)
-                            .lineLimit(1)
-                        Text("Active profile")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(P.ink2)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(P.ink3)
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 7)
-                .background(
-                    Group {
-                        if profileSelected {
-                            TactileButtonFace(primary: false, pressed: false, cornerRadius: 10)
-                        } else if profileHovered {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.045))
-                        }
-                    }
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        let fill: Color = {
+            if isDark {
+                return selected ? Color.white.opacity(0.16) : Color.white.opacity(0.075)
             }
-            .buttonStyle(.plain)
-            .onHover { profileHovered = $0 }
-            .padding(.horizontal, 10)
-            .accessibilityLabel("Active profile: \(profile.name). Open Profiles settings.")
+            return selected ? Color.white : Color.black.opacity(0.055)
+        }()
 
-            // 3. Native sidebar list with tactile 3D beveled icons
-            if filteredPanes.isEmpty {
-                VStack(spacing: 6) {
-                    Text("No matching settings")
-                        .font(T.callout)
-                        .foregroundStyle(P.ink3)
-                    Button("Clear search") { searchText = "" }
-                        .buttonStyle(LinkButton(color: P.ink2))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .padding(.top, 24)
-            } else {
-                List(filteredPanes, id: \.self, selection: $selectedPane) { p in
-                    HStack(spacing: 9) {
-                        TactileIconBadge(symbol: p.iconSymbol, tone: p.badgeTone, size: 22)
-                        Text(p.rawValue)
-                            .font(.system(size: 12.5, weight: (selectedPane ?? .general) == p ? .semibold : .regular))
-                            .foregroundStyle((selectedPane ?? .general) == p ? P.ink : P.ink2)
-                            .lineLimit(1)
-                    }
-                    .padding(.vertical, 2)
-                    .tag(p)
-                }
-                .listStyle(.sidebar)
-                .scrollContentBackground(.hidden)
+        let border: Color = {
+            if isDark {
+                return selected ? Color.white.opacity(0.16) : Color.white.opacity(0.08)
             }
+            return selected ? Color.black.opacity(0.12) : Color.black.opacity(0.06)
+        }()
+
+        ZStack {
+            shape
+                .fill(fill)
+                .shadow(color: Color.black.opacity(selected ? (isDark ? 0.22 : 0.06) : 0), radius: 1, y: 0.5)
+            shape
+                .inset(by: 0.5)
+                .stroke(Color.white.opacity(isDark ? 0.14 : (selected ? 0.90 : 0.60)), lineWidth: 0.75)
+                .offset(y: 0.5)
+                .mask(shape)
+            shape
+                .strokeBorder(border, lineWidth: 0.5)
+            Image(systemName: symbol)
+                .font(.system(size: round(size * 0.50), weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? P.ink : P.ink2)
         }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
-/// Borderless translucent Liquid Glass search pill shared by live and static sidebars (ZERO outer border).
+// MARK: - Static Sidebar Fallback for ImageRenderer Proof Sheets
+
+/// Borderless translucent Liquid Glass search pill used in `ImageRenderer` static snapshots.
 private struct SettingsSidebarSearchPill: View {
     @Binding var searchText: String
     let isStatic: Bool
@@ -1626,13 +2096,13 @@ private struct SettingsSidebarSearchPill: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(P.ink3)
             if isStatic {
-                Text(searchText.isEmpty ? "Search settings…" : searchText)
+                Text(searchText.isEmpty ? "Search settings" : searchText)
                     .font(.system(size: 12))
                     .foregroundStyle(searchText.isEmpty ? P.ink3 : P.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .lineLimit(1)
             } else {
-                TextField("Search settings…", text: $searchText)
+                TextField("Search settings", text: $searchText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .foregroundStyle(P.ink)
@@ -1660,8 +2130,7 @@ private struct SettingsSidebarSearchPill: View {
 }
 
 /// Floating Liquid Glass sidebar column used in static snapshots (`ImageRenderer`) where AppKit's
-/// `NSSplitView` cannot be rendered directly. Matches macOS 26 Tahoe's floating sidebar geometry:
-/// borderless search capsule, tactile 3D beveled `TactileIconBadge` icons, zero harsh hairlines.
+/// `NSSplitView` cannot be rendered directly. Matches macOS 26 Tahoe's floating sidebar geometry.
 struct SettingsSidebarColumn: View {
     @Binding var selectedPane: SettingsView.Pane?
     @Binding var searchText: String
@@ -1684,7 +2153,6 @@ struct SettingsSidebarColumn: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
         VStack(alignment: .leading, spacing: 0) {
-            // 1. Borderless floating search pill (ZERO outer border)
             SettingsSidebarSearchPill(
                 searchText: $searchText,
                 isStatic: isStatic,
@@ -1698,7 +2166,6 @@ struct SettingsSidebarColumn: View {
             .padding(.top, 10)
             .padding(.bottom, 10)
 
-            // 2. Active Profile summary row (ZERO hairline divider below)
             let profileSelected = (selectedPane ?? .general) == .profiles
             Button {
                 withAnimation(Theme.Motion.snappy) {
@@ -1726,14 +2193,12 @@ struct SettingsSidebarColumn: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 7)
                 .background(
-                    Group {
-                        if profileSelected {
-                            TactileButtonFace(primary: false, pressed: false, cornerRadius: 9)
-                        } else if profileHovered {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(P.glassHover)
-                        }
-                    }
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(
+                            profileSelected
+                                ? (isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.065))
+                                : (profileHovered ? (isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.035)) : Color.clear)
+                        )
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
@@ -1743,7 +2208,6 @@ struct SettingsSidebarColumn: View {
             .padding(.bottom, 10)
             .accessibilityLabel("Active profile: \(profile.name). Open Profiles settings.")
 
-            // 3. Filtered settings pane list with tactile 3D beveled icons
             if isStatic {
                 paneListContent
             } else {
@@ -1793,24 +2257,22 @@ struct SettingsSidebarColumn: View {
                         }
                     } label: {
                         HStack(spacing: 9) {
-                            TactileIconBadge(symbol: p.iconSymbol, tone: p.badgeTone, size: 22)
+                            SettingsSidebarIconTile(symbol: p.iconSymbol, selected: isSelected, size: 22)
                             Text(p.rawValue)
-                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
                                 .foregroundStyle(isSelected ? P.ink : P.ink2)
                                 .lineLimit(1)
                             Spacer(minLength: 0)
                         }
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 5)
                         .background(
-                            Group {
-                                if isSelected {
-                                    TactileButtonFace(primary: false, pressed: false, cornerRadius: 8)
-                                } else if isHovered {
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(P.glassHover)
-                                }
-                            }
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(
+                                    isSelected
+                                        ? (colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.065))
+                                        : (isHovered ? (colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.035)) : Color.clear)
+                                )
                         )
                         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
@@ -1830,7 +2292,7 @@ struct SettingsSidebarColumn: View {
 
 /// Renders ALL styles loaded from `AvatarStyleRegistry` (`styles.json`) in a clean responsive
 /// 2-column grid of unified lifted-vs-flat `TactileButtonFace` cards (pure `#FFFFFF` white in
-/// light mode, zero red borders, zero checkmarks, zero card-in-card, zero splintering).
+/// light mode, neutral recessed unselected cards, zero card-in-card, zero yellow/beige tint).
 struct AvatarStylePickerRow: View {
     @ObservedObject private var styleStore = AvatarStyleStore.shared
     var overrideSelection: AvatarStylePreference? = nil
@@ -1847,17 +2309,13 @@ struct AvatarStylePickerRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s12) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text("Agent avatars")
-                        .font(T.headline)
-                        .foregroundStyle(P.ink)
-                    SettingHelpButton(SettingsHelpCatalog.agentAvatars)
-                }
-                Text("Choose how AI teammates appear across xdive.")
-                    .font(T.callout)
-                    .foregroundStyle(P.ink2)
+            HStack(spacing: 5) {
+                Text("Agent avatars")
+                    .font(T.headline)
+                    .foregroundStyle(P.ink)
+                SettingHelpButton(SettingsHelpCatalog.agentAvatars)
             }
+            .padding(.horizontal, Theme.Space.s4)
 
             LazyVGrid(columns: gridColumns, spacing: 10) {
                 ForEach(registry.styles) { definition in
@@ -1873,7 +2331,6 @@ struct AvatarStylePickerRow: View {
                 }
             }
         }
-        .padding(.vertical, Theme.Space.s4)
     }
 }
 
@@ -1883,8 +2340,12 @@ private struct AvatarStyleOptionCard: View {
     let action: () -> Void
 
     @ViewState private var hovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let isDark = colorScheme == .dark
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+
         Button(action: action) {
             VStack(spacing: Theme.Space.s8) {
                 previewTrio
@@ -1905,7 +2366,16 @@ private struct AvatarStyleOptionCard: View {
             .padding(.horizontal, Theme.Space.s12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
-            .glassControlFace(elevated: selected, hovered: hovered, cornerRadius: Theme.Radius.card)
+            .background {
+                if selected {
+                    TactileButtonFace(primary: false, pressed: false, cornerRadius: Theme.Radius.card)
+                } else {
+                    shape.fill(hovered
+                        ? (isDark ? Color.white.opacity(0.075) : Color.black.opacity(0.055))
+                        : (isDark ? Color.white.opacity(0.04) : Color.black.opacity(0.032)))
+                }
+            }
+            .contentShape(shape)
         }
         .buttonStyle(TactilePressStyle())
         .onHover { hovered = $0 }

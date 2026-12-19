@@ -12,6 +12,7 @@ public struct TactileIconBadge: View {
         case amber
         case slate
         case indigo
+        case teal
 
         var gradientStops: (top: Color, mid: Color, bottom: Color) {
             switch self {
@@ -56,6 +57,12 @@ public struct TactileIconBadge: View {
                     Color(.sRGB, red: 0.52, green: 0.48, blue: 0.98, opacity: 1),
                     Color(.sRGB, red: 0.36, green: 0.32, blue: 0.88, opacity: 1),
                     Color(.sRGB, red: 0.24, green: 0.21, blue: 0.70, opacity: 1)
+                )
+            case .teal:
+                return (
+                    Color(.sRGB, red: 0.22, green: 0.76, blue: 0.86, opacity: 1),
+                    Color(.sRGB, red: 0.09, green: 0.58, blue: 0.72, opacity: 1),
+                    Color(.sRGB, red: 0.05, green: 0.42, blue: 0.56, opacity: 1)
                 )
             }
         }

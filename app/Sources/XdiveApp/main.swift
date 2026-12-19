@@ -279,7 +279,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func commandView(on screen: NSScreen, showArrow: Bool = true, arrowOffsetX: CGFloat? = nil) -> PopoverView {
         PopoverView(state: state, openSettings: { [weak self] in self?.show("settings") },
-                    openHistory: { [weak self] in self?.show("history") },
                     openGuide: { [weak self] in self?.openInteractiveGuide() },
                     maximumHeight: CommandBox.maxHeight(visibleFrame: screen.visibleFrame),
                     showArrow: showArrow,
@@ -784,11 +783,11 @@ enum AppWindows {
         case "settings":
             view = AnyView(SettingsView(state: state))
             title = "Settings"
-            style.insert(.fullSizeContentView)
+            style.insert([.resizable, .fullSizeContentView])
         case "history":
-            view = AnyView(HistoryView(state: state))
-            title = "History"
-            style.insert(.fullSizeContentView)
+            view = AnyView(SettingsView(state: state, initialPane: .history))
+            title = "Settings"
+            style.insert([.resizable, .fullSizeContentView])
         case "disclosure":
             view = AnyView(DisclosureView(state: state, done: onboardingDone))
             title = "What xdive sends"
@@ -804,9 +803,10 @@ enum AppWindows {
             w.titleVisibility = .hidden
         }
         if name == "settings" || name == "history" {
-            // Quiet chrome like the mock: no visible title, content runs under the bar.
+            // Native macOS 26 Liquid Glass NavigationSplitView chrome: content runs cleanly under the bar.
             w.titleVisibility = .hidden
             w.titlebarAppearsTransparent = true
+            w.minSize = NSSize(width: 740, height: 520)
         }
         return w
     }

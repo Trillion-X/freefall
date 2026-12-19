@@ -45,12 +45,21 @@ private final class MemoryDefaults: UserDefaults {
 @Test func settingsSidebarSearchFiltersPanesByTitleAndKeywords() {
     #expect(SettingsView.Pane.matching("") == SettingsView.Pane.allCases)
     #expect(SettingsView.Pane.matching("   ") == SettingsView.Pane.allCases)
+    #expect(SettingsView.Pane.allCases.contains(.history))
     #expect(SettingsView.Pane.matching("globs") == [.general])
     #expect(SettingsView.Pane.matching("avatar") == [.general])
+    #expect(SettingsView.Pane.matching("history") == [.history])
+    #expect(SettingsView.Pane.matching("replay") == [.history])
     #expect(SettingsView.Pane.matching("voice signature") == [.profiles])
     #expect(SettingsView.Pane.matching("whisper") == [.voice])
     #expect(SettingsView.Pane.matching("ollama") == [.models])
     #expect(SettingsView.Pane.matching("keychain") == [.models])
     #expect(SettingsView.Pane.matching("hotkey") == [.shortcuts])
     #expect(SettingsView.Pane.matching("no-such-setting-xyz").isEmpty)
+
+    // Every sidebar pane must use clean Sentence/Title Case (zero ALL-CAPS) and a real SF Symbol badge.
+    for pane in SettingsView.Pane.allCases {
+        #expect(pane.rawValue != pane.rawValue.uppercased(), "pane \(pane.rawValue) must not be ALL-CAPS")
+        #expect(!pane.iconSymbol.isEmpty)
+    }
 }
