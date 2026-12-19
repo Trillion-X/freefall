@@ -111,8 +111,8 @@ struct LightspeedProofView: View {
                 .accessibilityHidden(true)
             }
 
-            // Lane 1: xdive — containerless luminous lightspeed beams fading smoothly to opacity 0 on the right.
-            VStack(alignment: .leading, spacing: 6) {
+            // Lane 1: xdive — one single sleek luminous prismatic gradient bar fading smoothly to opacity 0 on the right.
+            VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {
                     Text("xdive")
                         .font(.system(size: 11.5, weight: .semibold))
@@ -120,32 +120,35 @@ struct LightspeedProofView: View {
                         .frame(width: 92, alignment: .leading)
 
                     GeometryReader { geo in
-                        let fullW = max(12, geo.size.width)
-                        let beamW = max(12, fullW * CGFloat(xdiveProgress))
+                        let fullW = max(16, geo.size.width)
+                        let beamW = max(16, fullW * CGFloat(xdiveProgress))
                         ZStack(alignment: .leading) {
-                            // Ambient luminous beam bloom
+                            // Soft ambient outer bloom
                             Capsule()
                                 .fill(prismGradient)
                                 .frame(width: beamW, height: 12)
                                 .opacity(0.36)
                                 .blur(radius: 5)
 
-                            // Three parallel sub-agent micro-tracks firing concurrently
-                            VStack(spacing: 2.5) {
-                                ForEach(0..<3, id: \.self) { lane in
-                                    let stagger = max(0.0, min(1.0, (xdiveProgress - Double(lane) * 0.06) / max(0.2, 1.0 - Double(lane) * 0.06)))
+                            // Single sleek luminous prismatic gradient bar
+                            Capsule()
+                                .fill(prismGradient)
+                                .overlay(
                                     Capsule()
-                                        .fill(prismGradient)
-                                        .frame(width: max(8, fullW * CGFloat(stagger)), height: 2.5)
-                                        .opacity(0.95)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [Color.white.opacity(0.28), Color.clear],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                )
+                                .frame(width: beamW, height: 12)
                         }
-                        .frame(width: beamW, height: 16, alignment: .leading)
+                        .frame(width: beamW, height: 20, alignment: .leading)
                         .mask(beamFadeMask)
                     }
-                    .frame(height: 16)
+                    .frame(height: 20)
 
                     HStack(spacing: 4) {
                         if xdiveDone {
@@ -160,7 +163,7 @@ struct LightspeedProofView: View {
                     .frame(width: 58, alignment: .trailing)
                 }
 
-                // Lane 2: Copy-paste AI — containerless gray bar fading smoothly to opacity 0 on its trailing right end.
+                // Lane 2: Copy-paste AI — matching containerless gray capsule fading smoothly to opacity 0 on its trailing right end.
                 HStack(spacing: 8) {
                     Text("Copy-paste AI")
                         .font(.system(size: 11.5, weight: .medium))
@@ -168,24 +171,24 @@ struct LightspeedProofView: View {
                         .frame(width: 92, alignment: .leading)
 
                     GeometryReader { geo in
-                        let fullW = max(12, geo.size.width)
+                        let fullW = max(16, geo.size.width)
                         let grayW = max(24, fullW * CGFloat(legacyProgress))
                         ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(P.ink3.opacity(0.42))
-                                .frame(width: grayW, height: 14)
+                            Capsule()
+                                .fill(P.ink3.opacity(0.38))
+                                .frame(width: grayW, height: 12)
                                 .mask(legacyFadeMask)
 
                             Text(legacyStage)
                                 .font(.system(size: 9.5, weight: .medium))
                                 .foregroundStyle(P.ink2)
-                                .padding(.leading, 6)
+                                .padding(.leading, 8)
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(height: 16)
+                        .frame(height: 20)
                     }
-                    .frame(height: 16)
+                    .frame(height: 20)
 
                     Text("~18 s")
                         .font(.system(size: 11, weight: .medium).monospacedDigit())

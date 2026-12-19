@@ -293,6 +293,9 @@ final class AppState: ObservableObject {
     /// Opens onboarding again (Settings > General). Set by the app delegate.
     var runOnboarding: () -> Void = {}
 
+    /// Opens the interactive guided tour (Settings > General). Set by the app delegate.
+    var openInteractiveGuide: () -> Void = {}
+
     /// Shortcuts, microphone and memory (one JSON value in UserDefaults).
     @Published var companion: CompanionSettings {
         didSet {

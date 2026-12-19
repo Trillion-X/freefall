@@ -3,24 +3,16 @@ import XdiveCore
 import SwiftUI
 
 private struct PopoverShotStaticKey: EnvironmentKey { static let defaultValue = false }
-private struct PopoverControlsInitiallyOpenKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
-    /// True only inside `ImageRenderer` screenshot captures where AppKit-backed `TextField`
-    /// renders a yellow placeholder box. Always false in the live app.
+    /// True only inside `ImageRenderer` screenshot captures where AppKit-backed views
+    /// need deterministic frames. Always false in the live app.
     var popoverShotStatic: Bool {
         get { self[PopoverShotStaticKey.self] }
         set { self[PopoverShotStaticKey.self] = newValue }
     }
-
-    /// True only for expanded-drawer screenshot captures. Always false at rest in the live app.
-    var popoverControlsInitiallyOpen: Bool {
-        get { self[PopoverControlsInitiallyOpenKey.self] }
-        set { self[PopoverControlsInitiallyOpenKey.self] = newValue }
-    }
 }
 
-/// Menu-bar popover: calm, ultra-clean Liquid Glass command jewel at rest
-/// with 1-click progressive disclosure for modes, live agents, and power controls.
+/// Menu-bar popover: ultra-calm, zero-repetition Liquid Glass command jewel.
 /// Width 360, height <= 420.
 struct PopoverView: View {
     /// Hard compact ceiling so the popover never overflows the screen.
@@ -33,15 +25,14 @@ struct PopoverView: View {
     /// The tallest the box may be on the screen it opens on (`CommandBox.maxHeight`);
     /// nil for previews and `--shot` renders. Always bounded by `maxCompactHeight`.
     var maximumHeight: CGFloat?
-    /// Progressive disclosure drawer: collapsed at rest for zero visual noise;
-    /// 1 click opens mode switch, live agents, and quick capability toggles.
-    var initialControlsOpen: Bool = false
+    /// Step trace is collapsed by default so the active card reads cleanly in 0.5 seconds.
+    var initialStepsExpanded: Bool = false
+
     @ViewState private var activityHeight: CGFloat = 0
-    @State private var controlsOpen: Bool
-    @State private var statusPulse = false
-    @State private var controlsHovered = false
+    @State private var stepsExpanded: Bool
+    @State private var focusedActorID: String?
+    @State private var stepsHovered = false
     @State private var micHovered = false
-    @FocusState var askFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.popoverShotStatic) private var shotStatic
 
@@ -51,15 +42,15 @@ struct PopoverView: View {
         openHistory: @escaping () -> Void = {},
         openGuide: @escaping () -> Void = {},
         maximumHeight: CGFloat? = nil,
-        initialControlsOpen: Bool = false
+        initialStepsExpanded: Bool = false
     ) {
         self.state = state
         self.openSettings = openSettings
         self.openHistory = openHistory
         self.openGuide = openGuide
         self.maximumHeight = maximumHeight
-        self.initialControlsOpen = initialControlsOpen
-        _controlsOpen = State(initialValue: initialControlsOpen)
+        self.initialStepsExpanded = initialStepsExpanded
+        _stepsExpanded = State(initialValue: initialStepsExpanded)
     }
 
     /// Effective vertical ceiling when hosted in the menu-bar popover or floating panel.
@@ -75,31 +66,6 @@ struct PopoverView: View {
         ActiveActors.strip(from: state.actors, connectedNames: connectedActorNames)
     }
 
-    private var liveAgentCount: Int {
-        liveAgents.visible.count + liveAgents.overflowCount
-    }
-
-    private var workingAgentCount: Int {
-        let activeInStrip = liveAgents.visible.filter {
-            $0.speaking || !($0.working_on?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-        }.count
-        return activeInStrip + liveAgents.overflowCount
-    }
-
-    /// Pending items awaiting a single user OK (confirmations, offers, or reconnects).
-    private var needsYouCount: Int {
-        var count = 0
-        if case .unreachable = state.status { count += 1 }
-        if state.modelOffer != nil { count += 1 }
-        let waitingSteps = state.current?.steps.filter { $0.status == .waiting }.count ?? 0
-        if waitingSteps > 0 {
-            count += waitingSteps
-        } else if state.overlay.model.confirm != nil {
-            count += 1
-        }
-        return count
-    }
-
     private var hasActivity: Bool {
         state.answer != nil || state.current != nil
     }
@@ -110,12 +76,9 @@ struct PopoverView: View {
         state.listening || isLiveOn || state.menuBarActivity.isActive
     }
 
-    private var isMicPaused: Bool {
-        state.session?.micPaused ?? false
-    }
-
-    private var hasDraft: Bool {
-        !state.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    private var focusedActor: ActorSeen? {
+        guard let id = focusedActorID else { return nil }
+        return liveAgents.visible.first(where: { $0.id == id })
     }
 
     /// The controller for the popover or the floating window. AppKit places
@@ -137,36 +100,23 @@ struct PopoverView: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
 
-            VStack(spacing: 0) {
+            VStack(spacing: 14) {
                 header
-                    .padding(.horizontal, 16)
-                    .padding(.top, 15)
-                    .padding(.bottom, 12)
 
                 if let note = state.brainNote, state.status != .connected {
                     brainProblem(note)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 8)
                 }
                 if let offer = state.modelOffer {
                     modelOffer(offer)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 8)
                 }
 
                 askField
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, hasActivity ? 10 : 6)
 
                 if let note = state.talkMovedNote ?? state.shortcutNote {
                     shortcutNotice(note, dismissable: state.talkMovedNote != nil)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 8)
                 }
                 if let note = state.updateNote {
                     updateNotice(note)
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 8)
                 }
 
                 if hasActivity {
@@ -182,29 +132,19 @@ struct PopoverView: View {
                     }
                 }
 
-                // Anchored disclosure bar stays fixed under the cursor; controls unfold cleanly BELOW it.
                 footer
-                    .padding(.horizontal, 12)
-                    .padding(.top, 2)
-                    .padding(.bottom, controlsOpen ? 6 : 11)
-
-                if controlsOpen {
-                    powerDrawer
-                        .padding(.horizontal, 12)
-                        .padding(.top, 2)
-                        .padding(.bottom, 12)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
             }
+            .padding(16)
         }
         .frame(width: 360)
         .frame(maxHeight: effectiveMaxHeight)
         .fixedSize(horizontal: false, vertical: true)
         .background(P.surface.opacity(Theme.Accessibility.reduceTransparency ? 1 : 0))
-        .animation(.easeOut(duration: 0.18), value: controlsOpen)
+        .animation(.easeOut(duration: 0.18), value: stepsExpanded)
+        .animation(Theme.Motion.snappy, value: focusedActorID)
     }
 
-    /// Subtle optical glass prism refraction along the top-right edge (ARCFRONT / notch-pill DNA).
+    /// Subtle optical glass prism refraction along the top-right edge.
     /// Calm whisper at rest; blooms softly when actively listening, live, or acting.
     private var prismaticEdgeRefraction: some View {
         let boost: Double = isActivelyEngaged ? 1.0 : 0.55
@@ -247,7 +187,7 @@ struct PopoverView: View {
     }
 
     private var activity: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             if let a = state.answer {
                 answerCard(a)
             }
@@ -255,9 +195,6 @@ struct PopoverView: View {
                 now(t)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 2)
-        .padding(.bottom, 6)
     }
 
     var statusText: (word: String, color: Color, pulsing: Bool) {
@@ -280,7 +217,7 @@ struct PopoverView: View {
         }
     }
 
-    // MARK: - Header (zero redundancy: brand + problem dot only when offline/error + Needs you count)
+    // MARK: - Header (1 clean line: brand + quiet utility icons; zero redundant pills)
 
     var header: some View {
         let status = statusText
@@ -309,33 +246,17 @@ struct PopoverView: View {
 
             Spacer(minLength: 8)
 
-            needsYouIndicator
+            HStack(spacing: 2) {
+                GlassActionButton(icon: "clock.arrow.circlepath", tooltip: "History", action: openHistory)
+                GlassActionButton(icon: "gearshape", tooltip: "Settings (⌘,)", action: openSettings)
+                GlassActionButton(icon: "power", tooltip: "Quit xdive (⌘Q)", destructive: true) {
+                    NSApp.terminate(nil)
+                }
+            }
         }
     }
 
-    /// Plain-human Trillion X attention glance with number BEFORE text ("0 need you" / "1 needs you") —
-    /// reads naturally in English without awkward trailing zero badges.
-    private var needsYouIndicator: some View {
-        let count = needsYouCount
-        let hasItems = count > 0
-        let verb = count == 1 ? "needs you" : "need you"
-        return HStack(spacing: 6) {
-            Text("\(count)")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(hasItems ? P.ink : P.ink2)
-                .padding(.horizontal, 6)
-                .frame(height: 20)
-                .glassControlFace(elevated: hasItems, cornerRadius: Theme.Radius.chip)
-            Text(verb)
-                .font(.system(size: 11.5, weight: hasItems ? .semibold : .medium))
-                .foregroundStyle(hasItems ? P.ink : P.ink2)
-        }
-        .help(hasItems ? "\(count) \(count == 1 ? "item" : "items") waiting for your OK" : "Nothing needs you")
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(count) \(verb)")
-    }
-
-    // MARK: - Whimsical Siri-Style Flowing Multi-Ribbon Silk Voice Wave (canonical CenterWaveView)
+    // MARK: - Living Signal Ribbon (velvety Siri-silk wave with generous vertical breathing room)
 
     private var speakingActor: ActorSeen? {
         liveAgents.visible.first(where: { $0.speaking })
@@ -355,7 +276,7 @@ struct PopoverView: View {
                 popoverWaveContent(at: ctx.date, active: active)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 44)
+            .frame(height: 46)
             .contentShape(Rectangle())
         }
         .buttonStyle(TactilePressStyle())
@@ -389,64 +310,6 @@ struct PopoverView: View {
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: - Progressive Disclosure Power Drawer (calm 2-row rhythm, unified glass surface)
-
-    var powerDrawer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            mode
-
-            HStack(spacing: 5) {
-                if !liveAgents.visible.isEmpty {
-                    TeammatesView(
-                        actors: state.actors,
-                        connectedNames: connectedActorNames,
-                        speechLevel: state.overlay.model.micLevel,
-                        onRename: { state.promptRenameActor($0) }
-                    )
-                } else {
-                    Spacer(minLength: 0)
-                }
-                DrawerCapabilityButton(
-                    icon: "waveform",
-                    label: isLiveOn ? "Live" : "Talk",
-                    active: isLiveOn,
-                    tooltip: isLiveOn ? (state.liveDetail ?? "Live voice is on — click to stop") : "Talk while xdive watches and acts"
-                ) {
-                    state.setLive(!isLiveOn)
-                }
-                DrawerCapabilityButton(
-                    icon: "sparkles",
-                    label: "Tour",
-                    active: false,
-                    tooltip: "Open interactive guided tour"
-                ) {
-                    openGuide()
-                }
-            }
-
-            if state.voiceOn {
-                SpeechSpeedView()
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .glassControlFace(elevated: false, cornerRadius: Theme.Radius.button)
-            }
-        }
-    }
-
-    // MARK: - Mode Switcher (inside progressive disclosure drawer)
-
-    var mode: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent)
-            if BrainLaunch.provider(named: state.provider).scripted && state.mode != .guide {
-                HStack(spacing: 6) {
-                    Image(systemName: "info.circle").font(.system(size: 10.5)).foregroundStyle(P.hold)
-                    Text("Demo model plans without clicking.").font(T.caption).foregroundStyle(P.ink2)
-                }
-            }
-        }
-    }
-
     // MARK: - Conditional Notices
 
     func brainProblem(_ note: String) -> some View {
@@ -462,8 +325,8 @@ struct PopoverView: View {
             Spacer(minLength: 0)
             if failed { Button("Retry") { state.connect() }.buttonStyle(LinkButton(color: P.canopy)) }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(P.glassWell))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(P.glassBorder, lineWidth: 0.5))
         .accessibilityElement(children: .combine)
@@ -484,7 +347,7 @@ struct PopoverView: View {
                 }
             }
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(P.glassWell))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(P.hold.opacity(0.55), lineWidth: 0.75))
@@ -515,10 +378,10 @@ struct PopoverView: View {
         .accessibilityElement(children: .contain)
     }
 
-    // MARK: - Active Task & Answer Cards
+    // MARK: - Active Task & Answer Cards (calm, spacious, zero duplication)
 
     func answerCard(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 8) {
                 if state.answerIsProblem {
                     Image(systemName: "exclamationmark.circle.fill")
@@ -542,7 +405,7 @@ struct PopoverView: View {
                 .accessibilityLabel("Dismiss")
                 .help("Dismiss")
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Button("Copy") { state.copyAnswer() }.buttonStyle(SecondaryButton())
                 if !state.answerIsProblem {
                     Button("Insert") { state.insertAnswer() }.buttonStyle(SecondaryButton())
@@ -555,7 +418,7 @@ struct PopoverView: View {
                 if let note = state.answerNote { Text(note).font(T.caption).foregroundStyle(P.ink2) }
             }
         }
-        .padding(10)
+        .padding(14)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(P.glassWell))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(state.answerIsProblem ? P.cutaway.opacity(0.4) : P.glassBorder, lineWidth: 0.5))
     }
@@ -566,136 +429,183 @@ struct PopoverView: View {
 
     private var activeTaskActorName: String {
         if let actor = activeTaskActor {
-            return actor.name
+            return ActiveActors.shortName(for: actor.name)
         }
-        if let seat = state.agentNames.first, !seat.isEmpty { return seat }
+        if let seat = state.agentNames.first, !seat.isEmpty { return ActiveActors.shortName(for: seat) }
         return "xdive"
     }
 
     func now(_ t: TaskRecord) -> some View {
         let waitingCount = t.steps.filter { $0.status == .waiting }.count
         let needsApproval = waitingCount > 0 || state.overlay.model.confirm != nil
-        let phaseLabel = needsApproval
-            ? "Waiting for your OK"
-            : (state.menuBarActivity.displayLabel == .paused ? "Paused" : "Working")
-        let approvalActionLabel: String = {
-            if let summary = state.pendingApprovalSummary, summary.count <= 20 {
-                return "Allow · \(summary)"
+        let pendingSummary = state.pendingApprovalSummary?.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let primaryHeadline: String = {
+            if needsApproval, let summary = pendingSummary, !summary.isEmpty {
+                return summary.hasSuffix("?") ? summary : "\(summary)?"
             }
-            return "Allow"
+            return t.title
         }()
+
+        let quietSubtitle: String? = {
+            if needsApproval, let summary = pendingSummary, !summary.isEmpty {
+                let cleanTitle = t.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleanTitle.isEmpty && cleanTitle.caseInsensitiveCompare(summary) != .orderedSame {
+                    return cleanTitle
+                }
+                return nil
+            }
+            if state.menuBarActivity.displayLabel == .paused { return "Paused" }
+            if let activeStep = t.steps.first(where: { $0.status == .active }) {
+                let text = activeStep.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty && text.caseInsensitiveCompare(t.title) != .orderedSame {
+                    return text
+                }
+            }
+            return nil
+        }()
+
         return TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
             let countdownSecs = state.pendingApprovalCountdownSeconds()
             VStack(alignment: .leading, spacing: 0) {
-                // Unmistakable WHO + STATE row so you know in 0.2s who is acting and whether they need you.
-                HStack(spacing: 6) {
+                // Top line: actor avatar + name on left, calm single timing signal on right.
+                HStack(spacing: 8) {
                     LivingActorAvatar(
-                        actorId: ActiveActors.shortName(for: activeTaskActorName),
+                        actorId: activeTaskActorName,
                         size: 22,
                         speaking: activeTaskActor?.speaking ?? false,
                         speechLevel: state.overlay.model.micLevel,
                         provider: activeTaskActor.flatMap { ActiveActors.provider(for: $0, fallback: state.provider) } ?? state.provider
                     )
                     Text(activeTaskActorName)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(P.ink)
                         .lineLimit(1)
-                    Text("·")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(P.ink3)
-                    Text(phaseLabel)
-                        .font(.system(size: 11, weight: needsApproval ? .semibold : .medium))
-                        .foregroundStyle(needsApproval ? P.hold : P.ink2)
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(elapsed(t.duration))
-                        .font(T.mono.monospacedDigit())
-                        .foregroundStyle(P.ink2)
-                        .fixedSize()
-                    if !needsApproval {
+
+                    Spacer(minLength: 8)
+
+                    if needsApproval {
+                        Text("in \(countdownSecs) s")
+                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(P.hold)
+                            .fixedSize()
+                    } else {
+                        Text(elapsed(t.duration))
+                            .font(T.mono.monospacedDigit())
+                            .foregroundStyle(P.ink3)
+                            .fixedSize()
                         Button { state.stop() } label: {
-                            HStack(spacing: 5) {
-                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                                    .fill(P.canopy)
-                                    .frame(width: 6, height: 6)
-                                Text("Stop")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(P.ink)
-                            }
-                            .padding(.horizontal, 8)
-                            .frame(height: 22)
-                            .glassControlFace(elevated: true, cornerRadius: Theme.Radius.chip)
+                            Text("Stop")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(P.ink2)
+                                .padding(.horizontal, 9)
+                                .frame(height: 22)
+                                .glassControlFace(elevated: true, cornerRadius: Theme.Radius.chip)
                         }
                         .buttonStyle(TactilePressStyle())
                         .accessibilityLabel("Stop task")
                         .help("Stop (Esc twice)")
                     }
                 }
-                .padding(.bottom, 5)
 
-                Text(t.title)
-                    .font(T.headline)
-                    .foregroundStyle(P.ink)
-                    .lineLimit(1)
-                    .padding(.bottom, (needsApproval || !t.steps.isEmpty) ? 8 : 0)
+                // Main line: 1 clear human phrase + quiet subtitle + subtle expandable step toggle.
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(primaryHeadline)
+                            .font(.system(size: 15, weight: .semibold))
+                            .tracking(-0.2)
+                            .foregroundStyle(P.ink)
+                            .lineLimit(1)
+                        if let quietSubtitle {
+                            Text(quietSubtitle)
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundStyle(P.ink2)
+                                .lineLimit(1)
+                        }
+                    }
 
+                    Spacer(minLength: 6)
+
+                    if !t.steps.isEmpty {
+                        Button {
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                stepsExpanded.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text("\(t.steps.count) \(t.steps.count == 1 ? "step" : "steps")")
+                                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 8.5, weight: .semibold))
+                                    .rotationEffect(.degrees(stepsExpanded ? 180 : 0))
+                            }
+                            .foregroundStyle(stepsHovered ? P.ink : P.ink3)
+                            .padding(.horizontal, 7)
+                            .frame(height: 22)
+                            .background(
+                                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                                    .fill(stepsHovered ? P.glassHover : Color.clear)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous))
+                        }
+                        .buttonStyle(TactilePressStyle())
+                        .onHover { stepsHovered = $0 }
+                        .accessibilityLabel(stepsExpanded ? "Hide \(t.steps.count) steps" : "Show \(t.steps.count) steps")
+                        .accessibilityValue(stepsExpanded ? "Expanded" : "Collapsed")
+                        .help(stepsExpanded ? "Hide step trace" : "Inspect \(t.steps.count) steps")
+                    }
+                }
+                .padding(.top, 12)
+
+                // Spacious, zero-duplication action row: pure "Allow" beside subtle "Stop".
                 if needsApproval {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Button {
                             state.approvePendingAction(source: .click)
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "checkmark")
-                                    .font(.system(size: 10.5, weight: .bold))
-                                Text(approvalActionLabel)
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                Spacer(minLength: 4)
-                                Text("\(countdownSecs)s")
-                                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                                    .opacity(0.88)
+                                    .font(.system(size: 11, weight: .bold))
+                                Text("Allow")
+                                    .font(.system(size: 12.5, weight: .semibold))
                             }
                             .foregroundStyle(P.buttonPrimaryText)
-                            .padding(.horizontal, 10)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 28)
+                            .frame(height: 32)
                             .buttonFace(primary: true, pressed: false, cornerRadius: Theme.Radius.button)
                         }
                         .buttonStyle(TactilePressStyle())
-                        .accessibilityLabel(approvalActionLabel)
+                        .accessibilityLabel("Allow")
                         .help("Approve now (auto-runs in \(countdownSecs) s)")
 
                         Button { state.stop() } label: {
-                            HStack(spacing: 5) {
-                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                                    .fill(P.canopy)
-                                    .frame(width: 6, height: 6)
-                                Text("Stop")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(P.ink)
-                            }
-                            .padding(.horizontal, 10)
-                            .frame(height: 28)
-                            .glassControlFace(elevated: true, cornerRadius: Theme.Radius.button)
+                            Text("Stop")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(P.ink2)
+                                .padding(.horizontal, 16)
+                                .frame(height: 32)
+                                .glassControlFace(elevated: true, cornerRadius: Theme.Radius.button)
                         }
                         .buttonStyle(TactilePressStyle())
                         .accessibilityLabel("Stop task")
                         .help("Stop (Esc twice)")
                     }
-                    .padding(.bottom, t.steps.isEmpty ? 0 : 8)
+                    .padding(.top, 14)
                 }
 
-                if !t.steps.isEmpty {
+                // Expandable developer trace: collapsed by default so the card breathes effortlessly.
+                if stepsExpanded && !t.steps.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(Array(t.steps.enumerated()), id: \.element.id) { index, s in
                             stepRow(s, time: ctx.date.timeIntervalSinceReferenceDate, countdownSecs: countdownSecs, hasNext: index < t.steps.count - 1)
                                 .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
+                    .padding(.top, 12)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
-            .padding(13)
+            .padding(16)
             .glassControlFace(elevated: false, cornerRadius: Theme.Radius.card)
             .animation(Theme.Motion.soft, value: t.steps)
         }
@@ -704,8 +614,6 @@ struct PopoverView: View {
     @ViewBuilder
     func stepRow(_ s: Step, time: Double, countdownSecs: Int, hasNext: Bool) -> some View {
         let content = HStack(spacing: 9) {
-            // 25pt row + 3pt spacing = 28pt center-to-center; 16pt glyph leaves 12pt edge-to-edge gap.
-            // A 6pt connector offset by +9pt from bottom sits with an exact 3pt gap above and below.
             StepGlyph(status: s.status, time: time)
                 .overlay(alignment: .bottom) {
                     if hasNext {
@@ -721,19 +629,9 @@ struct PopoverView: View {
                 .lineLimit(1)
             Spacer(minLength: 6)
             if s.status == .waiting {
-                Text("in \(countdownSecs) s")
-                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                Text("Waiting")
+                    .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(P.hold)
-                    .padding(.horizontal, 6)
-                    .frame(height: 18)
-                    .background(
-                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
-                            .fill(P.hold.opacity(0.14))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
-                            .strokeBorder(P.hold.opacity(0.32), lineWidth: 0.5)
-                    )
             } else if s.totalMs > 0 {
                 Text(String(format: "%.1f s", s.totalMs / 1000))
                     .font(T.mono.monospacedDigit())
@@ -772,70 +670,69 @@ struct PopoverView: View {
         }
     }
 
-    // MARK: - Quiet Human Footer (zero divider, zero jargon, 1-click progressive disclosure)
+    // MARK: - Single Calm Footer Row (teammate chips on left + Live / Talk button on right)
 
     var footer: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-        let working = workingAgentCount
-        let summaryLabel: String = working > 0 ? "\(working) working" : "Controls"
-        let footerActors = Array(liveAgents.visible.prefix(3))
-
-        return HStack(spacing: 4) {
-            Button {
-                withAnimation(.easeOut(duration: 0.18)) { controlsOpen.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    if !footerActors.isEmpty {
-                        HStack(spacing: -1) {
-                            ForEach(footerActors) { actor in
-                                LivingActorAvatar(
-                                    actorId: ActiveActors.shortName(for: actor.name),
-                                    size: 18,
-                                    speaking: actor.speaking,
-                                    speechLevel: state.overlay.model.micLevel,
-                                    provider: ActiveActors.provider(for: actor)
-                                )
-                                .overlay(Circle().stroke(P.surface, lineWidth: 1))
-                            }
-                        }
-                        .accessibilityHidden(true)
-                    } else {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(controlsOpen ? P.ink : P.ink2)
-                            .accessibilityHidden(true)
-                    }
-                    Text(summaryLabel)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(controlsOpen ? P.ink : P.ink2)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                if !liveAgents.visible.isEmpty {
+                    TeammatesView(
+                        actors: state.actors,
+                        connectedNames: connectedActorNames,
+                        speechLevel: state.overlay.model.micLevel,
+                        focusedActorID: $focusedActorID,
+                        showFocusedDetail: false,
+                        onRename: { state.promptRenameActor($0) }
+                    )
+                } else {
+                    Text("Hold \(state.companion.talk.display) to talk")
+                        .font(.system(size: 11.5, weight: .regular))
                         .foregroundStyle(P.ink3)
-                        .rotationEffect(.degrees(controlsOpen ? 180 : 0))
+                        .lineLimit(1)
                 }
-                .padding(.horizontal, 8)
-                .frame(height: 28)
-                .background {
-                    if controlsOpen {
-                        GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.button)
-                    } else if controlsHovered {
-                        RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous).fill(P.glassHover)
-                    }
+
+                Spacer(minLength: 6)
+
+                FooterLiveButton(
+                    icon: "waveform",
+                    label: isLiveOn ? "Live" : "Talk",
+                    active: isLiveOn,
+                    tooltip: isLiveOn ? (state.liveDetail ?? "Live voice is on — click to stop") : "Talk while xdive watches and acts"
+                ) {
+                    state.setLive(!isLiveOn)
                 }
-                .contentShape(shape)
             }
-            .buttonStyle(TactilePressStyle())
-            .onHover { controlsHovered = $0 }
-            .help(controlsOpen ? "Hide controls" : "Show controls, teammates, and quick actions")
-            .accessibilityLabel(summaryLabel)
-            .accessibilityValue(controlsOpen ? "Expanded" : "Collapsed")
 
-            Spacer(minLength: 4)
-
-            GlassActionButton(icon: "clock.arrow.circlepath", tooltip: "History", action: openHistory)
-            GlassActionButton(icon: "gearshape", tooltip: "Settings (⌘,)", action: openSettings)
-            GlassActionButton(icon: "power", tooltip: "Quit xdive (⌘Q)", destructive: true) {
-                NSApp.terminate(nil)
+            if let selected = focusedActor {
+                let work = selected.working_on?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let providerLabel = ActiveActors.provider(for: selected).flatMap { ProviderBrand.resolve($0)?.displayName }
+                HStack(spacing: 6) {
+                    Text(ActiveActors.shortName(for: selected.name))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(P.ink)
+                    if let providerLabel {
+                        Text(providerLabel)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(P.ink3)
+                    }
+                    if let work, !work.isEmpty {
+                        Text("·")
+                            .font(T.caption)
+                            .foregroundStyle(P.ink3)
+                        Text(work)
+                            .font(T.caption)
+                            .foregroundStyle(P.ink2)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Button("Rename") { state.promptRenameActor(selected) }
+                        .buttonStyle(LinkButton(color: P.ink2))
+                        .help("Rename \(selected.name)")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).fill(P.glassWell))
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
@@ -843,9 +740,8 @@ struct PopoverView: View {
     func elapsed(_ s: Double) -> String { String(format: "%d:%02d", Int(s) / 60, Int(s) % 60) }
 }
 
-/// Compact 1-tap capability control inside the progressive-disclosure drawer.
-/// Uses the exact same canonical `glassControlFace` primitive as every other control.
-private struct DrawerCapabilityButton: View {
+/// Clean trailing Live / Talk toggle pill in the single calm footer row.
+private struct FooterLiveButton: View {
     let icon: String
     let label: String
     let active: Bool
@@ -855,7 +751,7 @@ private struct DrawerCapabilityButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Image(systemName: icon)
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(active ? P.canopy : P.ink2)
@@ -865,8 +761,8 @@ private struct DrawerCapabilityButton: View {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, 7.5)
-            .frame(height: 26)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
             .glassControlFace(elevated: active, hovered: hovered, cornerRadius: Theme.Radius.button)
         }
         .buttonStyle(TactilePressStyle())
