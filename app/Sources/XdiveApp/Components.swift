@@ -724,9 +724,9 @@ struct PopoverBubbleShape: InsettableShape {
 /// menu-bar `PopoverPanel` so the visual bubble stays clamped inside `visibleFrame`
 /// and the top arrow caret always points straight at the `X` menu-bar icon.
 struct PopoverPlacement: Equatable {
-    static let shadowHorizontal: CGFloat = 28
-    static let shadowTop: CGFloat = 4
-    static let shadowBottom: CGFloat = 34
+    static let shadowHorizontal: CGFloat = 0
+    static let shadowTop: CGFloat = 0
+    static let shadowBottom: CGFloat = 0
     static let screenEdgeMargin: CGFloat = 8
 
     /// Visual bubble frame in AppKit screen coordinates (origin bottom-left).

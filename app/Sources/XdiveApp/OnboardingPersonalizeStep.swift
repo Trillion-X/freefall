@@ -293,7 +293,9 @@ private struct PersonalizePillarCard: View {
             Text(kind.personalizeMicroLine)
                 .font(.system(size: 11.5, weight: .regular))
                 .foregroundStyle(P.ink3)
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
 
             Spacer(minLength: 18)

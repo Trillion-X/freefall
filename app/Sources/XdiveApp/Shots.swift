@@ -320,8 +320,6 @@ enum Shots {
         case "popover", "popover-demo", "popover-idle", "popover-8-actors":
             configurePopoverShot(name: name, state: state)
             let host = NSHostingView(rootView: PopoverView(state: state)
-                .shadow(color: Color.black.opacity(isDark ? 0.58 : 0.16), radius: 20, y: 12)
-                .shadow(color: Color.black.opacity(isDark ? 0.32 : 0.07), radius: 3, y: 1)
                 .padding(.top, PopoverPlacement.shadowTop)
                 .padding(.bottom, PopoverPlacement.shadowBottom)
                 .padding(.horizontal, PopoverPlacement.shadowHorizontal)
@@ -330,7 +328,7 @@ enum Shots {
             w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
             w.isOpaque = false
             w.backgroundColor = .clear
-            w.hasShadow = false
+            w.hasShadow = true
             w.contentView = host
         case "holo-card":
             let sampleModel = MainActor.assumeIsolated { HoloMembershipCardModel.previewSample() }

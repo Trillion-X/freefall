@@ -1049,34 +1049,21 @@ final class PopoverAnchorState: ObservableObject {
     @Published var arrowOffsetX: CGFloat?
 }
 
-/// Transparent shadow-bleed container for `PopoverPanel`: SwiftUI draws the clean
-/// ambient shadow around the unified `PopoverBubbleShape` while reporting layout
-/// height changes back to AppKit so the arrow tip stays pinned beneath the `X` icon.
+/// Host wrapper for `PopoverPanel`: relays live layout height changes back to
+/// AppKit so the arrow tip stays pinned beneath the `X` menu-bar icon while
+/// macOS WindowServer (`panel.hasShadow = true`) casts a native unclipped shadow
+/// around `PopoverBubbleShape`'s alpha channel.
 struct PopoverPanelHostView: View {
     @ObservedObject var anchor: PopoverAnchorState
     let buildContent: (CGFloat?) -> PopoverView
     let onSizeChange: (CGSize) -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let isDark = colorScheme == .dark
         buildContent(anchor.arrowOffsetX)
             .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
                 guard size.width > 0, size.height > 0 else { return }
                 onSizeChange(size)
             }
-            .shadow(
-                color: Color.black.opacity(isDark ? 0.58 : 0.16),
-                radius: 20,
-                x: 0,
-                y: 12
-            )
-            .shadow(
-                color: Color.black.opacity(isDark ? 0.32 : 0.07),
-                radius: 3,
-                x: 0,
-                y: 1
-            )
             .padding(.top, PopoverPlacement.shadowTop)
             .padding(.bottom, PopoverPlacement.shadowBottom)
             .padding(.horizontal, PopoverPlacement.shadowHorizontal)
