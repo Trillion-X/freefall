@@ -245,11 +245,13 @@ enum Shots {
                 state.agentAccounts = OnboardingRender.accounts([.codex, .claude, .antigravity])
                 state.chatgptSignIn = .chatgpt
                 let speechPreview = OnboardingRender.speech(ready: [LocalSpeechModel.defaultID])
+                let profilePreview = step == .personalize ? ProfileSetupController.previewSample() : nil
                 let view = OnboardingView(
                     state: state,
                     flow: .walked(to: step),
                     previewGrants: [true, false, false],
-                    speechPreview: speechPreview
+                    speechPreview: speechPreview,
+                    profilePreview: profilePreview
                 )
                 .environment(\.onboardingStatic, true)
                 .environment(\.colorScheme, scheme)

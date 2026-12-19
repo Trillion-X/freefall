@@ -3,15 +3,15 @@ import XdiveClient
 import XdiveCore
 import SwiftUI
 
-/// First run: four steps (Welcome, Agent, Permissions, Voice), then an optional
+/// First run: five steps (Welcome, Agent, Permissions, Voice, Personalize), then an optional
 /// practice run. XdiveCore `OnboardingFlow` holds the order and the gates.
-/// 720 x 700, hidden title bar. The agent page and the voice page live in
-/// OnboardingAgentStep.swift and OnboardingVoiceStep.swift.
+/// 720 x 700, hidden title bar. The agent, voice, and personalize pages live in
+/// OnboardingAgentStep.swift, OnboardingVoiceStep.swift, and OnboardingPersonalizeStep.swift.
 ///
 /// Gates kept from before: nothing is captured or sent before the disclosure
 /// is accepted for everyone who would receive data (`AppState.connect()`
-/// still refuses on its own), Skip never passes the disclosure or the
-/// permissions page, and the only thing that can send (a dry run on your own
+/// still refuses on its own), nothing passes the disclosure or permissions
+/// gates improperly, and the only thing that can send (a dry run on your own
 /// screen) needs the consent at that moment. A first run that is closed or
 /// relaunched resumes on the page it left (`OnboardingFlow.resume`).
 struct OnboardingView: View {
@@ -24,8 +24,7 @@ struct OnboardingView: View {
     @ViewState var keyDraft = KeychainDraft()
     @ViewState var keyCheck: KeyCheckPhase = .idle
     @ViewState var manualOpen: Bool?
-    @ViewState var showSpeechModels = false
-    @ViewState var showVoiceEnrollmentSheet = false
+    @ViewState var activePersonalizeSheet: ProfileSetupKind?
     @ViewState var apps: [String] = []
     @ViewState var guide: GuidePhase
     @ViewState var guideTask: Task<Void, Never>?
@@ -50,12 +49,13 @@ struct OnboardingView: View {
 
     init(state: AppState, flow: OnboardingFlow = OnboardingFlow(), guide: GuidePhase = .idle,
          previewGrants: [Bool]? = nil, speechPreview: SpeechInstall? = nil, keyCheck: KeyCheckPhase = .idle,
-         manualOpen: Bool? = nil, previewHarnesses: [HarnessStatus]? = nil, finish: @escaping () -> Void = {}) {
+         manualOpen: Bool? = nil, previewHarnesses: [HarnessStatus]? = nil,
+         profilePreview: ProfileSetupController? = nil, finish: @escaping () -> Void = {}) {
         self.state = state
         _flow = State(initialValue: flow)
         _guide = State(initialValue: guide)
         _speech = StateObject(wrappedValue: SpeechModels(preview: speechPreview))
-        _profileSetup = StateObject(wrappedValue: ProfileSetupController(appState: state))
+        _profileSetup = StateObject(wrappedValue: profilePreview ?? ProfileSetupController(appState: state))
         _keyCheck = State(initialValue: keyCheck)
         _manualOpen = State(initialValue: manualOpen)
         _detectedHarnesses = State(initialValue: previewHarnesses ?? HarnessCatalog.detectInstalled())
@@ -170,10 +170,10 @@ struct OnboardingView: View {
 
     // MARK: - Layout
 
-    /// The sky band with art; welcome, agent and voice pages carry none.
+    /// The sky band with art; welcome, agent, voice, and personalize pages carry none.
     var heroHeight: CGFloat {
         switch flow.step {
-        case .welcome, .agent, .voice: return 0
+        case .welcome, .agent, .voice, .personalize: return 0
         case .share: return 160
         case .permissions: return 132
         case .practice: return Self.practiceHeight
@@ -222,7 +222,7 @@ struct OnboardingView: View {
     }
 
     var stepPage: some View {
-        let isVoice = flow.step == .voice
+        let isCompactHeader = flow.step == .voice || flow.step == .personalize
         return VStack(spacing: 0) {
             topBar.padding(.horizontal, 36).padding(.top, 24).padding(.bottom, 12)
             if flow.step == .welcome {
@@ -235,10 +235,10 @@ struct OnboardingView: View {
                 scrolling {
                     VStack(alignment: .leading, spacing: 0) {
                         header
-                        stepBody.padding(.top, isVoice ? 14 : (flow.step == .agent ? 20 : 18))
+                        stepBody.padding(.top, isCompactHeader ? 16 : (flow.step == .agent ? 20 : 18))
                     }
                     .padding(.horizontal, 38)
-                    .padding(.top, isVoice ? 8 : 12)
+                    .padding(.top, isCompactHeader ? 8 : 12)
                     .padding(.bottom, 20)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -298,7 +298,7 @@ struct OnboardingView: View {
                 .font(.system(size: 12, weight: current ? .semibold : .medium))
                 .foregroundStyle(current ? P.ink : P.ink2)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .frame(minHeight: 28)
         .background {
             if current {
@@ -308,7 +308,7 @@ struct OnboardingView: View {
     }
 
     var progressLabel: String {
-        guard let tab = flow.step.tab else { return "All four steps done. Practice, optional." }
+        guard let tab = flow.step.tab else { return "All five steps done. Practice, optional." }
         return "Step \(tab.number) of \(OnboardingFlow.tabCount): \(tab.name)"
             + (flow.step == .share ? ", what is sent" : "")
     }
@@ -345,22 +345,12 @@ struct OnboardingView: View {
             if let note = footerNote {
                 Text(note).font(.system(.callout, weight: .medium)).foregroundStyle(OB.ink2)
             }
-            if flow.canSkip {
-                Button("Skip") { move { $0.skip(facts) } }
-                    .buttonStyle(OBTextButton())
-                    .obControl("Skip", hint: skipHint)
-            }
             Button(primaryTitle) { primary() }
                 .buttonStyle(OBPrimaryButton())
                 .keyboardShortcut(.defaultAction)
                 .disabled(!primaryEnabled)
                 .obControl(primaryTitle, hint: primaryHint + ". Return also does this.")
         }
-    }
-
-    var skipHint: String {
-        if let target = flow.skipTarget(facts) { return "Keeps the defaults and goes to \(target.name)" }
-        return "Keeps the defaults and finishes setup"
     }
 
     var footerNote: String? {
@@ -385,6 +375,7 @@ struct OnboardingView: View {
                 ? Copy(title: "All allowed", subtitle: "xdive can see, hear and act. Nothing more to do here.")
                 : Copy(title: "Let xdive see, hear and act", subtitle: "Allowed ones fold away. Each button opens the right page in System Settings.")
         case .voice: return Copy(title: "Talk to it", subtitle: "Private on this Mac, or instant in the cloud.")
+        case .personalize: return Copy(title: "Personalize xdive", subtitle: "Voice, face, silent speech, and gestures — update or practice anytime in Settings > Profiles.")
         case .practice: return Copy(title: "Try it safely", subtitle: "Optional. A practice app, right here; nothing on your Mac is touched.")
         }
     }
@@ -396,6 +387,7 @@ struct OnboardingView: View {
         case .share: shareStep
         case .permissions: permissionsStep
         case .voice: voiceStep
+        case .personalize: personalizeStep
         case .practice: practiceStep
         }
     }
@@ -713,7 +705,7 @@ struct OnboardingView: View {
         ZStack {
             OB.sky(scheme)
             switch flow.step {
-            case .welcome, .agent, .voice: EmptyView()
+            case .welcome, .agent, .voice, .personalize: EmptyView()
             case .share: ShareArt(recipients: state.shownRecipients, privateApp: state.captureMode == .app ? (state.sharedApp ?? "One app") : nil)
             case .permissions: PermissionsArt(granted: grants)
             case .practice: PracticeStage(phase: guide)

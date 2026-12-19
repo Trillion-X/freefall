@@ -1147,21 +1147,23 @@ struct PersonalSignatureOrb: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.profileShotStatic) private var isStatic
+    @Environment(\.onboardingStatic) private var isOnboardingStatic
 
     var body: some View {
         let geometry = PersonalSignatureGeometry.compute(for: profile, fallbackBands: fallbackBands)
-        let paused = reduceMotion || isStatic
+        let staticFrame = isStatic || isOnboardingStatic
+        let paused = reduceMotion || staticFrame
 
         TimelineView(.animation(paused: paused)) { ctx in
             let t = paused ? 1.65 : ctx.date.timeIntervalSinceReferenceDate
-            orbLayers(geometry: geometry, time: t)
+            orbLayers(geometry: geometry, time: t, staticFrame: staticFrame)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 
     @ViewBuilder
-    private func orbLayers(geometry: PersonalSignatureGeometry, time: Double) -> some View {
+    private func orbLayers(geometry: PersonalSignatureGeometry, time: Double, staticFrame: Bool) -> some View {
         let isDark = colorScheme == .dark
         let palette = geometry.spectrumTones.map(\.color)
 
@@ -1174,7 +1176,7 @@ struct PersonalSignatureOrb: View {
                 colors: palette,
                 strandCount: LivingSignalTokens.auroraCurrentCount,
                 strength: geometry.glowStrength,
-                reduceMotion: reduceMotion || isStatic
+                reduceMotion: reduceMotion || staticFrame
             )
             .frame(width: size * 0.94, height: size * 0.94)
 
@@ -1201,7 +1203,7 @@ struct PersonalSignatureOrb: View {
                 // ONE silky conic-gradient Nuraphone radial harmonic wave contour
                 let baseR = side * 0.255
                 let spanR = side * (geometry.voiceReady ? 0.145 : 0.085)
-                let rot = geometry.harmonicPhase + ((reduceMotion || isStatic) ? 0.0 : time * 0.14)
+                let rot = geometry.harmonicPhase + ((reduceMotion || staticFrame) ? 0.0 : time * 0.14)
                 var pts: [CGPoint] = []
                 pts.reserveCapacity(geometry.voiceContour.count)
                 for (idx, val) in geometry.voiceContour.enumerated() {
@@ -1844,7 +1846,7 @@ struct VoiceSignatureEnrollmentSheet: View {
 
 // MARK: - Face Recognition Returnable Setup Sheet
 
-private struct FaceRecognitionSetupSheet: View {
+struct FaceRecognitionSetupSheet: View {
     @ObservedObject var controller: ProfileSetupController
     @Environment(\.dismiss) private var dismiss
     @State private var busy = false
@@ -1907,7 +1909,7 @@ private struct FaceRecognitionSetupSheet: View {
 
 // MARK: - Silent Speech (Head Motion) Returnable Setup Sheet
 
-private struct SilentSpeechSetupSheet: View {
+struct SilentSpeechSetupSheet: View {
     @ObservedObject var controller: ProfileSetupController
     @Environment(\.dismiss) private var dismiss
     @State private var wordsDraft = "yes, stop, next"
@@ -1979,7 +1981,7 @@ private struct SilentSpeechSetupSheet: View {
 
 // MARK: - Custom Gestures Returnable Setup Sheet
 
-private struct CustomGesturesSetupSheet: View {
+struct CustomGesturesSetupSheet: View {
     @ObservedObject var controller: ProfileSetupController
     @Environment(\.dismiss) private var dismiss
     @State private var newLabel = ""

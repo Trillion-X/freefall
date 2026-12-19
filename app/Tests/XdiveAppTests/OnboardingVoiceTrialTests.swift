@@ -123,8 +123,9 @@ struct OnboardingVoiceTrialTests {
     }
 
     @MainActor
-    @Test func voiceStepExposesTrialStageAndSetUpVoiceWithZeroForbiddenCopy() async {
+    @Test func voiceStepIsCleanWithPickerCardsAndZeroRemovedClutter() async {
         let state = onboardingState()
+        state.voiceOn = false
         state.overlay.model.bubble = nil
         state.overlay.model.setMicLevel(0)
         state.overlay.model.set(state: .idle)
@@ -134,10 +135,24 @@ struct OnboardingVoiceTrialTests {
 
         #expect(labels.contains { $0.contains("Hold Control and Option to talk, in any app") })
         #expect(labels.contains { $0.contains("Hold ⌃⌥ and say anything to try it out…") })
+        #expect(entries.contains { $0.control && $0.label == "On this Mac" })
+        #expect(entries.contains { $0.control && $0.label == "Cloud" })
+        #expect(entries.contains { $0.control && $0.label == "Speak replies" })
+        #expect(entries.contains { $0.control && $0.label == "Text only" })
 
-        let setup = entries.first { $0.control && $0.label == "Set up voice" }
-        #expect(setup != nil)
-        #expect((setup?.hint ?? "").localizedCaseInsensitiveContains("any mic"))
+        // Every circled clutter element from Step 4 must be completely gone
+        let forbiddenOnVoice = [
+            "Choose a specific speech model",
+            "Recommended",
+            "Set up voice",
+            "Voice recognition",
+            "Speak replies aloud",
+            "Skip",
+        ]
+        for forbidden in forbiddenOnVoice {
+            #expect(!labels.contains { $0.localizedCaseInsensitiveContains(forbidden) },
+                    "Forbidden Step 4 element still present: \(forbidden)")
+        }
 
         // Zero legacy "Add mic sample" copy and zero raw sample counts
         for entry in entries {
@@ -149,6 +164,23 @@ struct OnboardingVoiceTrialTests {
             #expect(!combined.localizedCaseInsensitiveContains("samples"),
                     "Forbidden raw samples copy found: \(combined)")
         }
+    }
+
+    @MainActor
+    @Test func personalizeStepExposesAllFourEqualWeightPillars() async {
+        let state = onboardingState()
+        let entries = await spoken(.personalize, state)
+        let labels = entries.map(\.label)
+
+        #expect(labels.contains { $0.contains("Step 5 of 5: Personalize") })
+        #expect(labels.contains { $0.contains("Personalize xdive") })
+        for pillar in ["Voice:", "Face:", "Silent speech:", "Custom gestures:"] {
+            #expect(entries.contains { $0.control && $0.label.hasPrefix(pillar) },
+                    "Missing equal-weight personalization control for \(pillar)")
+        }
+        #expect(!entries.contains { $0.control && $0.label == "Skip" })
+        #expect(entries.contains { $0.control && $0.label == "Back" })
+        #expect(entries.contains { $0.control && $0.label == "Continue" })
     }
 
     @MainActor
