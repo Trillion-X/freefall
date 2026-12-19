@@ -436,12 +436,20 @@ private func sampleProfilesReply(activeID: String = "human:alex-mercer", samples
     }
 
     @MainActor
-    @Test func onboardingVoiceStepIncludesSetUpVoiceControl() async {
+    @Test func onboardingPersonalizeStepIncludesAllFourEqualPillars() async {
         let state = onboardingState()
-        let entries = await spoken(.voice, state)
-        let setup = entries.first { $0.control && $0.label == "Set up voice" }
-        #expect(setup != nil, "Onboarding Step 4 must expose 1-click Set up voice entry")
-        let setupHint = setup?.hint ?? ""
-        #expect(setupHint.localizedCaseInsensitiveContains("any mic"))
+        // Step 4 no longer holds the lonely "Set up voice" row
+        let voiceEntries = await spoken(.voice, state)
+        #expect(!voiceEntries.contains { $0.control && $0.label == "Set up voice" })
+
+        // Step 5 holds all four equal-weight personalization pillars
+        let entries = await spoken(.personalize, state)
+        for kind in ProfileSetupKind.allCases {
+            let row = entries.first { $0.control && $0.label.hasPrefix("\(kind.title):") }
+            #expect(row != nil, "Onboarding Step 5 must expose \(kind.title)")
+        }
+        let voiceRow = entries.first { $0.control && $0.label.hasPrefix("Voice:") }
+        let voiceHint = voiceRow?.hint ?? ""
+        #expect(voiceHint.localizedCaseInsensitiveContains("any mic"))
     }
 }

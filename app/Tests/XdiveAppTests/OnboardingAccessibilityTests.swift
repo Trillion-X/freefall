@@ -77,15 +77,17 @@ func spoken(_ step: OnboardingStep, _ state: AppState) async -> [OBAccessibility
 
 /// What each screen must give VoiceOver, controls and text.
 let expectedLabels: [OnboardingStep: [String]] = [
-    .welcome: ["Step 1 of 4: Welcome", "Meet xdive", "Lightspeed comparison", "Continue"],
-    .agent: ["Step 2 of 4: Agent", "Pick your agent", "Use ChatGPT", "Back", "Continue"],
-    .share: ["Step 2 of 4: Agent, what is sent", "What is sent, and to whom", "xdive sends your screen",
+    .welcome: ["Step 1 of 5: Welcome", "Meet xdive", "Lightspeed comparison", "Continue"],
+    .agent: ["Step 2 of 5: Agent", "Pick your agent", "Use ChatGPT", "Back", "Continue"],
+    .share: ["Step 2 of 5: Agent, what is sent", "What is sent, and to whom", "xdive sends your screen",
              "Share: Whole screen", "Share: Private mode: one app", "Back", "I understand"],
-    .permissions: ["Step 3 of 4: Permissions", "Let xdive see, hear and act", "Accessibility: ", "Screen Recording: ",
+    .permissions: ["Step 3 of 5: Permissions", "Let xdive see, hear and act", "Accessibility: ", "Screen Recording: ",
                    "Microphone: ", "Back", "Continue"],
-    .voice: ["Step 4 of 4: Voice", "Talk to it", "Hold Control and Option to talk, in any app", "Speech to text", "On this Mac",
-             "Cloud speech to text", "Choose a specific speech model", "Speak replies aloud",
-             "Reply voice: On this Mac", "Reply voice: OpenAI", "Play a test reply", "Skip", "Continue"],
+    .voice: ["Step 4 of 5: Voice", "Talk to it", "Hold Control and Option to talk, in any app", "Speech to text",
+             "On this Mac", "Cloud", "Replies", "Speak replies", "Text only",
+             "Reply voice: On this Mac", "Reply voice: OpenAI", "Play a test reply", "Back", "Continue"],
+    .personalize: ["Step 5 of 5: Personalize", "Personalize xdive", "Ways to interact",
+                   "Voice:", "Face:", "Silent speech:", "Custom gestures:", "Back", "Continue"],
     .practice: ["Practice, optional", "Try it safely", "Show me", "Practice: ", "on your screen", "Mode: Background",
                 "Mode: Guide", "Press Escape twice to stop everything", "asks first", "to open xdive from any app",
                 "Open xdive at login", "Remember my recent tasks", "Back", "Done"],
@@ -109,14 +111,12 @@ let expectedLabels: [OnboardingStep: [String]] = [
 }
 
 @MainActor
-@Test func skipIsNeverOfferedOnWelcomeAgentDisclosureOrPermissions() async {
+@Test func skipIsNeverOfferedOnAnyOnboardingStep() async {
     let state = onboardingState()
     for step in OnboardingStep.allCases {
         let offersSkip = await spoken(step, state).contains { $0.control && $0.label == "Skip" }
-        #expect(offersSkip == OnboardingFlow.walked(to: step).canSkip, "\(step.name)")
-        if step == .welcome || step == .agent || step == .share || step == .permissions {
-            #expect(!offersSkip, "\(step.name) offers Skip")
-        }
+        #expect(!offersSkip, "\(step.name) must never offer Skip")
+        #expect(!OnboardingFlow.walked(to: step).canSkip, "\(step.name)")
     }
 }
 

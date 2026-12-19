@@ -2,11 +2,11 @@ import Foundation
 
 /// The first-run flow as a pure state machine, so its gates are tested.
 ///
-/// Four steps on screen (Welcome, Agent, Permissions, Voice), then an optional
+/// Five steps on screen (Welcome, Agent, Permissions, Voice, Personalize), then an optional
 /// practice run. The Agent tab has two pages: pick the agent, then what is
 /// sent and to whom, because who receives data depends on the agent.
 ///
-/// Two pages are gates that Skip never passes:
+/// Two pages are gates that never let a user send data before consent:
 /// - `share`: the disclosure (what is sent, and to whom). Nothing moves past
 ///   it until the consent covers every company that would receive data.
 /// - `permissions`: Accessibility, Screen Recording, Microphone. Continue works
@@ -16,7 +16,7 @@ import Foundation
 /// The only thing that may send a frame (the dry run on your own screen on
 /// the practice page) comes after both, and needs the consent at that moment.
 public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
-    case welcome, agent, share, permissions, voice, practice
+    case welcome, agent, share, permissions, voice, personalize, practice
 
     public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 
@@ -28,6 +28,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
         case .share: return "What is sent"
         case .permissions: return "Permissions"
         case .voice: return "Voice"
+        case .personalize: return "Personalize"
         case .practice: return "Practice"
         }
     }
@@ -39,6 +40,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
         case .agent, .share: return .agent
         case .permissions: return .permissions
         case .voice: return .voice
+        case .personalize: return .personalize
         case .practice: return nil
         }
     }
@@ -51,6 +53,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
         case .share: return "share"
         case .permissions: return "permissions"
         case .voice: return "voice"
+        case .personalize: return "personalize"
         case .practice: return "practice"
         }
     }
@@ -60,13 +63,13 @@ public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
         self = s
     }
 
-    /// Skip never moves past a gate.
+    /// Gates that must be passed before finishing or sending data.
     public var isGate: Bool { self == .share || self == .permissions }
 }
 
-/// The four steps shown at the top of every page.
+/// The five steps shown at the top of every page.
 public enum OnboardingTab: Int, CaseIterable, Sendable {
-    case welcome, agent, permissions, voice
+    case welcome, agent, permissions, voice, personalize
 
     public var name: String {
         switch self {
@@ -74,6 +77,7 @@ public enum OnboardingTab: Int, CaseIterable, Sendable {
         case .agent: return "Agent"
         case .permissions: return "Permissions"
         case .voice: return "Voice"
+        case .personalize: return "Personalize"
         }
     }
 
@@ -106,7 +110,7 @@ public struct OnboardingFlow: Equatable, Sendable {
 
     public static let tabCount = OnboardingTab.allCases.count
 
-    /// "Step 2 of 4", or "Practice, optional" after the four steps.
+    /// "Step 2 of 5", or "Practice, optional" after the five steps.
     public var position: String {
         guard let tab = step.tab else { return "Practice, optional" }
         return "Step \(tab.number) of \(Self.tabCount)"
@@ -114,9 +118,8 @@ public struct OnboardingFlow: Equatable, Sendable {
 
     public var canGoBack: Bool { step != .welcome && !finished }
 
-    /// Skip is offered only on Voice (landing on the optional practice page).
-    /// Never on Welcome, Agent, a gate, or Practice (whose Done already finishes).
-    public var canSkip: Bool { step == .voice && !finished }
+    /// No onboarding step shows a Skip button; Continue advances with clean defaults.
+    public var canSkip: Bool { false }
 
     /// May the user leave this page forward?
     public func canContinue(_ f: Facts) -> Bool {

@@ -3,12 +3,12 @@ import XdiveClient
 import XdiveCore
 import SwiftUI
 
-/// Step 4, Voice: Raycast-inspired calm interactive voice + hotkey trial stage.
-/// Centered tactile 3D physical keycaps (`⌃` + `⌥`) that visibly depress & illuminate in real time,
+/// Step 4, Voice: calm interactive voice + hotkey trial stage.
+/// Centered tactile 3D physical keycaps (`⌃` `⌥`) built on `TactileButtonFace`,
 /// a live try-it transcript preview box with our silky aurora wave underneath,
-/// a clean 2-way speech choice (`On this Mac` vs `Cloud`), 1-click `Set up voice` opening
-/// `VoiceSignatureEnrollmentSheet`, and one footer toggle (`Speak replies aloud`).
-/// Nothing downloads until the user picks a local model, and nothing is bundled in the DMG.
+/// a lifted-vs-flat 2-way speech choice (`On this Mac` vs `Cloud`),
+/// and a lifted-vs-flat 2-way reply choice (`Speak replies` vs `Text only`).
+/// Nothing downloads until the user picks `On this Mac`, and nothing is bundled in the DMG.
 extension OnboardingView {
     private var defaultSpeechModel: LocalSpeechModel {
         LocalSpeechModel.named(LocalSpeechModel.defaultID) ?? LocalSpeechModel.all[0]
@@ -26,190 +26,66 @@ extension OnboardingView {
     }
 
     @ViewBuilder var voiceStep: some View {
-        VStack(alignment: .center, spacing: 14) {
+        VStack(alignment: .leading, spacing: 18) {
             VoiceTrialStageView(state: state, overlayModel: state.overlay.model)
             voiceModeChoice
-            voiceSignatureEntry
-            voiceReplyToggle
+            voiceReplyChoice
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { if !isStatic { speech.refresh() } }
-        .sheet(isPresented: $showVoiceEnrollmentSheet) {
-            VoiceSignatureEnrollmentSheet(controller: profileSetup)
-        }
     }
 
-    /// ONE simple 2-way consumer choice (`On this Mac` vs `Cloud`) + collapsed progressive disclosure
-    /// for power users who want to pick a specific on-device speech model.
+    /// Clean lifted-vs-flat 2-way speech choice (`On this Mac` vs `Cloud`).
+    /// Matches `LiveListeningOptionCard`: selected = lifted `TactileButtonFace(primary: false)`,
+    /// unselected = quiet flat recessed well, zero badges, zero green borders.
     @ViewBuilder private var voiceModeChoice: some View {
-        VStack(alignment: .center, spacing: 8) {
-            HStack(spacing: 12) {
-                onThisMacOption
-                cloudOption
-            }
-            .obLabel("Speech to text")
-
-            Button {
-                withAnimation(pageAnimation) { showSpeechModels.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Text("Choose a specific speech model")
-                        .font(.system(size: 12, weight: .medium))
-                    Image(systemName: showSpeechModels ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                }
-                .foregroundStyle(P.ink2)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .obControl("Choose a specific speech model",
-                       hint: "Shows all four on-device speech models so you can pick a different size or language set",
-                       value: showSpeechModels ? "Expanded" : "Collapsed")
-
-            if showSpeechModels {
-                specificModelDisclosure
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private var onThisMacOption: some View {
         let model = defaultSpeechModel
         let modelState = speech.state(model.id)
-        let selected = localSpeechSelected
+        let macSelected = localSpeechSelected
         let unavailable = !speech.available || speech.needsRuntime
-        let activeModelName = LocalSpeechModel.named(state.speechModel)?.name ?? model.name
+        let macSubtitle: String = {
+            if case .failed(let why) = modelState { return why }
+            if unavailable { return "Unavailable in this build." }
+            return "Keeps your voice private on this Mac."
+        }()
 
-        return Button {
-            selectOnThisMac()
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Image(systemName: "laptopcomputer")
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundStyle(selected ? P.landed : P.ink)
-                        .accessibilityHidden(true)
-                    Text("On this Mac")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(P.ink)
-                    Spacer(minLength: 4)
-                    if !selected && !unavailable {
-                        Text("Recommended")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(P.ink2)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2.5)
-                            .background(
-                                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
-                                    .fill(P.glassElevated)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
-                                    .strokeBorder(P.glassBorder, lineWidth: 0.6)
-                            )
-                    } else if selected && activeLocalDownload == nil {
-                        OBStatusTag(on: true, onText: "Active")
-                    }
+        VStack(alignment: .leading, spacing: Theme.Space.s8) {
+            Text("Speech to text")
+                .font(T.caption)
+                .foregroundStyle(P.ink3)
+                .padding(.horizontal, Theme.Space.s4)
+                .obLabel("Speech to text")
+
+            HStack(alignment: .top, spacing: 10) {
+                OnboardingTactilePickerCard(
+                    symbol: "laptopcomputer",
+                    title: "On this Mac",
+                    subtitle: macSubtitle,
+                    selected: macSelected,
+                    disabled: unavailable || activeLocalDownload != nil,
+                    progress: activeLocalDownload?.progress,
+                    accessibilityLabelText: "On this Mac",
+                    accessibilityHintText: "Keeps your voice private on this Mac using \(model.name)."
+                ) {
+                    selectOnThisMac()
                 }
 
-                if let dl = activeLocalDownload {
-                    HStack(spacing: 8) {
-                        OBProgressBar(value: dl.progress)
-                        Text("\(Int(dl.progress * 100))%")
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
-                            .foregroundStyle(P.ink2)
-                    }
-                } else if case .failed(let why) = modelState {
-                    Text(why)
-                        .font(.system(size: 12))
-                        .foregroundStyle(P.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if unavailable {
-                    Text("Unavailable in this build")
-                        .font(.system(size: 12))
-                        .foregroundStyle(P.ink2)
-                } else if selected {
-                    Text("Private & fast · \(activeModelName)")
-                        .font(.system(size: 12))
-                        .foregroundStyle(P.ink2)
-                } else {
-                    Text("Private & fast")
-                        .font(.system(size: 12))
-                        .foregroundStyle(P.ink2)
+                OnboardingTactilePickerCard(
+                    symbol: "cloud",
+                    title: "Cloud",
+                    subtitle: "Works instantly with no download.",
+                    selected: !macSelected,
+                    accessibilityLabelText: "Cloud",
+                    accessibilityHintText: "Works instantly with no download. Sends your voice to the companies you agreed to."
+                ) {
+                    if activeLocalDownload != nil { speech.cancel() }
+                    state.speechModel = ""
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                ZStack {
-                    shape.fill(selected ? P.glassElevated : P.glassWell)
-                    shape.strokeBorder(
-                        selected ? P.landed.opacity(0.55) : P.glassBorder,
-                        lineWidth: selected ? 1.25 : 0.75
-                    )
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .opacity(unavailable ? 0.55 : 1)
+            .fixedSize(horizontal: false, vertical: true)
+            .animation(Theme.Motion.snappy, value: macSelected)
         }
-        .buttonStyle(TactilePressStyle())
-        .disabled(unavailable || activeLocalDownload != nil)
-        .accessibilityElement(children: .ignore)
-        .obControl(modelState == .ready ? "On this Mac: \(activeModelName)" : "On this Mac — Download \(model.name)",
-                   hint: "Private and fast on-device speech using \(model.name). Nothing leaves this Mac.",
-                   value: selected ? "Selected" : "Not selected")
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-    }
-
-    private var cloudOption: some View {
-        let selected = !localSpeechSelected
-        return Button {
-            if activeLocalDownload != nil { speech.cancel() }
-            state.speechModel = ""
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Image(systemName: "cloud")
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundStyle(selected ? P.landed : P.ink)
-                        .accessibilityHidden(true)
-                    Text("Cloud")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(P.ink)
-                    Spacer(minLength: 4)
-                    if selected {
-                        OBStatusTag(on: true, onText: "Active")
-                    }
-                }
-                Text("Zero download")
-                    .font(.system(size: 12))
-                    .foregroundStyle(P.ink2)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                ZStack {
-                    shape.fill(selected ? P.glassElevated : P.glassWell)
-                    shape.strokeBorder(
-                        selected ? P.landed.opacity(0.55) : P.glassBorder,
-                        lineWidth: selected ? 1.25 : 0.75
-                    )
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        }
-        .buttonStyle(TactilePressStyle())
-        .accessibilityElement(children: .ignore)
-        .obControl("Cloud speech to text",
-                   hint: "Zero download. Sends your voice with your request to the companies you agreed to.",
-                   value: selected ? "Selected" : "Not selected")
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func selectOnThisMac() {
@@ -225,175 +101,62 @@ extension OnboardingView {
         download(model)
     }
 
-    // MARK: Progressive disclosure — specific on-device speech models
-
-    private var specificModelDisclosure: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !speech.available {
-                Text("On-device speech needs Python 3.12 or 3.13 in this brain. You can still use Cloud, or set it up later in Settings > Voice.")
-                    .font(.system(size: 12.5)).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
-            } else if speech.needsRuntime {
-                Text("On-device speech is not part of this brain. xdive.dmg includes it. You can still use Cloud.")
-                    .font(.system(size: 12.5)).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
-            }
-            VStack(spacing: 0) {
-                ForEach(Array(LocalSpeechModel.all.enumerated()), id: \.element.id) { i, m in
-                    if i > 0 { Rectangle().fill(P.hairline).frame(height: 1).padding(.leading, 16) }
-                    speechRow(m)
-                }
-            }
-            .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
-            Text(speechNote)
-                .font(.system(size: 12))
-                .foregroundStyle(P.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .transition(.opacity.combined(with: .move(edge: .top)))
-    }
-
-    var speechNote: String {
-        state.speechModel.isEmpty
-            ? "Nothing downloads until you pick a model. You can continue without one and pick it later in Settings > Voice."
-            : "Your voice stays on this Mac, so Live mode stays off. The text of what you say still goes to your model."
-    }
-
-    func speechRow(_ m: LocalSpeechModel) -> some View {
-        let s = speech.state(m.id)
-        let inUse = state.speechModel == m.id && s == .ready
-        return HStack(alignment: .center, spacing: 14) {
-            Image(systemName: inUse ? "checkmark.circle.fill" : "waveform")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(inUse ? P.landed : P.ink2)
-                .frame(width: 22).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(m.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(P.ink)
-                    Text(m.isDefault ? "Recommended · \(m.size)" : m.size)
-                        .font(.system(size: 12)).foregroundStyle(P.ink2)
-                }
-                if case .downloading(let p) = s {
-                    HStack(spacing: 8) {
-                        OBProgressBar(value: p).frame(width: 180)
-                        Text("Downloading \(Int(p * 100))%").font(.system(size: 12).monospacedDigit()).foregroundStyle(P.ink2)
-                    }
-                } else if case .failed(let why) = s {
-                    Text(why).font(.system(size: 12)).foregroundStyle(P.ink).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text(m.note)
-                        .font(.system(size: 12))
-                        .foregroundStyle(P.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 10)
-            speechAction(m, s, inUse: inUse)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .accessibilityElement(children: .contain)
-    }
-
-    @ViewBuilder func speechAction(_ m: LocalSpeechModel, _ s: SpeechModelState, inUse: Bool) -> some View {
-        switch s {
-        case .checking, .unavailable:
-            if speech.available && !speech.needsRuntime && !isStatic { ProgressView().controlSize(.small) }
-        case .missing, .failed:
-            Button(s == .missing ? "Download" : "Try again") { download(m) }
-                .buttonStyle(OBSecondaryButton())
-                .disabled(speech.working != nil || speech.needsRuntime || !speech.available)
-                .obControl("Download \(m.name)", hint: "Downloads \(m.size) once from Hugging Face, checks every file, then keeps your voice on this Mac")
-        case .downloading:
-            Button("Cancel") { speech.cancel() }
-                .buttonStyle(OBSecondaryButton())
-                .obControl("Cancel download", hint: "Stops the \(m.name) download. Nothing half-downloaded is kept.")
-        case .ready:
-            if inUse {
-                OBStatusTag(on: true, onText: "In use").obLabel("\(m.name): in use")
-            } else {
-                Button("Use") { state.speechModel = m.id }
-                    .buttonStyle(OBSecondaryButton())
-                    .obControl("Use \(m.name)", hint: "Already on this Mac. Turns your speech into text here.")
-            }
-        }
-    }
-
     func download(_ m: LocalSpeechModel) {
         speech.install(m.id) { [state] in state.speechModel = m.id }
     }
 
-    // MARK: 1-click Voice Signature enrollment entry
-
-    private var voiceSignatureEntry: some View {
-        let voiceReady = profileSetup.activeProfile?.voiceSignature.completed == true
-        return HStack(spacing: 12) {
-            Image(systemName: "waveform")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(voiceReady ? P.landed : P.ink)
-                .frame(width: 30, height: 30)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .fill(P.glassElevated)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                        .strokeBorder(P.glassBorder, lineWidth: 0.6)
-                )
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Voice recognition")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(P.ink)
-                Text("Works automatically on any mic.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(P.ink2)
-            }
-
-            Spacer(minLength: 8)
-
-            if voiceReady {
-                OBStatusTag(on: true, onText: "Ready")
-            }
-
-            Button("Set up voice") {
-                showVoiceEnrollmentSheet = true
-                if !isStatic {
-                    Task { await profileSetup.refresh() }
-                }
-            }
-            .buttonStyle(OBSecondaryButton())
-            .obControl(
-                "Set up voice",
-                hint: "Opens voice setup so xdive recognizes your voice automatically on any mic."
-            )
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
+    var speechNote: String {
+        state.speechModel.isEmpty
+            ? "Nothing downloads until you pick On this Mac. You can switch later in Settings > Voice."
+            : "Your voice stays on this Mac, so Live mode stays off. The text of what you say still goes to your model."
     }
 
-    // MARK: Spoken replies footer toggle
+    /// Clean lifted-vs-flat 2-way reply style choice (`Speak replies` vs `Text only`).
+    /// Zero toggle switch, zero `"Off"` text, matching `LiveListeningOptionCard`.
+    @ViewBuilder private var voiceReplyChoice: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s8) {
+            Text("Replies")
+                .font(T.caption)
+                .foregroundStyle(P.ink3)
+                .padding(.horizontal, Theme.Space.s4)
+                .obLabel("Replies")
 
-    private var voiceReplyToggle: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            OBSwitch(
-                title: "Speak replies aloud",
-                detail: "Answers are always written on screen.",
-                isOn: $state.voiceOn,
-                hint: "Turns spoken replies on or off. Answers stay written on screen either way."
-            )
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
-            .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
+            HStack(alignment: .top, spacing: 10) {
+                OnboardingTactilePickerCard(
+                    symbol: "speaker.wave.2",
+                    title: "Speak replies",
+                    subtitle: "Reads answers out loud and on screen.",
+                    selected: state.voiceOn,
+                    accessibilityLabelText: "Speak replies",
+                    accessibilityHintText: "Reads answers out loud and on screen."
+                ) {
+                    state.voiceOn = true
+                }
+
+                OnboardingTactilePickerCard(
+                    symbol: "text.bubble",
+                    title: "Text only",
+                    subtitle: "Shows answers quietly on screen.",
+                    selected: !state.voiceOn,
+                    accessibilityLabelText: "Text only",
+                    accessibilityHintText: "Shows answers quietly on screen."
+                ) {
+                    state.voiceOn = false
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .animation(Theme.Motion.snappy, value: state.voiceOn)
 
             if state.voiceOn {
                 HStack(spacing: 12) {
-                    OBSegments(label: "Reply voice", options: [(SpeechSettings.Engine.voiceServer, "On this Mac"), (.openai, "OpenAI")],
-                               selection: Binding(get: { state.voiceEngine }, set: { e in
-                                   state.voiceEngine = e
-                                   state.voiceName = ""
-                               }))
+                    OBSegments(
+                        label: "Reply voice",
+                        options: [(SpeechSettings.Engine.voiceServer, "On this Mac"), (.openai, "OpenAI")],
+                        selection: Binding(get: { state.voiceEngine }, set: { e in
+                            state.voiceEngine = e
+                            state.voiceName = ""
+                        })
+                    )
                     Spacer(minLength: 8)
                     Button { state.playTestReply() } label: {
                         Label("Play a test reply", systemImage: "speaker.wave.2.fill").labelStyle(.titleAndIcon)
@@ -401,25 +164,94 @@ extension OnboardingView {
                     .buttonStyle(OBSecondaryButton())
                     .obControl("Play a test reply", hint: "Speaks one sample line in the chosen voice. No microphone needed.")
                 }
-                Text(voiceNote)
-                    .font(.system(size: 12))
-                    .foregroundStyle(P.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    var voiceNote: String {
-        if state.voiceEngine == .voiceServer { return "Spoken by this Mac's voice server. Nothing leaves it." }
-        return state.keyIsSaved("OPENAI_API_KEY")
-            ? "Each reply's text goes to OpenAI." : "Needs an OpenAI key. Until then this Mac's voice server speaks."
+// MARK: - Shared Lifted-vs-Flat Tactile Picker Card (Matches LiveListeningOptionCard)
+
+/// Side-by-side lifted-vs-flat picker card matching `LiveListeningOptionCard`:
+/// - Selected = lifted `TactileButtonFace(primary: false)` (identical 3D bevel, rim & contact shadow)
+/// - Unselected = quiet flat recessed well (`P.glassWell.opacity(0.58)`), zero borders, zero badges
+/// - Transparent centered monochrome SF Symbol + title + 1 short honest line
+struct OnboardingTactilePickerCard: View {
+    let symbol: String
+    let title: String
+    let subtitle: String
+    let selected: Bool
+    var disabled: Bool = false
+    var progress: Double? = nil
+    let accessibilityLabelText: String
+    let accessibilityHintText: String
+    let action: () -> Void
+
+    @State private var hovered = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        Button(action: action) {
+            VStack(alignment: .center, spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(selected ? P.ink : P.ink2)
+                    .frame(height: 22)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .center, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? P.ink : P.ink2)
+                        .lineLimit(1)
+
+                    if let progress {
+                        HStack(spacing: 8) {
+                            OBProgressBar(value: progress)
+                            Text("\(Int(progress * 100))%")
+                                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(P.ink2)
+                        }
+                        .padding(.top, 2)
+                    } else {
+                        Text(subtitle)
+                            .font(T.callout)
+                            .foregroundStyle(selected ? P.ink2 : P.ink3)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background {
+                if selected {
+                    TactileButtonFace(primary: false, pressed: false, cornerRadius: Theme.Radius.card)
+                } else {
+                    shape.fill(hovered ? P.glassWell : P.glassWell.opacity(0.58))
+                }
+            }
+            .contentShape(shape)
+            .opacity(disabled ? 0.55 : 1)
+        }
+        .buttonStyle(TactilePressStyle())
+        .disabled(disabled)
+        .onHover { hovered = $0 }
+        .accessibilityElement(children: .ignore)
+        .obControl(
+            accessibilityLabelText,
+            hint: accessibilityHintText,
+            value: selected ? "Selected" : "Not selected"
+        )
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
-// MARK: - Raycast-inspired Interactive Voice + Hotkey Trial Stage
+// MARK: - Interactive Voice + Hotkey Trial Stage
 
-/// Pure keycap descriptor for the interactive hotkey trial stage (`⌃ control` + `⌥ option`, or any custom talk shortcut).
+/// Pure keycap descriptor for the interactive hotkey trial stage (`⌃ control` `⌥ option`, or any custom talk shortcut).
 struct VoiceTrialKeycapSpec: Equatable, Identifiable, Sendable {
     let id: String
     let symbol: String?
@@ -546,9 +378,10 @@ enum VoiceTrialDisplayState: Equatable, Sendable {
     }
 }
 
-/// Centered single-focus Raycast-inspired interactive stage:
-/// tactile 3D physical keycaps (`⌃` + `⌥`) that visibly depress & light up in real time,
-/// paired with a calm live try-it transcript preview box and our silky aurora wave underneath.
+/// Centered single-focus interactive stage:
+/// tactile 3D physical keycaps (`⌃` `⌥`) cleanly side-by-side (zero `+` symbol)
+/// built identically on `TactileButtonFace`, paired with a live try-it transcript
+/// preview box and our silky aurora wave underneath.
 struct VoiceTrialStageView: View {
     @ObservedObject var state: AppState
     @ObservedObject var overlayModel: BuddyModel
@@ -591,15 +424,9 @@ struct VoiceTrialStageView: View {
         let paused = reduceMotion || isStatic
 
         VStack(alignment: .center, spacing: 14) {
-            // Tactile 3D physical keycap centerpiece (⌃ + ⌥)
-            HStack(spacing: 12) {
-                ForEach(Array(keycaps.enumerated()), id: \.element.id) { index, spec in
-                    if index > 0 {
-                        Text("+")
-                            .font(.system(size: 14, weight: .medium, design: .rounded))
-                            .foregroundStyle(active ? P.ink2 : P.ink3)
-                            .accessibilityHidden(true)
-                    }
+            // Tactile 3D physical keycaps side-by-side (zero '+' symbol)
+            HStack(spacing: 10) {
+                ForEach(keycaps) { spec in
                     let keyDown = spec.isPressed(
                         activeModifiers: activeModifiers,
                         activeKeyCodes: activeKeyCodes,
@@ -758,8 +585,9 @@ struct VoiceTrialStageView: View {
     }
 }
 
-/// Tactile 3D sculpted physical keycap inspired by Raycast's hotkey trial stage,
-/// built with crisp obsidian dark and pure-white light mode parity.
+/// Tactile 3D physical keycap built strictly on our unified `TactileButtonFace`
+/// so `control` and `option` share identical 3D tactile depth, borders, and crisp
+/// contrast in both dark mode and light mode.
 struct VoiceTrialKeycapView: View {
     let spec: VoiceTrialKeycapSpec
     let pressed: Bool
@@ -770,53 +598,15 @@ struct VoiceTrialKeycapView: View {
 
     private var capWidth: CGFloat {
         if spec.isSpacebar { return 148 }
-        return spec.modifier != nil ? 78 : 64
+        return spec.modifier != nil ? 80 : 64
     }
 
     private let capHeight: CGFloat = 56
+    private let cornerRadius: CGFloat = 10
 
     var body: some View {
         let isDark = colorScheme == .dark
-        let outerShape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        let faceShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        let travelY: CGFloat = pressed ? 2.5 : 0
-        let skirtColor: Color = {
-            if illuminated {
-                return isDark ? P.canopyDeep.opacity(0.65) : P.canopy.opacity(0.32)
-            }
-            return isDark ? Color(white: 0.055) : Color(white: 0.84)
-        }()
-        let faceTop: Color = {
-            if isDark {
-                return pressed ? Color(white: 0.21) : Color(white: 0.165)
-            }
-            return pressed ? Color(white: 0.965) : Color.white
-        }()
-        let faceBottom: Color = {
-            if isDark {
-                return pressed ? Color(white: 0.165) : Color(white: 0.125)
-            }
-            return pressed ? Color(white: 0.945) : Color(white: 0.975)
-        }()
-        let tintOverlay: Color = {
-            guard pressed || illuminated else { return .clear }
-            return P.canopy.opacity(illuminated ? (isDark ? 0.16 : 0.075) : (isDark ? 0.08 : 0.04))
-        }()
-        let borderColor: Color = {
-            if illuminated {
-                return isDark ? P.canopyHi.opacity(0.85) : P.canopy.opacity(0.75)
-            }
-            if pressed {
-                return isDark ? P.canopyHi.opacity(0.50) : P.canopy.opacity(0.45)
-            }
-            return isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.15)
-        }()
-        let topBevelColor: Color = {
-            if isDark {
-                return Color.white.opacity(pressed ? 0.14 : 0.22)
-            }
-            return Color.white.opacity(pressed ? 0.55 : 0.95)
-        }()
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let symbolColor: Color = {
             if illuminated || pressed {
                 return isDark ? P.canopyHi : P.canopyDeep
@@ -826,60 +616,42 @@ struct VoiceTrialKeycapView: View {
         let labelColor: Color = (illuminated || pressed) ? P.ink : P.ink2
 
         ZStack {
-            // Physical 3D keycap base / skirt
-            outerShape
-                .fill(skirtColor)
-                .frame(width: capWidth, height: capHeight)
-                .offset(y: 3.5)
-                .shadow(
-                    color: illuminated
-                        ? P.canopy.opacity(isDark ? 0.34 : 0.18)
-                        : Color.black.opacity(isDark ? 0.55 : 0.12),
-                    radius: illuminated ? 10 : (pressed ? 2 : 5),
-                    y: pressed ? 1 : 3.5
-                )
+            TactileButtonFace(primary: false, pressed: pressed, cornerRadius: cornerRadius)
 
-            // Sculpted keycap face
-            ZStack {
-                faceShape.fill(
-                    LinearGradient(
-                        colors: [faceTop, faceBottom],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+            if illuminated {
+                shape.fill(P.canopy.opacity(isDark ? 0.14 : 0.06))
+                shape.strokeBorder(
+                    isDark ? P.canopyHi.opacity(0.82) : P.canopy.opacity(0.72),
+                    lineWidth: 1.25
                 )
-                faceShape.fill(tintOverlay)
-                // Crisp 1pt inset top specular bevel
-                faceShape
-                    .inset(by: 0.5)
-                    .stroke(topBevelColor, lineWidth: 1)
-                    .offset(y: 1)
-                    .mask(faceShape)
-                faceShape.strokeBorder(borderColor, lineWidth: illuminated ? 1.25 : 0.9)
+            }
 
-                if let symbol = spec.symbol {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(symbol)
-                            .font(.system(size: 14.5, weight: .semibold, design: .rounded))
-                            .foregroundStyle(symbolColor)
-                        Spacer(minLength: 2)
-                        Text(spec.label)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(labelColor)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                } else {
+            if let symbol = spec.symbol {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(symbol)
+                        .font(.system(size: 14.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(symbolColor)
+                    Spacer(minLength: 2)
                     Text(spec.label)
-                        .font(.system(size: spec.isSpacebar ? 12 : 14, weight: .medium, design: .rounded))
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(labelColor)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+            } else {
+                Text(spec.label)
+                    .font(.system(size: spec.isSpacebar ? 12 : 14, weight: .medium, design: .rounded))
+                    .foregroundStyle(labelColor)
             }
-            .frame(width: capWidth, height: capHeight)
-            .offset(y: travelY)
         }
-        .frame(width: capWidth, height: capHeight + 4)
+        .frame(width: capWidth, height: capHeight)
+        .offset(y: pressed ? 1.5 : 0)
+        .shadow(
+            color: illuminated ? P.canopy.opacity(isDark ? 0.30 : 0.15) : .clear,
+            radius: 10,
+            y: 2
+        )
         .animation(
             reduceMotion ? .easeOut(duration: 0.1) : .spring(response: 0.16, dampingFraction: 0.72),
             value: pressed

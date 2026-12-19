@@ -19,6 +19,7 @@ enum OnboardingRender {
         var speech: SpeechInstall = OnboardingRender.speech()
         var keyCheck: KeyCheckPhase = .idle
         var manualOpen: Bool?
+        var withSampleProfile = false
         var setup: (AppState) -> Void = { _ in }
     }
 
@@ -29,6 +30,7 @@ enum OnboardingRender {
         case "share": return .share
         case "permissions": return .permissions
         case "voice": return .voice
+        case "personalize", "profile", "profiles": return .personalize
         case "modes", "try", "practice": return .practice
         default: return .agent  // "", "agent", "model"
         }
@@ -79,9 +81,10 @@ enum OnboardingRender {
             s.speechModel = LocalSpeechModel.defaultID
             s.voiceOn = true
         },
-        Shot(name: "5-practice", step: .practice),
-        Shot(name: "5-practice-typing", step: .practice, guide: .typing),
-        Shot(name: "5-practice-done", step: .practice, guide: .done),
+        Shot(name: "5-personalize", step: .personalize, withSampleProfile: true),
+        Shot(name: "6-practice", step: .practice),
+        Shot(name: "6-practice-typing", step: .practice, guide: .typing),
+        Shot(name: "6-practice-done", step: .practice, guide: .done),
     ]
 
     /// A fresh state shaped like a first launch: OpenAI picked, no key, Live
@@ -126,7 +129,8 @@ enum OnboardingRender {
                 app.appearance = appearance
                 let view = OnboardingView(state: state, flow: .walked(to: shot.step), guide: shot.guide,
                                           previewGrants: shot.grants, speechPreview: shot.speech,
-                                          keyCheck: shot.keyCheck, manualOpen: shot.manualOpen)
+                                          keyCheck: shot.keyCheck, manualOpen: shot.manualOpen,
+                                          profilePreview: shot.withSampleProfile ? ProfileSetupController.previewSample() : nil)
                     .environment(\.onboardingStatic, true)
                     .environment(\.colorScheme, scheme)
                 let r = ImageRenderer(content: view)
