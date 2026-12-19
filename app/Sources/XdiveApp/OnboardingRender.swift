@@ -25,6 +25,7 @@ enum OnboardingRender {
     /// `--shot onboarding-<name>`; the old seven-page names still work.
     nonisolated static func step(named n: String) -> OnboardingStep {
         switch n {
+        case "welcome", "speed", "lightspeed", "xdive": return .welcome
         case "share": return .share
         case "permissions": return .permissions
         case "voice": return .voice
@@ -47,39 +48,40 @@ enum OnboardingRender {
     }
 
     static let shots: [Shot] = [
-        Shot(name: "1-agent", step: .agent) { s in
+        Shot(name: "1-welcome", step: .welcome),
+        Shot(name: "2-agent", step: .agent) { s in
             s.agentAccounts = accounts([.codex, .claude, .antigravity])
             s.chatgptSignIn = .chatgpt
         },
-        Shot(name: "1-agent-chatgpt", step: .agent) { s in
+        Shot(name: "2-agent-chatgpt", step: .agent) { s in
             s.agentAccounts = accounts([.codex, .claude])
             s.chatgptSignIn = .chatgpt
             s.provider = ChatGPTPlan.providerName
             s.model = "default"
         },
-        Shot(name: "1-agent-manual", step: .agent, keyCheck: .done(.refused)) { s in
+        Shot(name: "2-agent-manual", step: .agent, keyCheck: .done(.refused)) { s in
             s.agentAccounts = accounts([])
             s.provider = "Anthropic"
             s.model = BrainLaunch.provider(named: "Anthropic").defaultModel
         },
-        Shot(name: "1-agent-checking", step: .agent) { s in
+        Shot(name: "2-agent-checking", step: .agent) { s in
             s.agentAccounts = Dictionary(uniqueKeysWithValues: AgentCLI.allCases.map { ($0, AgentAccount.checking) })
         },
-        Shot(name: "1-share", step: .share),
-        Shot(name: "1-share-private", step: .share) { s in s.captureMode = .app; s.privateApp = "Safari" },
-        Shot(name: "2-permissions", step: .permissions),
-        Shot(name: "2-permissions-none", step: .permissions, grants: [false, false, false]),
-        Shot(name: "2-permissions-all", step: .permissions, grants: [true, true, true]),
-        Shot(name: "3-voice", step: .voice),
-        Shot(name: "3-voice-downloading", step: .voice,
+        Shot(name: "2-share", step: .share),
+        Shot(name: "2-share-private", step: .share) { s in s.captureMode = .app; s.privateApp = "Safari" },
+        Shot(name: "3-permissions", step: .permissions),
+        Shot(name: "3-permissions-none", step: .permissions, grants: [false, false, false]),
+        Shot(name: "3-permissions-all", step: .permissions, grants: [true, true, true]),
+        Shot(name: "4-voice", step: .voice),
+        Shot(name: "4-voice-downloading", step: .voice,
              speech: speech(ready: ["whisper:small"], downloading: LocalSpeechModel.defaultID, progress: 0.68)),
-        Shot(name: "3-voice-ready", step: .voice, speech: speech(ready: [LocalSpeechModel.defaultID])) { s in
+        Shot(name: "4-voice-ready", step: .voice, speech: speech(ready: [LocalSpeechModel.defaultID])) { s in
             s.speechModel = LocalSpeechModel.defaultID
             s.voiceOn = true
         },
-        Shot(name: "4-practice", step: .practice),
-        Shot(name: "4-practice-typing", step: .practice, guide: .typing),
-        Shot(name: "4-practice-done", step: .practice, guide: .done),
+        Shot(name: "5-practice", step: .practice),
+        Shot(name: "5-practice-typing", step: .practice, guide: .typing),
+        Shot(name: "5-practice-done", step: .practice, guide: .done),
     ]
 
     /// A fresh state shaped like a first launch: OpenAI picked, no key, Live

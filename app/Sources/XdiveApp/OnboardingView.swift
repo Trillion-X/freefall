@@ -3,7 +3,7 @@ import XdiveClient
 import XdiveCore
 import SwiftUI
 
-/// First run: three steps (Agent, Permissions, Voice), then an optional
+/// First run: four steps (Welcome, Agent, Permissions, Voice), then an optional
 /// practice run. XdiveCore `OnboardingFlow` holds the order and the gates.
 /// 720 x 700, hidden title bar. The agent page and the voice page live in
 /// OnboardingAgentStep.swift and OnboardingVoiceStep.swift.
@@ -31,6 +31,7 @@ struct OnboardingView: View {
     @ViewState var launchNote: String?
     @ViewState var detectedHarnesses: [HarnessStatus] = []
     @ViewState var hoveredAgentRow: String?
+    @ViewState var selectedHarnessID: String?
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.colorScheme) var scheme
     @Environment(\.onboardingStatic) var isStatic
@@ -167,10 +168,10 @@ struct OnboardingView: View {
 
     // MARK: - Layout
 
-    /// The sky band with art; the agent and voice pages carry the most and have none.
+    /// The sky band with art; welcome, agent and voice pages carry none.
     var heroHeight: CGFloat {
         switch flow.step {
-        case .agent, .voice: return 0
+        case .welcome, .agent, .voice: return 0
         case .share: return 160
         case .permissions: return 132
         case .practice: return Self.practiceHeight
@@ -222,18 +223,23 @@ struct OnboardingView: View {
         let isVoice = flow.step == .voice
         return VStack(spacing: 0) {
             topBar.padding(.horizontal, 36).padding(.top, 24).padding(.bottom, 12)
-            if heroHeight > 0 {
-                hero.frame(height: heroHeight).frame(maxWidth: .infinity).clipped().accessibilityHidden(true)
-            }
-            scrolling {
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                    stepBody.padding(.top, isVoice ? 14 : 18)
+            if flow.step == .welcome {
+                welcomeStep
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                if heroHeight > 0 {
+                    hero.frame(height: heroHeight).frame(maxWidth: .infinity).clipped().accessibilityHidden(true)
                 }
-                .padding(.horizontal, 38)
-                .padding(.top, isVoice ? 8 : 12)
-                .padding(.bottom, 20)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                scrolling {
+                    VStack(alignment: .leading, spacing: 0) {
+                        header
+                        stepBody.padding(.top, isVoice ? 14 : (flow.step == .agent ? 20 : 18))
+                    }
+                    .padding(.horizontal, 38)
+                    .padding(.top, isVoice ? 8 : 12)
+                    .padding(.bottom, 20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             Rectangle().fill(P.hairline).frame(height: 1).accessibilityHidden(true)
             footer.padding(.horizontal, 36).padding(.vertical, 16)
@@ -300,7 +306,7 @@ struct OnboardingView: View {
     }
 
     var progressLabel: String {
-        guard let tab = flow.step.tab else { return "All three steps done. Practice, optional." }
+        guard let tab = flow.step.tab else { return "All four steps done. Practice, optional." }
         return "Step \(tab.number) of \(OnboardingFlow.tabCount): \(tab.name)"
             + (flow.step == .share ? ", what is sent" : "")
     }
@@ -313,11 +319,13 @@ struct OnboardingView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .obLabel(copy.title)
                 .accessibilityAddTraits(.isHeader)
-            Text(copy.subtitle)
-                .font(.system(size: subtitleSize))
-                .foregroundStyle(OB.ink2)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
+            if !copy.subtitle.isEmpty {
+                Text(copy.subtitle)
+                    .font(.system(size: subtitleSize))
+                    .foregroundStyle(OB.ink2)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -367,7 +375,8 @@ struct OnboardingView: View {
 
     var copy: Copy {
         switch flow.step {
-        case .agent: return Copy(title: "Pick your agent", subtitle: "It plans every step. Use an account already on this Mac, or set one up.")
+        case .welcome: return Copy(title: "Meet xdive", subtitle: "")
+        case .agent: return Copy(title: "Pick your agent", subtitle: "")
         case .share: return Copy(title: "What is sent, and to whom", subtitle: "Nothing leaves your Mac until you agree.")
         case .permissions:
             return grantedCount == 3
@@ -380,11 +389,51 @@ struct OnboardingView: View {
 
     @ViewBuilder var stepBody: some View {
         switch flow.step {
+        case .welcome: welcomeStep
         case .agent: agentStep
         case .share: shareStep
         case .permissions: permissionsStep
         case .voice: voiceStep
         case .practice: practiceStep
+        }
+    }
+
+    // MARK: - 1. Welcome (Lightspeed)
+
+    @ViewBuilder var welcomeStep: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 32)
+            VStack(spacing: 18) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [P.prismWarm.opacity(0.32), P.prismCoral.opacity(0.18), Color.clear],
+                                center: .center,
+                                startRadius: 6,
+                                endRadius: 56
+                            )
+                        )
+                        .frame(width: 112, height: 112)
+                        .blur(radius: 12)
+                        .accessibilityHidden(true)
+                    XdiveMark(size: 56)
+                }
+
+                Text("Meet xdive")
+                    .font(.system(size: 32, weight: .bold))
+                    .tracking(-0.7)
+                    .foregroundStyle(OB.ink)
+                    .obLabel("Meet xdive")
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            LightspeedProofView()
+                .frame(maxWidth: 540)
+                .padding(.top, 44)
+                .padding(.horizontal, 48)
+
+            Spacer(minLength: 56)
         }
     }
 
@@ -662,7 +711,7 @@ struct OnboardingView: View {
         ZStack {
             OB.sky(scheme)
             switch flow.step {
-            case .agent, .voice: EmptyView()
+            case .welcome, .agent, .voice: EmptyView()
             case .share: ShareArt(recipients: state.shownRecipients, privateApp: state.captureMode == .app ? (state.sharedApp ?? "One app") : nil)
             case .permissions: PermissionsArt(granted: grants)
             case .practice: PracticeStage(phase: guide)

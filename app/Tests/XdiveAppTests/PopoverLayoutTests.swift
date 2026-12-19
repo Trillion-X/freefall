@@ -189,6 +189,12 @@ import XdiveCore
     #expect(state.actors.first?.name == "Nova")
 }
 
+private final class StubLoginItemService: LoginItemService {
+    var state: LoginItemState = .off
+    func register() throws { state = .on }
+    func unregister() throws { state = .off }
+}
+
 @MainActor
 @Test func mouseModeAndGuidedTourStayAccessibleInSettings() throws {
     _ = NSApplication.shared
@@ -196,7 +202,8 @@ import XdiveCore
     let store = try #require(UserDefaults(suiteName: suite))
     store.removePersistentDomain(forName: suite)
     defer { store.removePersistentDomain(forName: suite) }
-    let state = AppState(store: store)
+    let state = AppState(store: store, loginItem: LaunchAtLogin(service: StubLoginItemService()))
+    state.keyIsSaved = { _ in false }
     state.driveConsent = true
     state.mode = .background
     state.mode = .guide

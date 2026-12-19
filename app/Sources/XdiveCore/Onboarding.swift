@@ -2,7 +2,7 @@ import Foundation
 
 /// The first-run flow as a pure state machine, so its gates are tested.
 ///
-/// Three steps on screen (Agent, Permissions, Voice), then an optional
+/// Four steps on screen (Welcome, Agent, Permissions, Voice), then an optional
 /// practice run. The Agent tab has two pages: pick the agent, then what is
 /// sent and to whom, because who receives data depends on the agent.
 ///
@@ -16,13 +16,14 @@ import Foundation
 /// The only thing that may send a frame (the dry run on your own screen on
 /// the practice page) comes after both, and needs the consent at that moment.
 public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
-    case agent, share, permissions, voice, practice
+    case welcome, agent, share, permissions, voice, practice
 
     public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 
     /// The short name of the page.
     public var name: String {
         switch self {
+        case .welcome: return "Welcome"
         case .agent: return "Agent"
         case .share: return "What is sent"
         case .permissions: return "Permissions"
@@ -34,6 +35,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
     /// The tab this page belongs to; the practice page has none.
     public var tab: OnboardingTab? {
         switch self {
+        case .welcome: return .welcome
         case .agent, .share: return .agent
         case .permissions: return .permissions
         case .voice: return .voice
@@ -44,6 +46,7 @@ public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
     /// Saved between launches (`OnboardingFlow.resume`). Stable words, not raw values.
     public var key: String {
         switch self {
+        case .welcome: return "welcome"
         case .agent: return "agent"
         case .share: return "share"
         case .permissions: return "permissions"
@@ -61,12 +64,13 @@ public enum OnboardingStep: Int, CaseIterable, Sendable, Comparable {
     public var isGate: Bool { self == .share || self == .permissions }
 }
 
-/// The three steps shown at the top of every page.
+/// The four steps shown at the top of every page.
 public enum OnboardingTab: Int, CaseIterable, Sendable {
-    case agent, permissions, voice
+    case welcome, agent, permissions, voice
 
     public var name: String {
         switch self {
+        case .welcome: return "Welcome"
         case .agent: return "Agent"
         case .permissions: return "Permissions"
         case .voice: return "Voice"
@@ -95,25 +99,24 @@ public struct OnboardingFlow: Equatable, Sendable {
     public private(set) var seen: Set<OnboardingStep>
     public private(set) var finished = false
 
-    public init(step: OnboardingStep = .agent) {
+    public init(step: OnboardingStep = .welcome) {
         self.step = step
         seen = [step]
     }
 
     public static let tabCount = OnboardingTab.allCases.count
 
-    /// "Step 2 of 3", or "Practice" after the three steps.
+    /// "Step 2 of 4", or "Practice, optional" after the four steps.
     public var position: String {
         guard let tab = step.tab else { return "Practice, optional" }
         return "Step \(tab.number) of \(Self.tabCount)"
     }
 
-    public var canGoBack: Bool { step != .agent && !finished }
+    public var canGoBack: Bool { step != .welcome && !finished }
 
-    /// Skip is offered on the agent page (it lands on the disclosure) and on
-    /// Voice (it lands on the practice page). Never on a gate, and not on the
-    /// practice page, whose Done already finishes.
-    public var canSkip: Bool { (step == .agent || step == .voice) && !finished }
+    /// Skip is offered only on Voice (landing on the optional practice page).
+    /// Never on Welcome, Agent, a gate, or Practice (whose Done already finishes).
+    public var canSkip: Bool { step == .voice && !finished }
 
     /// May the user leave this page forward?
     public func canContinue(_ f: Facts) -> Bool {

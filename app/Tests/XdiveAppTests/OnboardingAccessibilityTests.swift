@@ -77,13 +77,13 @@ func spoken(_ step: OnboardingStep, _ state: AppState) async -> [OBAccessibility
 
 /// What each screen must give VoiceOver, controls and text.
 let expectedLabels: [OnboardingStep: [String]] = [
-    .agent: ["Step 1 of 3: Agent", "Pick your agent", "See it work first: try scroll down", "Signed in on this Mac", "Use ChatGPT", "Check again",
-             "Configure manually", "Just looking? Use the Demo model", "Skip", "Continue"],
-    .share: ["Step 1 of 3: Agent, what is sent", "What is sent, and to whom", "xdive sends your screen",
+    .welcome: ["Step 1 of 4: Welcome", "Meet xdive", "Lightspeed comparison", "Continue"],
+    .agent: ["Step 2 of 4: Agent", "Pick your agent", "Use ChatGPT", "Back", "Continue"],
+    .share: ["Step 2 of 4: Agent, what is sent", "What is sent, and to whom", "xdive sends your screen",
              "Share: Whole screen", "Share: Private mode: one app", "Back", "I understand"],
-    .permissions: ["Step 2 of 3: Permissions", "Let xdive see, hear and act", "Accessibility: ", "Screen Recording: ",
+    .permissions: ["Step 3 of 4: Permissions", "Let xdive see, hear and act", "Accessibility: ", "Screen Recording: ",
                    "Microphone: ", "Back", "Continue"],
-    .voice: ["Step 3 of 3: Voice", "Talk to it", "to talk, in any app", "Speech to text", "On this Mac",
+    .voice: ["Step 4 of 4: Voice", "Talk to it", "to talk, in any app", "Speech to text", "On this Mac",
              "Cloud speech to text", "Choose a specific speech model", "Speak replies aloud",
              "Reply voice: On this Mac", "Reply voice: OpenAI", "Play a test reply", "Skip", "Continue"],
     .practice: ["Practice, optional", "Try it safely", "Show me", "Practice: ", "on your screen", "Mode: Background",
@@ -109,12 +109,14 @@ let expectedLabels: [OnboardingStep: [String]] = [
 }
 
 @MainActor
-@Test func skipIsNeverOfferedOnTheDisclosureOrPermissions() async {
+@Test func skipIsNeverOfferedOnWelcomeAgentDisclosureOrPermissions() async {
     let state = onboardingState()
     for step in OnboardingStep.allCases {
         let offersSkip = await spoken(step, state).contains { $0.control && $0.label == "Skip" }
         #expect(offersSkip == OnboardingFlow.walked(to: step).canSkip, "\(step.name)")
-        if step == .share || step == .permissions { #expect(!offersSkip, "\(step.name) offers Skip") }
+        if step == .welcome || step == .agent || step == .share || step == .permissions {
+            #expect(!offersSkip, "\(step.name) offers Skip")
+        }
     }
 }
 
@@ -126,17 +128,21 @@ let expectedLabels: [OnboardingStep: [String]] = [
 }
 
 @MainActor
-@Test func theAgentPageOffersSignedInAccountsBeforeManualSetup() async {
+@Test func theAgentPageIsRuthlesslyMinimalWithSignedInAccountsBeforeManualSetup() async {
     let state = onboardingState()
     var labels = await spoken(.agent, state).map(\.label)
-    #expect(labels.contains("Use ChatGPT") && labels.contains("Configure manually"))
+    #expect(labels.contains("Use ChatGPT"))
+    // Stripped clutter must never reappear on Pick your agent.
+    for forbidden in ["Signed in on this Mac", "Check again", "Configure manually",
+                      "Just looking? Use the Demo model", "See it work first", "Skip", "Lightspeed"] {
+        #expect(!labels.contains { $0.contains(forbidden) }, "Unexpected clutter on agent step: \(forbidden)")
+    }
     // Folded while an account is signed in and no key is saved: no key field yet.
     #expect(!labels.contains("OpenAI API key"))
-    // Nothing signed in: the manual setup is open, with the checked key field.
+    // Nothing signed in: the inline key setup is open, with the checked key field.
     state.agentAccounts = [.codex: .signedOut, .claude: .missing, .antigravity: .timedOut]
     labels = await spoken(.agent, state).map(\.label)
     #expect(!labels.contains("Use ChatGPT"))
-    #expect(labels.contains("No signed-in agent found on this Mac. Set one up below."))
     #expect(labels.contains("OpenAI API key") && labels.contains("Check and save key"))
     // A Claude sign-in leads to an Anthropic key, never to the Claude plan.
     state.agentAccounts = [.codex: .missing, .claude: .signedIn, .antigravity: .missing]
