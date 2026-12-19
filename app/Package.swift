@@ -57,6 +57,7 @@ let package = Package(
         .target(
             name: "XdiveClient",
             dependencies: ["XdiveCore", .product(name: "CaptureTheScreen", package: "CaptureTheScreen")],
+            resources: [.process("Resources")],
             swiftSettings: v5,
             linkerSettings: [
                 .linkedFramework("ScreenCaptureKit"),

@@ -1278,6 +1278,58 @@ final class AppState: ObservableObject {
         connect()
     }
 
+    /// Optional hook invoked when a pending confirmation is approved from the popover CTA.
+    var onApprovePending: (() -> Void)?
+
+    /// Whether the active task or overlay currently awaits the user's explicit confirmation.
+    var hasPendingApproval: Bool {
+        if overlay.model.confirm != nil { return true }
+        return current?.steps.contains(where: { $0.status == .waiting }) ?? false
+    }
+
+    /// Plain-language summary of the action currently awaiting the user's OK, if any.
+    var pendingApprovalSummary: String? {
+        if let summary = overlay.model.confirm?.summary.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
+            return summary
+        }
+        if let step = current?.steps.first(where: { $0.status == .waiting }) {
+            let trimmed = step.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        return nil
+    }
+
+    /// Remaining confirmation countdown seconds (live overlay countdown when active, else configured `countdown`).
+    func pendingApprovalCountdownSeconds(at now: Double = BuddyModel.now) -> Int {
+        if let confirm = overlay.model.confirm {
+            return max(1, Int(confirm.remaining(at: now).rounded(.up)))
+        }
+        return max(1, countdown)
+    }
+
+    /// Approves the currently pending action immediately from the popover card's primary CTA.
+    /// Delegates to `overlay.model.answerConfirm(true, source:)` when a live brain confirmation is open
+    /// (preserving settle-time and injected-input guards), and advances any `.waiting` step in `tasks`
+    /// so both live runs and `--shot` / test fixtures respond cleanly.
+    @discardableResult
+    func approvePendingAction(source: BuddyModel.ConfirmSource = .click) -> Bool {
+        guard hasPendingApproval else { return false }
+        if overlay.model.confirm != nil {
+            overlay.model.answerConfirm(true, source: source)
+            if overlay.model.confirm != nil { return false }
+        }
+        if let idx = tasks.firstIndex(where: { $0.state == "active" }) {
+            for sIdx in tasks[idx].steps.indices where tasks[idx].steps[sIdx].status == .waiting {
+                tasks[idx].steps[sIdx].status = .active
+            }
+        }
+        if label == .waiting {
+            label = .working
+        }
+        onApprovePending?()
+        return true
+    }
+
     func stop() {
         pendingText.removeAll()  // a request still waiting for the brain is dropped too
         session?.userStop()
