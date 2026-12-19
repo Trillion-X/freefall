@@ -56,25 +56,33 @@ def test_brain_tools_declares_route_model_calls_v80_7_files():
     data = json.loads(raw_text)
     assert set(data.keys()) == {"_what", "tools"}
     row = data["tools"]["route-model-calls"]
-    assert row["from"] == "registry"
     for expected in (
         "src/model-routes.json",
+        "src/providers/*.py",
         "do-work/harnesses-and-byo.mjs",
         "read-data/agent-harnesses.json",
         "read-data/byo-providers.json",
     ):
         assert expected in row["files"]
+    assert "capture-and-play-live-audio" in data["tools"]
 
 
 def test_brain_tools_patterns_resolve_canonical_route_model_calls_files():
-    if not _has_canonical_tool():
-        pytest.skip("canonical tool-registry checkout with V80-7 route-model-calls is unavailable")
-    src = _registry_root() / "tools" / "route-model-calls"
+    from xdive import tools_root
+
     row = json.loads(files("xdive").joinpath("brain_tools.json").read_text(encoding="utf-8"))["tools"][
         "route-model-calls"
     ]
+    if row.get("from") == "registry":
+        if not _has_canonical_tool():
+            pytest.skip("canonical tool-registry checkout with V80-7 route-model-calls is unavailable")
+        src = _registry_root() / "tools" / "route-model-calls"
+    else:
+        src = tools_root.root() / "route-model-calls"
     for pattern in row["files"]:
         assert [p for p in src.glob(pattern) if p.is_file()], f"route-model-calls: {pattern}"
+    templates = harnesses_and_byo.list_byo_provider_templates()
+    assert any(t.get("id") == "muse-glimmer-local" for t in templates)
 
 
 def test_harnesses_list_control_op_probes_non_invasively(tmp_path):

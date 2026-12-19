@@ -1,0 +1,18 @@
+{
+  "kind": "package-set-records",
+  "record_set": "capture-and-play-live-audio-tool-rows",
+  "what_this_is": "Canonical live audio capture, VAD, on-device and cloud STT, voice-signature gating, and spoken reply playback.",
+  "records": [
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:capture-and-play-live-audio",
+        "label": "Capture and play live audio: mic/WAV, VAD, STT, voice gate, and reply playback",
+        "job": "Capture and resample mono PCM16 audio, segment speech with adaptive VAD and end-of-turn hooks, transcribe via SHA-256-pinned on-device ONNX or pluggable STT backends, verify speaker identity with local voice prints, and play spoken replies with echo suppression and keyed reply-follow.",
+        "command": "python3 -c 'import sys; sys.path.insert(0, \"do-work\"); import capture_and_play_live_audio'",
+        "reads": "PCM16 audio streams, WAV files, local voice prints, hearing and voice-model DATA rows",
+        "writes": "transcripts, speaker-verification verdicts, spoken audio playback requests, keyed reply playback state"
+      }
+    }
+  ]
+}

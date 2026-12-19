@@ -1,0 +1,203 @@
+{
+  "_what": "DATA-driven catalog of Bring-Your-Own (BYO) local, cloud, and custom model provider templates.",
+  "schema_version": 1,
+  "kinds": ["local", "cloud", "custom"],
+  "api_styles": ["openai-compatible", "anthropic", "gemini"],
+  "providers": [
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "kind": "cloud",
+      "default_base_url": "https://openrouter.ai/api/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": true,
+      "example_models": [
+        "anthropic/claude-sonnet-4.5",
+        "openai/gpt-5",
+        "google/gemini-2.5-pro"
+      ]
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "kind": "local",
+      "default_base_url": "http://127.0.0.1:11434/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": false,
+      "example_models": [
+        "qwen3:8b",
+        "llama3.3:70b",
+        "gemma3:12b"
+      ]
+    },
+    {
+      "id": "lm-studio",
+      "name": "LM Studio",
+      "kind": "local",
+      "default_base_url": "http://127.0.0.1:1234/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": false,
+      "example_models": [
+        "qwen/qwen3-14b",
+        "mlx-community/Llama-3.3-70B-Instruct"
+      ]
+    },
+    {
+      "id": "mlx-local",
+      "name": "MLX Local",
+      "kind": "local",
+      "default_base_url": "http://127.0.0.1:8080/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": false,
+      "example_models": [
+        "mlx-community/Qwen4-35B-A3B-4bit",
+        "mlx-community/Qwen3-8B-4bit",
+        "mlx-community/gemma-3-12b-it-4bit"
+      ]
+    },
+    {
+      "id": "muse-glimmer-local",
+      "name": "Muse Glimmer 1.5 (30B Local)",
+      "kind": "local",
+      "default_base_url": "http://127.0.0.1:8182/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": false,
+      "license": "Apache-2.0",
+      "notes": "1M context, computer-use + coding + vision",
+      "example_models": [
+        "muse-glimmer-1.5-30b"
+      ]
+    },
+    {
+      "id": "vllm",
+      "name": "vLLM",
+      "kind": "local",
+      "default_base_url": "http://127.0.0.1:8000/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": false,
+      "example_models": [
+        "Qwen/Qwen3-32B",
+        "meta-llama/Llama-3.3-70B-Instruct"
+      ]
+    },
+    {
+      "id": "groq",
+      "name": "Groq",
+      "kind": "cloud",
+      "default_base_url": "https://api.groq.com/openai/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": true,
+      "example_models": [
+        "llama-3.3-70b-versatile",
+        "qwen/qwen3-32b"
+      ]
+    },
+    {
+      "id": "together",
+      "name": "Together AI",
+      "kind": "cloud",
+      "default_base_url": "https://api.together.xyz/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": true,
+      "example_models": [
+        "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+        "Qwen/Qwen2.5-72B-Instruct-Turbo"
+      ]
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "kind": "cloud",
+      "default_base_url": "https://api.deepseek.com/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": true,
+      "example_models": [
+        "deepseek-chat",
+        "deepseek-reasoner"
+      ]
+    },
+    {
+      "id": "fireworks",
+      "name": "Fireworks AI",
+      "kind": "cloud",
+      "default_base_url": "https://api.fireworks.ai/inference/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": true,
+      "example_models": [
+        "accounts/fireworks/models/deepseek-v3",
+        "accounts/fireworks/models/llama-v3p3-70b-instruct"
+      ]
+    },
+    {
+      "id": "mistral",
+      "name": "Mistral",
+      "kind": "cloud",
+      "default_base_url": "https://api.mistral.ai/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": true,
+      "example_models": [
+        "mistral-large-latest",
+        "codestral-latest"
+      ]
+    },
+    {
+      "id": "xai",
+      "name": "xAI",
+      "kind": "cloud",
+      "default_base_url": "https://api.x.ai/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": true,
+      "example_models": [
+        "grok-3",
+        "grok-3-mini"
+      ]
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "kind": "cloud",
+      "default_base_url": "https://api.openai.com/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": true,
+      "example_models": [
+        "gpt-5",
+        "gpt-5-mini"
+      ]
+    },
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "kind": "cloud",
+      "default_base_url": "https://api.anthropic.com",
+      "api_style": "anthropic",
+      "requires_api_key": true,
+      "example_models": [
+        "claude-sonnet-4-5",
+        "claude-opus-4-1"
+      ]
+    },
+    {
+      "id": "gemini",
+      "name": "Google Gemini",
+      "kind": "cloud",
+      "default_base_url": "https://generativelanguage.googleapis.com/v1beta",
+      "api_style": "gemini",
+      "requires_api_key": true,
+      "example_models": [
+        "gemini-2.5-pro",
+        "gemini-2.5-flash"
+      ]
+    },
+    {
+      "id": "custom-openai-compatible",
+      "name": "Custom OpenAI-Compatible",
+      "kind": "custom",
+      "default_base_url": "http://127.0.0.1:8080/v1",
+      "api_style": "openai-compatible",
+      "requires_api_key": false,
+      "example_models": [
+        "my-custom-model"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,702 @@
+{
+  "_what": "Where each model call Trillion makes for a person goes, in order (src/model-routes.mjs, used by the person store's askThroughRoutes for src/model-calls.mjs and by src/attention.mjs). A `device` route asks a model on the person's own computer through a Workshop tool that runs there (tool_id, on placement:your-computer; computer/local-models.json says which local servers answer), free to them and to Trillion; a computer that is asleep or has no such model answers nothing and the next route is tried. A `picked` route asks the services the person picked for their own AIs' work (order_your_ais), each send counted and refused before it leaves once the person's spend budget for that account is reached (src/api-spend.mjs, src/spend-meter.json; the starting budget is $0 a day, so a key billed by the word is never asked until they set one). Resumable work is handed to the person's connected subscription AIs first. The your-ais admission rule identifies that work; other conversation work tries the device and picked routes as before. Each explicit job route order is honored, and an unjudged synchronous check never becomes queued background work. Why it exists: on 2026-10-05 every conversation went to the person's Gemini key with no limit and cost them $103 in a few hours. `conversation` are the routes a conversation (messages) tries; `classify` the routes a yes-or-no question about some words tries (src/attention.mjs). A device route's `wait_seconds` is how long the asker waits for the answer, and `take_within_seconds` how long the ask may wait in the computer's queue before it is let go unanswered: a computer that has not taken it by then is busy with newer asks, and answering it later would only answer someone who has already gone (2026-10-07: with 50 asks queued oldest first, the Mac took judge asks after 90 s on average, as their askers stopped waiting, and every step waited out its asks one by one). A new route is a row here. `calling` holds the routes of the AI calling Trillion through MCP, listed apart from `conversation` so a job without its own routes walks the same order as before (a job names one in its `routes`). A job's `hedge` ({ after_seconds, most_input_chars }) asks the picked services beside the computer when it has not answered after after_seconds, and the first good answer wins (src/model-routes.mjs hedgedRoads); an answer that arrives second is dropped. A job whose input is longer than most_input_chars is never asked twice. The picked route is still refused before it leaves once the person's spend budget is reached, so at the starting $0 budget nothing is paid.",
+  "conversation": [
+    {
+      "id": "your-ais",
+      "kind": "your-ais",
+      "_what": "When reached in the declared route order, work of a purpose this rule admits is kept immediately as an ask for the AIs the person already pays for (src/asks-for-your-ais.mjs): one job handed to them asks them to answer what waits with the MCP tools model_asks_waiting and answer_model_ask, and the work finds the answer by the ask's identity when it runs again. Only work that runs again by itself belongs here (the reading of what came in, stories, privacy rewrites, outcome checks, the weighing of what the places a person follows brought, src/watch-sources.mjs; linking grounded files to recorded pursuits; the daily website article, whose job sends the same ask again until it is answered, worker/model-road.js of trillion-site); a check judged inside a decision step is answered there or taken unjudged, so it never waits. Why it exists: on 2026-10-07 an account's hourly reading (60,000 characters) had failed since 2026-10-05 because the model on the person's own computer could not fit it in 45 seconds and their key was held at a $0 budget.",
+      "when": {
+        "kind": "group",
+        "combinator": "and",
+        "negate": false,
+        "rules": [
+          {
+            "kind": "rule",
+            "field": "purpose",
+            "operator": "is_any_of",
+            "params": {
+              "values": [
+                "awareness",
+                "story",
+                "private-rewrite",
+                "outcome-judge",
+                "signal-weigh",
+                "site-articles",
+                "file-organization"
+              ]
+            }
+          }
+        ]
+      },
+      "needs": [
+        "subscription-ai"
+      ],
+      "most_waiting": 50,
+      "keep_days": 7,
+      "job": "Answer what Trillion needs your AIs to read for this person: call model_asks_waiting, answer each ask by following its messages exactly as the model they were written for (when they ask for JSON, reply with the JSON alone), and send each reply with answer_model_ask. These are resumable tasks for any connected AI on this person's account. A local model or metered API key is not a prerequisite. Respect each ask's source and requested format, and keep private input within this account. Finish when none waits.",
+      "said": "Answer what Trillion needs your AIs to read for you"
+    },
+    {
+      "id": "this-computer",
+      "kind": "device",
+      "tool_id": "tool:ask-a-model",
+      "wait_seconds": 90,
+      "take_within_seconds": 20
+    },
+    {
+      "id": "picked",
+      "kind": "picked"
+    }
+  ],
+  "calling": [
+    {
+      "id": "calling-ai",
+      "kind": "calling-ai",
+      "grader": "second-judge",
+      "_what": "The AI calling Trillion through MCP judges the checks itself, on the subscription the person already pays for (Claude, ChatGPT, Codex): method_questions hands each check to it, with the words of the active grader, and decide_in_one_pass takes its verdicts beside each answer and checks them (src/check-judge.mjs takeCallerVerdicts). A verdict must name what it rests on (a quote of the answer or an evidence ref of the case) and who gave it (graded_by), for every grader. `grader` picks who judges, and it is data: \"self\" (the calling AI judges its own checks), \"second-judge\" (the calling AI hands the checks to a second, independent judge with fresh context, a different model where the host offers one, on the same subscription, and sends those verdicts), \"cross-ai\" (another of the person's connected AIs would judge through the hand-off queue; no hand-off path is built yet, so it is accepted and its words ask for a second judge, as \"second-judge\" does). Trillion and the person's API keys pay nothing for these verdicts, and they are never kept in judge memory. Why \"second-judge\" (measured 2026-10-09 on 92 real check answers with known verdicts, fleet judge-eval): every grader on the person's subscription agreed with the known verdicts more often than the per-token claude-haiku-4-5 route this replaced (80.4%, with good answers refused) and matched or beat the model on their own computer at about a ninth of the time (about 47 s against 424-431 s a set); a second Sonnet judge whose every verdict quoted the words it rests on reached 93.5% (code checks only that the quote is words of the answer, eight characters or more, or an evidence ref, and that a refusal names the check's own words; it does not judge whether the quote supports the verdict); self against second judge on the same model differed by 1-2 items either way, within noise, so second-judge is kept because it was never measurably worse and published work finds judges favour answers they wrote themselves (Panickssery et al. 2024; Huang et al. 2023); another connected AI (Codex) judged as well as a second judge but about seven times slower. This route asks no model itself: askThroughRoutes (src/person-store.mjs) skips it, and what it answers arrives with the request.",
+      "grader_words": {
+        "self": "Judge each check of this answer yourself, honestly. Send your verdicts beside this answer in answers as verdicts: [{ check, meets, rests_on, missing?, graded_by }]. check is the id of a checklist item above; meets says whether the answer meets that check; rests_on quotes words of this answer (at least eight characters) or names an evidence ref of the case that the verdict rests on; missing, only when meets is false, copies exactly the words of the check the answer does not address; graded_by names you, the model or agent that judged. A verdict that does not meet these rules is ignored, and its check is judged as usual.",
+        "second-judge": "Hand each check of this answer to a second judge with fresh context: a subagent, or a different model where your host offers one, on the same subscription. Give it the check, this answer and the evidence of the case, and nothing of how the answer was drafted. Send its verdicts beside this answer in answers as verdicts: [{ check, meets, rests_on, missing?, graded_by }]. check is the id of a checklist item above; meets says whether the answer meets that check; rests_on quotes words of this answer (at least eight characters) or names an evidence ref of the case; missing, only when meets is false, copies exactly the words of the check the answer does not address; graded_by names that second judge (its model or agent name). A verdict that does not meet these rules is ignored, and its check is judged as usual.",
+        "cross-ai": "Another of your connected AIs cannot be handed these checks yet, so hand each check of this answer to a second judge with fresh context: a subagent, or a different model where your host offers one, on the same subscription. Give it the check, this answer and the evidence of the case, and nothing of how the answer was drafted. Send its verdicts beside this answer in answers as verdicts: [{ check, meets, rests_on, missing?, graded_by }]. check is the id of a checklist item above; meets says whether the answer meets that check; rests_on quotes words of this answer (at least eight characters) or names an evidence ref of the case; missing, only when meets is false, copies exactly the words of the check the answer does not address; graded_by names that second judge (its model or agent name). A verdict that does not meet these rules is ignored, and its check is judged as usual."
+      }
+    }
+  ],
+  "jobs": {
+    "default": {
+      "priority": 3,
+      "hedge": {
+        "after_seconds": 15,
+        "most_input_chars": 6000
+      }
+    },
+    "site-articles": {
+      "priority": 6,
+      "route": {
+        "wait_seconds": 1560,
+        "take_within_seconds": 90
+      }
+    },
+    "explicit-selection": {
+      "priority": 8,
+      "route": {
+        "wait_seconds": 40,
+        "take_within_seconds": 10
+      }
+    },
+    "file-organization": {
+      "priority": 4,
+      "route": {
+        "wait_seconds": 40,
+        "take_within_seconds": 10
+      }
+    },
+    "awareness": {
+      "priority": 9,
+      "route": {
+        "wait_seconds": 150,
+        "take_within_seconds": 30
+      }
+    },
+    "check-judge": {
+      "priority": 2,
+      "routes": [
+        "calling-ai",
+        "this-computer"
+      ],
+      "opt_in_routes": [
+        "picked"
+      ],
+      "picked_model": {
+        "anthropic": "claude-haiku-4-5",
+        "openai": "gpt-5-mini",
+        "google": "gemini-3.5-flash-lite"
+      },
+      "_what": "The check judge answers one yes-or-no verdict per check. The AI calling Trillion judges the checks it was handed itself first, at no cost (calling-ai: decide_in_one_pass takes its verdicts), and only the checks it left are asked of the person's computer. The person's picked service is a route of this job only when the person opted in for it (opt_in_routes, listed in the person's model_opt_ins fact): then it is asked after the calling AI, on the cheapest model that service sells (each has a price row in src/api-spend.json, so the spend budget counts it), before the computer. Without an opt-in nothing is sent to a key, and a check nothing answers is taken unjudged. 2026-10-08 a decision of 15 steps took minutes because every verdict waited in the Mac's queue."
+    },
+    "outcome-judge": {
+      "priority": 2,
+      "role": "cheap",
+      "_what": "`role` (and optionally `effort`) names the loadout the device route asks for this job (loadouts below, src/model-routes.mjs modelsFor): the job asks those models in that order instead of its models in records/local-model-records.json."
+    }
+  },
+  "classify": [
+    {
+      "id": "this-computer",
+      "kind": "device",
+      "tool_id": "tool:ask-a-model",
+      "wait_seconds": 40,
+      "take_within_seconds": 10
+    }
+  ],
+  "loadouts": {
+    "_what": "Model choice as role loadouts: a profile maps each role (general, cheap, structured, and any role a row adds) to the models to try in order, primary first and fallbacks after, as ids of records/local-model-records.json (local-model-server rows). The person's effort picks the profile, not a model name: `efforts` maps an effort to a profile id and `default_effort` is used when none is given. `credit_ceilings` is the most credits one request of a profile should cost, carried to the asker as a hint (`credit_ceiling` from modelsFor; null when a profile names none): nothing here enforces spending, and every shipped profile asks only models on the person's own computer, so 0. A job names its loadout with `role` (and `effort`) in `jobs`. A new role, profile or effort is a row here (src/model-routes.mjs modelsFor).",
+    "default_effort": "standard",
+    "efforts": {
+      "simple": "light",
+      "standard": "standard",
+      "extended": "strong"
+    },
+    "credit_ceilings": {
+      "light": 0,
+      "standard": 0,
+      "strong": 0
+    },
+    "person_choice": {
+      "_what": "The model the person picked for a route that reads it (the model picker in Stardive, or any app that lets a person pick one). provider is a providers row id; model is that provider's model id, chosen from the provider's models_url at the time of the pick and never kept as a list in this file. null until the person picks one: a route that reads a null model takes its profile as before.",
+      "provider": "openrouter",
+      "model": null
+    },
+    "profiles": {
+      "light": {
+        "general": [
+          "ollama-gemma3-4b"
+        ],
+        "cheap": [
+          "ollama-gemma3-4b"
+        ],
+        "structured": [
+          "ollama-gemma3-4b"
+        ]
+      },
+      "standard": {
+        "general": [
+          "ollama-gemma3-4b",
+          "ollama-qwen2.5-14b"
+        ],
+        "cheap": [
+          "ollama-gemma3-4b"
+        ],
+        "structured": [
+          "ollama-gemma3-4b",
+          "ollama-qwen2.5-14b"
+        ]
+      },
+      "strong": {
+        "general": [
+          "ollama-qwen2.5-14b",
+          "ollama-gemma3-4b"
+        ],
+        "cheap": [
+          "ollama-gemma3-4b"
+        ],
+        "structured": [
+          "ollama-qwen2.5-14b",
+          "ollama-gemma3-4b"
+        ]
+      }
+    }
+  },
+  "providers": [
+    {
+      "id": "openrouter",
+      "kind": "openrouter",
+      "_what": "OpenRouter: one key for many hosted models. Its model list is fetched from models_url when it is needed (never kept in this file). The key is read from the vault by key_name and sent only in the Authorization header: never in argv, a file or a log. The model a person chose is loadouts.person_choice.model, read at use time.",
+      "base_url": "https://openrouter.ai/api/v1",
+      "models_url": "https://openrouter.ai/api/v1/models",
+      "chat_url": "https://openrouter.ai/api/v1/chat/completions",
+      "auth": "bearer",
+      "key_name": "openrouter-api-key",
+      "model_from": "loadouts.person_choice.model",
+      "key_wall": "no openrouter key in vault: trillion run-an-engine-operation secrets:names read at 2:5x AM CST Dec 18 2026 returned 294 names; none is allowed to openrouter.ai and none is named for OpenRouter"
+    }
+  ],
+  "waiting": {
+    "_what": "Work that needed a model and found none answering (a story, a privacy rewrite, an outcome check) waits and runs again by itself (src/model-waits.mjs): first after first_seconds, each later try twice as far out up to longest_seconds, never dropped; batch is how many run at one alarm, one after another.",
+    "first_seconds": 300,
+    "longest_seconds": 21600,
+    "batch": 4,
+    "said": "No model of yours answered just now, so this waits and is done by itself when one does."
+  },
+  "answer-a-persons-message": {
+    "_what": "The model route a person's own message takes when it must be answered at once (spoken in Freefall, typed in T3, sent from the phone through tool:say-it-to-my-ai-and-hear-the-answer): the router decides in one step whether a small model answers now or the words are real work for a big agent, and the answerer writes the first spoken sentence, streamed. Every caller reads its model from this row and names none itself; changing the model is changing this row. Chosen by measurement on this Mac (facts), the fastest that meets the quality bar. Why: the person, Dec 16 2026 10:01 PM CST: \"2 seconds is TOO FUCKGIN SLWO ANYWAY IT SHOULD BE 1 MS or less\"; 10:03 PM: \"IS IT A LOCAL MODEL IS IT HAIKU IS IT INFINITELY CONFIGURABLE\".",
+    "router": {
+      "model": "Mapika/decider-2b",
+      "url": "http://127.0.0.1:8099/v1/systemone",
+      "served_by": "the judges' resident decider (ai-command-center .claude/hooks/judges/serve-a-local-classifier.mjs, port 8099); no second copy",
+      "question": "Can a voice assistant answer this in one short spoken sentence right now, or is it a request for real work on the computer that a big agent must do?",
+      "options": [
+        "answer now",
+        "real work"
+      ],
+      "answers_now_when": "answer now",
+      "wait_ms": 1500
+    },
+    "answerer": {
+      "model": "mlx-community/Qwen3.5-4B-MLX-8bit",
+      "url": "http://127.0.0.1:8180/v1/chat/completions",
+      "serve": [
+        "python3",
+        "-m",
+        "mlx_lm.server",
+        "--model",
+        "{model}",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8180"
+      ],
+      "system": "You are {name}, a voice assistant the person is talking to out loud. Answer in one or two short spoken sentences, plain words, no lists or markdown. Say only what the words you were given say. Never say that you are working on anything, busy with it, or about to do a task: real work is handed to the agent and is spoken only when it happens.",
+      "max_tokens": 60,
+      "extra_body": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      },
+      "wait_ms": 3000
+    },
+    "facts": {
+      "measured_at": "2026-12-16 10:06-10:12 PM CST on this Mac (Apple silicon, 18 cores)",
+      "lines": "the last 20 lines the person spoke that Freefall heard on Dec 16 2026 (8:56-9:59 PM CST), each model loaded once and warmed with one line first",
+      "candidates": [
+        {
+          "model": "Mapika/decider-2b",
+          "role": "router",
+          "first_word_ms": [
+            120,
+            162
+          ],
+          "outliers_ms": [
+            311,
+            966
+          ],
+          "quality": "a classifier: chooses among options with probabilities, cannot write a reply; chose answer now for all 20 at 0.51-0.93"
+        },
+        {
+          "model": "mlx-community/Qwen3.5-4B-MLX-8bit",
+          "role": "answerer",
+          "first_word_ms": [
+            148,
+            163
+          ],
+          "whole_ms": [
+            212,
+            402
+          ],
+          "first_load_s": 334.9,
+          "quality": "one sensible spoken sentence for every line (\"Yes, I can hear you clearly.\", \"Happy birthday to you!\")"
+        },
+        {
+          "model": "claude-haiku-5-5 through 127.0.0.1:8317",
+          "role": "answerer",
+          "first_word_ms": [
+            542,
+            1296
+          ],
+          "quality": "fails: 16 of 20 replies empty and one said it was Claude Code, because the proxy adds Claude Code's own instructions"
+        },
+        {
+          "model": "qwen3-8b-local",
+          "role": "answerer",
+          "quality": "not measured: its kept_local_model row says 15.27 GB but 790 MB was on disk at 10:22 PM CST; downloading"
+        }
+      ],
+      "hot_path": {
+        "measured_at": "2026-12-17 12:00-12:45 AM CST on this Mac (Apple silicon, 18 cores; output device AirPods Pro), Freefall scripts/bench_hot_path.py with benchmarks/hot-path-candidates.json, each candidate in a process of its own",
+        "target": "10x OpenAI Skydive (target set Dec 16 2026 11:45 PM CST): <= 27.6 ms to the first response, <= 17.8 ms for the fastest; an OSWorld-class task <= 12 s",
+        "lines": "30 typed lines from public.seeds (Dec 2026, 11 actors, at most 3 each, each actor with 5 earlier lines), labelled by came_from.actor; spoken for the turn and hearing stages by the voice server's default Kokoro voice, the cut case ending after the middle word with the quiet after it",
+        "about": [
+          {
+            "model": "words (tf-idf, no model)",
+            "warm_ms": [
+              0.262,
+              0.668
+            ],
+            "top1": "5/30",
+            "top3": "12/30"
+          },
+          {
+            "model": "minishlab/potion-base-8M",
+            "warm_ms": [
+              0.011,
+              0.014
+            ],
+            "cold_ms": 0.072,
+            "top1": "7/30",
+            "top3": "9/30"
+          },
+          {
+            "model": "minishlab/potion-retrieval-32M",
+            "warm_ms": [
+              0.015,
+              0.05
+            ],
+            "cold_ms": 0.095,
+            "top1": "6/30",
+            "top3": "12/30"
+          },
+          {
+            "model": "BAAI/bge-small-en-v1.5",
+            "warm_ms": [
+              4.836,
+              18.641
+            ],
+            "cold_ms": 8.171,
+            "index_of_505_ms": 26092,
+            "top1": "5/30",
+            "top3": "6/30"
+          },
+          {
+            "model": "the actor his previous line went to (no model)",
+            "top1": "13/30",
+            "top3_of_last_3": "27/30"
+          },
+          {
+            "model": "minishlab/potion-retrieval-32M among the 3 he last spoke to",
+            "warm_ms": [
+              0.014,
+              0.026
+            ],
+            "cold_ms": 0.091,
+            "top1": "19/30",
+            "top3": "27/30",
+            "chosen": true
+          },
+          {
+            "model": "minishlab/potion-base-8M among the 3 he last spoke to",
+            "warm_ms": [
+              0.012,
+              0.031
+            ],
+            "top1": "17/30",
+            "top3": "27/30"
+          },
+          {
+            "model": "words among the 3 he last spoke to",
+            "warm_ms": [
+              0.332,
+              0.821
+            ],
+            "top1": "17/30",
+            "top3": "27/30"
+          }
+        ],
+        "turn": [
+          {
+            "model": "energy VAD, 800 ms hangover (today)",
+            "waits_ms": 800,
+            "right": "cannot tell a pause from an end"
+          },
+          {
+            "model": "onnx-community/silero-vad",
+            "warm_ms": [
+              0.065,
+              0.106
+            ],
+            "right": "speech or not per 32 ms frame; cannot tell a pause from an end"
+          },
+          {
+            "model": "pipecat-ai/smart-turn-v3 v3.2 cpu, 1 thread, after 200 ms quiet",
+            "warm_ms": [
+              30.983,
+              34.513
+            ],
+            "right": "47/60"
+          },
+          {
+            "model": "pipecat-ai/smart-turn-v3 v3.2 cpu, after 200 ms quiet",
+            "warm_ms": [
+              11.303,
+              12.929
+            ],
+            "cold_ms": 15.411,
+            "right": "47/60",
+            "cut_called_finished": "6/30"
+          },
+          {
+            "model": "pipecat-ai/smart-turn-v3 v3.2 cpu, after 100 ms quiet",
+            "warm_ms": [
+              12.868,
+              14.181
+            ],
+            "right": "46/60",
+            "cut_called_finished": "3/30"
+          },
+          {
+            "model": "pipecat-ai/smart-turn-v3 v3.2 cpu, after 50 ms quiet",
+            "warm_ms": [
+              14.149,
+              15.712
+            ],
+            "right": "46/60",
+            "cut_called_finished": "4/30"
+          },
+          {
+            "model": "pipecat-ai/smart-turn-v3 v3.2 cpu, after 20 ms quiet",
+            "warm_ms": [
+              13.49,
+              38.979
+            ],
+            "right": "44/60",
+            "cut_called_finished": "3/30"
+          },
+          {
+            "model": "pipecat-ai/smart-turn-v3 v3.2 cpu, after 0 ms quiet",
+            "warm_ms": [
+              20.438,
+              26.674
+            ],
+            "right": "44/60",
+            "finished_called_finished": "16/30",
+            "cut_called_finished": "2/30"
+          },
+          {
+            "model": "livekit/turn-detector (words)",
+            "warm_ms": [
+              7.925,
+              18.945
+            ],
+            "right": "41/60",
+            "finished_called_finished": "13/30"
+          },
+          {
+            "model": "Mapika/decider-2b (127.0.0.1:8099)",
+            "warm_ms": [
+              57.315,
+              93.082
+            ],
+            "cold_ms": 493.778,
+            "right": "29/60 (chance)"
+          },
+          {
+            "model": "smart-turn v3.2 through Freefall audio/turn.py (numpy features), after 0 ms quiet",
+            "warm_ms": [
+              10.245,
+              11.161
+            ],
+            "cold_ms": 11.691,
+            "load_ms": 161.2,
+            "right": "45/60",
+            "cut_called_finished": "2/30"
+          },
+          {
+            "model": "the policy: asked at 0, 20, 50, 100, 200 ms of quiet, finished above 0.5, else the 800 ms hangover",
+            "ask_ms": [
+              10.081,
+              11.464
+            ],
+            "finished_line_ended_ms": [
+              10.975,
+              800
+            ],
+            "finished_left_to_hangover": "6/30",
+            "cut_ended_early": "7/30",
+            "chosen": true
+          },
+          {
+            "model": "the same policy, finished above 0.7",
+            "finished_line_ended_ms": [
+              29.913,
+              800
+            ],
+            "finished_left_to_hangover": "7/30",
+            "cut_ended_early": "6/30"
+          },
+          {
+            "model": "the same policy, finished above 0.85",
+            "finished_line_ended_ms": [
+              110.386,
+              800
+            ],
+            "finished_left_to_hangover": "14/30",
+            "cut_ended_early": "4/30"
+          }
+        ],
+        "hearing": [
+          {
+            "model": "whisper-large-v3-turbo through 127.0.0.1:8178 (today)",
+            "warm_ms": [
+              315.483,
+              546.363
+            ],
+            "cold_ms": 2002.362,
+            "error": 0.347
+          },
+          {
+            "model": "mlx-community/whisper-large-v3-turbo in process",
+            "warm_ms": [
+              176.005,
+              295.111
+            ],
+            "error": 0.375
+          },
+          {
+            "model": "mlx-community/whisper-small-mlx",
+            "warm_ms": [
+              106.16,
+              319.63
+            ],
+            "error": 0.341
+          },
+          {
+            "model": "mlx-community/parakeet-tdt-0.6b-v3 whole line",
+            "warm_ms": [
+              49.848,
+              155.047
+            ],
+            "cold_ms": 437.799,
+            "error": 0.407,
+            "chosen": true
+          },
+          {
+            "model": "mlx-community/parakeet-tdt-0.6b-v3 streaming, 160 ms pieces",
+            "tail_ms": [
+              105.826,
+              219.749
+            ],
+            "error": 0.475
+          }
+        ],
+        "hearing_note": "lines of 5.3 s at the median; error is word error against his typed words (typos and ids included), so it compares models, not truth",
+        "first_sound": [
+          {
+            "model": "Kokoro through 127.0.0.1:8179 (today), first bytes of a short reply",
+            "warm_ms": [
+              49.571,
+              78.559
+            ],
+            "cold_ms": 72.926
+          },
+          {
+            "model": "kept sound into an open stream, 16 kHz, 128-sample blocks",
+            "warm_ms": [
+              28.304,
+              33.636
+            ],
+            "device_latency_ms": 23.0
+          },
+          {
+            "model": "kept sound into an open stream, 48 kHz, 64-sample blocks",
+            "warm_ms": [
+              28.692,
+              28.952
+            ],
+            "device_latency_ms": 13.0,
+            "chosen": true
+          }
+        ],
+        "turn_note": "ms pairs are p50 and p95. The voice is Kokoro reading his words, not his own voice; re-measure on his recorded lines once each spoken line keeps its audio identity (plan T1)."
+      },
+      "hearing_candidates_v36": {
+        "measured": "Dec 17 2026 11:48 PM to 12:03 AM CST, 20 windows, p50 ms / word error vs read-checked reference (369 words)",
+        "rows": [
+          {
+            "engine": "fluidaudio-neural-engine (adopted)",
+            "p50_ms": 49.4,
+            "p90_ms": 62.4,
+            "wer_pct": 10.0
+          },
+          {
+            "engine": "whisper-large-v3-turbo mlx (route fallback, kept)",
+            "p50_ms": 492.8,
+            "p90_ms": 539.7,
+            "wer_pct": 13.0
+          },
+          {
+            "engine": "faster-whisper base",
+            "p50_ms": 547.6,
+            "p90_ms": 873.2,
+            "wer_pct": 20.1
+          },
+          {
+            "engine": "parakeet-mlx (previous hearing runner)",
+            "p50_ms": 167.2,
+            "p90_ms": 208.3,
+            "wer_pct": 31.4
+          },
+          {
+            "engine": "faster-whisper tiny",
+            "p50_ms": 259.4,
+            "p90_ms": 334.7,
+            "wer_pct": 32.2
+          },
+          {
+            "engine": "parakeet-onnx (nemo-parakeet-tdt-0.6b-v3)",
+            "p50_ms": 107.5,
+            "p90_ms": 114.0,
+            "wer_pct": 40.4
+          },
+          {
+            "engine": "earlybird-29m (sahilmahendrakar)",
+            "p50_ms": 43.0,
+            "p90_ms": 55.3,
+            "wer_pct": 37.4
+          }
+        ],
+        "rule": "adopt the fastest engine whose word error is no worse than the previous hearing runner's (31.4%): the Neural Engine runner",
+        "not_measured": "Blink-4.3M (repo cached without a snapshot), Paolo Rosson's models (not identified in the local sources)"
+      }
+    },
+    "turn": {
+      "_what": "Whether the person has finished speaking, judged from the sound of the last 8 s. Asked at each quiet point after speech (ms of quiet); the first 'finished' ends the line. The talk mode's end_on_silence_ms stays as the end when it never says finished.",
+      "model": "pipecat-ai/smart-turn-v3",
+      "file": "smart-turn-v3.2-cpu.onnx",
+      "revision": "f766f81d3cfdf7737ac64aad813d91bbfd56bf93",
+      "rate": 16000,
+      "seconds": 8,
+      "finished_above": 0.5,
+      "ask_after_quiet_ms": [
+        0,
+        20,
+        50,
+        100,
+        200
+      ]
+    },
+    "about": {
+      "_what": "Which actors a line is about: rank only the actors the person last spoke to (talking_with, newest first) by meaning, with each actor's description embedded once when it changes. A name said still wins (hearing.py addressee).",
+      "model": "minishlab/potion-retrieval-32M",
+      "kind": "static-embedding",
+      "talking_with": 3
+    },
+    "hearing": [
+      {
+        "runner": "neural-engine",
+        "model": "fluidaudio/parakeet-tdt-ultra",
+        "revision": "fluidaudio-0.18.7",
+        "url": "http://127.0.0.1:8196/v1/audio/transcriptions",
+        "wait_ms": 5000,
+        "serve": {
+          "binary": "audio-transcription/do-work/hear-on-the-neural-engine/hear-on-the-neural-engine",
+          "args": [
+            "--port",
+            "8196",
+            "--model",
+            "ultra"
+          ],
+          "started_by": "the brain (freefall.audio.neural_engine), on first use and when it is down; built into the app at staging by scripts/dmg_brain.py build_neural_engine"
+        },
+        "served_by": "tools/audio-transcription hear-on-the-neural-engine (FluidAudio 0.18.7, Parakeet TDT ultra, Neural Engine)",
+        "measured": "V36: 20 windows of recorded voice memos, 5 timed passes each, Dec 17 2026 11:48 PM to 12:02 AM CST; p50 49.4 ms, p90 62.4 ms over HTTP; word error 10.0% against the read-checked reference (freefall .git/scratch/v36-v37/bench/ref.json)",
+        "port_note": "8190 is held by other processes on this Mac (voice-local-server of another checkout, measured Dec 18 2026 12:12 AM CST, lsof); the row uses 8196"
+      },
+      {
+        "runner": "parakeet-mlx",
+        "model": "mlx-community/parakeet-tdt-0.6b-v3",
+        "revision": "ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15",
+        "files": {
+          "config.json": {
+            "bytes": 244093,
+            "sha256": "f320f1292511f34ec47f513755fe20fd01dbfc09a925d42730e66059a6e1ef4c"
+          },
+          "model.safetensors": {
+            "bytes": 2508288736,
+            "sha256": "05e01c7f396c298cf7d23f61da7b504adeab698f0aaeafd9c82d198625464592"
+          }
+        },
+        "served_by": "in-process in the brain (freefall.audio.hearing_row); the order's second row, used when the first does not answer"
+      }
+    ],
+    "vad": {
+      "_what": "Silero VAD: the energy gate asks it whether each 32 ms window is speech (audio/vad.py SileroGate). The file the Mac already keeps.",
+      "model": "onnx-community/silero-vad",
+      "file": "onnx/model.onnx",
+      "revision": "e71cae966052b992a7eca6b17738916ce0eca4ec",
+      "sha256": "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808",
+      "threshold": 0.5
+    },
+    "first_sound": {
+      "_what": "The first sound of a reply is a short acknowledgement already made in the answering actor's voice, played from memory into an output stream that stays open; the model's sentences follow it.",
+      "kind": "kept-sound"
+    }
+  }
+}

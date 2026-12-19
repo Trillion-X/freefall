@@ -1,0 +1,195 @@
+{
+  "_what": "DATA-driven catalog of local and protocol-based agent harnesses supported by Trillion and xdive. Zero hardcoded harness lists belong in application code.",
+  "schema_version": 1,
+  "categories": ["cli", "ide", "orchestrator", "protocol"],
+  "protocols": ["mcp", "acp", "unix-socket", "openai-compat"],
+  "harnesses": [
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "category": "cli",
+      "binaries": ["claude"],
+      "app_bundles": [],
+      "protocols": ["mcp", "acp", "unix-socket"],
+      "status_args": ["auth", "status"],
+      "connect_hint": "Connect via MCP server or local Unix socket.",
+      "default_socket_env": "CLAUDE_CODE_SOCKET"
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "category": "cli",
+      "binaries": ["codex"],
+      "app_bundles": [],
+      "protocols": ["mcp", "acp", "unix-socket"],
+      "status_args": ["login", "status"],
+      "connect_hint": "Connect via MCP or Codex CLI session.",
+      "default_socket_env": "CODEX_SOCKET"
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "category": "ide",
+      "binaries": ["agy", "antigravity"],
+      "app_bundles": ["Antigravity.app"],
+      "protocols": ["mcp", "acp", "unix-socket"],
+      "status_args": ["login", "--status"],
+      "connect_hint": "Connect via ACP or Antigravity MCP settings.",
+      "default_socket_env": "ANTIGRAVITY_SOCKET"
+    },
+    {
+      "id": "t3-code",
+      "name": "T3 Code",
+      "category": "ide",
+      "binaries": ["t3-code", "t3"],
+      "app_bundles": ["T3 Code.app"],
+      "protocols": ["mcp", "acp"],
+      "status_args": ["--version"],
+      "connect_hint": "Connect via ACP or MCP in T3 Code.",
+      "default_socket_env": "T3_CODE_SOCKET"
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "category": "cli",
+      "binaries": ["opencode"],
+      "app_bundles": ["OpenCode.app"],
+      "protocols": ["mcp", "acp", "openai-compat"],
+      "status_args": ["--version"],
+      "connect_hint": "Add xdive in opencode.json MCP config or connect via ACP.",
+      "default_socket_env": "OPENCODE_SOCKET"
+    },
+    {
+      "id": "pi",
+      "name": "Pi",
+      "category": "cli",
+      "binaries": ["pi"],
+      "app_bundles": [],
+      "protocols": ["mcp", "acp", "unix-socket"],
+      "status_args": ["--version"],
+      "connect_hint": "Connect Pi harness via MCP, ACP, or Unix socket.",
+      "default_socket_env": "PI_AGENT_SOCKET"
+    },
+    {
+      "id": "hermes",
+      "name": "Hermes",
+      "category": "orchestrator",
+      "binaries": ["hermes"],
+      "app_bundles": [],
+      "protocols": ["mcp", "acp", "unix-socket"],
+      "status_args": ["--version"],
+      "connect_hint": "Connect Hermes orchestrator via MCP or Unix socket.",
+      "default_socket_env": "HERMES_SOCKET"
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "category": "ide",
+      "binaries": ["cursor", "cursor-agent"],
+      "app_bundles": ["Cursor.app"],
+      "protocols": ["mcp", "acp"],
+      "status_args": ["--version"],
+      "connect_hint": "Register xdive in Cursor MCP settings.",
+      "default_socket_env": "CURSOR_SOCKET"
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf",
+      "category": "ide",
+      "binaries": ["windsurf"],
+      "app_bundles": ["Windsurf.app"],
+      "protocols": ["mcp"],
+      "status_args": ["--version"],
+      "connect_hint": "Add xdive to Windsurf Cascade MCP config.",
+      "default_socket_env": "WINDSURF_SOCKET"
+    },
+    {
+      "id": "cline",
+      "name": "Cline",
+      "category": "ide",
+      "binaries": ["cline"],
+      "app_bundles": [],
+      "protocols": ["mcp"],
+      "status_args": ["--version"],
+      "connect_hint": "Register xdive inside Cline MCP servers.",
+      "default_socket_env": "CLINE_SOCKET"
+    },
+    {
+      "id": "roo-code",
+      "name": "Roo Code",
+      "category": "ide",
+      "binaries": ["roo", "roo-code"],
+      "app_bundles": [],
+      "protocols": ["mcp"],
+      "status_args": ["--version"],
+      "connect_hint": "Register xdive inside Roo Code MCP settings.",
+      "default_socket_env": "ROO_CODE_SOCKET"
+    },
+    {
+      "id": "aider",
+      "name": "Aider",
+      "category": "cli",
+      "binaries": ["aider"],
+      "app_bundles": [],
+      "protocols": ["openai-compat", "unix-socket"],
+      "status_args": ["--version"],
+      "connect_hint": "Point Aider at a local OpenAI-compatible route or socket.",
+      "default_socket_env": "AIDER_SOCKET"
+    },
+    {
+      "id": "goose",
+      "name": "Goose",
+      "category": "cli",
+      "binaries": ["goose"],
+      "app_bundles": ["Goose.app"],
+      "protocols": ["mcp", "acp"],
+      "status_args": ["--version"],
+      "connect_hint": "Enable xdive as a Goose MCP extension.",
+      "default_socket_env": "GOOSE_SOCKET"
+    },
+    {
+      "id": "zed-acp",
+      "name": "Zed (ACP)",
+      "category": "ide",
+      "binaries": ["zed"],
+      "app_bundles": ["Zed.app"],
+      "protocols": ["acp", "mcp"],
+      "status_args": ["--version"],
+      "connect_hint": "Connect through Zed Agent Client Protocol (ACP).",
+      "default_socket_env": "ZED_ACP_SOCKET"
+    },
+    {
+      "id": "mastra",
+      "name": "Mastra",
+      "category": "orchestrator",
+      "binaries": ["mastra"],
+      "app_bundles": [],
+      "protocols": ["mcp", "openai-compat"],
+      "status_args": ["--version"],
+      "connect_hint": "Wire Mastra workflows via MCP or OpenAI-compatible API.",
+      "default_socket_env": "MASTRA_SOCKET"
+    },
+    {
+      "id": "custom-mcp",
+      "name": "Custom MCP",
+      "category": "protocol",
+      "binaries": [],
+      "app_bundles": [],
+      "protocols": ["mcp", "unix-socket"],
+      "status_args": [],
+      "connect_hint": "Connect any MCP client over stdio, HTTP, or Unix socket.",
+      "default_socket_env": "CUSTOM_MCP_SOCKET"
+    },
+    {
+      "id": "custom-acp",
+      "name": "Custom ACP",
+      "category": "protocol",
+      "binaries": [],
+      "app_bundles": [],
+      "protocols": ["acp", "unix-socket"],
+      "status_args": [],
+      "connect_hint": "Connect any Agent Client Protocol (ACP) harness.",
+      "default_socket_env": "CUSTOM_ACP_SOCKET"
+    }
+  ]
+}
