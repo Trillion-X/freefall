@@ -29,9 +29,9 @@ enum ProfileSetupKind: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .voiceSignature: return "Voice signature"
-        case .faceRecognition: return "Face recognition"
-        case .silentSpeech: return "Silent speech (head motion)"
+        case .voiceSignature: return "Voice"
+        case .faceRecognition: return "Face"
+        case .silentSpeech: return "Silent speech"
         case .customGestures: return "Custom gestures"
         }
     }
@@ -51,7 +51,12 @@ struct ProfileSetupStatus: Equatable, Sendable {
     var summary: String
     var count: Int
 
+    var displayLabel: String {
+        completed ? "Ready" : "Not set up"
+    }
+
     static let empty = ProfileSetupStatus(completed: false, summary: "Not set up", count: 0)
+    static let ready = ProfileSetupStatus(completed: true, summary: "Ready", count: 1)
 }
 
 struct ProfileGestureItem: Identifiable, Equatable, Sendable {
@@ -318,7 +323,7 @@ final class ProfileSetupController: ObservableObject {
     @Published var enrollmentBands: [Double] = Array(repeating: 0.12, count: 12)
     @Published var enrollmentProgress: Double = 0
 
-    static let enrollmentPromptSentence = "Hey xdive, learn my voice on this mic"
+    static let enrollmentPromptSentence = "Hey xdive, learn my voice"
     static let targetEnrollmentSeconds: Double = 2.8
     static let minEnrollmentSeconds: Double = 1.1
 
@@ -371,12 +376,12 @@ final class ProfileSetupController: ObservableObject {
             name: "Alex Mercer",
             actorKind: "human",
             active: true,
-            voiceSamplesCount: 45,
-            faceSamplesCount: 93,
-            voiceSignature: ProfileSetupStatus(completed: true, summary: "45 mic samples", count: 45),
-            faceRecognition: ProfileSetupStatus(completed: true, summary: "93 face samples", count: 93),
-            silentSpeech: ProfileSetupStatus(completed: false, summary: "AirPods head motion", count: 0),
-            customGestures: ProfileSetupStatus(completed: true, summary: "5 active gestures", count: 5),
+            voiceSamplesCount: 1,
+            faceSamplesCount: 1,
+            voiceSignature: .ready,
+            faceRecognition: .ready,
+            silentSpeech: .empty,
+            customGestures: ProfileSetupStatus(completed: true, summary: "Ready", count: 5),
             gestures: PersonProfileSummary.defaultGestures()
         )
         let guest = PersonProfileSummary(
@@ -388,8 +393,8 @@ final class ProfileSetupController: ObservableObject {
             faceSamplesCount: 0,
             voiceSignature: .empty,
             faceRecognition: .empty,
-            silentSpeech: ProfileSetupStatus(completed: false, summary: "AirPods head motion", count: 0),
-            customGestures: ProfileSetupStatus(completed: true, summary: "5 active gestures", count: 5),
+            silentSpeech: .empty,
+            customGestures: ProfileSetupStatus(completed: true, summary: "Ready", count: 5),
             gestures: PersonProfileSummary.defaultGestures()
         )
         ctrl.profiles = [primary, guest]
@@ -422,8 +427,8 @@ final class ProfileSetupController: ObservableObject {
                     faceSamplesCount: 0,
                     voiceSignature: .empty,
                     faceRecognition: .empty,
-                    silentSpeech: ProfileSetupStatus(completed: false, summary: "AirPods head motion", count: 0),
-                    customGestures: ProfileSetupStatus(completed: true, summary: "5 active gestures", count: 5),
+                    silentSpeech: .empty,
+                    customGestures: ProfileSetupStatus(completed: true, summary: "Ready", count: 5),
                     gestures: PersonProfileSummary.defaultGestures()
                 )
                 profiles = [fallback]
@@ -671,7 +676,7 @@ final class ProfileSetupController: ObservableObject {
         let wav = VoiceSignatureAudio.wavData(fromPCM16: capturedPCM, sampleRate: VoiceSignatureAudio.sampleRate)
         let wavB64 = wav.base64EncodedString()
         let name = activeProfile?.name ?? "Primary Profile"
-        let consent = "\(name) enrolled a microphone voice signature sample on this Mac via xdive Profiles"
+        let consent = "\(name) enrolled their voice signature on this Mac via xdive Profiles"
         let harmonicBands: [Double]
         if accumulatedBandFrames > 0 {
             harmonicBands = accumulatedBands.prefix(7).map { ($0 / Double(accumulatedBandFrames)) * 12.0 - 6.0 }
@@ -697,7 +702,7 @@ final class ProfileSetupController: ObservableObject {
             let matchScore = (reply["match_score"] as? Double) ?? 1.0
             enrollmentProgress = 1.0
             enrollmentPhase = .enrolled(samplesCount: samplesCount, matchScore: matchScore)
-            statusMessage = "Voice sample saved (\(samplesCount) total)"
+            statusMessage = "Voice updated"
             await refresh()
         } catch {
             enrollmentPhase = .failed(error.localizedDescription)
@@ -750,14 +755,14 @@ final class ProfileSetupController: ObservableObject {
         let faceSamples = (dict["face_samples_count"] as? Int) ?? 0
 
         let setups = dict["setups"] as? [String: Any] ?? [:]
-        func parseSetup(_ key: String, defaultSummary: String, fallbackCount: Int = 0) -> ProfileSetupStatus {
+        func parseSetup(_ key: String, fallbackCount: Int = 0) -> ProfileSetupStatus {
             guard let row = setups[key] as? [String: Any] else {
-                return ProfileSetupStatus(completed: fallbackCount > 0, summary: defaultSummary, count: fallbackCount)
+                let done = fallbackCount > 0
+                return ProfileSetupStatus(completed: done, summary: done ? "Ready" : "Not set up", count: fallbackCount)
             }
             let completed = (row["completed"] as? Bool) ?? ((row["status"] as? String) == "complete")
-            let summary = (row["summary"] as? String) ?? defaultSummary
             let count = (row["samples_count"] as? Int) ?? (row["count"] as? Int) ?? fallbackCount
-            return ProfileSetupStatus(completed: completed, summary: summary, count: count)
+            return ProfileSetupStatus(completed: completed, summary: completed ? "Ready" : "Not set up", count: count)
         }
 
         let rawGestures = dict["gestures"] as? [[String: Any]] ?? []
@@ -780,10 +785,10 @@ final class ProfileSetupController: ObservableObject {
             active: active,
             voiceSamplesCount: voiceSamples,
             faceSamplesCount: faceSamples,
-            voiceSignature: parseSetup("voice_signature", defaultSummary: voiceSamples > 0 ? "\(voiceSamples) mic samples" : "Not enrolled yet", fallbackCount: voiceSamples),
-            faceRecognition: parseSetup("face_recognition", defaultSummary: faceSamples > 0 ? "\(faceSamples) face samples" : "Not set up yet", fallbackCount: faceSamples),
-            silentSpeech: parseSetup("silent_speech", defaultSummary: "AirPods head motion"),
-            customGestures: parseSetup("custom_gestures", defaultSummary: "\(gestures.filter(\.enabled).count) active gestures", fallbackCount: gestures.filter(\.enabled).count),
+            voiceSignature: parseSetup("voice_signature", fallbackCount: voiceSamples),
+            faceRecognition: parseSetup("face_recognition", fallbackCount: faceSamples),
+            silentSpeech: parseSetup("silent_speech"),
+            customGestures: parseSetup("custom_gestures", fallbackCount: gestures.filter(\.enabled).count),
             gestures: gestures.isEmpty ? PersonProfileSummary.defaultGestures() : gestures
         )
     }
@@ -970,9 +975,13 @@ struct ProfileSetupView: View {
 
     private var contentBody: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s16) {
-            profileSwitcherCard
-            voiceSignatureHeroCard
+            profilesHeaderRow
+            if showingNewProfileField {
+                newProfileInlineCard
+            }
+            activeProfileCard
             returnableSetupsSection
+            onlyMyVoiceCard
             if let error = controller.errorMessage {
                 Text(error)
                     .font(T.callout)
@@ -989,39 +998,20 @@ struct ProfileSetupView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: 1. Profile Switcher Header
+    // MARK: 1. Top Profiles Header Row (Title + Switch + New profile)
 
-    private var profileSwitcherCard: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.s12) {
-            HStack(spacing: Theme.Space.s12) {
-                Text(activeProfile?.initials ?? "P")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(P.ink)
-                    .frame(width: 36, height: 36)
-                    .background(GlassSurfaceBackground(elevated: true, cornerRadius: 10))
+    private var profilesHeaderRow: some View {
+        HStack(alignment: .center, spacing: Theme.Space.s8) {
+            Text("Profiles")
+                .font(T.title)
+                .foregroundStyle(P.ink)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(activeProfile?.name ?? "Primary Profile")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(P.ink)
-                            .lineLimit(1)
-                        GlassActionButton(icon: "pencil", tooltip: "Rename profile") {
-                            renameDraft = activeProfile?.name ?? ""
-                            withAnimation(Theme.Motion.snappy) {
-                                showingNewProfileField = false
-                                showingRenameField.toggle()
-                            }
-                        }
-                    }
-                    Text(profileSubtitle)
-                        .font(T.callout)
-                        .foregroundStyle(P.ink2)
-                }
+            Spacer(minLength: Theme.Space.s8)
 
-                Spacer(minLength: Theme.Space.s8)
-
-                if controller.profiles.count > 1 {
+            if controller.profiles.count > 1 {
+                if isStatic {
+                    switchProfileButtonLabel
+                } else {
                     Menu {
                         ForEach(controller.profiles) { profile in
                             Button {
@@ -1036,40 +1026,89 @@ struct ProfileSetupView: View {
                             }
                         }
                     } label: {
-                        HStack(spacing: 5) {
-                            Text("Switch")
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 9.5, weight: .semibold))
-                        }
+                        switchProfileButtonLabel
                     }
-                    .buttonStyle(SecondaryButton())
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
                     .accessibilityLabel("Switch profile")
                 }
+            }
 
-                Button("+ New profile") {
-                    newProfileName = ""
+            Button("+ New profile") {
+                newProfileName = ""
+                withAnimation(Theme.Motion.snappy) {
+                    showingRenameField = false
+                    showingNewProfileField.toggle()
+                }
+            }
+            .buttonStyle(SecondaryButton())
+            .accessibilityLabel("New profile")
+        }
+    }
+
+    private var switchProfileButtonLabel: some View {
+        HStack(spacing: 5) {
+            Text("Switch")
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9.5, weight: .semibold))
+        }
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(P.ink)
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .buttonFace(primary: false, pressed: false)
+    }
+
+    private var newProfileInlineCard: some View {
+        HStack(spacing: Theme.Space.s8) {
+            TextField("Profile name", text: $newProfileName)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { submitNewProfile() }
+            Button("Create") { submitNewProfile() }
+                .buttonStyle(PrimaryButton())
+                .disabled(newProfileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel") {
+                withAnimation(Theme.Motion.snappy) { showingNewProfileField = false }
+            }
+            .buttonStyle(SecondaryButton())
+        }
+        .padding(Theme.Space.s12)
+        .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
+    }
+
+    // MARK: 2. Active Profile Card
+
+    private var activeProfileCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s12) {
+            HStack(spacing: Theme.Space.s12) {
+                Text(activeProfile?.initials ?? "P")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(P.ink)
+                    .frame(width: 36, height: 36)
+                    .background(GlassSurfaceBackground(elevated: true, cornerRadius: 10))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(activeProfile?.name ?? "Primary Profile")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(P.ink)
+                        .lineLimit(1)
+                    Text("Active profile")
+                        .font(T.callout)
+                        .foregroundStyle(P.ink2)
+                }
+
+                Spacer(minLength: Theme.Space.s8)
+
+                Button(showingRenameField ? "Close" : "Edit profile") {
+                    renameDraft = activeProfile?.name ?? ""
                     withAnimation(Theme.Motion.snappy) {
-                        showingRenameField = false
-                        showingNewProfileField.toggle()
+                        showingNewProfileField = false
+                        showingRenameField.toggle()
                     }
                 }
                 .buttonStyle(SecondaryButton())
-                .accessibilityLabel("New profile")
-            }
-
-            if showingNewProfileField {
-                HStack(spacing: Theme.Space.s8) {
-                    TextField("Profile name", text: $newProfileName)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { submitNewProfile() }
-                    Button("Create") { submitNewProfile() }
-                        .buttonStyle(PrimaryButton())
-                        .disabled(newProfileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button("Cancel") {
-                        withAnimation(Theme.Motion.snappy) { showingNewProfileField = false }
-                    }
-                    .buttonStyle(SecondaryButton())
-                }
+                .accessibilityLabel("Edit profile")
             }
 
             if showingRenameField, let id = activeProfile?.id {
@@ -1091,12 +1130,6 @@ struct ProfileSetupView: View {
         .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
     }
 
-    private var profileSubtitle: String {
-        guard let p = activeProfile else { return "Active profile on this Mac" }
-        let readyCount = ProfileSetupKind.allCases.filter { p.status(for: $0).completed }.count
-        return "Active profile · \(readyCount) of \(ProfileSetupKind.allCases.count) setups ready"
-    }
-
     private func submitNewProfile() {
         let name = newProfileName
         showingNewProfileField = false
@@ -1109,91 +1142,7 @@ struct ProfileSetupView: View {
         Task { await controller.renameProfile(id, to: name) }
     }
 
-    // MARK: 2. Nuraphone Voice Signature Hero + "Only my voice" Toggle
-
-    private var voiceSignatureHeroCard: some View {
-        let samples = activeProfile?.voiceSamplesCount ?? 0
-        let enrolled = samples > 0 || (activeProfile?.voiceSignature.completed == true)
-        let paused = reduceMotion || isStatic
-
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: Theme.Space.s16) {
-                TimelineView(.animation(paused: paused)) { ctx in
-                    let t = reduceMotion ? 0.0 : (isStatic ? 1.45 : ctx.date.timeIntervalSinceReferenceDate)
-                    let liveLevel = max(state.overlay.model.micLevel, enrolled ? 0.42 : 0.24)
-                    let bands = controller.enrollmentBands.isEmpty
-                        ? [0.35, 0.55, 0.72, 0.62, 0.48, 0.36, 0.28, 0.22]
-                        : controller.enrollmentBands
-                    NuraphoneVoiceSignatureView(
-                        level: liveLevel,
-                        bands: bands,
-                        lockProgress: enrolled ? 0.85 : 0.25,
-                        time: t,
-                        enrolled: enrolled,
-                        recording: false,
-                        reduceMotion: reduceMotion
-                    )
-                    .frame(width: 84, height: 84)
-                }
-                .frame(width: 84, height: 84)
-
-                VStack(alignment: .leading, spacing: Theme.Space.s4) {
-                    Text("Voice signature")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(P.ink)
-                    Text(
-                        samples > 0
-                            ? "\(samples) mic sample\(samples == 1 ? "" : "s") on this Mac. Add each mic you use."
-                            : "Speak one sentence so xdive recognizes your voice on this mic."
-                    )
-                    .font(T.callout)
-                    .foregroundStyle(P.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                    HStack(spacing: Theme.Space.s8) {
-                        Button(samples > 0 ? "Add mic sample" : "Enroll my voice") {
-                            showingVoiceSheet = true
-                        }
-                        .buttonStyle(PrimaryButton())
-                        .accessibilityLabel(samples > 0 ? "Add mic sample" : "Enroll my voice")
-                    }
-                    .padding(.top, Theme.Space.s4)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(Theme.Space.s12)
-
-            Rectangle()
-                .fill(P.hairline)
-                .frame(height: 1)
-                .padding(.horizontal, Theme.Space.s12)
-
-            Toggle(
-                isOn: Binding(
-                    get: { controller.voiceGateEnabled },
-                    set: { enabled in
-                        Task { await controller.setVoiceGateEnabled(enabled) }
-                    }
-                )
-            ) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Only my voice")
-                        .font(T.headline)
-                        .foregroundStyle(P.ink)
-                    Text("Ignore other voices and background audio in Always-On Live mode.")
-                        .font(T.callout)
-                        .foregroundStyle(P.ink2)
-                }
-            }
-            .toggleStyle(CanopySwitch())
-            .padding(.horizontal, Theme.Space.s12)
-            .padding(.vertical, Theme.Space.s12)
-            .accessibilityLabel("Only my voice")
-        }
-        .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
-    }
-
-    // MARK: 3. Four Uniform Returnable Setup Rows
+    // MARK: 3. Unified Equal-Prominence Personalization List
 
     private var returnableSetupsSection: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s8) {
@@ -1218,14 +1167,41 @@ struct ProfileSetupView: View {
         }
     }
 
+    // MARK: 4. Compact "Only my voice" Toggle Row
+
+    private var onlyMyVoiceCard: some View {
+        Toggle(
+            isOn: Binding(
+                get: { controller.voiceGateEnabled },
+                set: { enabled in
+                    Task { await controller.setVoiceGateEnabled(enabled) }
+                }
+            )
+        ) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Only my voice")
+                    .font(T.headline)
+                    .foregroundStyle(P.ink)
+                Text("Ignore other voices and background audio in Live mode.")
+                    .font(T.callout)
+                    .foregroundStyle(P.ink2)
+            }
+        }
+        .toggleStyle(CanopySwitch())
+        .padding(.horizontal, Theme.Space.s12)
+        .padding(.vertical, Theme.Space.s12)
+        .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
+        .accessibilityLabel("Only my voice")
+    }
+
     private func returnableSetupRow(_ kind: ProfileSetupKind) -> some View {
         let status = activeProfile?.status(for: kind) ?? .empty
         let hovered = hoveredRow == kind
         let buttonTitle: String = {
             switch kind {
-            case .voiceSignature: return status.completed ? "Add mic" : "Enroll"
-            case .faceRecognition: return status.completed ? "Review" : "Set up"
-            case .silentSpeech: return status.completed ? "Recalibrate" : "Set up"
+            case .voiceSignature: return status.completed ? "Update" : "Add voice"
+            case .faceRecognition: return status.completed ? "Review" : "Add face"
+            case .silentSpeech: return status.completed ? "Review" : "Set up"
             case .customGestures: return "Customize"
             }
         }()
@@ -1255,7 +1231,7 @@ struct ProfileSetupView: View {
                         .fill(status.completed ? P.landed : P.ink3.opacity(0.45))
                         .frame(width: 6, height: 6)
                         .accessibilityHidden(true)
-                    Text(status.summary)
+                    Text(status.displayLabel)
                         .font(T.callout)
                         .foregroundStyle(P.ink2)
                         .lineLimit(1)
@@ -1272,7 +1248,7 @@ struct ProfileSetupView: View {
                 }
             } label: {
                 Text(buttonTitle)
-                    .frame(minWidth: 68)
+                    .frame(minWidth: 72)
             }
             .buttonStyle(SecondaryButton())
             .accessibilityLabel("\(buttonTitle) \(kind.title)")
@@ -1300,7 +1276,7 @@ struct VoiceSignatureEnrollmentSheet: View {
     var body: some View {
         VStack(spacing: Theme.Space.s16) {
             HStack {
-                Text("Voice signature")
+                Text(controller.activeProfile?.voiceSignature.completed == true ? "Update voice" : "Add voice")
                     .font(T.title)
                     .foregroundStyle(P.ink)
                 Spacer()
@@ -1367,14 +1343,13 @@ struct VoiceSignatureEnrollmentSheet: View {
     private var phaseSubtitle: String {
         switch controller.enrollmentPhase {
         case .idle:
-            return "Speak naturally once. Your voiceprint stays on this Mac and keeps prior mic samples."
+            return "Speak naturally once. Works automatically on any mic and stays private on this Mac."
         case .recording(let elapsed, _):
             return String(format: "Listening… %.1f s · keep speaking naturally.", elapsed)
         case .saving:
-            return "Measuring your voice signature and updating Live mode…"
-        case .enrolled(let count, let score):
-            let pct = Int((min(1.0, max(0.0, score)) * 100.0).rounded())
-            return "Saved on this Mac · \(count) mic sample\(count == 1 ? "" : "s") · \(pct)% voice match."
+            return "Saving your voice signature…"
+        case .enrolled:
+            return "Voice ready on this Mac. Works automatically on any mic."
         case .failed(let message):
             return message
         }
@@ -1405,7 +1380,7 @@ struct VoiceSignatureEnrollmentSheet: View {
                     .font(T.callout)
                     .foregroundStyle(P.ink2)
             case .enrolled:
-                Button("Record another mic") {
+                Button("Record again") {
                     controller.startVoiceEnrollment()
                 }
                 .buttonStyle(SecondaryButton())
@@ -1431,7 +1406,7 @@ private struct FaceRecognitionSetupSheet: View {
         let status = controller.activeProfile?.faceRecognition ?? .empty
         VStack(alignment: .leading, spacing: Theme.Space.s16) {
             HStack {
-                Text("Face recognition")
+                Text("Face")
                     .font(T.title)
                     .foregroundStyle(P.ink)
                 Spacer()
@@ -1444,11 +1419,11 @@ private struct FaceRecognitionSetupSheet: View {
                     Circle()
                         .fill(status.completed ? P.landed : P.ink3.opacity(0.45))
                         .frame(width: 8, height: 8)
-                    Text(status.summary)
+                    Text(status.displayLabel)
                         .font(T.headline)
                         .foregroundStyle(P.ink)
                 }
-                Text("Face prints stay strictly on this Mac in ~/.local/share/people-prints/face-print.json. Recalibrate anytime to update your gaze & face profile.")
+                Text("Your face profile stays private on this Mac. Recalibrate anytime to refresh your face and gaze profile.")
                     .font(T.callout)
                     .foregroundStyle(P.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1495,7 +1470,7 @@ private struct SilentSpeechSetupSheet: View {
         let status = controller.activeProfile?.silentSpeech ?? .empty
         VStack(alignment: .leading, spacing: Theme.Space.s16) {
             HStack {
-                Text("Silent speech (head motion)")
+                Text("Silent speech")
                     .font(T.title)
                     .foregroundStyle(P.ink)
                 Spacer()
@@ -1508,11 +1483,11 @@ private struct SilentSpeechSetupSheet: View {
                     Circle()
                         .fill(status.completed ? P.landed : P.ink3.opacity(0.45))
                         .frame(width: 8, height: 8)
-                    Text(status.summary)
+                    Text(status.displayLabel)
                         .font(T.headline)
                         .foregroundStyle(P.ink)
                 }
-                Text("Uses AirPods headphone motion sensors to recognize silently mouthed cues locally on this Mac.")
+                Text("Uses AirPods head motion to recognize silently mouthed cues locally on this Mac.")
                     .font(T.callout)
                     .foregroundStyle(P.ink2)
                     .fixedSize(horizontal: false, vertical: true)

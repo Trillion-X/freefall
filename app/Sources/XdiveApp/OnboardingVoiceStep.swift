@@ -395,17 +395,17 @@ extension OnboardingView {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Personal voice signature")
+                Text("Voice recognition")
                     .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(P.ink)
-                Text("Speak one sentence so xdive recognizes your voice on this mic.")
+                Text("Works automatically on any mic.")
                     .font(.system(size: 12))
                     .foregroundStyle(P.ink2)
             }
 
             Spacer(minLength: 8)
 
-            Button("Enroll my voice") {
+            Button("Set up voice") {
                 showVoiceEnrollmentSheet = true
                 if !isStatic {
                     Task { await profileSetup.refresh() }
@@ -413,8 +413,8 @@ extension OnboardingView {
             }
             .buttonStyle(OBSecondaryButton())
             .obControl(
-                "Enroll my voice",
-                hint: "Opens the voice signature capture sheet so xdive learns your voice on this microphone"
+                "Set up voice",
+                hint: "Opens voice setup so xdive recognizes your voice automatically on any mic."
             )
         }
         .padding(.horizontal, 18)

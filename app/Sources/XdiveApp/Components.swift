@@ -353,19 +353,121 @@ struct LinkButton: ButtonStyle {
     }
 }
 
-/// Switch tinted Canopy in every window state (the system switch greys out
-/// in inactive windows, which reads as "off").
+/// Canonical Trillion pill-thumb switch track ported from `tools/screen-look/show/switch.css`:
+/// 44×20pt capsule track with a 2.8× sliding gradient fill, 25×18pt elongated pill thumb
+/// translating 0 ↔ 17pt, outlined muted off-track + dimmed flat off-thumb, layered on-thumb
+/// elevation shadows, and asymmetric cubic-bezier(0.26, 0.75, 0.38, 0.45) motion (250ms on / 125ms off).
+struct CanopySwitchTrack: View {
+    let isOn: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var switchMuted: Color {
+        P.ink3.opacity(0.22)
+    }
+
+    private var offBorder: Color {
+        P.ink3.opacity(0.55)
+    }
+
+    private var offThumbFill: Color {
+        // Matches `color-mix(in oklch, var(--color-muted-foreground, #737373) 60%, #fff)`
+        colorScheme == .dark
+            ? Color(.sRGB, red: 0.62, green: 0.62, blue: 0.65, opacity: 1)
+            : Color(.sRGB, red: 0.67, green: 0.67, blue: 0.69, opacity: 1)
+    }
+
+    private var gradientOffsetX: CGFloat {
+        isOn ? 0 : -(CanopySwitch.trackWidth * (CanopySwitch.gradientScale - 1))
+    }
+
+    private var thumbOffsetX: CGFloat {
+        isOn ? CanopySwitch.thumbTravel : 0
+    }
+
+    var body: some View {
+        let trackShape = Capsule(style: .continuous)
+        let motion = CanopySwitch.motion(isOn: isOn, reduceMotion: reduceMotion)
+
+        ZStack(alignment: .leading) {
+            // Sliding 2.8× two-stop gradient track (switchColor 35% -> switchMuted 65%)
+            LinearGradient(
+                stops: [
+                    .init(color: P.canopy, location: 0.35),
+                    .init(color: switchMuted, location: 0.65),
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(width: CanopySwitch.trackWidth * CanopySwitch.gradientScale, height: CanopySwitch.trackHeight)
+            .offset(x: gradientOffsetX)
+            .frame(width: CanopySwitch.trackWidth, height: CanopySwitch.trackHeight, alignment: .leading)
+            .clipShape(trackShape)
+
+            // Track inset bevel/shadow (on) vs clear 1.5pt muted outline (off)
+            if isOn {
+                trackShape
+                    .strokeBorder(Color.black.opacity(0.05), lineWidth: 1)
+                    .frame(width: CanopySwitch.trackWidth, height: CanopySwitch.trackHeight)
+                trackShape
+                    .stroke(Color.black.opacity(0.10), lineWidth: 1.5)
+                    .blur(radius: 1.0)
+                    .offset(y: 1.5)
+                    .frame(width: CanopySwitch.trackWidth, height: CanopySwitch.trackHeight)
+                    .mask(trackShape.frame(width: CanopySwitch.trackWidth, height: CanopySwitch.trackHeight))
+            } else {
+                trackShape
+                    .strokeBorder(offBorder, lineWidth: CanopySwitch.offBorderWidth)
+                    .frame(width: CanopySwitch.trackWidth, height: CanopySwitch.trackHeight)
+            }
+
+            // Elongated 25×18pt pill thumb
+            Capsule(style: .continuous)
+                .fill(isOn ? Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 1) : offThumbFill)
+                .frame(width: CanopySwitch.thumbWidth, height: CanopySwitch.thumbHeight)
+                .shadow(color: isOn ? .black.opacity(0.08) : .clear, radius: 0.5, x: 0, y: 0)
+                .shadow(color: isOn ? .black.opacity(0.12) : .clear, radius: 1, x: 0, y: 1)
+                .shadow(color: isOn ? .black.opacity(0.18) : .clear, radius: 2.5, x: 0.5, y: 1.5)
+                .padding(.leading, CanopySwitch.trackInset)
+                .offset(x: thumbOffsetX)
+        }
+        .frame(width: CanopySwitch.trackWidth, height: CanopySwitch.trackHeight, alignment: .leading)
+        .contentShape(trackShape)
+        .opacity(isEnabled ? 1.0 : 0.5)
+        .animation(motion, value: isOn)
+    }
+}
+
+/// Canonical Trillion pill-thumb switch tinted Canopy in every window state
+/// (matches `tools/screen-look/show/switch.css`).
 struct CanopySwitch: ToggleStyle {
+    static let trackWidth: CGFloat = 44
+    static let trackHeight: CGFloat = 20
+    static let thumbWidth: CGFloat = 25
+    static let thumbHeight: CGFloat = 18
+    static let trackInset: CGFloat = 1
+    static let gradientScale: CGFloat = 2.8
+    static let offBorderWidth: CGFloat = 1.5
+    static let onDuration: Double = 0.25
+    static let offDuration: Double = 0.125
+
+    static var thumbTravel: CGFloat {
+        trackWidth - thumbWidth - (trackInset * 2)
+    }
+
+    static func motion(isOn: Bool, reduceMotion: Bool) -> Animation? {
+        guard !reduceMotion else { return nil }
+        return .timingCurve(0.26, 0.75, 0.38, 0.45, duration: isOn ? onDuration : offDuration)
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         HStack {
             configuration.label
             Spacer()
             Button { configuration.isOn.toggle() } label: {
-                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                    Capsule().fill(configuration.isOn ? P.canopy : P.ink.opacity(0.12)).frame(width: 32, height: 19)
-                    Circle().fill(.white).shadow(color: .black.opacity(0.2), radius: 1, y: 0.5).frame(width: 17, height: 17).padding(1)
-                }
-                .animation(Theme.Motion.snappy, value: configuration.isOn)
+                CanopySwitchTrack(isOn: configuration.isOn)
             }
             .buttonStyle(.plain)
         }

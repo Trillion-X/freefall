@@ -112,5 +112,236 @@ def judged_short(text, phrase_test):
     return judged(None, 2.0)[0], phrase_test(text)
 
 
+def _pcm_tone(seconds: float, *, rate: int = 24000, freq_hz: float = 240.0, amp: float = 0.25, dc: float = 0.0) -> bytes:
+    import math
+    import numpy as np
+
+    n = int(seconds * rate)
+    t = np.arange(n, dtype=np.float32) / float(rate)
+    sig = amp * np.sin(2.0 * math.pi * freq_hz * t) + 0.4 * amp * np.sin(2.0 * math.pi * (freq_hz * 2.0) * t) + dc
+    sig = np.clip(sig, -1.0, 1.0)
+    return (sig * 32767.0).astype("<i2").tobytes()
+
+
+class MicAgnosticPreconditioningAndAdaptation(unittest.TestCase):
+    def test_precondition_removes_dc_highpasses_rumble_and_normalizes_without_boosting_silence(self):
+        import math
+        import numpy as np
+
+        sr = voice_gate.RATE
+        t = np.arange(sr * 2, dtype=np.float32) / float(sr)
+
+        # 1. DC offset + 25 Hz rumble + quiet 300 Hz speech tone vs loud 300 Hz speech tone
+        quiet_mic = 0.02 * np.sin(2.0 * math.pi * 300.0 * t) + 0.15 + 0.04 * np.sin(2.0 * math.pi * 20.0 * t)
+        loud_mic = 0.50 * np.sin(2.0 * math.pi * 300.0 * t) - 0.10
+
+        c_quiet = voice_gate.precondition_audio(quiet_mic, sample_rate=sr)
+        c_loud = voice_gate.precondition_audio(loud_mic, sample_rate=sr)
+
+        # DC removed on both
+        self.assertLess(abs(float(np.mean(c_quiet))), 1e-3)
+        self.assertLess(abs(float(np.mean(c_loud))), 1e-3)
+
+        # Both normalized near -20 dBFS (target RMS = 0.1)
+        rms_quiet = float(np.sqrt(np.mean(c_quiet ** 2)))
+        rms_loud = float(np.sqrt(np.mean(c_loud ** 2)))
+        self.assertAlmostEqual(rms_quiet, 0.1, delta=0.015)
+        self.assertAlmostEqual(rms_loud, 0.1, delta=0.015)
+
+        # Low-frequency rumble (20 Hz) is strongly attenuated relative to vocal band (440 Hz)
+        rumble = 0.1 * np.sin(2.0 * math.pi * 20.0 * t)
+        voice = 0.1 * np.sin(2.0 * math.pi * 440.0 * t)
+        hpf_rumble = voice_gate._dc_remove_and_highpass(rumble, sample_rate=sr)
+        hpf_voice = voice_gate._dc_remove_and_highpass(voice, sample_rate=sr)
+        self.assertLess(float(np.sqrt(np.mean(hpf_rumble ** 2))), float(np.sqrt(np.mean(hpf_voice ** 2))) * 0.35)
+
+        # Silence is NEVER amplified (clamped below min_active_rms)
+        silence = np.full(sr, 1e-4, dtype=np.float32) * np.sin(2.0 * math.pi * 300.0 * np.arange(sr, dtype=np.float32) / sr)
+        c_silence = voice_gate.precondition_audio(silence, sample_rate=sr)
+        self.assertLess(float(np.sqrt(np.mean(c_silence ** 2))), 1e-3)
+
+    def test_adapt_owner_mic_learns_new_mic_reloads_gate_and_caps_rolling_vectors(self):
+        import numpy as np
+
+        def axis_vec(axis: int) -> list[float]:
+            v = [0.0] * 256
+            v[axis] = 1.0
+            return v
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "voice-print.json"
+            path.write_text(
+                json.dumps(
+                    {
+                        "owner": {
+                            "person": "owner",
+                            "name": "Owner",
+                            "me": True,
+                            "samples": [axis_vec(0)],
+                            "consent": [{"kind": "voice", "said": "Owner enrolled", "at": "2026-12-18T00:00:00Z"}],
+                        },
+                        "guest": {
+                            "person": "guest",
+                            "name": "Guest",
+                            "me": False,
+                            "samples": [axis_vec(1)],
+                            "consent": [{"kind": "voice", "said": "Guest enrolled", "at": "2026-12-18T00:00:00Z"}],
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            logs = []
+            gate = voice_gate.VoiceGate(logs.append, enabled=True, prints_path=path)
+            gate._ready = (who_is_in, None, list(voice_gate.read_voice_prints(path).values()))
+
+            # New AirPods mic produces embedding along axis 2 (initially rejected as "other")
+            new_mic_vec = axis_vec(2)
+            self.assertEqual(who_is_in.judge_me(new_mic_vec, gate._ready[2]), "other")
+
+            pcm = _pcm_tone(1.4, amp=0.22)
+            res = gate.adapt_owner_mic(pcm, embed_fn=lambda _samples: np.asarray(new_mic_vec, dtype=np.float32))
+            self.assertTrue(res["adapted"], res)
+            self.assertEqual(res["samples_count"], 2)
+            self.assertEqual(res["enrolled_samples_count"], 1)
+            self.assertEqual(res["adapted_count"], 1)
+
+            # Live VoiceGate hot-reloaded -> new mic now recognized as "me"!
+            self.assertEqual(who_is_in.judge_me(new_mic_vec, gate._ready[2]), "me")
+            self.assertEqual(who_is_in.judge_me(axis_vec(0), gate._ready[2]), "me")
+            self.assertEqual(who_is_in.judge_me(axis_vec(1), gate._ready[2]), "other")
+
+            # Repeating the same mic vector skips redundant write
+            dup = gate.adapt_owner_mic(pcm, embed_fn=lambda _samples: np.asarray(new_mic_vec, dtype=np.float32))
+            self.assertFalse(dup["adapted"])
+            self.assertEqual(dup["reason"], "already_covered")
+
+            # Rolling cap keeps manually enrolled sample (axis 0) intact and bounds adapted vectors
+            for axis in range(3, 25):
+                r = voice_gate.adapt_owner_mic(
+                    pcm,
+                    prints_path=path,
+                    embed_fn=lambda _s, ax=axis: np.asarray(axis_vec(ax), dtype=np.float32),
+                    max_adapted_samples=4,
+                )
+                self.assertTrue(r["adapted"], r)
+            saved = voice_gate.read_voice_prints(path)["owner"]
+            self.assertEqual(saved["enrolled_samples_count"], 1)
+            self.assertEqual(len(saved["samples"]), 5)  # 1 manual + 4 rolling adapted
+            self.assertEqual(saved["samples"][0][0], 1.0)  # original enrolled vector preserved!
+
+    def test_adapt_owner_mic_refuses_other_enrolled_person_short_audio_and_noise(self):
+        import numpy as np
+
+        def axis_vec(axis: int) -> list[float]:
+            v = [0.0] * 256
+            v[axis] = 1.0
+            return v
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "voice-print.json"
+            path.write_text(
+                json.dumps(
+                    {
+                        "owner": {
+                            "person": "owner",
+                            "name": "Owner",
+                            "me": True,
+                            "samples": [axis_vec(0)],
+                            "consent": [{"kind": "voice", "said": "Owner enrolled", "at": "2026-12-18T00:00:00Z"}],
+                        },
+                        "colleague": {
+                            "person": "colleague",
+                            "name": "Colleague",
+                            "me": False,
+                            "samples": [axis_vec(1)],
+                            "consent": [{"kind": "voice", "said": "Colleague enrolled", "at": "2026-12-18T00:00:00Z"}],
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            clean_pcm = _pcm_tone(1.4, amp=0.25)
+
+            # 1. Strongly matches another enrolled person (other_score >= 0.72) -> MUST REFUSE!
+            colleague_like = [0.0] * 256
+            colleague_like[1] = 0.85
+            colleague_like[2] = 0.52678269  # unit norm, dot with axis 1 = 0.85 >= 0.72
+            refused_other = voice_gate.adapt_owner_mic(
+                clean_pcm,
+                prints_path=path,
+                embed_fn=lambda _s: np.asarray(colleague_like, dtype=np.float32),
+            )
+            self.assertFalse(refused_other["adapted"])
+            self.assertEqual(refused_other["reason"], "matches_other_person")
+            self.assertGreaterEqual(refused_other["other_score"], 0.72)
+
+            # 2. Audio shorter than 1.2s -> refused
+            short_pcm = _pcm_tone(0.6, amp=0.25)
+            refused_short = voice_gate.adapt_owner_mic(
+                short_pcm,
+                prints_path=path,
+                embed_fn=lambda _s: np.asarray(axis_vec(5), dtype=np.float32),
+            )
+            self.assertFalse(refused_short["adapted"])
+            self.assertEqual(refused_short["reason"], "too_short")
+
+            # 3. Pure broadband white noise (poor SNR) -> refused
+            rng = np.random.default_rng(42)
+            noise_pcm = (np.clip(rng.normal(0.0, 0.25, size=int(1.4 * 24000)), -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
+            refused_noise = voice_gate.adapt_owner_mic(
+                noise_pcm,
+                prints_path=path,
+                embed_fn=lambda _s: np.asarray(axis_vec(6), dtype=np.float32),
+            )
+            self.assertFalse(refused_noise["adapted"])
+            self.assertEqual(refused_noise["reason"], "low_snr")
+
+            # Owner print remained completely untouched after all 3 refusals
+            saved = voice_gate.read_voice_prints(path)["owner"]
+            self.assertEqual(len(saved["samples"]), 1)
+
+    def test_session_ptt_schedules_silent_owner_mic_adapt_while_live_does_not(self):
+        from xdive.config import Config
+        from xdive.server.session import Session
+
+        async def run():
+            with tempfile.TemporaryDirectory() as folder:
+                cfg = Config(provider="fake:demo", data_dir=folder)
+                s = Session(cfg)
+                s.speaker = None
+                adapted_calls: list[bytes] = []
+
+                async def fake_transcribe(_pcm):
+                    return "open notes"
+
+                async def fake_start(*_args, **_kwargs):
+                    return None
+
+                s.transcribe = fake_transcribe
+                s.start = fake_start
+                s.voice_gate.start = lambda _pcm: None
+                s.voice_gate.adapt_owner_mic = lambda pcm: (adapted_calls.append(pcm) or {"adapted": True})
+
+                pcm = _pcm_tone(1.4, amp=0.25)
+
+                # Ambient live speech does NOT trigger PTT owner-mic auto-adaptation
+                await s.listen(pcm, source="live")
+                if s._adapt_tasks:
+                    await asyncio.gather(*list(s._adapt_tasks))
+                self.assertEqual(len(adapted_calls), 0)
+
+                # Explicit Push-to-Talk triggers silent owner-mic adaptation in background
+                await s.listen(pcm, source="push_to_talk")
+                if s._adapt_tasks:
+                    await asyncio.gather(*list(s._adapt_tasks))
+                self.assertEqual(len(adapted_calls), 1)
+                self.assertEqual(adapted_calls[0], pcm)
+
+        asyncio.run(run())
+
+
 if __name__ == "__main__":
     unittest.main()

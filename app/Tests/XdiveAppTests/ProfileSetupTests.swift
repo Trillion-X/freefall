@@ -63,10 +63,10 @@ private func sampleProfilesReply(activeID: String = "human:alex-mercer", samples
                 "voice_samples_count": samplesCount,
                 "face_samples_count": 93,
                 "setups": [
-                    "voice_signature": ["completed": samplesCount > 0, "summary": "\(samplesCount) mic samples", "samples_count": samplesCount],
-                    "face_recognition": ["completed": true, "summary": "93 face samples", "samples_count": 93],
-                    "silent_speech": ["completed": false, "summary": "AirPods head motion"],
-                    "custom_gestures": ["completed": true, "summary": "5 active gestures", "count": 5],
+                    "voice_signature": ["completed": samplesCount > 0, "summary": samplesCount > 0 ? "Ready" : "Not set up", "samples_count": samplesCount],
+                    "face_recognition": ["completed": true, "summary": "Ready", "samples_count": 93],
+                    "silent_speech": ["completed": false, "summary": "Not set up"],
+                    "custom_gestures": ["completed": true, "summary": "Ready", "count": 5],
                 ],
                 "gestures": [
                     ["id": "pinch-confirm", "label": "Pinch to confirm", "action": "approve_active_suggestion", "trigger_modality": "hand_gesture", "enabled": true, "custom": false],
@@ -80,10 +80,10 @@ private func sampleProfilesReply(activeID: String = "human:alex-mercer", samples
                 "voice_samples_count": 0,
                 "face_samples_count": 0,
                 "setups": [
-                    "voice_signature": ["completed": false, "summary": "Not enrolled yet", "samples_count": 0],
-                    "face_recognition": ["completed": false, "summary": "Not set up yet", "samples_count": 0],
-                    "silent_speech": ["completed": false, "summary": "AirPods head motion"],
-                    "custom_gestures": ["completed": true, "summary": "5 active gestures", "count": 5],
+                    "voice_signature": ["completed": false, "summary": "Not set up", "samples_count": 0],
+                    "face_recognition": ["completed": false, "summary": "Not set up", "samples_count": 0],
+                    "silent_speech": ["completed": false, "summary": "Not set up"],
+                    "custom_gestures": ["completed": true, "summary": "Ready", "count": 5],
                 ],
                 "gestures": [],
             ],
@@ -108,9 +108,76 @@ private func sampleProfilesReply(activeID: String = "human:alex-mercer", samples
             let image = renderer.cgImage
             #expect(image != nil, "ProfileSetupView failed to render in \(scheme)")
             #expect((image?.width ?? 0) >= 500)
-            #expect((image?.height ?? 0) >= 350)
+            #expect((image?.height ?? 0) >= 280)
         }
         #expect(SettingsView.Pane.allCases.contains(.profiles))
+    }
+
+    @MainActor
+    @Test func canopySwitchMatchesCanonicalTrillionPillThumbGeometry() {
+        _ = NSApplication.shared
+        #expect(CanopySwitch.trackWidth == 44)
+        #expect(CanopySwitch.trackHeight == 20)
+        #expect(CanopySwitch.thumbWidth == 25)
+        #expect(CanopySwitch.thumbHeight == 18)
+        #expect(CanopySwitch.trackInset == 1)
+        #expect(CanopySwitch.thumbTravel == 17)
+        #expect(CanopySwitch.gradientScale == 2.8)
+        #expect(CanopySwitch.onDuration == 0.25)
+        #expect(CanopySwitch.offDuration == 0.125)
+        #expect(CanopySwitch.motion(isOn: true, reduceMotion: true) == nil)
+        #expect(CanopySwitch.motion(isOn: true, reduceMotion: false) != nil)
+
+        for scheme in [ColorScheme.dark, ColorScheme.light] {
+            for isOn in [false, true] {
+                let renderer = ImageRenderer(
+                    content: CanopySwitchTrack(isOn: isOn)
+                        .padding(4)
+                        .environment(\.colorScheme, scheme)
+                )
+                renderer.scale = 2
+                let image = renderer.cgImage
+                #expect(image != nil, "CanopySwitchTrack failed to render (isOn=\(isOn), \(scheme))")
+                #expect((image?.width ?? 0) >= 88)
+            }
+        }
+    }
+
+    @MainActor
+    @Test func profileStatusesUsePlainHumanWordsNeverSampleCounts() {
+        let ctrl = ProfileSetupController.previewSample()
+        for profile in ctrl.profiles {
+            for kind in ProfileSetupKind.allCases {
+                let status = profile.status(for: kind)
+                #expect(status.displayLabel == "Ready" || status.displayLabel == "Not set up")
+                #expect(!status.summary.localizedCaseInsensitiveContains("sample"))
+                #expect(!status.summary.localizedCaseInsensitiveContains("mic"))
+            }
+        }
+        #expect(ProfileSetupKind.allCases.map(\.title) == ["Voice", "Face", "Silent speech", "Custom gestures"])
+        #expect(!ProfileSetupController.enrollmentPromptSentence.localizedCaseInsensitiveContains("this mic"))
+
+        // Even if an older backend sends raw sample counts in summary, parse sanitizes to Ready / Not set up
+        let legacyReply: [String: Any] = [
+            "ok": true,
+            "active_profile_id": "human:legacy",
+            "profiles": [
+                [
+                    "id": "human:legacy",
+                    "name": "Legacy",
+                    "active": true,
+                    "voice_samples_count": 45,
+                    "face_samples_count": 93,
+                    "setups": [
+                        "voice_signature": ["completed": true, "summary": "45 mic samples", "samples_count": 45],
+                        "face_recognition": ["completed": true, "summary": "93 face samples", "samples_count": 93],
+                    ],
+                ],
+            ],
+        ]
+        ctrl.applyProfilesListReply(legacyReply)
+        #expect(ctrl.activeProfile?.voiceSignature.summary == "Ready")
+        #expect(ctrl.activeProfile?.faceRecognition.summary == "Ready")
     }
 
     @MainActor
@@ -268,12 +335,12 @@ private func sampleProfilesReply(activeID: String = "human:alex-mercer", samples
     }
 
     @MainActor
-    @Test func onboardingVoiceStepIncludesEnrollMyVoiceControl() async {
+    @Test func onboardingVoiceStepIncludesSetUpVoiceControl() async {
         let state = onboardingState()
         let entries = await spoken(.voice, state)
-        let enroll = entries.first { $0.control && $0.label == "Enroll my voice" }
-        #expect(enroll != nil, "Onboarding Step 4 must expose 1-click Enroll my voice entry")
-        let enrollHint = enroll?.hint ?? ""
-        #expect(!enrollHint.isEmpty)
+        let setup = entries.first { $0.control && $0.label == "Set up voice" }
+        #expect(setup != nil, "Onboarding Step 4 must expose 1-click Set up voice entry")
+        let setupHint = setup?.hint ?? ""
+        #expect(setupHint.localizedCaseInsensitiveContains("any mic"))
     }
 }
