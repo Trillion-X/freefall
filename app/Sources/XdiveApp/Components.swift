@@ -245,32 +245,42 @@ struct SectionHeader: View {
     }
 }
 
-struct PrimaryButton: ButtonStyle {
+/// Shared structural metrics for `PrimaryButton` and `SecondaryButton` so it is
+/// structurally impossible for Primary and Secondary buttons to ever diverge in height,
+/// horizontal padding, or tactile anatomy — only color tokens change.
+struct TactileButtonStyle: ButtonStyle {
+    static let height: CGFloat = 28
+    static let horizontalPadding: CGFloat = 12
+    static let fontSize: CGFloat = 12
+
+    let primary: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(P.buttonPrimaryText)
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .buttonFace(primary: true, pressed: configuration.isPressed)
+            .font(.system(size: Self.fontSize, weight: .semibold))
+            .foregroundStyle(primary ? P.buttonPrimaryText : P.ink)
+            .padding(.horizontal, Self.horizontalPadding)
+            .frame(height: Self.height)
+            .buttonFace(primary: primary, pressed: configuration.isPressed)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
     }
 }
 
-struct SecondaryButton: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+struct PrimaryButton: ButtonStyle {
+    static var height: CGFloat { TactileButtonStyle.height }
+    static var horizontalPadding: CGFloat { TactileButtonStyle.horizontalPadding }
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(P.ink)
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .buttonFace(primary: false, pressed: configuration.isPressed)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
-            .opacity(configuration.isPressed ? 0.86 : 1)
-            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+        TactileButtonStyle(primary: true).makeBody(configuration: configuration)
+    }
+}
+
+struct SecondaryButton: ButtonStyle {
+    static var height: CGFloat { TactileButtonStyle.height }
+    static var horizontalPadding: CGFloat { TactileButtonStyle.horizontalPadding }
+    func makeBody(configuration: Configuration) -> some View {
+        TactileButtonStyle(primary: false).makeBody(configuration: configuration)
     }
 }
 

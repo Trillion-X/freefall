@@ -265,11 +265,11 @@ public struct XdiveLogoShape: Shape {
     public init() {}
 
     public static let upperChevronPoints: [(CGFloat, CGFloat)] = [
-        (3.6, 3.2), (8.0, 3.2), (12.0, 7.2), (16.0, 3.2), (20.4, 3.2), (12.0, 11.4),
+        (3.6, 3.2), (8.0, 3.2), (12.0, 7.4), (16.0, 3.2), (20.4, 3.2), (12.0, 12.0),
     ]
 
     public static let lowerChevronPoints: [(CGFloat, CGFloat)] = [
-        (3.6, 20.8), (12.0, 12.6), (20.4, 20.8), (16.0, 20.8), (12.0, 16.8), (8.0, 20.8),
+        (3.6, 20.8), (12.0, 12.0), (20.4, 20.8), (16.0, 20.8), (12.0, 16.6), (8.0, 20.8),
     ]
 
     public func path(in rect: CGRect) -> Path {
