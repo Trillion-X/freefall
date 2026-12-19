@@ -578,9 +578,11 @@ public struct BYOProviderTemplate: Codable, Sendable, Equatable, Identifiable {
     public var apiStyle: String
     public var requiresAPIKey: Bool
     public var exampleModels: [String]
+    public var license: String?
+    public var notes: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, kind
+        case id, name, kind, license, notes
         case defaultBaseURL = "default_base_url"
         case apiStyle = "api_style"
         case requiresAPIKey = "requires_api_key"
@@ -588,7 +590,8 @@ public struct BYOProviderTemplate: Codable, Sendable, Equatable, Identifiable {
     }
 
     public init(id: String, name: String, kind: String, defaultBaseURL: String,
-                apiStyle: String, requiresAPIKey: Bool, exampleModels: [String] = []) {
+                apiStyle: String, requiresAPIKey: Bool, exampleModels: [String] = [],
+                license: String? = nil, notes: String? = nil) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -596,6 +599,8 @@ public struct BYOProviderTemplate: Codable, Sendable, Equatable, Identifiable {
         self.apiStyle = apiStyle
         self.requiresAPIKey = requiresAPIKey
         self.exampleModels = exampleModels
+        self.license = license
+        self.notes = notes
     }
 }
 
@@ -645,6 +650,24 @@ public enum BYOProviderCatalog {
             }
         }
         return []
+    }
+
+    /// Canonical fallback provider presets matching `tools/route-model-calls/read-data/byo-providers.json`
+    /// so featured quick-add presets remain available in standalone builds before the brain catalog is staged.
+    public static let defaultTemplates: [BYOProviderTemplate] = [
+        BYOProviderTemplate(id: "ollama", name: "Ollama", kind: "local", defaultBaseURL: "http://127.0.0.1:11434/v1", apiStyle: "openai-compatible", requiresAPIKey: false, exampleModels: ["qwen3:8b"]),
+        BYOProviderTemplate(id: "mlx-local", name: "MLX Local", kind: "local", defaultBaseURL: "http://127.0.0.1:8080/v1", apiStyle: "openai-compatible", requiresAPIKey: false, exampleModels: ["mlx-community/Qwen4-35B-A3B-4bit", "mlx-community/Qwen3-8B-4bit"]),
+        BYOProviderTemplate(id: "muse-glimmer-local", name: "Muse Glimmer 1.5 (30B Local)", kind: "local", defaultBaseURL: "http://127.0.0.1:8182/v1", apiStyle: "openai-compatible", requiresAPIKey: false, exampleModels: ["muse-glimmer-1.5-30b"], license: "Apache-2.0", notes: "1M context, computer-use + coding + vision"),
+        BYOProviderTemplate(id: "openrouter", name: "OpenRouter", kind: "cloud", defaultBaseURL: "https://openrouter.ai/api/v1", apiStyle: "openai-compatible", requiresAPIKey: true, exampleModels: ["anthropic/claude-sonnet-4.5", "openai/gpt-5"]),
+        BYOProviderTemplate(id: "groq", name: "Groq", kind: "cloud", defaultBaseURL: "https://api.groq.com/openai/v1", apiStyle: "openai-compatible", requiresAPIKey: true, exampleModels: ["qwen/qwen3-32b"]),
+        BYOProviderTemplate(id: "deepseek", name: "DeepSeek", kind: "cloud", defaultBaseURL: "https://api.deepseek.com/v1", apiStyle: "openai-compatible", requiresAPIKey: true, exampleModels: ["deepseek-chat", "deepseek-reasoner"]),
+        BYOProviderTemplate(id: "custom-openai-compatible", name: "Custom OpenAI-Compatible", kind: "custom", defaultBaseURL: "http://127.0.0.1:8080/v1", apiStyle: "openai-compatible", requiresAPIKey: false, exampleModels: ["my-custom-model"]),
+    ]
+
+    /// Loads `byo-providers.json` when staged, falling back to `defaultTemplates` otherwise.
+    public static func loadOrDefault(from urls: [URL] = candidateURLs()) -> [BYOProviderTemplate] {
+        let loaded = load(from: urls)
+        return loaded.isEmpty ? defaultTemplates : loaded
     }
 }
 
