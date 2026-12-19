@@ -444,7 +444,8 @@ final class AppState: ObservableObject {
     enum DemoState: Equatable { case idle, running, done(planned: Int, said: String), failed(String) }
 
     let defaults: UserDefaults
-    let overlay = OverlayController()
+    let overlay: OverlayController
+    @Published var hasCustomFloatingPillOffset = false
     let brain = BrainProcess()
     /// Keychain read for the brain we start; `--self-test` reads nothing.
     /// Keys the Keychain lacks come from the person's key helper when one is set (KeyHelper).
@@ -520,6 +521,7 @@ final class AppState: ObservableObject {
          loginItem: LaunchAtLogin = LaunchAtLogin(), microphones: AudioInputListing = CoreAudioInputs(),
          mic: any MicrophoneStreaming = MicStreamer()) {
         self.defaults = store
+        self.overlay = OverlayController(model: BuddyModel(defaults: store))
         self.memory = memory
         self.loginItem = loginItem
         self.microphones = microphones
@@ -608,6 +610,16 @@ final class AppState: ObservableObject {
         Theme.Buddy.speed = cursorSpeed  // didSet does not run in init
         overlay.drawing.setVisibleToModel(drawingsVisible)
         if !drawingOn { overlay.drawing.store.setPaused(true) }
+        hasCustomFloatingPillOffset = overlay.model.hasCustomFloatingPillOffset
+        overlay.model.onFloatingPillOffsetChanged = { [weak self] _ in
+            guard let self else { return }
+            self.hasCustomFloatingPillOffset = self.overlay.model.hasCustomFloatingPillOffset
+        }
+    }
+
+    func resetFloatingPillPosition() {
+        overlay.model.resetFloatingPillPosition()
+        hasCustomFloatingPillOffset = false
     }
 
     /// macOS's own shortcut table and enabled keyboards (read-only preferences).
@@ -1358,9 +1370,14 @@ final class AppState: ObservableObject {
         audioWatch.start(now: audioClock())
         audioWatchLock.unlock()
         mic.onLevel = { [weak self] lv in
-            DispatchQueue.main.async {
+            let apply = { [weak self] in
                 guard let self, self.audioGeneration == gen else { return }
                 self.overlay.model.setMicLevel(lv)
+            }
+            if Thread.isMainThread {
+                apply()
+            } else {
+                DispatchQueue.main.async(execute: apply)
             }
         }
         mic.onChunk = { [weak self] c in
@@ -1387,6 +1404,7 @@ final class AppState: ObservableObject {
         audioGeneration &+= 1
         audioWatch.stop()
         audioWatchLock.unlock()
+        overlay.model.setMicLevel(0)
     }
 
     private func noteAudio(_ gen: Int, at t: TimeInterval) {

@@ -20,6 +20,8 @@ public enum LivingSignalTokens {
     public static let attackMs: Double = 30.0
     public static let releaseMs: Double = 120.0
     public static let noiseGate: Double = 0.015
+    /// Below this level, silk waves rest as a calm, taut, softly glowing filament (zero fake flapping).
+    public static let silenceThreshold: Double = 0.025
 
     /// Half-resolution bloom factor, dreamy Gaussian prism haze radii, softened inner-wisp bounds, and film grain.
     public static let blurFactor: CGFloat = 0.5
@@ -515,9 +517,23 @@ public enum LivingSignalMath {
         return out
     }
 
-    /// Computes one flowing multi-harmonic Siri-style liquid-silk ribbon spanning the horizontal width.
-    /// Accepts a continuous `activeWeight` (`0.0` at rest .. `1.0` fully active) so idle↔listening
-    /// transitions bloom outward and exhale smoothly with zero stepped jumps.
+    /// Maps raw audio level + frequency bands into a voice-reactive energy in `[0, 1]`.
+    /// Strictly `0.0` below `LivingSignalTokens.silenceThreshold` (`0.025`) so silent audio
+    /// produces zero fake wave flapping, and rises smoothly and monotonically for `0.025 .. 1.0`.
+    public static func voiceEnergy(level: Double, bands: [Double] = []) -> Double {
+        let lv = clamp01(level)
+        let triad = extractSignalTriad(bands: bands, fallbackLevel: lv)
+        let raw = clamp01(max(lv, triad.low * 0.45 + triad.mid * 0.35 + triad.high * 0.20))
+        let gate = LivingSignalTokens.silenceThreshold
+        guard raw > gate else { return 0.0 }
+        let normalized = clamp01((raw - gate) / max(1e-6, 1.0 - gate))
+        return clamp01(pow(normalized, 0.82))
+    }
+
+    /// Computes one voice-reactive multi-harmonic Siri-style liquid-silk ribbon spanning the horizontal width.
+    /// When silent (`level < 0.025`), sits as a calm, taut, softly glowing resting filament (`~0.032` max amplitude,
+    /// near-zero idle drift — ZERO fake flapping). When real voice audio arrives (`0.025 .. 1.0`), displacement and
+    /// harmonic spread scale directly and monotonically with voice energy.
     public static func silkRibbonPoints(
         ribbonIndex: Int,
         ribbonCount: Int = 14,
@@ -538,25 +554,29 @@ public enum LivingSignalMath {
         let t = reduceMotion ? 0.0 : time
         let tau = Double.pi * 2.0
 
-        let signalEnergy = clamp01(max(lv, triad.low * 0.45 + triad.mid * 0.35 + triad.high * 0.20))
-        let idleBreath = reduceMotion ? 0.22 : (0.26 + 0.055 * sin(t * 0.95 + signed * 1.35))
-        let idleEnergy = idleBreath + 0.14 * signalEnergy
-        let activeEnergy = (0.58 + 0.40 * signalEnergy) * (reduceMotion ? 0.72 : 1.0)
-        let energy = idleEnergy + (activeEnergy - idleEnergy) * w
+        let voice = voiceEnergy(level: lv, bands: bands)
+        let restAmp = 0.032
+        let activeScale = 0.86 + 0.14 * w
+        let voiceAmp = 0.94 * voice * activeScale * (reduceMotion ? 0.72 : 1.0)
+        let voiceBlend = clamp01(voice / 0.12)
+        let totalAmp = restAmp + voiceAmp
 
         let phaseBase = Double(ribbonIndex) * 0.57 + signed * 0.85
         let k1 = (1.55 + 0.38 * abs(signed)) * tau
         let k2 = (2.65 + 0.62 * fraction) * tau
         let k3 = (4.35 + 0.95 * (1.0 - abs(signed))) * tau
-        let s1 = 1.05 + 0.42 * signed
-        let s2 = -(1.55 + 0.48 * (fraction - 0.5))
-        let s3 = 2.15 + 0.65 * signed + 0.55 * triad.high * (0.25 + 0.75 * w)
+        // Constant per-ribbon wave speeds so changing mic energy never scrambles phase against large timestamps.
+        let s1 = 1.25 + 0.42 * signed
+        let s2 = -(1.75 + 0.48 * (fraction - 0.5))
+        let s3 = 2.45 + 0.65 * signed
 
-        let bandBoost = 0.35 + 0.65 * w
-        let lowWeight = 0.54 + 0.22 * triad.low * bandBoost
-        let midWeight = 0.31 + 0.18 * triad.mid * bandBoost
-        let highWeight = 0.15 + 0.16 * triad.high * (0.30 + 0.70 * w)
+        let meanBand = (triad.low + triad.mid + triad.high) / 3.0
+        let lowWeight = max(0.15, 0.54 + 0.35 * (triad.low - meanBand))
+        let midWeight = max(0.15, 0.31 + 0.35 * (triad.mid - meanBand))
+        let highWeight = max(0.10, 0.15 + 0.35 * (triad.high - meanBand))
         let normFactor = max(1e-6, lowWeight + midWeight + highWeight)
+
+        let restMicro = reduceMotion ? 0.0 : 0.0025 * sin(t * 0.40 + signed * 1.1)
 
         var points: [SilkRibbonPoint] = []
         points.reserveCapacity(steps)
@@ -567,12 +587,19 @@ public enum LivingSignalMath {
             let gaussian = exp(-2.5 * centered * centered)
             let centerEnvelope = edgeTaper * (0.24 + 0.76 * gaussian)
 
+            // Calm, taut resting filament when silent (< 0.025).
+            let restY = (restAmp * signed * 0.72 + restMicro) * centerEnvelope
+
+            // Voice-driven multi-harmonic silk wave scaling cleanly with real voice energy.
             let h1 = sin(k1 * u + phaseBase + s1 * t)
             let h2 = sin(k2 * u + phaseBase * 1.43 + 1.15 + s2 * t)
             let h3 = sin(k3 * u + phaseBase * 1.91 + 2.40 + s3 * t)
             let harmonicMix = (h1 * lowWeight + h2 * midWeight + h3 * highWeight) / normFactor
             let braidOffset = 0.22 * signed * sin(u * Double.pi + signed * 0.65 + t * 0.58)
-            let offsetY = max(-1.0, min(1.0, (harmonicMix * 0.86 + braidOffset) * centerEnvelope * energy))
+            let activeY = (harmonicMix * 0.86 + braidOffset) * centerEnvelope * totalAmp
+
+            let blended = restY * (1.0 - voiceBlend) + activeY * voiceBlend
+            let offsetY = max(-1.0, min(1.0, blended))
             points.append(SilkRibbonPoint(normalizedX: u, offsetY: offsetY))
         }
 
@@ -582,11 +609,9 @@ public enum LivingSignalMath {
         return SilkRibbon(points: points, strokeWidth: strokeWidth, opacity: opacity, phaseShift: phaseBase)
     }
 
-    /// Computes one flowing multi-harmonic Siri-style liquid-silk ribbon spanning the horizontal width.
-    /// Each ribbon follows phase-offset multi-harmonic sine envelopes multiplied by a center-focused
-    /// Gaussian taper so ~14 translucent ribbons braid and breathe gently even at rest (`active == false`),
-    /// surge outward richly from center when speaking/listening (`active == true`), and hold a calm
-    /// deterministic layered curve under `reduceMotion == true`.
+    /// Computes one voice-reactive multi-harmonic Siri-style liquid-silk ribbon spanning the horizontal width.
+    /// Silent audio (`level < 0.025`) sits as a calm, taut resting filament; real speech (`0.025 .. 1.0`)
+    /// blooms outward proportionally to voice energy, and `reduceMotion == true` locks deterministically.
     public static func silkRibbonPoints(
         ribbonIndex: Int,
         ribbonCount: Int = 14,
@@ -737,6 +762,14 @@ public final class LivingSignalSmoother {
         public let level: Double
         public let bands: [Double]
         public let activeWeight: Double
+        public let phaseTime: Double
+
+        public init(level: Double, bands: [Double], activeWeight: Double, phaseTime: Double = 0) {
+            self.level = level
+            self.bands = bands
+            self.activeWeight = activeWeight
+            self.phaseTime = phaseTime
+        }
     }
 
     private var initialized = false
@@ -746,6 +779,7 @@ public final class LivingSignalSmoother {
     private var stage1Bands: [Double] = []
     private var smoothBands: [Double] = []
     private var smoothActive: Double = 0
+    private var phaseTime: Double = 0
 
     public init() {}
 
@@ -754,14 +788,15 @@ public final class LivingSignalSmoother {
         bands: [Double],
         active: Bool,
         now: Double = CACurrentMediaTime(),
-        reduceMotion: Bool = false
+        reduceMotion: Bool = false,
+        initialTime: Double? = nil
     ) -> Snapshot {
         let targetLevel = LivingSignalMath.clamp01(level)
         let targetBands = bands.map(LivingSignalMath.clamp01)
         let targetActive = active ? 1.0 : 0.0
 
         if reduceMotion {
-            return Snapshot(level: targetLevel, bands: targetBands, activeWeight: targetActive)
+            return Snapshot(level: targetLevel, bands: targetBands, activeWeight: targetActive, phaseTime: initialTime ?? 0)
         }
 
         if !initialized || !now.isFinite {
@@ -772,27 +807,28 @@ public final class LivingSignalSmoother {
             stage1Bands = targetBands
             smoothBands = targetBands
             smoothActive = targetActive
-            return Snapshot(level: smoothLevel, bands: smoothBands, activeWeight: smoothActive)
+            phaseTime = (initialTime?.isFinite == true ? initialTime! : 0)
+            return Snapshot(level: smoothLevel, bands: smoothBands, activeWeight: smoothActive, phaseTime: phaseTime)
         }
 
         let rawDt = now - lastWallTime
         if rawDt <= 1e-4 {
-            return Snapshot(level: smoothLevel, bands: smoothBands, activeWeight: smoothActive)
+            return Snapshot(level: smoothLevel, bands: smoothBands, activeWeight: smoothActive, phaseTime: phaseTime)
         }
         lastWallTime = now
         let dtMs = min(50.0, max(1.0, rawDt * 1000.0))
 
-        // Stage 1: responsive asymmetric attack/release envelope (36 ms attack / 140 ms release, zero gate jump).
-        // Stage 2: 52 ms critically-damped-like velocity follow -> C1-continuous buttery motion at 60/120 Hz.
+        // Stage 1: tight speech-responsive asymmetric envelope (30 ms attack / 160 ms smooth release).
+        // Stage 2: 40 ms C1-continuous velocity follow -> crisp syllable tracking with zero stepped jumps.
         stage1Level = LivingSignalMath.stepEnvelope(
             previous: stage1Level,
             target: targetLevel,
             dtMs: dtMs,
-            attackMs: 36.0,
-            releaseMs: 140.0,
+            attackMs: 30.0,
+            releaseMs: 160.0,
             noiseGate: 0.0
         )
-        let followAlpha = 1.0 - exp(-dtMs / 52.0)
+        let followAlpha = 1.0 - exp(-dtMs / 40.0)
         smoothLevel = LivingSignalMath.clamp01(smoothLevel + (stage1Level - smoothLevel) * followAlpha)
 
         if stage1Bands.count != targetBands.count {
@@ -804,8 +840,8 @@ public final class LivingSignalSmoother {
                     previous: stage1Bands[i],
                     target: targetBands[i],
                     dtMs: dtMs,
-                    attackMs: 38.0,
-                    releaseMs: 145.0,
+                    attackMs: 32.0,
+                    releaseMs: 160.0,
                     noiseGate: 0.0
                 )
                 smoothBands[i] = LivingSignalMath.clamp01(
@@ -817,7 +853,13 @@ public final class LivingSignalSmoother {
         let activeAlpha = 1.0 - exp(-dtMs / 135.0)
         smoothActive = LivingSignalMath.clamp01(smoothActive + (targetActive - smoothActive) * activeAlpha)
 
-        return Snapshot(level: smoothLevel, bands: smoothBands, activeWeight: smoothActive)
+        // Integrate monotonic phase time scaled by real voice energy:
+        // near-still at silence (0.04x), accelerating smoothly up to 1.60x while speaking (zero phase scrambling).
+        let voice = LivingSignalMath.voiceEnergy(level: smoothLevel, bands: smoothBands)
+        let speedMultiplier = 0.04 + 1.56 * voice
+        phaseTime += (dtMs / 1000.0) * speedMultiplier
+
+        return Snapshot(level: smoothLevel, bands: smoothBands, activeWeight: smoothActive, phaseTime: phaseTime)
     }
 }
 
@@ -887,10 +929,11 @@ public struct LivingOrbView: View {
         let smoothed = smoother.sample(
             level: level,
             bands: rawBands,
-            active: level > 0.16,
-            reduceMotion: reduceMotion
+            active: level > LivingSignalTokens.silenceThreshold,
+            reduceMotion: reduceMotion,
+            initialTime: time
         )
-        let effectiveTime = reduceMotion ? time * 0.08 : time
+        let effectiveTime = reduceMotion ? time * 0.08 : smoothed.phaseTime
         let effectiveStrength = reduceMotion ? strength * 0.38 : strength
         let samples = reduceMotion ? 64 : 88
         let currents = auroraCurrentCount
@@ -898,8 +941,9 @@ public struct LivingOrbView: View {
         let blend: BlendMode = isDark ? .plusLighter : .normal
         let lv = smoothed.level
         let activeBands = smoothed.bands
+        let voice = LivingSignalMath.voiceEnergy(level: lv, bands: activeBands)
         let tau = Double.pi * 2.0
-        let energy = (0.58 + 0.42 * strength) * (0.68 + 0.32 * lv)
+        let energy = (0.52 + 0.36 * strength) * (0.52 + 0.48 * voice)
 
         GeometryReader { geo in
             let side = max(24.0, min(geo.size.width, geo.size.height))
@@ -1303,23 +1347,26 @@ public struct CenterWaveView<Avatar: View>: View {
 
     public var body: some View {
         let basePalette = (colors.isEmpty ? LivingSignalPalette.screenLookPrism : colors).map(LivingSignalPalette.fullChroma)
-        let rawLevel = active ? max(level, signal.max() ?? 0) : max(0.08, level * 0.4)
-        let rawBands = active ? signal : [0.22, 0.18, 0.14]
+        let rawLevel = max(level, signal.max() ?? 0)
+        let rawBands = signal.isEmpty ? [rawLevel, rawLevel, rawLevel] : signal
         let smoothed = smoother.sample(
             level: rawLevel,
             bands: rawBands,
             active: active,
-            reduceMotion: reduceMotion
+            reduceMotion: reduceMotion,
+            initialTime: time
         )
         let effectiveLevel = smoothed.level
         let effectiveBands = smoothed.bands
         let activeWeight = smoothed.activeWeight
-        let effectiveTime = reduceMotion ? 0.0 : time
+        let effectiveTime = reduceMotion ? 0.0 : smoothed.phaseTime
         let samples = reduceMotion ? 48 : (compact ? 44 : 64)
         let ribbons = compact ? max(10, ribbonCount - 4) : ribbonCount
         let isDark = colorScheme == .dark
         let blend: BlendMode = isDark ? .plusLighter : .normal
-        let energyScale = 0.64 + (0.14 + 0.22 * effectiveLevel) * activeWeight
+        let voice = LivingSignalMath.voiceEnergy(level: effectiveLevel, bands: effectiveBands)
+        // Serene softly glowing resting filament when silent (0.44); blooms brightly with real voice energy.
+        let energyScale = 0.44 + 0.62 * voice
 
         HStack(spacing: compact ? 6 : 10) {
             if hasAvatar {

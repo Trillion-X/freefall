@@ -347,3 +347,36 @@ private func runOverlayErrorReset(_ state: AppState) {
     #expect(state.overlay.model.state == .waiting && state.overlay.model.confirm != nil)
     state.endLive(notify: false)
 }
+
+@MainActor @Test func micLevelsFeedOverlayInPushToTalkAndLiveAndResetOnStop() {
+    let mic = FakeMic()
+    let state = watchState(mic)
+
+    // Push-to-talk forwards real-time mic levels and resets cleanly when stopped.
+    state.startListening()
+    #expect(state.listening)
+    mic.onLevel?(0.78)
+    for step in 1...15 {
+        state.overlay.model.advance(pointer: .zero, now: 200.0 + Double(step) / 60.0)
+    }
+    #expect(state.overlay.model.micLevel > 0.55)
+    state.stopListening()
+    for step in 16...70 {
+        state.overlay.model.advance(pointer: .zero, now: 200.0 + Double(step) / 60.0)
+    }
+    #expect(state.overlay.model.micLevel < 0.02, "push-to-talk stop must decay micLevel back to silence, got \(state.overlay.model.micLevel)")
+
+    // Live mode forwards real-time mic levels continuously and resets cleanly when ended.
+    state.setLive(true)
+    #expect(state.live)
+    mic.onLevel?(0.84)
+    for step in 71...88 {
+        state.overlay.model.advance(pointer: .zero, now: 200.0 + Double(step) / 60.0)
+    }
+    #expect(state.overlay.model.micLevel > 0.60)
+    state.endLive(notify: false)
+    for step in 89...145 {
+        state.overlay.model.advance(pointer: .zero, now: 200.0 + Double(step) / 60.0)
+    }
+    #expect(state.overlay.model.micLevel < 0.02, "endLive must decay micLevel back to silence, got \(state.overlay.model.micLevel)")
+}

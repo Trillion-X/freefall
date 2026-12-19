@@ -155,9 +155,13 @@ enum Shots {
             state.tasks = []
             state.chatgptSignIn = .chatgpt
             state.keyIsSaved = { _ in false }
+            state.overlay.model.micLevel = 0.0
         } else if name == "popover-idle" {
             state.label = .idle
             state.tasks = state.tasks.filter { $0.state != "active" }
+            state.overlay.model.micLevel = 0.0
+        } else {
+            state.overlay.model.micLevel = 0.45
         }
     }
 

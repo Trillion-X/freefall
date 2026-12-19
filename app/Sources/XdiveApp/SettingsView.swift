@@ -87,6 +87,11 @@ struct SettingsView: View {
                 }
                 Toggle("Show the buddy", isOn: $state.showBuddy)
                 Toggle("Follow my cursor when idle", isOn: $state.followCursor)
+                LabeledContent("Listening pill position") {
+                    Button("Reset to default") { state.resetFloatingPillPosition() }
+                        .disabled(!state.hasCustomFloatingPillOffset)
+                        .accessibilityHint("Moves the floating listening pill back to its default screen position.")
+                }
             }
             Section(header: FormHeader("Drawing on screen")) {
                 Toggle(isOn: $state.drawingOn) {
