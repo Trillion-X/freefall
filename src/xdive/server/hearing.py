@@ -62,6 +62,9 @@ class Listener:
     present: int = 0  # open `present` connections from its MCP server: its chat is open while one is held
     heard: deque = field(default_factory=lambda: deque(maxlen=QUEUE_MAX))
     wake: asyncio.Event = field(default_factory=asyncio.Event)
+    provider: str | None = None  # optional explicit provider key (e.g. antigravity, claude, codex)
+    ephemeral: bool = False  # True for spawned subagents that dissolve when finished
+    working_on: str | None = None  # optional current task/status summary
 
     @property
     def name(self) -> str | None:

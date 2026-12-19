@@ -29,8 +29,10 @@ from . import flow_dispatch, harnesses_and_byo, placed_items, proactive, profile
 from .hearing import Hearing, clean_name, listener_id
 from .seats import from_config as seats_from_config
 from .seats import greet as seats_greet
+from ..live.local_actors import LiveActorRegistry
 from ..redact import redact
-from .session import PLANNER_NAME, Session, log
+from .session import PLANNER_NAME as PLANNER_NAME
+from .session import Session, log
 
 NOT_RUNNING = "Freefall is not open: open the Freefall app, then talk with push to talk"
 
@@ -106,6 +108,8 @@ class Hub:
         profiles_path: Path | None = None,
         dynamic_tours_path: Path | None = None,
         byo_models_path: Path | None = None,
+        live_actor_registry: LiveActorRegistry | None = None,
+        actor_inbox_dir: Path | None = None,
     ):
         self.cfg = cfg
         self.sessions = set()
@@ -177,26 +181,101 @@ class Hub:
         self._space_layer_store = None  # canonical SpaceLayer (share-cursors-between-people-and-computers)
         self._gesture_bindings = None  # canonical GestureBindingTable (read-data/default-gestures.json)
         self._active_wakes: set[str] = set()  # listener client ids currently running a wake turn
+        # Unified Two-Way Live Actor Space (V80-18): ONE actor registry combining
+        # socket-present actors, Antigravity subagents/sessions, T3 threads, and active CLI harnesses.
+        self.live_actors: LiveActorRegistry = (
+            live_actor_registry
+            if live_actor_registry is not None
+            else LiveActorRegistry(
+                hearing=self.hearing,
+                active_wakes=self._active_wakes,
+                inbox_dir=actor_inbox_dir,
+            )
+        )
+        if self.live_actors.hearing is None:
+            self.live_actors.hearing = self.hearing
+        self._live_actors_published = False
         self.hearing.on_change = self.agents_changed
         self.hearing.on_unanswered = self.wake_chat
         self.hearing.can_wake = lambda listener: wake.command(listener.where) is not None
         self._telling: set[asyncio.Task] = set()
         self._control_tasks: set[asyncio.Task] = set()  # control requests in flight
 
+    async def sync_live_actors(self, *, publish: bool = True) -> list[dict]:
+        """Refresh unified live actor discovery (non-blocking) and publish to app sessions."""
+        await asyncio.to_thread(self.live_actors.refresh)
+        seen = self.live_actors.to_actor_seen_rows()
+        if publish and (seen or self._live_actors_published):
+            self._live_actors_published = True
+            self.fan_rows = self.live_actors.to_fan_rows()
+            self.set_actors(seen)
+        return self.live_actors.to_live_dicts()
+
+    async def handle_actors_live(self, req: dict) -> dict:
+        """Control socket op `actors_live`: unified real live actors with provider, ephemeral, status & transport."""
+        if req.get("refresh") is not False:
+            await asyncio.to_thread(self.live_actors.refresh)
+        if req.get("publish", True):
+            seen = self.live_actors.to_actor_seen_rows()
+            if seen or self._live_actors_published:
+                self._live_actors_published = True
+                self.fan_rows = self.live_actors.to_fan_rows()
+                self.set_actors(seen)
+        provider = req.get("provider") if isinstance(req.get("provider"), str) else None
+        ephemeral = req.get("ephemeral") if isinstance(req.get("ephemeral"), bool) else None
+        include_dissolving = req.get("include_dissolving", True) is not False
+        actors = self.live_actors.to_live_dicts(
+            provider=provider,
+            ephemeral=ephemeral,
+            include_dissolving=include_dissolving,
+        )
+        return {
+            "ok": True,
+            "actors": actors,
+            "count": len(actors),
+            "providers": sorted({a["provider"] for a in actors if a.get("provider")}),
+        }
+
+    async def handle_actor_steer(self, req: dict, *, default_from: str = "person") -> dict:
+        """Control socket op `actor_steer`: steer any unified live actor via voice, text, or gesture."""
+        actor_id = req.get("actor_id") or req.get("actor_name") or req.get("target")
+        if not isinstance(actor_id, str) or not actor_id.strip():
+            raise ValueError("actor_steer requires actor_id")
+        text = req.get("text", "")
+        modality = str(req.get("modality") or "text").strip().lower()
+        from_actor = str(req.get("from_actor") or default_from).strip() or "person"
+        gesture = req.get("gesture") if isinstance(req.get("gesture"), dict) else None
+        invoke_bridge = req.get("invoke_bridge", True) is not False
+        return await asyncio.to_thread(
+            self.live_actors.steer_actor,
+            actor_id.strip(),
+            "" if text is None else str(text),
+            modality=modality,
+            from_actor=from_actor,
+            gesture=gesture,
+            invoke_bridge=invoke_bridge,
+        )
+
     async def refresh_actors_forever(self) -> None:
-        """Every refresh_seconds, read the actor rows (freefall/actors.py, the one data function) and give them to
-        set_actors, so the apps' panels show the rows as they are now. A failed read is named and tried again."""
+        """Continuously publish the unified real live actor space to connected apps (`actors.updated`).
+        When `FREEFALL_ACTORS_FILE` is explicitly set for proof fixtures, read that fixture file instead;
+        live runtime NEVER injects fake fixture actors."""
         from ..actors import load_settings, read_brain_rows, shape_rows
 
         settings = load_settings()
+        live_interval_s = float(settings.get("live_refresh_seconds", 2.0))
         while True:
             try:
-                rows = await asyncio.to_thread(read_brain_rows, settings, seat_of=self.seat_of_session)
-                self.fan_rows = rows
-                self.set_actors(shape_rows(rows))
+                if os.environ.get("FREEFALL_ACTORS_FILE"):
+                    rows = await asyncio.to_thread(read_brain_rows, settings, seat_of=self.seat_of_session)
+                    self.fan_rows = rows
+                    self.set_actors(shape_rows(rows))
+                    await asyncio.sleep(settings["refresh_seconds"])
+                    continue
+                await self.sync_live_actors(publish=True)
             except (RuntimeError, OSError, ValueError) as exc:
-                print(f"actors: the actor rows could not be read: {exc}", file=sys.stderr, flush=True)
-            await asyncio.sleep(settings["refresh_seconds"])
+                print(f"actors: the live actor space could not be refreshed: {exc}", file=sys.stderr, flush=True)
+            await asyncio.sleep(live_interval_s)
 
     def space_layer_store(self):
         """Lazily initialize canonical multiplayer SpaceLayer store."""
@@ -888,6 +967,7 @@ class Hub:
             return
         s = Session(self.cfg, ws, task_ids=self.task_ids, hearing=self.hearing)
         s.fan_rows = lambda: self.fan_rows  # the actor rows the fan-out reaches (V23, V32)
+        s.live_actors = self.live_actors  # unified live actor space (V80-18)
         try:
             async with asyncio.timeout(10):
                 raw = await ws.recv()
@@ -953,11 +1033,19 @@ class Hub:
             ago = req.get("ago_s")
             if isinstance(ago, (int, float)) and not isinstance(ago, bool) and 0 <= ago <= 30 * 86400:
                 connection.active = self.hearing.clock() - ago
-            if (name := clean_name(req.get("name"))) is not None and listener_id(
-                client, name
-            ) not in self.hearing.listeners:
-                named = self.hearing.touch(listener_id(client, name), connection.kind, name, connection.where)
-                named.active = connection.active
+            target_listener = connection
+            if (name := clean_name(req.get("name"))) is not None:
+                lid = listener_id(client, name)
+                if lid not in self.hearing.listeners:
+                    named = self.hearing.touch(lid, connection.kind, name, connection.where)
+                    named.active = connection.active
+                target_listener = self.hearing.listeners[lid]
+            if isinstance(req.get("provider"), str) and req["provider"].strip():
+                target_listener.provider = req["provider"].strip()
+            if isinstance(req.get("ephemeral"), bool):
+                target_listener.ephemeral = req["ephemeral"]
+            if isinstance(req.get("working_on"), str) and req["working_on"].strip():
+                target_listener.working_on = req["working_on"].strip()[:160]
             connection.present += 1
             self.hearing.changed()
             try:
@@ -1081,6 +1169,10 @@ class Hub:
                     result = {"value": await self.handle_profile_returnable_setups(req)}
                 elif req.get("op") == "harnesses_list":
                     result = {"value": await self.handle_harnesses_list(req)}
+                elif req.get("op") == "actors_live":
+                    result = {"value": await self.handle_actors_live(req)}
+                elif req.get("op") == "actor_steer":
+                    result = {"value": await self.handle_actor_steer(req, default_from=client or "person")}
                 elif req.get("op") == "byo_models_list":
                     result = {"value": await self.handle_byo_models_list(req)}
                 elif req.get("op") == "byo_models_save":

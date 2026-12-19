@@ -290,6 +290,8 @@ class Session:
         self.cfg = cfg
         # The actor rows the fan-out reaches (the Hub sets this); its answer, task and stop rows go to the data folder.
         self.fan_rows = lambda: []
+        # Unified live actor space (Hub sets this, V80-18) for two-way voice/text/gesture steering.
+        self.live_actors = None
         self.fan_sink = fan_out.file_sink(os.path.join(os.path.expanduser(cfg.data_dir), "fan-out", "answers.jsonl"))
         self.id = "s_" + uuid.uuid4().hex
         self.clock = SessionClock()
@@ -1038,6 +1040,23 @@ class Session:
             if await self.fan_line(text, spoken=True):
                 log("push to talk: routed via fan_line")
                 return  # a line for several AIs went through the fan-out (V23, V32)
+            # Unified live actor space (V80-18): if a non-socket live actor (e.g. Antigravity subagent or
+            # active CLI harness) is explicitly named and no socket listener claims that name, steer it directly.
+            socket_named = self.hearing.addressee(text, True) if self.hearing is not None else None
+            if socket_named is None and self.live_actors is not None:
+                live_target = self.live_actors.find_addressed_actor(text)
+                if live_target is not None and live_target.transport != "socket":
+                    receipt = await asyncio.to_thread(
+                        self.live_actors.route_to_actor,
+                        live_target,
+                        text,
+                        modality="voice",
+                    )
+                    clock.mark("handoff_done")
+                    self.conversation.keep("person", receipt["actor_name"], text, audio=audio_identity(pcm))
+                    log(f"push to talk: steered live actor {redact(receipt['actor_name'])} via {receipt['transport']}")
+                    await self.emit("computer.label.updated", label=self.status, detail=f"Sent to {receipt['actor_name']}")
+                    return
             heard = self.hearing.deliver(text, self.addressed_only) if self.hearing is not None else None
             clock.mark("handoff_done")
             self.conversation.keep("person", heard["to"] if heard else None, text, audio=audio_identity(pcm))
@@ -1257,6 +1276,29 @@ class Session:
                     await self.heard(d["text"])
                 elif not replay and await self.fan_line(d["text"], spoken=False):
                     pass  # a line for several AIs, or a hand-out, went through the fan-out (V23, V32)
+                elif not replay and self.live_actors is not None and (
+                    (isinstance(d.get("actor_id"), str) and d["actor_id"].strip())
+                    or self.live_actors.find_addressed_actor(d["text"]) is not None
+                ):
+                    explicit_id = d.get("actor_id").strip() if isinstance(d.get("actor_id"), str) else None
+                    if explicit_id:
+                        receipt = await asyncio.to_thread(
+                            self.live_actors.steer_actor,
+                            explicit_id,
+                            d["text"],
+                            modality="text",
+                            refresh_if_missing=False,
+                        )
+                    else:
+                        target = self.live_actors.find_addressed_actor(d["text"])
+                        receipt = await asyncio.to_thread(
+                            self.live_actors.route_to_actor,
+                            target,
+                            d["text"],
+                            modality="text",
+                        )
+                    self.conversation.keep("person", receipt["actor_name"], d["text"])
+                    await self.emit("computer.label.updated", label=self.status, detail=f"Sent to {receipt['actor_name']}")
                 else:
                     self.request_pointer = _point(d.get("pointer"))
                     # Typed by the user, unless it is a History replay: a replayed
