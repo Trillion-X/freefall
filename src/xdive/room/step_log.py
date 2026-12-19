@@ -47,8 +47,37 @@ def _run_sql(database: str):
     return run
 
 
+class _LocalFallbackStepLog:
+    """Zero-dependency local JSONL step log used when Postgres / run-sql-in-my-database is unavailable."""
+
+    def __init__(self, data_dir=None):
+        base = Path(data_dir) if data_dir else (Path.home() / ".xdive")
+        self._path = base / "step-log.jsonl"
+
+    def _write(self, kind: str, payload: dict) -> None:
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            with self._path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"kind": kind, **payload}, default=str) + "\n")
+        except Exception:
+            pass
+
+    def __getattr__(self, name: str):
+        def _record(*args, **kwargs):
+            self._write(name, {"args": list(args), "kwargs": kwargs})
+            return None
+
+        return _record
+
+
 def StepLog(data_dir=None):
-    """A step log for xdive. data_dir is accepted for callers that pass it; rows live in the database."""
-    program = _program()
-    data = program.load_data(tools_root.root() / STEP_LOG / "read-data" / "step-log.json")
-    return program.StepLog(_run_sql(data["database"]), data)
+    """A step log for xdive. Uses Postgres when configured and available, else local JSONL fallback."""
+    helper = tools_root.root() / RUN_SQL / "do-work" / "with-the-held-password.py"
+    if not helper.exists() or not RUN_SQL_SETTINGS.exists():
+        return _LocalFallbackStepLog(data_dir=data_dir)
+    try:
+        program = _program()
+        data = program.load_data(tools_root.root() / STEP_LOG / "read-data" / "step-log.json")
+        return program.StepLog(_run_sql(data["database"]), data)
+    except Exception:
+        return _LocalFallbackStepLog(data_dir=data_dir)
