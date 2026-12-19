@@ -116,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
 
         state.runOnboarding = { [weak self] in self?.rerunOnboarding() }
+        state.openInteractiveGuide = { [weak self] in self?.openInteractiveGuide() }
         state.shortcutsChanged = { [weak self] in self?.registerShortcuts() }
         registerShortcuts()
         // Hands-free opens the microphone again when the Mac wakes or its default microphone changes (AirPods in or out).

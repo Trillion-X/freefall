@@ -34,9 +34,8 @@ enum Shots {
 
         if let outPath, name == "popover" || name == "popover-demo" || name == "popover-idle" {
             configurePopoverShot(name: name, state: state)
-            let expanded = (name == "popover")
             let cgImage: CGImage? = MainActor.assumeIsolated {
-                let canvas = popoverPreviewCanvas(state: state, isDark: isDark, expanded: expanded)
+                let canvas = popoverPreviewCanvas(state: state, isDark: isDark)
                     .environment(\.colorScheme, scheme)
                     .environment(\.popoverShotStatic, true)
                     .environment(\.livingAvatarStatic, true)
@@ -173,7 +172,7 @@ enum Shots {
     /// Liquid Glass preview stage for `--out` PNG renders: museum-grade obsidian (`#0D0D0D`)
     /// and warm alabaster (`#FFFDF8` / `#F4F0E8`) translucent Liquid Glass with subtle
     /// optical prism light refraction and razor-thin specular rims.
-    private static func popoverPreviewCanvas(state: AppState, isDark: Bool, expanded: Bool = false) -> some View {
+    private static func popoverPreviewCanvas(state: AppState, isDark: Bool) -> some View {
         let backdrop = LinearGradient(
             colors: isDark
                 ? [srgb(0x06070A), srgb(0x0B0D14), srgb(0x121520)]
@@ -221,7 +220,7 @@ enum Shots {
                 .blur(radius: 68)
                 .offset(x: 118, y: -96)
 
-            PopoverView(state: state, initialControlsOpen: expanded)
+            PopoverView(state: state)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
                         .fill(glassFill)

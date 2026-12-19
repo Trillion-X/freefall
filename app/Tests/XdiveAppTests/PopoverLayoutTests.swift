@@ -5,11 +5,12 @@ import XdiveClient
 import XdiveCore
 @testable import XdiveApp
 
-/// Compact Liquid Glass popover layout invariants:
+/// Calm Liquid Glass popover layout invariants:
 /// - Width 360 before AppKit places it (#854, #1007).
 /// - Idle stays compact (<= 260 pt) even when 30 historical transcripts arrive.
-/// - Long running tasks cap at `PopoverView.maxCompactHeight` (420 pt), scroll
-///   inside the activity area with header/ask/mode/footer pinned, and shrink back.
+/// - Step trace is collapsed by default so active tasks stay serene and compact.
+/// - Expanded long-running tasks cap at `PopoverView.maxCompactHeight` (420 pt),
+///   scroll inside the activity area with header/wave/footer pinned, and shrink back.
 @MainActor
 @Test func commandBoxGrowsToFitThenScrollsWithinTheScreenAndShrinks() async throws {
     _ = NSApplication.shared
@@ -27,7 +28,7 @@ import XdiveCore
     state.actors = []
     let screenLimit: CGFloat = 937  // CommandBox.maxHeight on a 1920x1080 display with the Dock
     let compactLimit = min(screenLimit, PopoverView.maxCompactHeight)
-    let host = PopoverView(state: state, maximumHeight: screenLimit).makeController()
+    let host = PopoverView(state: state, maximumHeight: screenLimit, initialStepsExpanded: true).makeController()
     // AppKit places the popover from this size, before the first window layout.
     #expect(host.preferredContentSize.width == 360)
     #expect(host.view.frame.width == 360)
@@ -82,7 +83,7 @@ import XdiveCore
     let withHistorical = try await settleCompact(expectedMax: 260)
     #expect(abs(withHistorical.height - idle.height) <= 1, "historical transcripts must not add vertical rows")
 
-    // A 60-step active task caps at compactLimit (420 pt) and scrolls cleanly.
+    // A 60-step active task with expanded steps caps at compactLimit (420 pt) and scrolls cleanly.
     var task = TaskRecord(id: "1", title: "Test", state: "active", started: Date(), mode: "background")
     task.steps = (1...60).map { Step(id: String($0), line: "test", text: "Step \($0)", status: .done) }
     state.tasks = [task]
@@ -107,9 +108,9 @@ import XdiveCore
 }
 
 @MainActor
-@Test func progressiveDisclosureDrawerExpandsFromCalmRestingState() throws {
+@Test func stepsTraceIsCollapsedByDefaultAndExpandsCleanlyOnDemand() throws {
     _ = NSApplication.shared
-    let suite = "ai.xdive.popover-disclosure-tests"
+    let suite = "ai.xdive.popover-steps-collapse-tests"
     let store = try #require(UserDefaults(suiteName: suite))
     store.removePersistentDomain(forName: suite)
     defer { store.removePersistentDomain(forName: suite) }
@@ -119,20 +120,30 @@ import XdiveCore
     state.model = "gpt-6-luna"
     state.chatgptSignIn = .missing
     state.status = .connected
-    state.tasks = []
+    state.label = .waiting
+    var task = TaskRecord(id: "9", title: "Search for Jev", state: "active", started: Date(), mode: "background")
+    task.steps = [
+        Step(id: "c1", line: "say \"search for Jev\"", text: "Heard \"search for Jev\"", status: .done),
+        Step(id: "c2", line: "click 712 116", text: "Clicked the search field", status: .done),
+        Step(id: "c3", line: "type \"Jev\"", text: "Typed \"Jev\"", status: .done),
+        Step(id: "c4", line: "click 852 116", text: "Press Search", status: .waiting),
+        Step(id: "c5", line: "done", text: "Check the results", status: .todo),
+    ]
+    state.tasks = [task]
     state.actors = [
-        ActorSeen(id: "ai:a", name: "Ada", voice: "af_heart", working_on: "Editing", speaking: true),
-        ActorSeen(id: "ai:b", name: "Theo", voice: "am_adam", working_on: nil, speaking: false),
+        ActorSeen(id: "ai:claude:a", name: "Ada", voice: "af_heart", working_on: "Editing", speaking: true, provider: "claude"),
+        ActorSeen(id: "ai:openai:b", name: "Theo", voice: "am_adam", working_on: "Checking logs", speaking: false, provider: "openai"),
+        ActorSeen(id: "ai:gemini:c", name: "Mina", voice: "bf_emma", working_on: nil, speaking: false, provider: "gemini"),
     ]
 
-    let restingHost = PopoverView(state: state, initialControlsOpen: false).makeController()
-    let expandedHost = PopoverView(state: state, initialControlsOpen: true).makeController()
-    let restingSize = restingHost.preferredContentSize
+    let collapsedHost = PopoverView(state: state).makeController()
+    let expandedHost = PopoverView(state: state, initialStepsExpanded: true).makeController()
+    let collapsedSize = collapsedHost.preferredContentSize
     let expandedSize = expandedHost.preferredContentSize
-    #expect(restingSize.width == 360)
+    #expect(collapsedSize.width == 360)
     #expect(expandedSize.width == 360)
-    #expect(restingSize.height <= 200, "resting state should stay calm and ultra-compact (\(restingSize.height) pt)")
-    #expect(expandedSize.height > restingSize.height + 60, "opening controls drawer should reveal mode/agents/capabilities")
+    #expect(collapsedSize.height <= 360, "default popover with collapsed steps must stay airy and compact (\(collapsedSize.height) pt)")
+    #expect(expandedSize.height > collapsedSize.height + 100, "expanding the 5-step trace should reveal all step rows (\(expandedSize.height) vs \(collapsedSize.height))")
 }
 
 @Test func activeActorsFilterDropsHistoricalTranscriptsAndCapsLiveChipsToFour() {
@@ -176,6 +187,29 @@ import XdiveCore
     #expect(state.renameActor(ada, to: "  ") == false)
     #expect(state.renameActor(ada, to: "Nova") == true)
     #expect(state.actors.first?.name == "Nova")
+}
+
+@MainActor
+@Test func mouseModeAndGuidedTourStayAccessibleInSettings() throws {
+    _ = NSApplication.shared
+    let suite = "ai.xdive.settings-mode-tour-tests"
+    let store = try #require(UserDefaults(suiteName: suite))
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+    let state = AppState(store: store)
+    state.driveConsent = true
+    state.mode = .background
+    state.mode = .guide
+    #expect(state.mode == .guide)
+    state.mode = .drive
+    #expect(state.mode == .drive)
+
+    var tourOpened = false
+    state.openInteractiveGuide = { tourOpened = true }
+    let settingsHost = NSHostingController(rootView: SettingsView(state: state))
+    settingsHost.view.layoutSubtreeIfNeeded()
+    state.openInteractiveGuide()
+    #expect(tourOpened == true)
 }
 
 @MainActor

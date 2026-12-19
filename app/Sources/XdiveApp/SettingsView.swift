@@ -118,6 +118,10 @@ struct SettingsView: View {
                     Button("Run onboarding again") { state.runOnboarding() }
                         .accessibilityHint("Opens the first-run setup from the start. Your settings and consent stay.")
                 }
+                LabeledContent("Guided tour") {
+                    Button("Start interactive tour") { state.openInteractiveGuide() }
+                        .accessibilityHint("Starts the interactive guided walkthrough.")
+                }
             }
         }
     }

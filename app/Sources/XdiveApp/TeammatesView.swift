@@ -91,13 +91,30 @@ enum ActiveActors {
 }
 
 /// Compact single-line horizontal strip of LIVE active agents (max 4 chips).
-/// Click any chip to focus/inspect that agent's current activity without clutter.
+/// Click any chip to focus/inspect that agent without clutter; right-click to rename.
 struct TeammatesView: View {
     let actors: [ActorSeen]
     var connectedNames: Set<String> = []
     var speechLevel: Double = 0
+    @Binding var focusedActorID: String?
+    var showFocusedDetail: Bool = true
     var onRename: ((ActorSeen) -> Void)? = nil
-    @State private var focusedActorID: String?
+
+    init(
+        actors: [ActorSeen],
+        connectedNames: Set<String> = [],
+        speechLevel: Double = 0,
+        focusedActorID: Binding<String?> = .constant(nil),
+        showFocusedDetail: Bool = true,
+        onRename: ((ActorSeen) -> Void)? = nil
+    ) {
+        self.actors = actors
+        self.connectedNames = connectedNames
+        self.speechLevel = speechLevel
+        self._focusedActorID = focusedActorID
+        self.showFocusedDetail = showFocusedDetail
+        self.onRename = onRename
+    }
 
     private var strip: ActiveActors.Strip {
         ActiveActors.strip(from: actors, connectedNames: connectedNames)
@@ -111,8 +128,8 @@ struct TeammatesView: View {
     var body: some View {
         let current = strip
         if !current.visible.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 5) {
                     ForEach(current.visible) { actor in
                         ActorChip(
                             actor: actor,
@@ -131,15 +148,14 @@ struct TeammatesView: View {
                             .font(.system(size: 11, weight: .medium).monospacedDigit())
                             .foregroundStyle(P.ink2)
                             .padding(.horizontal, 7)
-                            .frame(height: 26)
+                            .frame(height: 28)
                             .glassControlFace(elevated: false, cornerRadius: Theme.Radius.button)
                             .help("\(current.overflowCount) more active agents")
                     }
-                    Spacer(minLength: 0)
                 }
-                .frame(height: 26)
+                .frame(height: 28)
 
-                if let selected = focusedActor {
+                if showFocusedDetail, let selected = focusedActor {
                     let work = selected.working_on?.trimmingCharacters(in: .whitespacesAndNewlines)
                     let providerLabel = ActiveActors.provider(for: selected).flatMap { ProviderBrand.resolve($0)?.displayName }
                     HStack(spacing: 6) {
@@ -148,7 +164,7 @@ struct TeammatesView: View {
                             .foregroundStyle(P.ink)
                         if let providerLabel {
                             Text(providerLabel)
-                                .font(.system(size: 10, weight: .medium))
+                                .font(.system(size: 10.5, weight: .medium))
                                 .foregroundStyle(P.ink3)
                         }
                         if let work, !work.isEmpty {
@@ -167,8 +183,8 @@ struct TeammatesView: View {
                                 .help("Rename \(selected.name)")
                         }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous).fill(P.glassWell))
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
@@ -179,7 +195,8 @@ struct TeammatesView: View {
     }
 }
 
-/// One live agent chip: living hand-drawn character avatar with provider badge + short name on restrained concentric glass chip.
+/// One live agent chip: living hand-drawn character avatar with official provider badge,
+/// subtle working status dot, and short name on a restrained concentric glass chip.
 private struct ActorChip: View {
     let actor: ActorSeen
     var speechLevel: Double = 0
@@ -207,7 +224,7 @@ private struct ActorChip: View {
     var body: some View {
         let isRaised = selected || actor.speaking
         return Button(action: onTap) {
-            HStack(spacing: 5) {
+            HStack(spacing: 5.5) {
                 LivingActorAvatar(
                     actorId: displayName,
                     size: 20,
@@ -215,6 +232,16 @@ private struct ActorChip: View {
                     speechLevel: speechLevel,
                     provider: resolvedProvider
                 )
+                .overlay(alignment: .topTrailing) {
+                    if isWorking || actor.speaking {
+                        Circle()
+                            .fill(actor.speaking ? P.canopy : P.landed)
+                            .frame(width: 5.5, height: 5.5)
+                            .overlay(Circle().stroke(P.surface, lineWidth: 1))
+                            .offset(x: 1.5, y: -1.5)
+                            .accessibilityHidden(true)
+                    }
+                }
 
                 Text(displayName)
                     .font(.system(size: 11.5, weight: isRaised ? .semibold : .medium))
@@ -222,9 +249,9 @@ private struct ActorChip: View {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.leading, 3.5)
-            .padding(.trailing, 7)
-            .frame(height: 26)
+            .padding(.leading, 4)
+            .padding(.trailing, 8)
+            .frame(height: 28)
             .glassControlFace(elevated: isRaised, hovered: hovered, cornerRadius: Theme.Radius.button)
         }
         .buttonStyle(TactilePressStyle())
