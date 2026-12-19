@@ -356,7 +356,7 @@ struct SettingsView: View {
                 Text("Esc twice always stops everything and cannot be changed. Shortcuts macOS already uses (Spotlight, screenshots, app switching and others) are refused.")
                     .font(T.callout).foregroundStyle(P.ink2)
                 if state.companion.talk != .defaultTalk {
-                    Button("Restore ⌃Space") { state.companion.talk = .defaultTalk }.buttonStyle(LinkButton())
+                    Button("Restore ⌃⌥") { state.companion.talk = .defaultTalk }.buttonStyle(LinkButton())
                 }
             }
         }

@@ -17,7 +17,8 @@ import Testing
     @Test func defaultsKeepTheCurrentBehaviour() {
         let s = CompanionSettings.load(from: freshDefaults())
         #expect(s.talk == Shortcut.defaultTalk)
-        #expect(s.talk.display == "⌃Space")
+        #expect(s.talk.isModifierOnly)
+        #expect(s.talk.display == "⌃⌥")
         #expect(s.stop == nil)  // Esc twice only
         #expect(s.microphoneUID == nil)  // system default
         #expect(s.memoryEnabled)
@@ -83,23 +84,31 @@ import Testing
         #expect(ShortcutRules.allowed(k, other: Shortcut.defaultTalk))
     }
 
-    @Test func theDefaultIsKeptWithAWarning() {
-        let c = ShortcutRules.conflict(.defaultTalk)
-        #expect(c?.blocking == false)
-        #expect(c?.message.contains("input source") == true)
+    @Test func theDefaultHasNoConflictAndLegacyControlSpaceHasAWarning() {
+        #expect(ShortcutRules.conflict(.defaultTalk) == nil)
         #expect(ShortcutRules.allowed(.defaultTalk))
+        let legacy = ShortcutRules.conflict(.legacyDefaultTalk)
+        #expect(legacy?.blocking == false)
+        #expect(legacy?.message.contains("input source") == true)
+        #expect(ShortcutRules.allowed(.legacyDefaultTalk))
         #expect(ShortcutRules.conflict(Shortcut("control+option+cmd+.")!) == nil)
     }
 
     @Test func shortcutsParseAndMapToCarbon() {
-        #expect(Shortcut("ctrl+space") == Shortcut.defaultTalk)
-        #expect(Shortcut.defaultTalk.carbonModifiers == 0x1000)  // controlKey
+        #expect(Shortcut("ctrl+opt") == Shortcut.defaultTalk)
+        #expect(Shortcut("control+option") == Shortcut.defaultTalk)
+        #expect(Shortcut("⌃⌥") == Shortcut.defaultTalk)
+        #expect(Shortcut.parse("ctrl+space") == Shortcut.legacyDefaultTalk)
+        #expect(Shortcut.legacyDefaultTalk.carbonModifiers == 0x1000)  // controlKey
+        #expect(Shortcut.defaultTalk.carbonModifiers == 0x1800)  // controlKey | optionKey
         #expect(Shortcut("cmd+shift+option+control+a")!.carbonModifiers == 0x1B00)
-        #expect(Shortcut("cmd+shift") == nil)  // no key
+        #expect(Shortcut("cmd") == nil)  // single modifier only
+        #expect(Shortcut("cmd+shift") == Shortcut.modifierOnly([.shift, .cmd]))
         #expect(Shortcut("a+b") == nil)  // two keys
         #expect(Shortcut.modifiers(fromFlags: 0x0004_0000 | 0x0010_0000) == [.control, .cmd])
         #expect(Shortcut(keyCode: 200, modifiers: [.cmd]).display == "⌘Key 200")
-        #expect(Shortcut.defaultTalk.words == "Control and Space")
+        #expect(Shortcut.defaultTalk.words == "Control and Option")
+        #expect(Shortcut.legacyDefaultTalk.words == "Control and Space")
         #expect(Shortcut("cmd+option+k")!.words == "Option, Command and K")
     }
 

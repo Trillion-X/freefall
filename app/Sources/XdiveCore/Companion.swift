@@ -31,26 +31,36 @@ public struct CompanionSettings: Codable, Equatable, Sendable {
         return (try? JSONDecoder().decode(CompanionSettings.self, from: data)) ?? CompanionSettings()
     }
 
-    /// Set once the ⌃Space clash was handled on this Mac, so a user who then
-    /// picks ⌃Space on purpose keeps it (with the note in Settings).
+    /// Set once the legacy ⌃Space clash was handled on this Mac.
     public static let talkMovedKey = "talkMovedOffControlSpace"
+    /// Set once untouched legacy ⌃Space defaults have been migrated to ⌃⌥.
+    public static let talkMigratedToControlOptionKey = "talkMigratedToControlOption"
 
-    /// The settings for this Mac. When macOS switches the input source on
-    /// ⌃Space here (`SystemShortcuts.holds`), a talk shortcut of ⌃Space, the
-    /// default or one saved before the clash was known, becomes ⌃⇧Space, once.
-    /// `moved` is true when a saved ⌃Space was changed: the app says so.
+    /// The settings for this Mac.
+    /// - Smoothly migrates untouched legacy `⌃Space` (or auto-moved `⌃⇧Space`) defaults
+    ///   once on launch to `⌃⌥` (`Shortcut.defaultTalk`).
+    /// - Preserves any custom shortcut the user explicitly configured.
+    /// - Preserves an explicit `⌃Space` choice made after migration.
     public static func load(from d: UserDefaults, symbolicHotKeys: [String: Any]?,
                             keyboardSources: Int) -> (settings: CompanionSettings, moved: Bool) {
         var s = load(from: d)
-        guard !d.bool(forKey: talkMovedKey), s.talk == Shortcut.defaultTalk,
-              SystemShortcuts.holds(s.talk, symbolicHotKeys: symbolicHotKeys, keyboardSources: keyboardSources)
-        else { return (s, false) }
         let stored = d.data(forKey: defaultsKey) != nil
-        s.talk = SystemShortcuts.fallbackTalk
-        if s.stop == s.talk { s.stop = nil }
-        if stored { s.save(to: d) }
-        d.set(true, forKey: talkMovedKey)
-        return (s, stored)
+
+        if !d.bool(forKey: talkMigratedToControlOptionKey) {
+            let wasLegacyDefault = s.talk == Shortcut.legacyDefaultTalk
+                || (d.bool(forKey: talkMovedKey) && s.talk == SystemShortcuts.fallbackTalk)
+            if stored && wasLegacyDefault {
+                s.talk = Shortcut.defaultTalk
+                if s.stop == s.talk { s.stop = nil }
+                if s.open == s.talk { s.open = nil }
+                s.save(to: d)
+            }
+            d.set(true, forKey: talkMigratedToControlOptionKey)
+            d.set(true, forKey: talkMovedKey)
+            return (s, false)
+        }
+
+        return (s, false)
     }
 
     public func save(to d: UserDefaults) {
