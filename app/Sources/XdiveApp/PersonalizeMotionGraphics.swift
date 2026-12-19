@@ -67,13 +67,13 @@ struct PersonalizePillarMediaSpec: Equatable, Sendable {
 }
 
 extension ProfileSetupKind {
-    /// Ultra-concise 2–3 word benefit line beneath each 4-column motion graphic.
+    /// Clear, plain-English use case beneath each 4-column personalization pillar.
     var personalizeMicroLine: String {
         switch self {
-        case .voiceSignature: return "Talk hands-free"
-        case .faceRecognition: return "Hands-free gaze"
-        case .silentSpeech: return "Mouth silently"
-        case .customGestures: return "Pinch & swipe"
+        case .voiceSignature: return "Only answers your voice"
+        case .faceRecognition: return "Knows when you’re looking"
+        case .silentSpeech: return "Speak in quiet rooms"
+        case .customGestures: return "Trigger actions by hand"
         }
     }
 

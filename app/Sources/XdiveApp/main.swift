@@ -257,7 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = false
+        panel.hasShadow = true
         panel.level = .popUpMenu
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
@@ -403,6 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             || abs(panel.frame.width - placement.panelFrame.width) > 0.5
             || abs(panel.frame.height - placement.panelFrame.height) > 0.5 {
             panel.setFrame(placement.panelFrame, display: true)
+            panel.invalidateShadow()
         }
         if CommandBox.fits(placement.bubbleFrame, in: screen.visibleFrame, tolerance: 16) { return }
         closePopover()
