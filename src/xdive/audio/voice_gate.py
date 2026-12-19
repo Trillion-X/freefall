@@ -34,9 +34,14 @@ def _load(path: Path, name: str):
     return loaded
 
 
-def lets_through(kind: str, stop_or_pause: bool) -> bool:
-    """Only the person's own voice goes on. A line too short to judge goes on only when it is a stop or pause phrase
+def lets_through(kind: str, stop_or_pause: bool, source: str = "live") -> bool:
+    """Only the person's own voice goes on in ambient/always-on listening.
+    Explicit push-to-talk (source == 'push_to_talk') bypasses speaker-rejection ('other'/'unsure')
+    and short-duration ('short') drops because the user intentionally held the Talk key.
+    In ambient mode, a line too short to judge goes on only when it is a stop or pause phrase
     (the hearing.json rows stop_phrases and mic.pause_phrases, read by the caller), so "stop" is never lost to length."""
+    if source == "push_to_talk":
+        return True
     return kind == "me" or (kind == "short" and stop_or_pause)
 
 

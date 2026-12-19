@@ -25,6 +25,7 @@ from ..audio.early import EarlyTranscriber, create_earlybird_stream, early_enabl
 from ..audio.speak import Speaker
 from . import answer, fan_out, first_response
 from .conversation import PLANNER_NAME, Conversation, audio_identity
+from .hearing import ASK_WHICH
 from .mic import RESUME_PHRASES, Mic
 from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_stays_local
 from ..audio import speech_speed
@@ -280,6 +281,21 @@ LINE_JOIN = json.loads(_files("xdive").joinpath("hearing.json").read_text(encodi
 MAX_TALK_S = 120
 
 
+def _live_cursor_point() -> dict[str, int] | None:
+    """Read the live cursor (x, y) on macOS via Quartz when the client state has no pointer yet."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        import Quartz as Q  # type: ignore[import-not-found]
+
+        p = Q.CGEventGetLocation(Q.CGEventCreate(None))
+        if math.isfinite(p.x) and math.isfinite(p.y):
+            return {"x": round(p.x), "y": round(p.y)}
+    except Exception:
+        return None
+    return None
+
+
 class Session:
     def __init__(self, cfg, ws=None, task_ids=None, hearing=None):
         self.ws = ws
@@ -454,6 +470,7 @@ class Session:
         # Live watch (watch/): words on screen, progress speech and each job's live-watch link, from real events only.
         self.watch = Watch(cfg.data_dir, say=lambda line: self.speaker is not None and self.speaker.say(line, self.agent_voice(PLANNER_NAME)))
         self.fast_words = set()  # fast-first-words answers being spoken now (held so none is collected mid-line)
+        self._fast_context: dict | None = None
         self.telemetry = None  # also set by the bench for planner runs
         if getattr(cfg, "log_sessions", False):
             from ..telemetry import Telemetry
@@ -755,30 +772,39 @@ class Session:
                 self.emit("live.transcript", role="user", text=text[-400:], final=False)
             )
 
-    async def hear_utterance(self, pcm, early=None, clock=None, finished=True, queue_if_busy: bool = False):
+    async def hear_utterance(
+        self,
+        pcm,
+        early=None,
+        clock=None,
+        finished=True,
+        queue_if_busy: bool = False,
+        source: str = "live",
+    ):
         """One utterance ended (talk keys or silence): transcribe it, or queue it in order for hands-free speech
         so long multi-clause sentences never drop clauses while the previous chunk is still transcribing.
-        `finished` False holds the line for the person's next words (line_join); talk keys are always finished."""
+        `finished` False holds the line for the person's next words (line_join); talk keys are always finished.
+        `source` is 'push_to_talk' for explicit Talk-key holds/releases or 'live' for always-on ambient VAD."""
         if not pcm:
             await self.emit("error", code="audio_empty", message="No audio: hold the talk keys")
             return
         if self.transcription and not self.transcription.done():
             if queue_if_busy and len(self._utterance_queue) < 16:
-                self._utterance_queue.append((pcm, early, clock, finished))
+                self._utterance_queue.append((pcm, early, clock, finished, source))
                 log(f"push to talk: queued continuation chunk ({len(self._utterance_queue)} waiting)")
                 return
             if early is not None:
                 early.cancel()  # never prepend it to the next utterance
             await self.emit("error", code="audio_busy", message="Still transcribing, try again")
             return
-        self.transcription = asyncio.create_task(self._run_utterances(pcm, early, clock, finished))
+        self.transcription = asyncio.create_task(self._run_utterances(pcm, early, clock, finished, source=source))
 
-    async def _run_utterances(self, pcm, early=None, clock=None, finished=True):
+    async def _run_utterances(self, pcm, early=None, clock=None, finished=True, source: str = "live"):
         """Transcribe the current utterance, then drain any hands-free continuation chunks in strict order."""
-        await self.listen(pcm, early, clock, finished=finished)
+        await self.listen(pcm, early, clock, finished=finished, source=source)
         while self._utterance_queue:
-            q_pcm, q_early, q_clock, q_finished = self._utterance_queue.pop(0)
-            await self.listen(q_pcm, q_early, q_clock, finished=q_finished)
+            q_pcm, q_early, q_clock, q_finished, q_source = self._utterance_queue.pop(0)
+            await self.listen(q_pcm, q_early, q_clock, finished=q_finished, source=q_source)
 
     async def confirm_onset(self, pcm: bytes) -> None:
         """Stop the line when the sound that opened over it is speech; a breath or a chair never stops it."""
@@ -793,7 +819,7 @@ class Session:
         """The VAD heard the end of an utterance: the client's talk mode closes or keeps its mic (input.audio.ended)."""
         self.request_pointer = None
         self._ends_pending -= 1
-        await self.hear_utterance(pcm, clock=clock, finished=finished, queue_if_busy=True)
+        await self.hear_utterance(pcm, clock=clock, finished=finished, queue_if_busy=True, source="live")
         await self.emit("input.audio.ended")
 
     def schedule_release(self) -> None:
@@ -925,14 +951,27 @@ class Session:
         tags dropped, a stop word stops, anything else is the user's task)."""
         await self.listen(b"", transcript=text)
 
-    async def listen(self, pcm, early=None, clock=None, transcript: str | None = None, finished: bool = True):
+    async def listen(
+        self,
+        pcm,
+        early=None,
+        clock=None,
+        transcript: str | None = None,
+        finished: bool = True,
+        source: str = "live",
+    ):
         clock = clock if clock is not None else LineClock()
         clock.mark("turn_done")  # a talk-key line has no VAD end: its turn ends when it is heard
         if self.speaker is not None:
             self.speaker.touch("mac")  # the person spoke to this Mac, so this Mac holds attention (V22)
-        # The line's voice is measured beside its transcription (None when the voice gate is off, or for a held line
-        # released as text: its pieces were judged when they were heard).
-        measured = self.voice_gate.start(pcm) if pcm and transcript is None else None
+        # Speaker-verification ('other'/'short' voice gate) protects always-on ambient Live mode against
+        # background TV/chatter. Explicit Push-to-Talk (user intentionally held the Talk key) bypasses
+        # speaker-rejection and short-duration drops — only genuinely empty/silent audio is dropped.
+        measured = (
+            self.voice_gate.start(pcm)
+            if pcm and transcript is None and source != "push_to_talk"
+            else None
+        )
         try:
             failure = None
             text = transcript
@@ -970,10 +1009,10 @@ class Session:
                 if continuing and kind in ("unsure", "short"):
                     log(f"voice gate: continued active sentence as me (was {kind})")
                     self._last_me_at = now_mono
-                elif not voice_gate.lets_through(kind, is_stop(text) or self.mic.heard_pause(text)):
-                    log({"other": "push to talk: heard another voice, dropped",
-                         "unsure": "push to talk: unsure voice, dropped",
-                         "short": "push to talk: too short to judge the voice and not a stop or pause phrase, dropped"}[kind])
+                elif not voice_gate.lets_through(kind, is_stop(text) or self.mic.heard_pause(text), source=source):
+                    log({"other": f"{source}: heard another voice, dropped",
+                         "unsure": f"{source}: unsure voice, dropped",
+                         "short": f"{source}: too short to judge the voice and not a stop or pause phrase, dropped"}[kind])
                     return
             if self.speaker is not None and await self.speaker.own_voice(text):
                 log("push to talk: heard this Mac's own voice, dropped")
@@ -1057,15 +1096,53 @@ class Session:
                     log(f"push to talk: steered live actor {redact(receipt['actor_name'])} via {receipt['transport']}")
                     await self.emit("computer.label.updated", label=self.status, detail=f"Sent to {receipt['actor_name']}")
                     return
+            ask = self.hearing.which_one(text) if self.hearing is not None and hasattr(self.hearing, "which_one") else None
+            if ask is not None:
+                self.conversation.keep("person", None, text, audio=audio_identity(pcm))
+                log(f"push to talk: a name fits {len(ask)} AIs, asking which one")
+                self.speaker.say(
+                    ASK_WHICH.format(names=" or ".join(ask)),
+                    self.agent_voice(PLANNER_NAME),
+                    clock=clock,
+                )
+                return
+            preview_target = self.hearing.addressee(text, self.addressed_only) if self.hearing is not None else None
+            if self.addressed_only and preview_target is None:
+                self.conversation.keep("person", None, text, audio=audio_identity(pcm))
+                log("push to talk: heard, no agent named")
+                return  # the talk mode answers only when an agent is named: this was said to someone else
+            preview_to = (
+                (preview_target[0].name or preview_target[0].kind or preview_target[0].client)
+                if preview_target
+                else None
+            )
+            fast_ready = answer.read_row(self.cfg.answer_routes) is not None and not self.guard_tripped()
+            if fast_ready:
+                # Snapshot live state & prior conversation turns BEFORE keeping the current person line,
+                # so answer.py sees the previous turns without duplicating this line while keeping [person, ai] order.
+                fast_ctx = self.live_context()
+                self.conversation.keep("person", preview_to, text, audio=audio_identity(pcm))
+                self._fast_context = fast_ctx
+                try:
+                    fast_task = self.fast_first_words(text, clock)
+                finally:
+                    self._fast_context = None
+                # Single voice per turn (V80-16G): if the fast tier directly answered with live context,
+                # do NOT also wake the slow chat or planner to speak a second time seconds later.
+                if fast_task is not None and bool(await fast_task):
+                    clock.mark("handoff_done")
+                    log("push to talk: answered directly by fast tier (single voice; skipped slow wake)")
+                    await self.emit("computer.label.updated", label=self.status, detail="Answered")
+                    return
             heard = self.hearing.deliver(text, self.addressed_only) if self.hearing is not None else None
             clock.mark("handoff_done")
-            self.conversation.keep("person", heard["to"] if heard else None, text, audio=audio_identity(pcm))
+            if not fast_ready:
+                self.conversation.keep("person", heard["to"] if heard else None, text, audio=audio_identity(pcm))
             if heard is not None and heard.get("ask"):
                 # A name two live AIs share: nothing is queued or answered; Freefall asks which one (V7.2).
                 log(f"push to talk: a name fits {len(heard['ask'])} AIs, asking which one")
                 self.speaker.say(heard["say"], self.agent_voice(PLANNER_NAME), clock=clock)
                 return
-            self.fast_first_words(text, clock)  # beside the AI the line is for, never in its place
             if heard is not None:
                 log(f"push to talk: heard for {redact(heard['to'])}")
                 await self.emit("computer.label.updated", label=self.status, detail=f"Sent to {heard['to']}")
@@ -1145,15 +1222,100 @@ class Session:
             log(f"end of turn: {exc}; a line ends after end_on_silence_ms of quiet")
             return None
 
-    def fast_first_words(self, text, clock=None) -> None:
+    def live_context(self) -> dict:
+        """Real-time session state passed to the fast voice tier (`answer.py`):
+        cursor (x, y), frontmost app & window title, screen frame availability/bytes,
+        active live actors/tasks, and the last 8 lines of recent conversation."""
+        cursor = self.request_pointer
+        if cursor is None:
+            raw_ptr = self.state.get("pointer")
+            if isinstance(raw_ptr, dict) and "x" in raw_ptr and "y" in raw_ptr:
+                try:
+                    cursor = {"x": round(float(raw_ptr["x"])), "y": round(float(raw_ptr["y"]))}
+                except (TypeError, ValueError):
+                    cursor = None
+        if cursor is None:
+            cursor = _live_cursor_point()
+
+        frontmost_app = self.target_app or (
+            self.state.get("frontmost_app") if isinstance(self.state.get("frontmost_app"), str) else None
+        )
+        window_title = None
+        ax_focus = self.state.get("ax_focus")
+        if isinstance(ax_focus, dict) and isinstance(ax_focus.get("title"), str) and ax_focus["title"].strip():
+            window_title = ax_focus["title"].strip()
+
+        frame = self.ring.newest()
+        has_frame = frame is not None and self.frames_held is None and not self.guard_tripped()
+        if window_title is None and frame is not None:
+            windows = frame.meta.get("windows")
+            if isinstance(windows, list):
+                for win in windows:
+                    if not isinstance(win, dict):
+                        continue
+                    title = win.get("title") or win.get("name")
+                    if isinstance(title, str) and title.strip():
+                        if not frontmost_app or str(win.get("owner") or win.get("app") or "").casefold() == frontmost_app.casefold():
+                            window_title = title.strip()
+                            break
+                if window_title is None:
+                    for win in windows:
+                        if isinstance(win, dict):
+                            title = win.get("title") or win.get("name")
+                            if isinstance(title, str) and title.strip():
+                                window_title = title.strip()
+                                break
+
+        actors: list[str] = []
+        seen_actors: set[str] = set()
+        if self.hearing is not None and hasattr(self.hearing, "agents"):
+            try:
+                for row in self.hearing.agents():
+                    label = row.get("name") or row.get("kind")
+                    if isinstance(label, str) and label.strip() and label.casefold() not in seen_actors:
+                        seen_actors.add(label.casefold())
+                        actors.append(label.strip())
+            except Exception:
+                pass
+        if self.live_actors is not None and hasattr(self.live_actors, "to_live_dicts"):
+            try:
+                for row in self.live_actors.to_live_dicts():
+                    label = row.get("name") or row.get("actor_id")
+                    if isinstance(label, str) and label.strip() and label.casefold() not in seen_actors:
+                        seen_actors.add(label.casefold())
+                        actors.append(label.strip())
+            except Exception:
+                pass
+
+        active_tasks = [t.title for t in self.tasks.list() if t.status != "done"][:4]
+
+        return {
+            "cursor": cursor,
+            "frontmost_app": frontmost_app,
+            "window_title": window_title,
+            "has_screen_frame": has_frame,
+            "screen_size": [frame.width, frame.height] if has_frame else None,
+            "frame_jpeg": frame.jpeg if has_frame else None,
+            "active_actors": actors,
+            "active_tasks": active_tasks,
+            "recent_conversation": self.conversation.recent(limit=8),
+        }
+
+    def fast_first_words(self, text, clock=None):
         """When the answer route row is set, its model answers `text` out loud at once as Freefall itself
-        (server/answer.py), while the line goes on to the AI it is for at the same moment; the turn never waits."""
+        (server/answer.py) with live screen/cursor/conversation context. Returns a task resolving to True
+        when the fast tier spoke a grounded reply (single voice per turn), or False when the turn should
+        proceed to the connected agent / vision-capable screen brain."""
         if (row := answer.read_row(self.cfg.answer_routes)) is None or self.guard_tripped():
-            return
+            return None
 
         reply = uuid.uuid4().hex  # one reply: its sentences are its keyed parts (V22)
+        ctx = self._fast_context if self._fast_context is not None else self.live_context()
+        spoke = False
 
         def speak(sentence):
+            nonlocal spoke
+            spoke = True
             self.conversation.keep("ai", PLANNER_NAME, sentence)
             if self.speaker is not None:
                 self.speaker.say(sentence, self.agent_voice(PLANNER_NAME), clock=clock, reply=reply)
@@ -1163,11 +1325,14 @@ class Session:
             line = clock.derived() if clock is not None else {}
             first_response.write_row(self.cfg.data_dir, first_response.PATH_ANSWER, **stages, **line)
 
-        task = asyncio.get_running_loop().create_task(
-            answer.answer(row, text, PLANNER_NAME, speak, log, timing=timing)
-        )
+        async def run_fast() -> bool:
+            await answer.answer(row, text, PLANNER_NAME, speak, log, timing=timing, context=ctx)
+            return spoke
+
+        task = asyncio.get_running_loop().create_task(run_fast())
         self.fast_words.add(task)
         task.add_done_callback(self.fast_words.discard)
+        return task
 
     async def audio_error(self, short: str, detail: str, fallback: bool = False) -> None:
         """A push-to-talk failure: `short` is the whole line the app's overlay
@@ -1243,9 +1408,11 @@ class Session:
                 # Where a spoken "click" lands: the pointer when the talk keys
                 # were released (instant commands).
                 self.request_pointer = _point(d.get("pointer"))
+                raw_source = d.get("source")
+                source = raw_source if isinstance(raw_source, str) and raw_source else "push_to_talk"
                 if self.silence_vad is not None:
                     # The talk key closed the mic mid-utterance: what the VAD holds is the request.
-                    await self.hear_utterance(self.silence_vad.utterance())
+                    await self.hear_utterance(self.silence_vad.utterance(), source=source)
                     self.silence_vad = EnergyVAD(
                         rate=24000,
                         hangover_ms=self.silence_vad.hangover_ms,
@@ -1256,7 +1423,7 @@ class Session:
                 early, self.early = self.early, None
                 pcm = bytes(self.audio)
                 self.audio.clear()
-                await self.hear_utterance(pcm, early)
+                await self.hear_utterance(pcm, early, source=source)
             case "input.text.append":
                 replay = d.get("replay", False)
                 if not isinstance(replay, bool):
@@ -1543,6 +1710,12 @@ class Session:
         # only; the planner sees the app through the screenshot and the
         # element table. drive_consent is not the planner's business either.
         state_hint = {k: v for k, v in self.state.items() if k not in ("ax_focus", "drive_consent")}
+        if self.request_pointer:
+            state_hint["pointer"] = dict(self.request_pointer)
+        elif "pointer" not in state_hint:
+            live_ptr = _live_cursor_point()
+            if live_ptr is not None:
+                state_hint["pointer"] = live_ptr
         if state_hint:
             b.hints.append("Client state (untrusted): " + json.dumps(state_hint, sort_keys=True)[:1024])
         if planning and self.memory:
