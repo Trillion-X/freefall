@@ -412,9 +412,7 @@ struct UnifiedActionRow<Icon: View, Trailing: View>: View {
                     .frame(width: tileSize, height: tileSize)
                     .background(
                         tileShape
-                            .fill(selected
-                                ? P.canopy
-                                : (isDark ? Color.white.opacity(0.09) : Color.white))
+                            .fill(isDark ? Color.white.opacity(0.09) : Color.white)
                             .shadow(
                                 color: Color.black.opacity(isDark ? 0.14 : 0.045),
                                 radius: 1.5,
@@ -425,9 +423,9 @@ struct UnifiedActionRow<Icon: View, Trailing: View>: View {
                         tileShape
                             .strokeBorder(
                                 selected
-                                    ? Color.clear
+                                    ? OB.ok.opacity(0.65)
                                     : (isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.09)),
-                                lineWidth: 0.5
+                                lineWidth: selected ? 1.0 : 0.5
                             )
                     )
                     .accessibilityHidden(true)

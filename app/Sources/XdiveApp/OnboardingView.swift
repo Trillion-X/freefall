@@ -36,6 +36,8 @@ struct OnboardingView: View {
     @ViewState var launchNote: String?
     @ViewState var detectedHarnesses: [HarnessStatus] = []
     @ViewState var selectedHarnessID: String?
+    @ViewState var connectedAgentIDs: Set<String> = []
+    @ViewState var copiedConnectPrompt: Bool = false
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.colorScheme) var scheme
     @Environment(\.onboardingStatic) var isStatic
@@ -81,6 +83,7 @@ struct OnboardingView: View {
     var body: some View {
         ZStack(alignment: .top) {
             OB.surface
+                .ignoresSafeArea()
             prismaticEdgeRefraction
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -88,8 +91,8 @@ struct OnboardingView: View {
                 .id(flow.step)
                 .transition(pageTransition)
         }
-        .frame(width: Self.size.width, height: Self.size.height)
-        .ignoresSafeArea()
+        .frame(minWidth: Self.size.width, maxWidth: .infinity, minHeight: Self.size.height, maxHeight: .infinity)
+        .background(OB.surface.ignoresSafeArea())
         .onAppear {
             perms.poll()
             mic.refresh()
@@ -255,8 +258,12 @@ struct OnboardingView: View {
                 }
             }
             Rectangle().fill(P.hairline).frame(height: 1).accessibilityHidden(true)
-            footer.padding(.horizontal, 36).padding(.vertical, 16)
+            footer
+                .padding(.horizontal, 36)
+                .padding(.vertical, 16)
+                .background(OB.surface)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// A ScrollView in the app (large text never clips); plain in the PNG
@@ -379,7 +386,7 @@ struct OnboardingView: View {
     var copy: Copy {
         switch flow.step {
         case .welcome: return Copy(title: "Meet xdive", subtitle: "")
-        case .agent: return Copy(title: "Pick your agent", subtitle: "")
+        case .agent: return Copy(title: "Connect any AI", subtitle: "Bring as many AIs as you want. Paste one link into any chat you already use.")
         case .share: return Copy(title: "What is sent, and to whom", subtitle: "Nothing leaves your Mac until you agree.")
         case .permissions:
             return grantedCount == 3
