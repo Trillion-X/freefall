@@ -11,8 +11,6 @@ extension OnboardingView {
         let profile = profileSetup.activeProfile
         let profileName = profile?.name
             ?? (state.activeProfileName.isEmpty ? "Your profile" : state.activeProfileName)
-        let statusLine = profile?.activeStatusLine
-            ?? "Active profile · 0 of \(ProfileSetupKind.allCases.count) ready"
 
         VStack(alignment: .leading, spacing: 16) {
             // Living 4-pillar PersonalSignatureOrb summary card (matching Settings > Profiles)
@@ -23,22 +21,11 @@ extension OnboardingView {
                     size: 68
                 )
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(profileName)
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(P.ink)
-                        .lineLimit(1)
-                    Text(statusLine)
-                        .font(T.callout)
-                        .foregroundStyle(P.ink2)
-                        .lineLimit(1)
-                    Text("Everything stays private on this Mac.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(P.ink3)
-                        .lineLimit(1)
-                }
-                .accessibilityElement(children: .combine)
-                .obLabel("\(profileName). \(statusLine). Everything stays private on this Mac.")
+                Text(profileName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(P.ink)
+                    .lineLimit(1)
+                    .obLabel(profileName)
 
                 Spacer(minLength: 0)
             }
