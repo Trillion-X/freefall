@@ -7,6 +7,7 @@ user profile's ACLs, and every request must carry that token.
 """
 
 import asyncio
+import base64
 import functools
 import hashlib
 import hmac
@@ -29,6 +30,8 @@ from . import flow_dispatch, harnesses_and_byo, placed_items, proactive, profile
 from .hearing import Hearing, clean_name, listener_id
 from .seats import from_config as seats_from_config
 from .seats import greet as seats_greet
+from ..audio import voice_gate
+from ..config import persist_config_bool
 from ..live import LiveActorRegistry
 from ..redact import redact
 from .session import PLANNER_NAME as PLANNER_NAME
@@ -98,6 +101,31 @@ def _task_id_start() -> int:
     return _PROCESS_TASK_BASE + next(_HUB_TASK_BLOCKS) * _TASK_ID_BLOCK + 1
 
 
+_CONTROL_MAX_LINE_BYTES = 8 << 20  # 8 MiB: accommodates base64 WAV samples for voice enrollment
+
+
+async def _read_control_line(reader: asyncio.StreamReader, max_bytes: int = _CONTROL_MAX_LINE_BYTES) -> bytes:
+    """Read one newline-delimited JSON line up to `max_bytes`, even on a default 64 KiB StreamReader."""
+    chunks = bytearray()
+    while True:
+        try:
+            part = await reader.readuntil(b"\n")
+            chunks.extend(part)
+            if len(chunks) > max_bytes:
+                raise ValueError("control request exceeds maximum size")
+            return bytes(chunks)
+        except asyncio.IncompleteReadError as exc:
+            chunks.extend(exc.partial)
+            if len(chunks) > max_bytes:
+                raise ValueError("control request exceeds maximum size") from None
+            return bytes(chunks)
+        except asyncio.LimitOverrunError as exc:
+            consumed = await reader.readexactly(exc.consumed)
+            chunks.extend(consumed)
+            if len(chunks) > max_bytes:
+                raise ValueError("control request exceeds maximum size") from None
+
+
 class Hub:
     def __init__(
         self,
@@ -110,6 +138,8 @@ class Hub:
         byo_models_path: Path | None = None,
         live_actor_registry: LiveActorRegistry | None = None,
         actor_inbox_dir: Path | None = None,
+        voice_prints_path: Path | None = None,
+        config_path: Path | None = None,
     ):
         self.cfg = cfg
         self.sessions = set()
@@ -151,9 +181,16 @@ class Hub:
         )
         self.profiles: dict[str, dict] = {}
         self.active_profile_id: str | None = None
+        self.voice_prints_path: Path | None = Path(voice_prints_path) if voice_prints_path is not None else None
+        self.config_path: Path | None = Path(config_path) if config_path is not None else None
+        self._voice_embed_fn = None  # optional test hook for profile_voice_enroll
+        self.voice_gate_enabled: bool = bool(getattr(cfg, "voice_gate_enabled", True))
         if self.profiles_path is not None:
             try:
                 self.profiles, self.active_profile_id = profiles_and_moment_tours.load_profiles_file(self.profiles_path)
+                stored_gate = profiles_and_moment_tours.load_profiles_voice_gate(self.profiles_path)
+                if stored_gate is not None:
+                    self.voice_gate_enabled = stored_gate
             except Exception as exc:
                 log(f"actor profiles restore skipped: {exc}")
         self.dynamic_tours_path: Path | None = (
@@ -666,9 +703,348 @@ class Hub:
     def _persist_profiles(self) -> None:
         if self.profiles_path is not None:
             try:
-                profiles_and_moment_tours.save_profiles_file(self.profiles_path, self.profiles, self.active_profile_id)
+                profiles_and_moment_tours.save_profiles_file(
+                    self.profiles_path,
+                    self.profiles,
+                    self.active_profile_id,
+                    voice_gate_enabled=self.voice_gate_enabled,
+                )
             except Exception as exc:
                 log(f"actor profiles persist skipped: {exc}")
+
+    def _profile_slug(self, profile: dict) -> str:
+        actor_id = str(profile.get("actor_id") or "")
+        if ":" in actor_id:
+            return actor_id.split(":", 1)[1].strip().lower()
+        return profiles_and_moment_tours._slugify(str(profile.get("display_name") or "person"))
+
+    async def _ensure_default_profile(self) -> dict:
+        """Auto-seed a default active profile from voice-print.json (`me: true`) when none exists yet."""
+        if self.active_profile_id and self.active_profile_id in self.profiles:
+            return self.profiles[self.active_profile_id]
+        if self.profiles:
+            self.active_profile_id = next(iter(self.profiles.keys()))
+            self._persist_profiles()
+            return self.profiles[self.active_profile_id]
+
+        me_rec = voice_gate.default_me_person(self.voice_prints_path)
+        if me_rec is None:
+            all_prints = voice_gate.read_voice_prints(self.voice_prints_path)
+            me_rec = next(iter(all_prints.values()), None)
+
+        if isinstance(me_rec, dict) and str(me_rec.get("name") or "").strip():
+            display_name = str(me_rec["name"]).strip()
+            slug = str(me_rec.get("person") or profiles_and_moment_tours._slugify(display_name)).strip()
+            actor_id = f"human:{slug}"
+            samples_count = len(me_rec.get("samples") or [])
+        else:
+            display_name = "Primary Profile"
+            actor_id = "human:primary-profile"
+            samples_count = 0
+
+        profile = await asyncio.to_thread(
+            profiles_and_moment_tours.create_profile,
+            display_name,
+            actor_id=actor_id,
+            actor_kind="human",
+        )
+        if samples_count > 0:
+            try:
+                profile = await asyncio.to_thread(
+                    profiles_and_moment_tours.update_calibration,
+                    profile,
+                    "voice_signature",
+                    {
+                        "harmonic_bands": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        "summary": f"{samples_count} mic sample{'s' if samples_count != 1 else ''}",
+                    },
+                )
+            except Exception as exc:
+                log(f"voice_signature auto-seed calibration skipped: {exc}")
+
+        pid = str(profile["actor_id"])
+        self.profiles[pid] = profile
+        self.active_profile_id = pid
+        self._persist_profiles()
+        return profile
+
+    def _summarize_profile(self, profile: dict, voice_prints: dict[str, dict], face_prints: dict[str, dict]) -> dict:
+        pid = str(profile.get("actor_id") or "")
+        name = str(profile.get("display_name") or pid or "Profile")
+        slug = self._profile_slug(profile)
+        v_rec = voice_prints.get(slug)
+        if v_rec is None:
+            name_slug = profiles_and_moment_tours._slugify(name)
+            v_rec = voice_prints.get(name_slug)
+        f_rec = face_prints.get(slug)
+        if f_rec is None:
+            f_rec = face_prints.get(profiles_and_moment_tours._slugify(name))
+
+        voice_samples = len(v_rec.get("samples") or []) if isinstance(v_rec, dict) else 0
+        face_samples = len(f_rec.get("samples") or []) if isinstance(f_rec, dict) else 0
+        completed = profile.get("completed_calibrations") if isinstance(profile.get("completed_calibrations"), dict) else {}
+
+        voice_cal = completed.get("voice_signature") if isinstance(completed.get("voice_signature"), dict) else None
+        voice_done = voice_samples > 0 or bool(voice_cal and voice_cal.get("completed_at"))
+        voice_summary = (
+            f"{voice_samples} mic sample{'s' if voice_samples != 1 else ''}"
+            if voice_samples > 0
+            else (str(voice_cal.get("summary")) if voice_cal and voice_cal.get("summary") else "Not enrolled yet")
+        )
+
+        face_cal = completed.get("face_gaze") if isinstance(completed.get("face_gaze"), dict) else None
+        face_done = face_samples > 0 or bool(face_cal and face_cal.get("completed_at"))
+        face_summary = (
+            f"{face_samples} face sample{'s' if face_samples != 1 else ''}"
+            if face_samples > 0
+            else (str(face_cal.get("summary")) if face_cal and face_cal.get("summary") else "Not set up yet")
+        )
+
+        silent_cal = completed.get("silent_speech") if isinstance(completed.get("silent_speech"), dict) else None
+        silent_done = bool(silent_cal and silent_cal.get("completed_at"))
+        silent_summary = (
+            str(silent_cal.get("summary"))
+            if silent_done and silent_cal and silent_cal.get("summary")
+            else "AirPods head motion"
+        )
+
+        gestures_map = profile.get("gesture_bindings") if isinstance(profile.get("gesture_bindings"), dict) else {}
+        gestures_list = [
+            {
+                "id": str(g.get("gesture_id") or gid),
+                "label": str(g.get("label") or gid),
+                "action": str(g.get("action") or "noop"),
+                "trigger_modality": str(g.get("trigger_modality") or "hand_gesture"),
+                "enabled": bool(g.get("enabled", True)),
+                "custom": bool(g.get("custom", False)),
+            }
+            for gid, g in gestures_map.items()
+            if isinstance(g, dict)
+        ]
+        enabled_gestures = sum(1 for g in gestures_list if g["enabled"])
+        gest_cal = completed.get("hand_gestures") if isinstance(completed.get("hand_gestures"), dict) else None
+        gest_done = enabled_gestures > 0 or bool(gest_cal and gest_cal.get("completed_at"))
+        gest_summary = f"{enabled_gestures} active gesture{'s' if enabled_gestures != 1 else ''}"
+
+        return {
+            "id": pid,
+            "actor_id": pid,
+            "name": name,
+            "display_name": name,
+            "actor_kind": str(profile.get("actor_kind") or "human"),
+            "active": pid == self.active_profile_id,
+            "voice_samples_count": voice_samples,
+            "face_samples_count": face_samples,
+            "voice_gate_enabled": self.voice_gate_enabled,
+            "setups": {
+                "voice_signature": {
+                    "status": "complete" if voice_done else "needs_calibration",
+                    "completed": voice_done,
+                    "summary": voice_summary,
+                    "samples_count": voice_samples,
+                },
+                "face_recognition": {
+                    "status": "complete" if face_done else "needs_calibration",
+                    "completed": face_done,
+                    "summary": face_summary,
+                    "samples_count": face_samples,
+                },
+                "silent_speech": {
+                    "status": "complete" if silent_done else "needs_calibration",
+                    "completed": silent_done,
+                    "summary": silent_summary,
+                },
+                "custom_gestures": {
+                    "status": "complete" if gest_done else "needs_calibration",
+                    "completed": gest_done,
+                    "summary": gest_summary,
+                    "count": enabled_gestures,
+                },
+            },
+            "gestures": gestures_list,
+            "profile": profile,
+        }
+
+    async def handle_profiles_list(self, req: dict) -> dict:
+        active = await self._ensure_default_profile()
+        voice_prints = voice_gate.read_voice_prints(self.voice_prints_path)
+        face_prints = voice_gate.read_face_prints(self.voice_prints_path)
+        summaries = [self._summarize_profile(p, voice_prints, face_prints) for p in self.profiles.values()]
+        active_summary = next((s for s in summaries if s["active"]), None)
+        active_samples = active_summary["voice_samples_count"] if active_summary else 0
+        return {
+            "ok": True,
+            "active_profile_id": str(active["actor_id"]),
+            "voice_gate_enabled": self.voice_gate_enabled,
+            "voice_samples_count": active_samples,
+            "samples_count": active_samples,
+            "profiles": summaries,
+        }
+
+    async def handle_profile_select(self, req: dict) -> dict:
+        await self._ensure_default_profile()
+        target_id = str(req.get("actor_id") or req.get("id") or "").strip()
+        if not target_id or target_id not in self.profiles:
+            raise ValueError(f"unknown actor profile: {target_id or '(empty)'}")
+        self.active_profile_id = target_id
+        self._persist_profiles()
+        profile = self.profiles[target_id]
+        return {
+            "ok": True,
+            "id": target_id,
+            "name": profile.get("display_name"),
+            "active_profile_id": target_id,
+            "profile": profile,
+        }
+
+    async def handle_profile_create(self, req: dict) -> dict:
+        display_name = str(req.get("name") or req.get("display_name") or "").strip()
+        if not display_name:
+            raise ValueError("profile_create requires a non-empty name")
+        actor_kind = str(req.get("actor_kind") or "human").strip() or "human"
+        base_id = str(req.get("actor_id") or f"{actor_kind}:{profiles_and_moment_tours._slugify(display_name)}").strip()
+        candidate_id = base_id
+        suffix = 2
+        while candidate_id in self.profiles:
+            candidate_id = f"{base_id}-{suffix}"
+            suffix += 1
+        profile = await asyncio.to_thread(
+            profiles_and_moment_tours.create_profile,
+            display_name,
+            actor_id=candidate_id,
+            actor_kind=actor_kind,
+            talk_shortcut=req.get("talk_shortcut"),
+            preferred_tts_engine=req.get("preferred_tts_engine"),
+            tts_tone=req.get("tts_tone"),
+        )
+        pid = str(profile["actor_id"])
+        self.profiles[pid] = profile
+        if req.get("activate", True) is not False or self.active_profile_id is None:
+            self.active_profile_id = pid
+        self._persist_profiles()
+        return {
+            "ok": True,
+            "id": pid,
+            "name": profile.get("display_name"),
+            "active_profile_id": self.active_profile_id,
+            "profile": profile,
+        }
+
+    async def handle_profile_rename(self, req: dict) -> dict:
+        await self._ensure_default_profile()
+        target_id = str(req.get("actor_id") or req.get("id") or self.active_profile_id or "").strip()
+        new_name = str(req.get("name") or req.get("display_name") or "").strip()
+        if not target_id or target_id not in self.profiles:
+            raise ValueError(f"unknown actor profile: {target_id or '(empty)'}")
+        if not new_name:
+            raise ValueError("profile_rename requires a non-empty name")
+        profile = dict(self.profiles[target_id])
+        profile["display_name"] = new_name
+        profile["updated_at"] = profiles_and_moment_tours._now_iso()
+        self.profiles[target_id] = profile
+        self._persist_profiles()
+        return {
+            "ok": True,
+            "id": target_id,
+            "name": new_name,
+            "active_profile_id": self.active_profile_id,
+            "profile": profile,
+        }
+
+    async def handle_profile_voice_enroll(self, req: dict) -> dict:
+        profile = await self._ensure_default_profile()
+        req_actor_id = req.get("actor_id") or req.get("id")
+        if req_actor_id and str(req_actor_id) in self.profiles:
+            profile = self.profiles[str(req_actor_id)]
+        name = str(req.get("name") or req.get("display_name") or profile.get("display_name") or "").strip()
+        if not name:
+            raise ValueError("profile_voice_enroll requires a person name or active profile")
+
+        encoded = req.get("wav_b64") or req.get("audio_b64") or req.get("pcm_b64")
+        if not isinstance(encoded, str) or not encoded.strip():
+            raise ValueError("profile_voice_enroll requires base64 audio (wav_b64, audio_b64, or pcm_b64)")
+        try:
+            audio_bytes = base64.b64decode(encoded)
+        except Exception as exc:
+            raise ValueError(f"invalid base64 audio payload: {exc}") from exc
+
+        sample_rate = int(req.get("sample_rate") or voice_gate.BRAIN_RATE)
+        consent = req.get("consent")
+        is_me = bool(req.get("me", True))
+
+        enrolled = await asyncio.to_thread(
+            voice_gate.enroll_voice_sample,
+            name,
+            audio_bytes,
+            consent=str(consent) if consent is not None else None,
+            me=is_me,
+            sample_rate=sample_rate,
+            prints_path=self.voice_prints_path,
+            embed_fn=self._voice_embed_fn,
+        )
+
+        bands = req.get("harmonic_bands")
+        if not isinstance(bands, list) or not bands:
+            bands = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        try:
+            updated = await asyncio.to_thread(
+                profiles_and_moment_tours.update_calibration,
+                profile,
+                "voice_signature",
+                {
+                    "harmonic_bands": bands,
+                    "summary": f"{enrolled['samples_count']} mic samples",
+                },
+            )
+            pid = str(updated["actor_id"])
+            self.profiles[pid] = updated
+            self._persist_profiles()
+        except Exception as exc:
+            log(f"profile voice_signature calibration sync skipped: {exc}")
+
+        reloaded = 0
+        for s in list(self.sessions):
+            gate = getattr(s, "voice_gate", None)
+            if gate is not None and hasattr(gate, "reload"):
+                gate.reload(self.voice_prints_path)
+                reloaded += 1
+
+        return {
+            "ok": True,
+            "person": enrolled["person"],
+            "name": enrolled["name"],
+            "samples_count": enrolled["samples_count"],
+            "prior_samples_count": enrolled["prior_samples_count"],
+            "match_score": enrolled["match_score"],
+            "reloaded_sessions": reloaded,
+            "active_profile_id": self.active_profile_id,
+        }
+
+    async def handle_voice_gate_set(self, req: dict) -> dict:
+        enabled = req.get("enabled")
+        if not isinstance(enabled, bool):
+            raise ValueError("voice_gate_set requires a boolean 'enabled' field")
+        self.voice_gate_enabled = enabled
+        if self.cfg is not None:
+            self.cfg.voice_gate_enabled = enabled
+        updated_sessions = 0
+        for s in list(self.sessions):
+            gate = getattr(s, "voice_gate", None)
+            if gate is not None and hasattr(gate, "set_enabled"):
+                gate.set_enabled(enabled)
+                updated_sessions += 1
+        self._persist_profiles()
+        if self.config_path is not None or self.cfg is not None:
+            try:
+                persist_config_bool("voice_gate_enabled", enabled, path=self.config_path)
+            except OSError as exc:
+                log(f"voice_gate_enabled config persist skipped: {exc}")
+        return {
+            "ok": True,
+            "enabled": self.voice_gate_enabled,
+            "voice_gate_enabled": self.voice_gate_enabled,
+            "updated_sessions": updated_sessions,
+        }
 
     def _persist_dynamic_tours(self) -> None:
         if self.dynamic_tours_path is not None:
@@ -743,7 +1119,10 @@ class Hub:
         return {"ok": True, "profile": updated}
 
     async def handle_profile_returnable_setups(self, req: dict) -> dict:
-        profile = await self._resolve_profile(req, create_if_missing=bool(req.get("display_name")))
+        if not req.get("actor_id") and not req.get("display_name"):
+            profile = await self._ensure_default_profile()
+        else:
+            profile = await self._resolve_profile(req, create_if_missing=bool(req.get("display_name")))
         setups = await asyncio.to_thread(profiles_and_moment_tours.list_returnable_setups, profile)
         return {"ok": True, **setups}
 
@@ -979,6 +1358,9 @@ class Hub:
             await ws.close(1008, "expected /v1/session")
             return
         s = Session(self.cfg, ws, task_ids=self.task_ids, hearing=self.hearing)
+        s.voice_gate.set_enabled(self.voice_gate_enabled)
+        if self.voice_prints_path is not None:
+            s.voice_gate._prints_path = self.voice_prints_path
         s.fan_rows = lambda: self.fan_rows  # the actor rows the fan-out reaches (V23, V32)
         s.live_actors = self.live_actors  # unified live actor space (V80-18)
         try:
@@ -1103,7 +1485,7 @@ class Hub:
         try:
             try:
                 async with asyncio.timeout(5):
-                    line = await reader.readline()
+                    line = await _read_control_line(reader)
                 req = json.loads(line)
                 if token is not None:  # Windows loopback port: anyone local can connect
                     presented = req.pop("token", None) if isinstance(req, dict) else None
@@ -1174,6 +1556,18 @@ class Hub:
                     result = {"value": await self.handle_moment_tour_publish(req)}
                 elif req.get("op") == "profile_get":
                     result = {"value": await self.handle_profile_get(req)}
+                elif req.get("op") == "profiles_list":
+                    result = {"value": await self.handle_profiles_list(req)}
+                elif req.get("op") == "profile_select":
+                    result = {"value": await self.handle_profile_select(req)}
+                elif req.get("op") == "profile_create":
+                    result = {"value": await self.handle_profile_create(req)}
+                elif req.get("op") == "profile_rename":
+                    result = {"value": await self.handle_profile_rename(req)}
+                elif req.get("op") == "profile_voice_enroll":
+                    result = {"value": await self.handle_profile_voice_enroll(req)}
+                elif req.get("op") == "voice_gate_set":
+                    result = {"value": await self.handle_voice_gate_set(req)}
                 elif req.get("op") == "profile_set_calibration":
                     result = {"value": await self.handle_profile_set_calibration(req, fallback_kind=kind)}
                 elif req.get("op") == "profile_set_gesture":
@@ -1270,7 +1664,9 @@ class _WindowsControl:
 
 async def _start_windows_control(hub, path):
     token = secrets.token_hex(32)
-    server = await asyncio.start_server(lambda r, w: hub.control(r, w, token=token), "127.0.0.1", 0, limit=256 << 10)
+    server = await asyncio.start_server(
+        lambda r, w: hub.control(r, w, token=token), "127.0.0.1", 0, limit=_CONTROL_MAX_LINE_BYTES
+    )
     path = Path(path)
     tmp = None
     try:
@@ -1318,7 +1714,7 @@ async def serve(host, port, cfg):
         if sys.platform == "win32":
             control = await _start_windows_control(hub, path)
         else:
-            control = await asyncio.start_unix_server(hub.control, path)
+            control = await asyncio.start_unix_server(hub.control, path, limit=_CONTROL_MAX_LINE_BYTES)
         async with control:
             refresh = asyncio.create_task(hub.refresh_actors_forever())
             try:

@@ -390,7 +390,7 @@ class Session:
         self.transcription = None
         self._utterance_queue: list[tuple] = []  # ordered hands-free chunks waiting for current transcription
         self._last_me_at: float | None = None  # monotonic time of last verified enrolled-speaker chunk
-        self.voice_gate = VoiceGate(log)
+        self.voice_gate = VoiceGate(log, enabled=bool(getattr(cfg, "voice_gate_enabled", True)))
         # Transcribes push to talk in the pause before the keys are released
         # (audio/early.py); one per recording, handed to listen() at the end.
         # It only transcribes: nothing is planned or run before the release.

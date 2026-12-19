@@ -28,10 +28,14 @@ extension OnboardingView {
         VStack(alignment: .center, spacing: 22) {
             voiceOrbHero
             voiceModeChoice
+            voiceSignatureEntry
             voiceReplyToggle
         }
         .frame(maxWidth: .infinity)
         .onAppear { if !isStatic { speech.refresh() } }
+        .sheet(isPresented: $showVoiceEnrollmentSheet) {
+            VoiceSignatureEnrollmentSheet(controller: profileSetup)
+        }
     }
 
     /// Centered floating hero: large 150x150 organic morphing fluid-wave `LivingOrbView`
@@ -374,6 +378,48 @@ extension OnboardingView {
 
     func download(_ m: LocalSpeechModel) {
         speech.install(m.id) { [state] in state.speechModel = m.id }
+    }
+
+    // MARK: 1-click Voice Signature enrollment entry
+
+    private var voiceSignatureEntry: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "waveform")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(P.ink)
+                .frame(width: 30, height: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                        .fill(P.glassElevated)
+                )
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Personal voice signature")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(P.ink)
+                Text("Speak one sentence so xdive recognizes your voice on this mic.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(P.ink2)
+            }
+
+            Spacer(minLength: 8)
+
+            Button("Enroll my voice") {
+                showVoiceEnrollmentSheet = true
+                if !isStatic {
+                    Task { await profileSetup.refresh() }
+                }
+            }
+            .buttonStyle(OBSecondaryButton())
+            .obControl(
+                "Enroll my voice",
+                hint: "Opens the voice signature capture sheet so xdive learns your voice on this microphone"
+            )
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .obGlassCard(selected: false, cornerRadius: Theme.Radius.card)
     }
 
     // MARK: Spoken replies footer toggle

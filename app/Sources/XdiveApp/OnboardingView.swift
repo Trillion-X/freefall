@@ -19,11 +19,13 @@ struct OnboardingView: View {
     @StateObject var perms = PermissionsModel()
     @StateObject var mic = MicrophonePermission()
     @StateObject var speech: SpeechModels
+    @StateObject var profileSetup: ProfileSetupController
     @ViewState var flow: OnboardingFlow
     @ViewState var keyDraft = KeychainDraft()
     @ViewState var keyCheck: KeyCheckPhase = .idle
     @ViewState var manualOpen: Bool?
     @ViewState var showSpeechModels = false
+    @ViewState var showVoiceEnrollmentSheet = false
     @ViewState var apps: [String] = []
     @ViewState var guide: GuidePhase
     @ViewState var guideTask: Task<Void, Never>?
@@ -54,6 +56,7 @@ struct OnboardingView: View {
         _flow = State(initialValue: flow)
         _guide = State(initialValue: guide)
         _speech = StateObject(wrappedValue: SpeechModels(preview: speechPreview))
+        _profileSetup = StateObject(wrappedValue: ProfileSetupController(appState: state))
         _keyCheck = State(initialValue: keyCheck)
         _manualOpen = State(initialValue: manualOpen)
         _detectedHarnesses = State(initialValue: previewHarnesses ?? HarnessCatalog.detectInstalled())

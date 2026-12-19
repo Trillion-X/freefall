@@ -78,6 +78,7 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         "stt_early",
         "speak",
         "answer_routes",
+        "voice_gate_enabled",
         # Live mode streams screen frames and the microphone to live_provider,
         # and sends screen crops to the grounder.
         "live_provider",
@@ -245,6 +246,9 @@ class Config:
     # answer-a-persons-message row names the models that route and answer what the
     # person says at once (server/answer.py); "" = no instant answer.
     answer_routes: str = ""
+    # Speaker-ID gate ("Only my voice"): when True, ambient/always-on Live mode
+    # accepts only the enrolled `me` voiceprint; Push-to-Talk always bypasses it.
+    voice_gate_enabled: bool = True
 
     # live mode (README: Live mode)
     live_provider: str = field(default_factory=live_default)  # vendors.json live_default_model
@@ -609,3 +613,31 @@ def split_spec(spec: str) -> tuple[str, str]:
     if not sep:
         return vendor.strip().lower(), ""
     return vendor.strip().lower(), rest.strip()
+
+
+def persist_config_bool(key: str, value: bool, path: Path | None = None) -> Path:
+    """Persist a top-level boolean setting (e.g. `voice_gate_enabled`) into config.toml atomically."""
+    target = Path(path).expanduser() if path is not None else CONFIG_PATHS[0]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    rendered = f"{key} = {'true' if value else 'false'}"
+    lines: list[str] = []
+    if target.is_file():
+        lines = target.read_text(encoding="utf-8").splitlines()
+    first_table = next((i for i, ln in enumerate(lines) if ln.strip().startswith("[")), len(lines))
+    replaced = False
+    for i in range(first_table):
+        stripped = lines[i].strip()
+        if stripped.startswith("#") or "=" not in stripped:
+            continue
+        lhs = stripped.split("=", 1)[0].strip().replace("-", "_")
+        if lhs == key:
+            lines[i] = rendered
+            replaced = True
+            break
+    if not replaced:
+        lines.insert(first_table, rendered)
+    content = "\n".join(lines).rstrip("\n") + "\n"
+    tmp = target.with_suffix(target.suffix + ".tmp")
+    tmp.write_text(content, encoding="utf-8")
+    os.replace(tmp, target)
+    return target

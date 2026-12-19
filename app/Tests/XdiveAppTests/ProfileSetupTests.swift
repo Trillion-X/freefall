@@ -1,0 +1,279 @@
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+import XdiveClient
+import XdiveCore
+@testable import XdiveApp
+
+private final class FakeEnrollmentMic: MicrophoneStreaming {
+    var onChunk: ((Data) -> Void)?
+    var onLevel: ((Double) -> Void)?
+    var deviceID: UInt32?
+    var started = false
+    var stopped = false
+
+    func start() throws { started = true }
+    func stop() { stopped = true }
+}
+
+private final class TestBox<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: Value
+    init(_ value: Value) { self.storage = value }
+    var value: Value {
+        get { lock.lock(); defer { lock.unlock() }; return storage }
+        set { lock.lock(); defer { lock.unlock() }; storage = newValue }
+    }
+}
+
+private final class RecordedOps: @unchecked Sendable {
+    private let lock = NSLock()
+    var ops: [[String: Any]] = []
+
+    func append(_ payload: [String: Any]) {
+        lock.lock()
+        ops.append(payload)
+        lock.unlock()
+    }
+}
+
+@MainActor
+private func makeTestAppState() -> AppState {
+    let suite = "ai.xdive.app.profile-tests.\(UUID().uuidString)"
+    let store = UserDefaults(suiteName: suite)!
+    store.removePersistentDomain(forName: suite)
+    let state = AppState(store: store)
+    state.keyIsSaved = { _ in true }
+    return state
+}
+
+private func sampleProfilesReply(activeID: String = "human:alex-mercer", samplesCount: Int = 45, gateEnabled: Bool = true) -> [String: Any] {
+    [
+        "ok": true,
+        "active_profile_id": activeID,
+        "voice_gate_enabled": gateEnabled,
+        "voice_samples_count": samplesCount,
+        "profiles": [
+            [
+                "id": "human:alex-mercer",
+                "name": "Alex Mercer",
+                "actor_kind": "human",
+                "active": activeID == "human:alex-mercer",
+                "voice_samples_count": samplesCount,
+                "face_samples_count": 93,
+                "setups": [
+                    "voice_signature": ["completed": samplesCount > 0, "summary": "\(samplesCount) mic samples", "samples_count": samplesCount],
+                    "face_recognition": ["completed": true, "summary": "93 face samples", "samples_count": 93],
+                    "silent_speech": ["completed": false, "summary": "AirPods head motion"],
+                    "custom_gestures": ["completed": true, "summary": "5 active gestures", "count": 5],
+                ],
+                "gestures": [
+                    ["id": "pinch-confirm", "label": "Pinch to confirm", "action": "approve_active_suggestion", "trigger_modality": "hand_gesture", "enabled": true, "custom": false],
+                ],
+            ],
+            [
+                "id": "human:studio-guest",
+                "name": "Studio Guest",
+                "actor_kind": "human",
+                "active": activeID == "human:studio-guest",
+                "voice_samples_count": 0,
+                "face_samples_count": 0,
+                "setups": [
+                    "voice_signature": ["completed": false, "summary": "Not enrolled yet", "samples_count": 0],
+                    "face_recognition": ["completed": false, "summary": "Not set up yet", "samples_count": 0],
+                    "silent_speech": ["completed": false, "summary": "AirPods head motion"],
+                    "custom_gestures": ["completed": true, "summary": "5 active gestures", "count": 5],
+                ],
+                "gestures": [],
+            ],
+        ],
+    ]
+}
+
+@Suite struct ProfileSetupTests {
+    @MainActor
+    @Test func profileSetupViewRendersInDarkAndLightModes() {
+        _ = NSApplication.shared
+        let state = makeTestAppState()
+        let controller = ProfileSetupController.previewSample()
+
+        for scheme in [ColorScheme.dark, ColorScheme.light] {
+            let view = ProfileSetupView(state: state, controller: controller)
+                .frame(width: 560)
+                .environment(\.profileShotStatic, true)
+                .environment(\.colorScheme, scheme)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 1
+            let image = renderer.cgImage
+            #expect(image != nil, "ProfileSetupView failed to render in \(scheme)")
+            #expect((image?.width ?? 0) >= 500)
+            #expect((image?.height ?? 0) >= 350)
+        }
+        #expect(SettingsView.Pane.allCases.contains(.profiles))
+    }
+
+    @MainActor
+    @Test func profileSwitchingCreationAndRenameTransitions() async {
+        let state = makeTestAppState()
+        let recorded = RecordedOps()
+        let currentActive = TestBox("human:alex-mercer")
+
+        let controller = ProfileSetupController(
+            appState: state,
+            transport: { payload in
+                recorded.append(payload)
+                let op = payload["op"] as? String ?? ""
+                switch op {
+                case "profiles_list":
+                    return sampleProfilesReply(activeID: currentActive.value)
+                case "profile_select":
+                    currentActive.value = payload["actor_id"] as? String ?? currentActive.value
+                    return ["ok": true, "active_profile_id": currentActive.value]
+                case "profile_create":
+                    let name = payload["name"] as? String ?? "New"
+                    currentActive.value = "human:\(name.lowercased())"
+                    return ["ok": true, "id": currentActive.value, "name": name, "active_profile_id": currentActive.value]
+                case "profile_rename":
+                    return ["ok": true, "name": payload["name"] as? String ?? ""]
+                default:
+                    return ["ok": true]
+                }
+            }
+        )
+
+        await controller.refresh()
+        #expect(controller.profiles.count == 2)
+        #expect(controller.activeProfile?.name == "Alex Mercer")
+        #expect(controller.activeProfile?.voiceSamplesCount == 45)
+        #expect(controller.voiceGateEnabled == true)
+
+        await controller.selectProfile("human:studio-guest")
+        #expect(controller.activeProfileID == "human:studio-guest")
+        #expect(controller.activeProfile?.name == "Studio Guest")
+        #expect(state.activeProfileName == "Studio Guest")
+
+        await controller.renameProfile("human:studio-guest", to: "Sam Studio")
+        #expect(controller.activeProfile?.name == "Sam Studio")
+
+        await controller.createProfile(name: "Nadia")
+        #expect(recorded.ops.contains { ($0["op"] as? String) == "profile_create" && ($0["name"] as? String) == "Nadia" })
+    }
+
+    @MainActor
+    @Test func voiceEnrollmentStateTransitionsAndWavPayload() async {
+        let state = makeTestAppState()
+        let fakeMic = FakeEnrollmentMic()
+        let recorded = RecordedOps()
+
+        let controller = ProfileSetupController(
+            appState: state,
+            transport: { payload in
+                recorded.append(payload)
+                let op = payload["op"] as? String ?? ""
+                if op == "profiles_list" {
+                    return sampleProfilesReply(samplesCount: 46)
+                }
+                if op == "profile_voice_enroll" {
+                    return ["ok": true, "samples_count": 46, "match_score": 0.91]
+                }
+                return ["ok": true]
+            },
+            makeMic: { fakeMic }
+        )
+        controller.applyProfilesListReply(sampleProfilesReply(samplesCount: 45))
+
+        #expect(controller.enrollmentPhase == .idle)
+
+        // Start recording -> mic opens, phase enters .recording
+        controller.startVoiceEnrollment()
+        #expect(fakeMic.started == true)
+        #expect(controller.enrollmentPhase.isRecording == true)
+
+        // Feed 1.4 seconds of synthetic 24 kHz mono PCM16 sine wave
+        let sampleCount = Int(1.4 * Double(VoiceSignatureAudio.sampleRate))
+        var samples = [Int16](repeating: 0, count: sampleCount)
+        for i in 0..<sampleCount {
+            let t = Double(i) / Double(VoiceSignatureAudio.sampleRate)
+            samples[i] = Int16(sin(2.0 * Double.pi * 240.0 * t) * 12000.0)
+        }
+        let pcm = PCMChunker.littleEndian(samples)
+        controller.ingestEnrollmentPCMForTesting(pcm, level: 0.72)
+
+        #expect(controller.enrollmentProgress > 0.4)
+        #expect(controller.enrollmentBands.count == 12)
+
+        // Finish enrollment -> calls profile_voice_enroll with valid WAV header + consent, transitions to .enrolled
+        await controller.finishVoiceEnrollment()
+        #expect(fakeMic.stopped == true)
+        #expect(controller.enrollmentPhase == .enrolled(samplesCount: 46, matchScore: 0.91))
+
+        let enrollOp = recorded.ops.first { ($0["op"] as? String) == "profile_voice_enroll" }
+        #expect(enrollOp != nil)
+        let wavB64 = enrollOp?["wav_b64"] as? String ?? ""
+        let wavData = Data(base64Encoded: wavB64) ?? Data()
+        #expect(wavData.count > 44)
+        #expect(String(data: wavData.prefix(4), encoding: .ascii) == "RIFF")
+        #expect(String(data: wavData.subdata(in: 8..<12), encoding: .ascii) == "WAVE")
+        let consentText = (enrollOp?["consent"] as? String) ?? ""
+        #expect(!consentText.isEmpty)
+
+        // Short audio rejection
+        controller.startVoiceEnrollment()
+        controller.ingestEnrollmentPCMForTesting(Data(repeating: 0, count: 4000), level: 0.3)
+        await controller.finishVoiceEnrollment()
+        if case .failed(let msg) = controller.enrollmentPhase {
+            #expect(msg.contains("1 second"))
+        } else {
+            Issue.record("Expected short recording to fail cleanly")
+        }
+
+        // Cancel returns to .idle
+        controller.cancelVoiceEnrollment()
+        #expect(controller.enrollmentPhase == .idle)
+    }
+
+    @MainActor
+    @Test func speakerLockToggleUpdatesStateAndRollsBackOnError() async {
+        let state = makeTestAppState()
+        let recorded = RecordedOps()
+        let failNext = TestBox(false)
+
+        let controller = ProfileSetupController(
+            appState: state,
+            transport: { payload in
+                recorded.append(payload)
+                if failNext.value {
+                    throw BrainControlSocketError.serverError("brain offline")
+                }
+                return ["ok": true, "enabled": payload["enabled"] as? Bool ?? true]
+            }
+        )
+
+        #expect(controller.voiceGateEnabled == true)
+        #expect(state.voiceGateEnabled == true)
+
+        await controller.setVoiceGateEnabled(false)
+        #expect(controller.voiceGateEnabled == false)
+        #expect(state.voiceGateEnabled == false)
+        #expect(recorded.ops.last?["op"] as? String == "voice_gate_set")
+        #expect(recorded.ops.last?["enabled"] as? Bool == false)
+
+        // Error rolls back cleanly
+        failNext.value = true
+        await controller.setVoiceGateEnabled(true)
+        #expect(controller.voiceGateEnabled == false)
+        #expect(state.voiceGateEnabled == false)
+        #expect(controller.errorMessage != nil)
+    }
+
+    @MainActor
+    @Test func onboardingVoiceStepIncludesEnrollMyVoiceControl() async {
+        let state = onboardingState()
+        let entries = await spoken(.voice, state)
+        let enroll = entries.first { $0.control && $0.label == "Enroll my voice" }
+        #expect(enroll != nil, "Onboarding Step 4 must expose 1-click Enroll my voice entry")
+        let enrollHint = enroll?.hint ?? ""
+        #expect(!enrollHint.isEmpty)
+    }
+}
