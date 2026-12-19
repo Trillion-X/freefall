@@ -50,13 +50,15 @@ struct BuddyGlyph: View {
 public struct BuddyView: View {
     public let state: BuddyState
     public var micLevel: Double = 0
+    public var micBands: [Double] = []
     public var time: Double = 0
     public var breath: Double = 0
     public var burst: Double? = nil  // seconds since a done burst started
 
-    public init(state: BuddyState, micLevel: Double = 0, time: Double = 0, breath: Double = 0, burst: Double? = nil) {
+    public init(state: BuddyState, micLevel: Double = 0, micBands: [Double] = [], time: Double = 0, breath: Double = 0, burst: Double? = nil) {
         self.state = state
         self.micLevel = micLevel
+        self.micBands = micBands
         self.time = time
         self.breath = breath
         self.burst = burst
@@ -84,10 +86,16 @@ public struct BuddyView: View {
                 return 0.0
             }
         }()
-        let bands: [Double] = (0..<12).map { i in
-            let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
-            return LivingSignalMath.clamp01(level * (0.65 + 0.35 * spread))
-        }
+        let bands: [Double] = {
+            if state == .listening && !micBands.isEmpty {
+                return micBands.map(LivingSignalMath.clamp01)
+            }
+            guard level > 0 else { return Array(repeating: 0.0, count: 12) }
+            return (0..<12).map { i in
+                let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
+                return LivingSignalMath.clamp01(level * (0.65 + 0.35 * spread))
+            }
+        }()
         ZStack {
             if let b = burst, b < 0.6 {
                 Circle()
@@ -170,6 +178,40 @@ private struct LiquidOverlaySurface<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// Isolated leaf view for the floating screen pill's live voice wave.
+/// Subscribes directly to `AudioSignalMeter` so the floating pill snaps instantaneously
+/// to real live voice + 12-band frequency spectrum, stays dead-still (0% CPU) when silent,
+/// and never forces outer overlay or drag-gesture re-evaluation.
+public struct FloatingListeningWaveView: View {
+    @ObservedObject public var meter: AudioSignalMeter
+    public var reduceMotionOverride: Bool?
+
+    public init(meter: AudioSignalMeter, reduceMotion: Bool? = nil) {
+        self.meter = meter
+        self.reduceMotionOverride = reduceMotion
+    }
+
+    public var body: some View {
+        let reduce = reduceMotionOverride ?? Theme.Motion.reduce
+        let hasVoice = meter.level > 0.001
+        let paused = reduce || !hasVoice
+        TimelineView(.animation(paused: paused)) { ctx in
+            let t = (reduce || !hasVoice) ? 0.0 : ctx.date.timeIntervalSinceReferenceDate
+            let bands = hasVoice ? meter.bands : Array(repeating: 0.0, count: AudioSignalMeter.bandCount)
+            CenterWaveView(
+                signal: bands,
+                accent: Theme.Palette.canopy,
+                active: true,
+                compact: true,
+                time: t,
+                reduceMotion: reduce,
+                preSmoothed: true
+            )
+            .frame(width: 84, height: 22)
+        }
+    }
+}
+
 /// Floating Liquid Glass status capsule under the companion:
 /// Shows a compact living wave when listening (zero redundant "Listening" text),
 /// or calm state text + quiet stop control while working/thinking.
@@ -178,35 +220,57 @@ public struct LabelPill: View {
     public let text: String
     public var time: Double = 0
     public var micLevel: Double = 0
+    public var micBands: [Double] = []
+    public var audioMeter: AudioSignalMeter? = nil
     public var onStop: () -> Void
 
-    public init(state: BuddyState, text: String, time: Double = 0, micLevel: Double = 0, onStop: @escaping () -> Void) {
+    public init(
+        state: BuddyState,
+        text: String,
+        time: Double = 0,
+        micLevel: Double = 0,
+        micBands: [Double] = [],
+        audioMeter: AudioSignalMeter? = nil,
+        onStop: @escaping () -> Void
+    ) {
         self.state = state
         self.text = text
         self.time = time
         self.micLevel = micLevel
+        self.micBands = micBands
+        self.audioMeter = audioMeter
         self.onStop = onStop
     }
 
     public var body: some View {
         let reduce = Theme.Motion.reduce
         let level = LivingSignalMath.clamp01(micLevel)
-        let bands: [Double] = (0..<12).map { i in
-            let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
-            return LivingSignalMath.clamp01(level * (0.65 + 0.35 * spread))
-        }
+        let bands: [Double] = {
+            if !micBands.isEmpty {
+                return micBands.map(LivingSignalMath.clamp01)
+            }
+            guard level > 0 else { return Array(repeating: 0.0, count: 12) }
+            return (0..<12).map { i in
+                let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
+                return LivingSignalMath.clamp01(level * (0.65 + 0.35 * spread))
+            }
+        }()
 
         HStack(spacing: 8) {
             if state == .listening {
-                CenterWaveView(
-                    signal: bands,
-                    accent: Theme.Palette.canopy,
-                    active: true,
-                    compact: true,
-                    time: time,
-                    reduceMotion: reduce
-                )
-                .frame(width: 84, height: 22)
+                if let audioMeter {
+                    FloatingListeningWaveView(meter: audioMeter)
+                } else {
+                    CenterWaveView(
+                        signal: bands,
+                        accent: Theme.Palette.canopy,
+                        active: true,
+                        compact: true,
+                        time: time,
+                        reduceMotion: reduce
+                    )
+                    .frame(width: 84, height: 22)
+                }
             } else {
                 Circle()
                     .fill(state.dot)

@@ -75,37 +75,28 @@ struct TeammatesView: View {
         return strip.visible.first { $0.id == id }
     }
 
-    /// Subtle trailing fade signaling horizontal scrollability when chips extend
-    /// beyond the footer's available width (leaves short strips untouched).
-    private var trailingFadeMask: some View {
-        HStack(spacing: 0) {
-            Color.black
-            LinearGradient(
-                colors: [Color.black, Color.clear],
-                startPoint: .leading,
-                endPoint: .trailing
-            )
-            .frame(width: 18)
-        }
-    }
-
-    @ViewBuilder
-    private func chipStrip(_ current: ActiveActors.Strip) -> some View {
-        HStack(spacing: 5) {
-            ForEach(current.visible) { actor in
-                let isOnCall = ActiveActors.isOnCall(actor, connectedNames: connectedNames)
-                ActorChip(
-                    actor: actor,
-                    isOnCall: isOnCall,
-                    speechLevel: speechLevel,
-                    needsAttention: attentionActorID == actor.id,
-                    selected: focusedActorID == actor.id,
-                    onTap: {
+    var body: some View {
+        let current = strip
+        if !current.visible.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                TeammatesScrollStripView(
+                    visible: current.visible,
+                    overflowCount: current.overflowCount,
+                    connectedNames: connectedNames,
+                    attentionActorID: attentionActorID,
+                    focusedActorID: focusedActorID,
+                    shotStatic: shotStatic,
+                    hasOpenIn: onRequestOpenIn != nil || onOpenIn != nil,
+                    hasMessage: onRequestMessage != nil || onSendMessage != nil,
+                    hasInvite: onInvite != nil,
+                    hasLeave: onLeave != nil,
+                    hasRename: onRename != nil,
+                    onTap: { actor in
                         withAnimation(Theme.Motion.snappy) {
                             focusedActorID = (focusedActorID == actor.id) ? nil : actor.id
                         }
                     },
-                    onOpenIn: (onRequestOpenIn != nil || onOpenIn != nil) ? {
+                    onOpenIn: { actor in
                         withAnimation(Theme.Motion.snappy) {
                             focusedActorID = actor.id
                         }
@@ -115,8 +106,8 @@ struct TeammatesView: View {
                             onLoadHarnesses?(actor)
                             localOpenInPresented = true
                         }
-                    } : nil,
-                    onMessage: (onRequestMessage != nil || onSendMessage != nil) ? {
+                    },
+                    onMessage: { actor in
                         withAnimation(Theme.Motion.snappy) {
                             focusedActorID = actor.id
                         }
@@ -125,51 +116,12 @@ struct TeammatesView: View {
                         } else {
                             localMessageExpanded = true
                         }
-                    } : nil,
-                    onInvite: (!isOnCall && onInvite != nil) ? { onInvite?(actor) } : nil,
-                    onLeave: (isOnCall && onLeave != nil) ? { onLeave?(actor) } : nil,
-                    onRename: onRename.map { cb in { cb(actor) } }
+                    },
+                    onInvite: { actor in onInvite?(actor) },
+                    onLeave: { actor in onLeave?(actor) },
+                    onRename: { actor in onRename?(actor) }
                 )
-            }
-            if current.overflowCount > 0 {
-                Text("+\(current.overflowCount)")
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(P.ink2)
-                    .padding(.horizontal, 7)
-                    .frame(height: 28)
-                    .glassControlFace(elevated: false, cornerRadius: Theme.Radius.button)
-                    .help("\(current.overflowCount) more active agents")
-            }
-        }
-        .padding(.trailing, 14)
-        .frame(height: 28)
-    }
-
-    var body: some View {
-        let current = strip
-        if !current.visible.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Group {
-                    if shotStatic {
-                        // ImageRenderer skips AppKit-backed NSScrollView; mirror the exact
-                        // horizontal scroll viewport so static PNG captures show every chip & fade.
-                        Color.clear
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 28)
-                            .overlay(alignment: .leading) {
-                                chipStrip(current)
-                                    .fixedSize(horizontal: true, vertical: false)
-                            }
-                            .clipped()
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            chipStrip(current)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .frame(height: 28)
-                .mask(trailingFadeMask)
+                .equatable()
 
                 if showFocusedDetail, let selected = focusedActor {
                     FocusedActorDetailStrip(
@@ -192,6 +144,112 @@ struct TeammatesView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Active agents")
         }
+    }
+}
+
+/// Isolated `Equatable` horizontal scroll strip for live agent chips.
+/// Never depends on `micLevel` or transient hover states in `PopoverView`, so SwiftUI skips
+/// diffing/recreating the `ScrollView(.horizontal)` during voice updates and keeps ProMotion
+/// horizontal trackpad scrolling completely silky with zero offset jumps.
+struct TeammatesScrollStripView: View, Equatable {
+    let visible: [ActorSeen]
+    let overflowCount: Int
+    let connectedNames: Set<String>
+    let attentionActorID: String?
+    let focusedActorID: String?
+    let shotStatic: Bool
+    let hasOpenIn: Bool
+    let hasMessage: Bool
+    let hasInvite: Bool
+    let hasLeave: Bool
+    let hasRename: Bool
+    let onTap: (ActorSeen) -> Void
+    let onOpenIn: (ActorSeen) -> Void
+    let onMessage: (ActorSeen) -> Void
+    let onInvite: (ActorSeen) -> Void
+    let onLeave: (ActorSeen) -> Void
+    let onRename: (ActorSeen) -> Void
+
+    static func == (lhs: TeammatesScrollStripView, rhs: TeammatesScrollStripView) -> Bool {
+        lhs.visible == rhs.visible
+            && lhs.overflowCount == rhs.overflowCount
+            && lhs.connectedNames == rhs.connectedNames
+            && lhs.attentionActorID == rhs.attentionActorID
+            && lhs.focusedActorID == rhs.focusedActorID
+            && lhs.shotStatic == rhs.shotStatic
+            && lhs.hasOpenIn == rhs.hasOpenIn
+            && lhs.hasMessage == rhs.hasMessage
+            && lhs.hasInvite == rhs.hasInvite
+            && lhs.hasLeave == rhs.hasLeave
+            && lhs.hasRename == rhs.hasRename
+    }
+
+    private var trailingFadeMask: some View {
+        HStack(spacing: 0) {
+            Color.black
+            LinearGradient(
+                colors: [Color.black, Color.clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(width: 18)
+        }
+    }
+
+    private var chipRow: some View {
+        HStack(spacing: 5) {
+            ForEach(visible, id: \.id) { actor in
+                let isOnCall = ActiveActors.isOnCall(actor, connectedNames: connectedNames)
+                ActorChip(
+                    actor: actor,
+                    isOnCall: isOnCall,
+                    speechLevel: 0,
+                    needsAttention: attentionActorID == actor.id,
+                    selected: focusedActorID == actor.id,
+                    onTap: { onTap(actor) },
+                    onOpenIn: hasOpenIn ? { onOpenIn(actor) } : nil,
+                    onMessage: hasMessage ? { onMessage(actor) } : nil,
+                    onInvite: (!isOnCall && hasInvite) ? { onInvite(actor) } : nil,
+                    onLeave: (isOnCall && hasLeave) ? { onLeave(actor) } : nil,
+                    onRename: hasRename ? { onRename(actor) } : nil
+                )
+            }
+            if overflowCount > 0 {
+                Text("+\(overflowCount)")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(P.ink2)
+                    .padding(.horizontal, 7)
+                    .frame(height: 28)
+                    .glassControlFace(elevated: false, cornerRadius: Theme.Radius.button)
+                    .help("\(overflowCount) more active agents")
+            }
+        }
+        .padding(.trailing, 14)
+        .frame(height: 28)
+    }
+
+    var body: some View {
+        Group {
+            if shotStatic {
+                // ImageRenderer skips AppKit-backed NSScrollView; mirror the exact
+                // horizontal scroll viewport so static PNG captures show every chip & fade.
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 28)
+                    .overlay(alignment: .leading) {
+                        chipRow
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .clipped()
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    chipRow
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(height: 28)
+        .mask(trailingFadeMask)
     }
 }
 
@@ -243,7 +301,7 @@ private struct ActorChip: View {
                             actorId: displayName,
                             size: 22,
                             status: actorStatus,
-                            speechLevel: speechLevel,
+                            speechLevel: actor.speaking ? speechLevel : 0,
                             provider: resolvedProvider
                         )
 
@@ -261,7 +319,7 @@ private struct ActorChip: View {
                         actorId: displayName,
                         size: 22,
                         status: actorStatus,
-                        speechLevel: speechLevel,
+                        speechLevel: actor.speaking ? speechLevel : 0,
                         provider: resolvedProvider
                     )
                     .padding(.horizontal, 5)

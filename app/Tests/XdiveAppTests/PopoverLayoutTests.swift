@@ -688,3 +688,99 @@ private final class StubHandsFreeMic: MicrophoneStreaming {
     let popCG = try #require(popRenderer.cgImage, "AgentOpenInPopover failed to render")
     #expect(popCG.width >= 400 && popCG.height > 100)
 }
+
+@MainActor
+@Test func teammatesScrollStripIsEquatableAndIsolatedFromMicLevelUpdates() throws {
+    _ = NSApplication.shared
+    let suite = "ai.xdive.popover-scroll-isolation-tests.\(UUID().uuidString)"
+    let store = try #require(UserDefaults(suiteName: suite))
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+
+    let state = AppState(store: store)
+    state.keyIsSaved = { _ in true }
+    state.status = .connected
+    state.actors = [
+        ActorSeen(id: "present:mcp_neon", name: "Neon", voice: "am_michael", working_on: "Testing", speaking: false, provider: "antigravity", on_call: true),
+        ActorSeen(id: "present:mcp_ada", name: "Ada", voice: "af_heart", working_on: "Shipping", speaking: false, provider: "claude", on_call: true),
+        ActorSeen(id: "proc:codex:1", name: "Codex", voice: nil, working_on: "Auditing", speaking: false, provider: "openai", on_call: false),
+        ActorSeen(id: "proc:cursor:2", name: "Cursor · xdive", voice: nil, working_on: "Editing", speaking: false, provider: "cursor", on_call: false),
+    ]
+
+    let strip = ActiveActors.strip(from: state.actors, connectedNames: state.connectedActorNames)
+    let before = TeammatesScrollStripView(
+        visible: strip.visible,
+        overflowCount: strip.overflowCount,
+        connectedNames: state.connectedActorNames,
+        attentionActorID: nil,
+        focusedActorID: nil,
+        shotStatic: false,
+        hasOpenIn: true,
+        hasMessage: true,
+        hasInvite: true,
+        hasLeave: true,
+        hasRename: true,
+        onTap: { _ in },
+        onOpenIn: { _ in },
+        onMessage: { _ in },
+        onInvite: { _ in },
+        onLeave: { _ in },
+        onRename: { _ in }
+    )
+
+    // Driving live mic levels & bands on BuddyModel does NOT mutate AppState or invalidate TeammatesScrollStripView.
+    var appStateMutations = 0
+    let cancellable = state.objectWillChange.sink { _ in appStateMutations += 1 }
+    defer { cancellable.cancel() }
+
+    for step in 1...30 {
+        state.overlay.model.setMicLevel(0.8)
+        state.overlay.model.setMicBands([0.85, 0.7, 0.5, 0.3, 0.2, 0.1, 0.05, 0, 0, 0, 0, 0])
+        state.overlay.model.advance(pointer: .zero, now: 300.0 + Double(step) / 60.0)
+    }
+    #expect(appStateMutations == 0, "live mic level updates must never trigger AppState objectWillChange")
+    #expect(state.overlay.model.audioMeter.level > 0.70)
+
+    let after = TeammatesScrollStripView(
+        visible: strip.visible,
+        overflowCount: strip.overflowCount,
+        connectedNames: state.connectedActorNames,
+        attentionActorID: nil,
+        focusedActorID: nil,
+        shotStatic: false,
+        hasOpenIn: true,
+        hasMessage: true,
+        hasInvite: true,
+        hasLeave: true,
+        hasRename: true,
+        onTap: { _ in },
+        onOpenIn: { _ in },
+        onMessage: { _ in },
+        onInvite: { _ in },
+        onLeave: { _ in },
+        onRename: { _ in }
+    )
+    #expect(before == after, "TeammatesScrollStripView must remain Equatable-equal across mic ticks and new closures")
+
+    // Changing focusedActorID cleanly breaks equality so selection updates immediately.
+    let focused = TeammatesScrollStripView(
+        visible: strip.visible,
+        overflowCount: strip.overflowCount,
+        connectedNames: state.connectedActorNames,
+        attentionActorID: nil,
+        focusedActorID: "present:mcp_neon",
+        shotStatic: false,
+        hasOpenIn: true,
+        hasMessage: true,
+        hasInvite: true,
+        hasLeave: true,
+        hasRename: true,
+        onTap: { _ in },
+        onOpenIn: { _ in },
+        onMessage: { _ in },
+        onInvite: { _ in },
+        onLeave: { _ in },
+        onRename: { _ in }
+    )
+    #expect(before != focused)
+}

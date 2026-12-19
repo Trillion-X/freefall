@@ -15,6 +15,7 @@ import itertools
 import json
 import logging
 import os
+import re
 import secrets
 import struct
 import sys
@@ -53,6 +54,7 @@ NOT_RUNNING = "Freefall is not open: open the Freefall app, then talk with push 
 
 def socket_path(port):
     from ..migrate import migrate_home_dirs
+
     migrate_home_dirs()
     directory = Path.home() / ".xdive"
     if sys.platform == "win32":
@@ -175,7 +177,9 @@ class Hub:
             self.hearing.on_new_seat = lambda seat, listener: seats_greet(voice_base, seat["name"], seat["voice"])
         self.actors: list[dict] = []  # the actor rows last given to set_actors
         self.fan_rows: list[dict] = []  # the same rows with their routes, for the fan-out (V23, V32)
-        self.board_path: Path | None = board_path if board_path is not None else (placed_items.default_board_path() if cfg is not None else None)
+        self.board_path: Path | None = (
+            board_path if board_path is not None else (placed_items.default_board_path() if cfg is not None else None)
+        )
         self.placed_items: list[dict] = []  # canonical screen-layer placed items (put-item.mjs)
         if self.board_path is not None:
             try:
@@ -184,7 +188,9 @@ class Hub:
             except Exception as exc:
                 log(f"screen board restore skipped: {exc}")
         self.actor_filter: dict | None = None  # canonical filterActorSurfaces filter (dispatch-or-spawn.mjs)
-        self.pending_suggestions: dict[str, dict] = {}  # canonical PAI 1.5 proactive suggestions awaiting human approval
+        self.pending_suggestions: dict[
+            str, dict
+        ] = {}  # canonical PAI 1.5 proactive suggestions awaiting human approval
         self.tour_state: dict | None = None  # active canonical guided-tours state ({tour, cursor, step})
         self.profiles_path: Path | None = (
             profiles_path
@@ -265,16 +271,35 @@ class Hub:
         self._telling: set[asyncio.Task] = set()
         self._control_tasks: set[asyncio.Task] = set()  # control requests in flight
 
-    @staticmethod
-    def _ensure_on_call(rows: list[dict]) -> list[dict]:
+    _ANON_MCP_TRANSPORT_RE = re.compile(r"^mcp_[0-9a-f]{12,}$", re.IGNORECASE)
+
+    @classmethod
+    def _is_anonymous_mcp_transport_row(cls, row: dict) -> bool:
+        name = str(row.get("name") or "").strip()
+        if not cls._ANON_MCP_TRANSPORT_RE.match(name):
+            return False
+        prov = str(row.get("provider") or "").strip().lower()
+        if prov and prov != "custom":
+            return False
+        work = str(row.get("working_on") or "").strip()
+        if work and work not in ("Connected live", "Listening live"):
+            return False
+        return True
+
+    @classmethod
+    def _ensure_on_call(cls, rows: list[dict]) -> list[dict]:
+        filtered: list[dict] = []
         for row in rows:
+            if cls._is_anonymous_mcp_transport_row(row):
+                continue
             if "on_call" not in row or not isinstance(row["on_call"], bool):
                 row["on_call"] = bool(
                     row.get("source") == "socket"
                     or row.get("transport") == "socket"
                     or str(row.get("id") or "").startswith("present:")
                 )
-        return rows
+            filtered.append(row)
+        return filtered
 
     async def sync_live_actors(self, *, publish: bool = True) -> list[dict]:
         """Refresh unified live actor discovery (non-blocking) and publish to app sessions."""
@@ -575,12 +600,14 @@ class Hub:
             if not (l.present > 0 or l.waiting or wake.command(l.where) is not None):
                 continue
             busy = l.client in self._active_wakes or wake.is_busy(l.client)
-            rows.append({
-                "session_id": l.client,
-                "actor": l.name or l.kind or l.client,
-                "state": "busy" if busy else "ready",
-                "space": "screen",
-            })
+            rows.append(
+                {
+                    "session_id": l.client,
+                    "actor": l.name or l.kind or l.client,
+                    "state": "busy" if busy else "ready",
+                    "space": "screen",
+                }
+            )
         return rows
 
     def agents_changed(self, agents: list[dict]) -> None:
@@ -698,7 +725,9 @@ class Hub:
                     target = self.hearing.listeners[act["session_id"]]
                     argv = wake.command(target.where)
                     if argv is not None:
-                        task = asyncio.get_running_loop().create_task(self._wake_chat(target, argv, heard, act.get("actor") or "you"))
+                        task = asyncio.get_running_loop().create_task(
+                            self._wake_chat(target, argv, heard, act.get("actor") or "you")
+                        )
                         self._telling.add(task)
                         task.add_done_callback(self._telling.discard)
                         woken.append({"session_id": target.client, "actor": act.get("actor")})
@@ -711,16 +740,26 @@ class Hub:
                     if err is not None:
                         raise ValueError(f"spawn failed: {err}")
                     spawned.append({"thread_id": tid, "actor": act.get("actor"), "reason": act.get("reason")})
-        return {"ok": True, "modality": plan.get("modality"), "actions": plan.get("actions", []), "woken": woken, "spawned": spawned}
+        return {
+            "ok": True,
+            "modality": plan.get("modality"),
+            "actions": plan.get("actions", []),
+            "woken": woken,
+            "spawned": spawned,
+        }
 
     async def handle_proactive_suggest(self, req: dict) -> dict:
         """PAI 1.5 proactive next-step observation -> canonical suggestion card (approval-gated, never auto-executes)."""
-        obs = req.get("observation") if isinstance(req.get("observation"), dict) else {
-            "app": req.get("app") or "unknown",
-            "window_title": req.get("window_title") or "",
-            "visible_text": req.get("visible_text") or req.get("text") or "",
-            "recent_actions": req.get("recent_actions") or [],
-        }
+        obs = (
+            req.get("observation")
+            if isinstance(req.get("observation"), dict)
+            else {
+                "app": req.get("app") or "unknown",
+                "window_title": req.get("window_title") or "",
+                "visible_text": req.get("visible_text") or req.get("text") or "",
+                "recent_actions": req.get("recent_actions") or [],
+            }
+        )
         options = req.get("options") if isinstance(req.get("options"), dict) else {}
         out = await asyncio.to_thread(proactive.propose_next_step, obs, options)
         suggestion = out.get("suggestion")
@@ -754,23 +793,35 @@ class Hub:
         actor = str(req.get("actor") or "person")
         canonical_verdict = "approved" if decision == "approve" else "dismissed"
         verdict = await asyncio.to_thread(proactive.decide_suggestion, suggestion, canonical_verdict, actor)
-        _, next_items = await asyncio.to_thread(placed_items.clear_items, self.placed_items, {"item_id": f"proactive:{sid}"})
+        _, next_items = await asyncio.to_thread(
+            placed_items.clear_items, self.placed_items, {"item_id": f"proactive:{sid}"}
+        )
         self.set_placed_items(next_items)
         dispatched = None
         if verdict.get("execute") and bool(req.get("execute", False)):
             trig = verdict.get("trigger") or {}
-            action_text = str(trig.get("text") or suggestion.get("proposed_text") or suggestion.get("action_text") or "").strip()
+            action_text = str(
+                trig.get("text") or suggestion.get("proposed_text") or suggestion.get("action_text") or ""
+            ).strip()
             if action_text:
                 dispatched = await self.handle_trigger(
-                    {"modality": trig.get("modality") or "proactive_approved", "text": action_text, "dry_run": bool(req.get("dry_run"))},
+                    {
+                        "modality": trig.get("modality") or "proactive_approved",
+                        "text": action_text,
+                        "dry_run": bool(req.get("dry_run")),
+                    },
                     actor,
                 )
         await self.record_tour_signal("xdive:proactive_decided")
         return {"ok": True, "decision": decision, "verdict": verdict, "dispatched": dispatched}
 
-    async def _render_tour_card(self, tour: dict, step: dict | None, cursor: dict, demo_note: str | None = None) -> dict | None:
+    async def _render_tour_card(
+        self, tour: dict, step: dict | None, cursor: dict, demo_note: str | None = None
+    ) -> dict | None:
         if step is None or cursor.get("status") == "complete":
-            _, next_items = await asyncio.to_thread(placed_items.clear_items, self.placed_items, {"item_id": "tour:active"})
+            _, next_items = await asyncio.to_thread(
+                placed_items.clear_items, self.placed_items, {"item_id": "tour:active"}
+            )
             self.set_placed_items(next_items)
             return None
         lines = [str(step.get("body") or "")]
@@ -951,7 +1002,9 @@ class Hub:
 
         voice_samples = len(v_rec.get("samples") or []) if isinstance(v_rec, dict) else 0
         face_samples = len(f_rec.get("samples") or []) if isinstance(f_rec, dict) else 0
-        completed = profile.get("completed_calibrations") if isinstance(profile.get("completed_calibrations"), dict) else {}
+        completed = (
+            profile.get("completed_calibrations") if isinstance(profile.get("completed_calibrations"), dict) else {}
+        )
 
         voice_cal = completed.get("voice_signature") if isinstance(completed.get("voice_signature"), dict) else None
         voice_done = voice_samples > 0 or bool(voice_cal and voice_cal.get("completed_at"))
@@ -1006,7 +1059,9 @@ class Hub:
 
         voice_sig_bands: list[float] = []
         raw_harmonics = voice_cal.get("harmonic_bands") if isinstance(voice_cal, dict) else None
-        if isinstance(raw_harmonics, list) and any(abs(float(v)) > 1e-6 for v in raw_harmonics if isinstance(v, (int, float))):
+        if isinstance(raw_harmonics, list) and any(
+            abs(float(v)) > 1e-6 for v in raw_harmonics if isinstance(v, (int, float))
+        ):
             voice_sig_bands = [
                 round(min(1.0, max(0.0, (float(v) + 6.0) / 12.0)), 4)
                 for v in raw_harmonics
@@ -1485,7 +1540,13 @@ class Hub:
         if finished:
             self.tour_state = None
             await self._render_tour_card(tour, None, stepped["cursor"])
-            return {"ok": True, "tour_id": tour.get("id"), "cursor": stepped["cursor"], "step": stepped.get("step"), "finished": True}
+            return {
+                "ok": True,
+                "tour_id": tour.get("id"),
+                "cursor": stepped["cursor"],
+                "step": stepped.get("step"),
+                "finished": True,
+            }
         self.tour_state = {"tour": tour, "cursor": stepped["cursor"], "step": stepped["step"]}
         demo_out = await self._run_tour_demo(stepped["step"]) if bool(req.get("demonstrate")) else None
         demo_note = None

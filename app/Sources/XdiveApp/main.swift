@@ -274,6 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless()
         panel.makeKey()
         keepPopoverOnScreen()
+        state.ensureHandsFreeMicActive()
     }
 
     func commandView(on screen: NSScreen, showArrow: Bool = true, arrowOffsetX: CGFloat? = nil) -> PopoverView {
@@ -373,6 +374,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             width: PopoverView.fixedWidth,
             height: min(max(bubbleSize.height, 120), PopoverView.maxCompactHeight)
         )
+        guard abs(clamped.width - popoverLastBubbleSize.width) > 0.5
+            || abs(clamped.height - popoverLastBubbleSize.height) > 0.5 else {
+            return
+        }
         popoverLastBubbleSize = clamped
         keepPopoverOnScreen()
     }

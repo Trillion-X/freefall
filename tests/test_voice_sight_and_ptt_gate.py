@@ -60,7 +60,7 @@ def test_build_messages_injects_live_cursor_window_actors_and_recent_conversatio
         "active_tasks": ["Fix voice gate"],
         "recent_conversation": [
             {"speaker": "person", "name": "Neon", "text": "Do you see my cursor?"},
-            {"speaker": "ai", "name": "xdive", "text": "Yes, your cursor is at 640, 420 in Cursor."},
+            {"speaker": "ai", "name": "xdive", "text": "Yes, I see your cursor in Cursor."},
             {"speaker": "person", "name": "Neon", "text": "Why?"},
         ],
     }
@@ -78,7 +78,7 @@ def test_build_messages_injects_live_cursor_window_actors_and_recent_conversatio
     # Trailing duplicate of current user line ("Why?") is deduplicated, prior turns stay in order.
     assert [(m["role"], m["content"]) for m in msgs[1:]] == [
         ("user", "Do you see my cursor?"),
-        ("assistant", "Yes, your cursor is at 640, 420 in Cursor."),
+        ("assistant", "Yes, I see your cursor in Cursor."),
         ("user", "Why?"),
     ]
 
@@ -192,8 +192,7 @@ def test_single_voice_fast_cursor_answer_does_not_double_wake_connected_agent(mo
 
     async def grounded_sentences(row, text, name, context=None):
         seen_ctx.append(context)
-        c = context["cursor"]
-        yield f"Yes, your cursor is at {c['x']}, {c['y']} in {context['frontmost_app']}."
+        yield f"Yes, I see your cursor in {context['frontmost_app']}."
 
     async def fake_transcribe(pcm, rate):
         return "Do you see my cursor?"
@@ -222,7 +221,7 @@ def test_single_voice_fast_cursor_answer_does_not_double_wake_connected_agent(mo
 
                 await s.listen(b"\x00\x20" * 4800, source="push_to_talk")
                 # Fast tier answered directly with live cursor/app context -> single voice, NO slow double-wake!
-                assert said == ["Yes, your cursor is at 510, 290 in Xcode."]
+                assert said == ["Yes, I see your cursor in Xcode."]
                 assert woke == []
                 assert seen_ctx and seen_ctx[0]["cursor"] == {"x": 510, "y": 290}
                 assert seen_ctx[0]["frontmost_app"] == "Xcode"
@@ -406,3 +405,73 @@ def test_voice_gate_lets_through_unit_contract():
     assert voice_gate.lets_through("short", True, source="live") is True
     assert voice_gate.lets_through("other", True, source="live") is False
     assert voice_gate.lets_through("me", False, source="live") is True
+
+
+def test_unasked_cursor_coords_stripped_from_history_and_blocked_from_speaking(monkeypatch):
+    """V80-16O regression: 10 poisoned history rows of '(1119, 26) in T3 Code' must NEVER reach the LLM
+    or be spoken back on 'hello' or speaker echo, while explicit coordinate questions still work."""
+    assert answer.is_unasked_cursor_coords("The cursor is at (1119, 26) in T3 Code.", "hello") is True
+    assert answer.is_unasked_cursor_coords("The cursor is now at (1119, 26) in T3 Code.", "twenty six.") is True
+    assert answer.is_unasked_cursor_coords("Your pointer is still at (400, 300).", "In T three.") is True
+    assert (
+        answer.is_unasked_cursor_coords("The cursor is at (1119, 26) in T3 Code.", "What coordinates is my cursor at?")
+        is False
+    )
+    assert (
+        answer.is_unasked_cursor_coords("Your mouse position is (1119, 26).", "What pixel position is my mouse?")
+        is False
+    )
+    assert answer.is_unasked_cursor_coords("Yes, I see your cursor in T3 Code.", "Do you see my cursor?") is False
+
+    poisoned_history = []
+    for i in range(10):
+        poisoned_history.append({"speaker": "person", "name": "User", "text": f"turn {i}"})
+        poisoned_history.append({"speaker": "ai", "name": "xdive", "text": "The cursor is at (1119, 26) in T3 Code."})
+    poisoned_history.append({"speaker": "person", "name": "User", "text": "hello"})
+
+    ctx = {
+        "cursor": {"x": 1119, "y": 26},
+        "frontmost_app": "T3 Code",
+        "has_screen_frame": True,
+        "recent_conversation": poisoned_history,
+    }
+
+    # 1. Poisoned assistant cursor-coordinate turns are completely stripped from LLM messages.
+    msgs = answer.build_messages(_route_row(), "hello", "xdive", ctx)
+    assistant_msgs = [m["content"] for m in msgs if m["role"] == "assistant"]
+    assert assistant_msgs == []
+    assert not any("1119" in str(m["content"]) for m in msgs)
+
+    # 2. Even if the LLM still tries to repeat the cursor coordinates on "hello", answer() blocks it!
+    async def fake_route(row, text):
+        return "answer now"
+
+    async def poisoned_llm(row, text, name, context=None):
+        yield "The cursor is at (1119, 26) in T3 Code."
+
+    monkeypatch.setattr(answer, "route", fake_route)
+    monkeypatch.setattr(answer, "sentences", poisoned_llm)
+
+    said_hello, logged_hello = [], []
+    asyncio.run(answer.answer(_route_row(), "hello", "xdive", said_hello.append, logged_hello.append, context=ctx))
+    assert not any("1119" in s or "cursor is at" in s.lower() for s in said_hello)
+    assert said_hello == ["Yes, I'm here."]
+
+    # 3. On speaker echo ("twenty six."), unasked cursor coordinates are silently dropped (breaks feedback loop).
+    said_echo, logged_echo = [], []
+    asyncio.run(answer.answer(_route_row(), "twenty six.", "xdive", said_echo.append, logged_echo.append, context=ctx))
+    assert said_echo == []
+
+    # 4. Explicit coordinate request still allows the numeric coordinate reply.
+    said_explicit, logged_explicit = [], []
+    asyncio.run(
+        answer.answer(
+            _route_row(),
+            "What exact coordinates is my cursor at?",
+            "xdive",
+            said_explicit.append,
+            logged_explicit.append,
+            context=ctx,
+        )
+    )
+    assert said_explicit == ["The cursor is at (1119, 26) in T3 Code."]

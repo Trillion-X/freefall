@@ -79,19 +79,30 @@ public struct PCMChunker {
     }
 }
 
-/// Perceptual RMS level in 0...1 driving the living silk waves and listening rings.
-/// Noise floor at -50 dBFS stays strictly 0.0 (calm taut filament in room silence),
-/// while typical conversational MacBook Pro / AirPods speech (RMS 0.01–0.08, -40 to -22 dBFS)
-/// lifts smoothly into 0.35–0.85 for lively 60fps reactivity without clipping.
+/// Perceptual RMS level & real-time 12-band vocal spectrum in 0...1 driving the living silk waves.
+/// Noise floor at -58 dBFS stays strictly 0.0 (calm resting filament in room silence),
+/// while typical conversational MacBook Pro / AirPods speech (-46 to -20 dBFS)
+/// lifts immediately into 0.35–0.90 for instant zero-latency reactivity without clipping.
 public enum AudioLevel {
-    /// Noise-floor gate in dBFS (~0.00316 RMS). Audio at or below this floor returns 0.0.
-    public static let noiseFloorDB: Double = -50.0
-    /// Speech ceiling in dBFS (~0.25 RMS) mapped to 1.0.
-    public static let speechCeilingDB: Double = -12.0
+    /// Noise-floor gate in dBFS (~0.00126 RMS). Audio at or below this floor returns 0.0.
+    public static let noiseFloorDB: Double = -58.0
+    /// Speech ceiling in dBFS (~0.1585 RMS) mapped to 1.0.
+    public static let speechCeilingDB: Double = -16.0
     /// Perceptual power curve exponent lifting conversational speech smoothly above the floor.
     public static let perceptualExponent: Double = 0.72
+    /// 12 logarithmically spaced vocal-range resonator centers (Hz) spanning fundamental to sibilance.
+    public static let spectralBandCentersHz: [Double] = [
+        110, 165, 240, 340, 480, 680, 950, 1320, 1850, 2550, 3500, 4800,
+    ]
 
     public static func rms(_ s: [Int16]) -> Double {
+        guard !s.isEmpty else { return 0 }
+        var sum = 0.0
+        for v in s { let f = Double(v) / 32768; sum += f * f }
+        return (sum / Double(s.count)).squareRoot()
+    }
+
+    public static func rms(_ s: ArraySlice<Int16>) -> Double {
         guard !s.isEmpty else { return 0 }
         var sum = 0.0
         for v in s { let f = Double(v) / 32768; sum += f * f }
@@ -109,6 +120,92 @@ public enum AudioLevel {
 
     public static func level(_ s: [Int16]) -> Double {
         perceptualLevel(rms: rms(s))
+    }
+
+    /// Low-latency perceptual level across 20 ms sub-windows so large Core Audio tap buffers
+    /// never smear sharp spoken syllable transients while silence remains strictly 0.0.
+    public static func instantLevel(_ s: [Int16], windowSamples: Int = 480) -> Double {
+        guard !s.isEmpty else { return 0 }
+        let step = max(64, windowSamples)
+        if s.count <= step {
+            return level(s)
+        }
+        let tailStart = max(0, s.count - step)
+        let tailLevel = perceptualLevel(rms: rms(s[tailStart..<s.count]))
+        var peakLevel = tailLevel
+        var offset = 0
+        while offset < tailStart {
+            let end = min(s.count, offset + step)
+            let lv = perceptualLevel(rms: rms(s[offset..<end]))
+            if lv > peakLevel { peakLevel = lv }
+            offset += step
+        }
+        return max(tailLevel, peakLevel * 0.85)
+    }
+
+    /// Computes 12 real perceptual frequency-band energies in `[0, 1]` from PCM16 samples via
+    /// Hann-windowed Goertzel resonators. Returns all zeros when the window sits below the noise floor.
+    public static func spectralBands(_ s: [Int16], sampleRate: Double = 24_000) -> [Double] {
+        let bandCount = spectralBandCentersHz.count
+        guard s.count >= 32, sampleRate > 0 else { return Array(repeating: 0.0, count: bandCount) }
+
+        // Analyze the newest 20 ms (480 samples @ 24 kHz) — or the loudest 480-sample sub-window
+        // if a transient occurred slightly earlier in a large Core Audio buffer.
+        let windowLen = min(480, s.count)
+        let slice: ArraySlice<Int16>
+        if s.count <= windowLen {
+            slice = s[...]
+        } else {
+            let tailStart = s.count - windowLen
+            var bestStart = tailStart
+            var bestRMS = rms(s[tailStart..<s.count])
+            if bestRMS == 0 {
+                var offset = 0
+                while offset + windowLen <= tailStart {
+                    let candidate = rms(s[offset..<(offset + windowLen)])
+                    if candidate > bestRMS {
+                        bestRMS = candidate
+                        bestStart = offset
+                    }
+                    offset += windowLen
+                }
+            }
+            slice = s[bestStart..<(bestStart + windowLen)]
+        }
+
+        guard perceptualLevel(rms: rms(slice)) > 0 else {
+            return Array(repeating: 0.0, count: bandCount)
+        }
+
+        let n = slice.count
+        let nDouble = Double(n)
+        let denom = Double(max(1, n - 1))
+        var windowed = [Double](repeating: 0, count: n)
+        var idx = 0
+        for sample in slice {
+            let hann = 0.5 * (1.0 - cos(2.0 * Double.pi * Double(idx) / denom))
+            windowed[idx] = (Double(sample) / 32768.0) * hann
+            idx += 1
+        }
+
+        let scaleToRMS = (2.0 * 2.0.squareRoot()) / nDouble
+        var out = [Double](repeating: 0, count: bandCount)
+        for (b, freq) in spectralBandCentersHz.enumerated() {
+            guard freq < sampleRate * 0.49 else { continue }
+            let omega = 2.0 * Double.pi * freq / sampleRate
+            let coeff = 2.0 * cos(omega)
+            var s1 = 0.0
+            var s2 = 0.0
+            for x in windowed {
+                let s0 = x + coeff * s1 - s2
+                s2 = s1
+                s1 = s0
+            }
+            let power = max(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2)
+            let bandRMS = power.squareRoot() * scaleToRMS
+            out[b] = perceptualLevel(rms: bandRMS)
+        }
+        return out
     }
 }
 
@@ -155,9 +252,17 @@ public final class MicrophonePermission: ObservableObject {
 public protocol MicrophoneStreaming: AnyObject {
     var onChunk: ((Data) -> Void)? { get set }
     var onLevel: ((Double) -> Void)? { get set }
+    var onBands: (([Double]) -> Void)? { get set }
     var deviceID: UInt32? { get set }
     func start() throws
     func stop()
+}
+
+public extension MicrophoneStreaming {
+    var onBands: (([Double]) -> Void)? {
+        get { nil }
+        set {}
+    }
 }
 
 /// Microphone -> 24 kHz mono PCM16 chunks. Starting it opens the mic (and may
@@ -168,6 +273,7 @@ public final class MicStreamer: MicrophoneStreaming {
     var chunker = PCMChunker()
     public var onChunk: ((Data) -> Void)?
     public var onLevel: ((Double) -> Void)?
+    public var onBands: (([Double]) -> Void)?
     public private(set) var running = false
     /// Core Audio device to open; nil = the system default input.
     public var deviceID: UInt32?
@@ -220,7 +326,10 @@ public final class MicStreamer: MicrophoneStreaming {
     public func handle(_ buf: AVAudioPCMBuffer) {
         if converter == nil { converter = PCMConverter(from: buf.format) }
         guard let samples = converter?.convert(buf), !samples.isEmpty else { return }
-        onLevel?(AudioLevel.level(samples))
+        onLevel?(AudioLevel.instantLevel(samples))
+        if let onBands {
+            onBands(AudioLevel.spectralBands(samples, sampleRate: PCMConverter.outputFormat.sampleRate))
+        }
         for c in chunker.push(samples) { onChunk?(c) }
     }
 }

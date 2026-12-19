@@ -128,9 +128,41 @@ def is_voice_checkin(text: str) -> bool:
     return bool(_VOICE_CHECKIN_RE.search(cleaned))
 
 
-def is_blind_or_slop(text: str) -> bool:
-    """True when a model output is a blind screen/cursor denial or generic therapist/chatbot slop."""
-    return bool(_BLIND_OR_SLOP_RE.search(text or ""))
+# Explicit requests for raw numeric coordinates/pixels/position.
+_EXPLICIT_COORDS_QUERY_RE = re.compile(
+    r"\b(?:coord|coords|coordinates|pixel|pixels|x\s*y|position)\b",
+    re.IGNORECASE,
+)
+
+# Reciting raw cursor coordinates / unasked cursor-location narration (prevents LLM history feedback loops).
+_CURSOR_COORDS_REPLY_RE = re.compile(
+    r"(?:"
+    r"\b(?:cursor|pointer|mouse)\s+is\s+(?:now\s+|still\s+|currently\s+)?at\b"
+    r"|\b(?:cursor|pointer|mouse)\b.{0,40}\(\s*\d{1,5}\s*,\s*\d{1,5}\s*\)"
+    r"|\(\s*\d{1,5}\s*,\s*\d{1,5}\s*\).{0,40}\b(?:cursor|pointer|mouse)\b"
+    r"|\b(?:cursor|pointer|mouse)\b.{0,30}\b\d{2,4}\s*,\s*\d{2,4}\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def is_unasked_cursor_coords(reply_text: str, user_text: str = "") -> bool:
+    """True when `reply_text` recites raw cursor coordinates and `user_text` did not explicitly ask for coordinates/pixels/position."""
+    if not reply_text:
+        return False
+    if _EXPLICIT_COORDS_QUERY_RE.search(user_text or ""):
+        return False
+    return bool(_CURSOR_COORDS_REPLY_RE.search(reply_text))
+
+
+def is_blind_or_slop(text: str, user_text: str | None = None) -> bool:
+    """True when a model output is a blind screen/cursor denial, generic therapist/chatbot slop,
+    or unasked raw cursor coordinates."""
+    if _BLIND_OR_SLOP_RE.search(text or ""):
+        return True
+    if user_text is not None and is_unasked_cursor_coords(text or "", user_text):
+        return True
+    return False
 
 
 def _has_cursor_context(context: dict | None) -> bool:
@@ -204,14 +236,14 @@ def build_messages(
 ) -> list[dict]:
     """Build OpenAI-shaped chat messages including live state and up to 8 recent conversation turns."""
     a = row["vision_answerer"] if (use_vision and isinstance(row.get("vision_answerer"), dict)) else row["answerer"]
-    wants_coords = bool(re.search(r"\b(?:coord|coordinates|pixel|pixels|x\s*y|position)\b", text or "", re.IGNORECASE))
+    wants_coords = bool(_EXPLICIT_COORDS_QUERY_RE.search(text or ""))
     system_content = build_system_prompt(
         a.get("system", "You are {name}."), name, context, include_cursor_coords=wants_coords
     )
     messages: list[dict] = [{"role": "system", "content": system_content}]
     recent = (context or {}).get("recent_conversation") if isinstance(context, dict) else None
     if isinstance(recent, list) and recent:
-        trimmed = list(recent[-8:])
+        trimmed = list(recent)
         # Avoid duplicating the current spoken turn if it was just appended as the final row.
         if (
             trimmed
@@ -219,12 +251,18 @@ def build_messages(
             and (trimmed[-1].get("text") or "").strip() == (text or "").strip()
         ):
             trimmed = trimmed[:-1]
-        for turn in trimmed[-8:]:
+        # Strip poisoned assistant cursor-coordinate / slop turns before slicing so stale history
+        # can never lock the local LLM into repeating "(1119, 26)" on future turns.
+        clean_turns: list[dict] = []
+        for turn in trimmed:
             t_text = str(turn.get("text") or "").strip()
             if not t_text:
                 continue
             role = "user" if turn.get("speaker") == "person" else "assistant"
-            messages.append({"role": role, "content": t_text[:400]})
+            if role == "assistant" and (is_blind_or_slop(t_text) or is_unasked_cursor_coords(t_text, "")):
+                continue
+            clean_turns.append({"role": role, "content": t_text[:400]})
+        messages.extend(clean_turns[-8:])
     frame_jpeg = (context or {}).get("frame_jpeg") if isinstance(context, dict) else None
     if use_vision and isinstance(frame_jpeg, (bytes, bytearray)) and frame_jpeg:
         b64 = base64.b64encode(bytes(frame_jpeg)).decode("ascii")
@@ -374,9 +412,9 @@ async def answer(
         )
         if should_speak:
             if first is not None:
-                if is_blind_or_slop(first):
+                if is_blind_or_slop(first, text):
                     suppressed_any = True
-                    log(f"answer: suppressed blind/slop sentence at {ms()} ms")
+                    log(f"answer: suppressed blind/slop/unasked-coords sentence at {ms()} ms")
                 else:
                     log(f"answer: first sentence ready at {first_ms} ms")
                     speak(first)
@@ -384,9 +422,9 @@ async def answer(
             async for sentence in stream:
                 if not sentence:
                     continue
-                if is_blind_or_slop(sentence):
+                if is_blind_or_slop(sentence, text):
                     suppressed_any = True
-                    log(f"answer: suppressed blind/slop sentence at {ms()} ms")
+                    log(f"answer: suppressed blind/slop/unasked-coords sentence at {ms()} ms")
                     continue
                 if not spoke_any:
                     log(f"answer: first sentence ready at {ms()} ms")

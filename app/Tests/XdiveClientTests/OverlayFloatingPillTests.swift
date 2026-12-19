@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 import Testing
+import XdiveCore
 
 @testable import XdiveClient
 
@@ -226,5 +227,31 @@ import Testing
                 #expect(cg.width > 100 && cg.height > 40)
             }
         }
+    }
+
+    @MainActor
+    @Test func floatingListeningPillStaysSoloWithoutHorizontalAgentTrain() throws {
+        _ = NSApplication.shared
+        let model = BuddyModel()
+        model.visible = true
+        model.set(state: .listening)
+        model.activeActors = (1...6).map { i in
+            ActorSeen(
+                id: "present:mcp_agent_\(i)",
+                name: "Agent\(i)",
+                voice: "am_michael",
+                working_on: "Background work \(i)",
+                speaking: false,
+                provider: "claude",
+                on_call: true
+            )
+        }
+
+        // PillContent renders ONLY the sleek compact LabelPill (~120–140pt), never a 500pt+ horizontal train of 6 agents.
+        let host = NSHostingController(rootView: PillContent(model: model, time: 0))
+        let pillSize = host.sizeThatFits(in: CGSize(width: 800, height: 80))
+        #expect(pillSize.width > 90 && pillSize.width < 180,
+                "floating listening pill must stay compact & solo without a horizontal agent train, got width \(pillSize.width)")
+        #expect(pillSize.height <= 36)
     }
 }

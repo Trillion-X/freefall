@@ -5,6 +5,48 @@ import QuartzCore
 import SwiftUI
 import XdiveCore
 
+/// Isolated observable audio signal feed for live voice waveforms (menu bar popover + floating screen pill).
+/// Only publishes when live microphone energy or spectral bands actually change, so silent frames emit zero
+/// SwiftUI invalidations and high-rate voice ticks never invalidate outer layouts or scroll views.
+public final class AudioSignalMeter: ObservableObject {
+    public static let bandCount = 12
+
+    @Published public private(set) var level: Double = 0
+    @Published public private(set) var bands: [Double] = Array(repeating: 0, count: AudioSignalMeter.bandCount)
+
+    public init() {}
+
+    public func update(level newLevel: Double, bands newBands: [Double]) {
+        let clampedLevel = newLevel.isFinite ? min(1.0, max(0.0, newLevel)) : 0.0
+        let normalizedBands: [Double]
+        if newBands.count == Self.bandCount {
+            normalizedBands = newBands.map { $0.isFinite ? min(1.0, max(0.0, $0)) : 0.0 }
+        } else if newBands.isEmpty {
+            normalizedBands = Array(repeating: 0.0, count: Self.bandCount)
+        } else {
+            normalizedBands = (0..<Self.bandCount).map { i in
+                let v = newBands[i % newBands.count]
+                return v.isFinite ? min(1.0, max(0.0, v)) : 0.0
+            }
+        }
+
+        let levelChanged = abs(clampedLevel - level) > 1e-5
+            || (clampedLevel == 0 && level != 0)
+        var bandsChanged = bands.count != normalizedBands.count
+        if !bandsChanged {
+            for i in 0..<Self.bandCount {
+                if abs(normalizedBands[i] - bands[i]) > 1e-4 || (normalizedBands[i] == 0 && bands[i] != 0) {
+                    bandsChanged = true
+                    break
+                }
+            }
+        }
+
+        if levelChanged { level = clampedLevel }
+        if bandsChanged { bands = normalizedBands }
+    }
+}
+
 /// State of the companion and everything around it (label pill, bubble,
 /// confirmation pill, ink). Positions are Quartz global points. Advanced at
 /// 60 Hz by `OverlayController`; views read `pose` and the published fields.
@@ -127,7 +169,16 @@ public final class BuddyModel: ObservableObject {
     @Published public private(set) var pose = Pose()
     @Published public var bubble: Bubble?
     @Published public var confirm: Confirm?
-    @Published public var micLevel: Double = 0
+    /// Dedicated isolated audio meter observed directly by voice waveform leaf views.
+    public let audioMeter = AudioSignalMeter()
+    @Published public var micLevel: Double = 0 {
+        didSet {
+            if !updatingAudioMeter {
+                audioMeter.update(level: micLevel, bands: hasRealBands ? micBands : Self.fallbackBands(for: micLevel))
+            }
+        }
+    }
+    @Published public var micBands: [Double] = Array(repeating: 0, count: AudioSignalMeter.bandCount)
     @Published public var ink: [Ink] = []
     /// Canonical screen-layer placed items (put-item.mjs) rendered independently of the orange cursor.
     @Published public var placedItems: [PlacedItem] = []
@@ -186,12 +237,16 @@ public final class BuddyModel: ObservableObject {
     var flight: Flight?
     var landing: [(Double, () -> Void)] = []
     var velocity = CGPoint.zero
-    var lastAdvance: Double = 0
+    public private(set) var lastAdvance: Double = 0
     var lastStateChange: Double = 0
     var errorStart: Double?
     var stateReset: Double?
     var rawLevel: Double = 0
     var micStage1: Double = 0
+    var rawBands: [Double] = Array(repeating: 0, count: AudioSignalMeter.bandCount)
+    var bandsStage1: [Double] = Array(repeating: 0, count: AudioSignalMeter.bandCount)
+    var hasRealBands = false
+    private var updatingAudioMeter = false
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -403,7 +458,40 @@ public final class BuddyModel: ObservableObject {
         confirm = c
     }
 
-    public func setMicLevel(_ level: Double) { rawLevel = min(1, max(0, level)) }
+    public func setMicLevel(_ level: Double) {
+        let clamped = level.isFinite ? min(1, max(0, level)) : 0
+        rawLevel = clamped
+        if clamped == 0 && !hasRealBands {
+            rawBands = Array(repeating: 0, count: AudioSignalMeter.bandCount)
+        }
+    }
+
+    public func setMicBands(_ bands: [Double]) {
+        if bands.isEmpty {
+            hasRealBands = false
+            rawBands = Array(repeating: 0, count: AudioSignalMeter.bandCount)
+            return
+        }
+        hasRealBands = true
+        let count = AudioSignalMeter.bandCount
+        if bands.count == count {
+            rawBands = bands.map { $0.isFinite ? min(1, max(0, $0)) : 0 }
+        } else {
+            rawBands = (0..<count).map { i in
+                let v = bands[i % bands.count]
+                return v.isFinite ? min(1, max(0, v)) : 0
+            }
+        }
+    }
+
+    static func fallbackBands(for level: Double) -> [Double] {
+        let lv = level.isFinite ? min(1, max(0, level)) : 0
+        guard lv > 0 else { return Array(repeating: 0, count: AudioSignalMeter.bandCount) }
+        return (0..<AudioSignalMeter.bandCount).map { i in
+            let spread = 1.0 - abs(Double(i) - 5.5) / 6.5
+            return min(1, max(0, lv * (0.65 + 0.35 * spread)))
+        }
+    }
 
     public func draw(_ i: Ink) {
         ink.append(i)
@@ -513,17 +601,50 @@ public final class BuddyModel: ObservableObject {
         lastAdvance = t
         var p = pose
         p.time = t
-        // Dual-stage smooth mic envelope (30 ms fast attack / 155 ms natural release -> 38 ms velocity-smooth follow),
-        // zero quantization deadband so 60/120 Hz visual signals track spoken syllables responsively without steps.
-        let tau1 = rawLevel > micStage1 ? 0.030 : 0.155
+        // Ultra-snappy dual-stage mic envelope (16 ms attack / 90 ms release -> 14 ms / 28 ms velocity follow):
+        // every spoken syllable snaps the wave immediately with zero sluggish lag and settles cleanly to 0 in silence.
+        let tau1 = rawLevel > micStage1 ? 0.016 : 0.090
         micStage1 += (rawLevel - micStage1) * (1 - exp(-dt / tau1))
-        let tau2 = 0.038
+        let tau2 = rawLevel > micLevel ? 0.014 : 0.028
         let lv = micLevel + (micStage1 - micLevel) * (1 - exp(-dt / tau2))
-        if abs(lv - micLevel) > 1e-5 {
+
+        updatingAudioMeter = true
+        if rawLevel == 0 && lv < 1e-4 {
+            if micLevel != 0 { micLevel = 0 }
+            micStage1 = 0
+        } else if abs(lv - micLevel) > 1e-9 {
             micLevel = lv
-        } else if rawLevel == 0 && micLevel > 0 && micLevel < 1e-4 {
-            micLevel = 0
         }
+
+        // Smooth real 12-band vocal spectrum with the exact same snappy 16 ms attack / 90 ms release.
+        let targetBands = hasRealBands ? rawBands : Self.fallbackBands(for: rawLevel)
+        var nextBands = micBands
+        if nextBands.count != AudioSignalMeter.bandCount {
+            nextBands = Array(repeating: 0, count: AudioSignalMeter.bandCount)
+        }
+        var bandsChanged = false
+        for i in 0..<AudioSignalMeter.bandCount {
+            let target = targetBands[i]
+            let bTau1 = target > bandsStage1[i] ? 0.016 : 0.090
+            bandsStage1[i] += (target - bandsStage1[i]) * (1 - exp(-dt / bTau1))
+            let bTau2 = target > nextBands[i] ? 0.014 : 0.028
+            let nextVal = nextBands[i] + (bandsStage1[i] - nextBands[i]) * (1 - exp(-dt / bTau2))
+            if target == 0 && nextVal < 1e-4 {
+                if nextBands[i] != 0 {
+                    nextBands[i] = 0
+                    bandsChanged = true
+                }
+                bandsStage1[i] = 0
+            } else if abs(nextVal - nextBands[i]) > 1e-4 {
+                nextBands[i] = nextVal
+                bandsChanged = true
+            }
+        }
+        if bandsChanged {
+            micBands = nextBands
+        }
+        updatingAudioMeter = false
+        audioMeter.update(level: micLevel, bands: nextBands)
 
         if let tr = tracePath, t >= tr.start, flight.map({ $0.finished(at: t) }) ?? true {
             flight = nil  // landed on the pen's start
@@ -585,7 +706,16 @@ public final class BuddyModel: ObservableObject {
         if let h = holdUntil, t >= h { holdUntil = nil; velocity = .zero }
         if let r = ripple, t - r.time > 0.6 { ripple = nil }
         if let b = burstStart, t - b > 0.7 { burstStart = nil }
-        pose = p
+        // Only publish `pose` when geometry or time-driven overlay surfaces actually need a redraw,
+        // avoiding 60 Hz full-overlay invalidations while calmly idle or listening.
+        let poseMoved = p.tip != pose.tip || p.tilt != pose.tilt || p.scale != pose.scale
+            || p.trail != pose.trail || p.shake != pose.shake
+        let needsTimeTick = bubble != nil || confirm != nil || !ink.isEmpty
+            || ripple != nil || burstStart != nil || flight != nil
+            || tracePath != nil || errorStart != nil || state == .thinking
+        if poseMoved || needsTimeTick {
+            pose = p
+        }
     }
 }
 

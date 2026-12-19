@@ -437,66 +437,33 @@ public struct LivingActorAvatar: View {
         let activeEmotion = globEmotion
         let badgeBrand = resolvedBrand
         let badgeSize = Self.cornerBadgeSize(for: size)
+        // Throttle idle chip avatars to 15 Hz (30 Hz when speaking) instead of 120 Hz ProMotion
+        // so blinking and gaze stay smooth while cutting avatar CPU & AppKit coordinate load by ~8x.
+        let frameInterval: TimeInterval = speaking ? (1.0 / 30.0) : (1.0 / 15.0)
 
-        return TimelineView(.animation(paused: paused)) { ctx in
-            let now = ctx.date.timeIntervalSinceReferenceDate
-            let gaze = resolvedGaze(traits: tTraits, now: now, paused: paused)
-            let blink = resolvedBlink(traits: tTraits, now: now, paused: paused)
-            let mouth = resolvedMouth(traits: tTraits, now: now, paused: paused)
-
-            Canvas(opaque: false, colorMode: .linear, rendersAsynchronously: false) { context, canvasSize in
-                switch activeKind {
-                case .illustratedCharacter:
-                    Self.drawCharacter(
-                        in: &context,
-                        size: canvasSize,
-                        traits: tTraits,
-                        isDark: colorScheme == .dark,
-                        look: gaze,
-                        blink: blink,
-                        mouthOpen: mouth,
-                        speaking: speaking,
-                        suppressInternalBorder: statusRing != nil
-                    )
-                case .globs:
-                    GlobsAvatarView.drawGlob(
-                        in: &context,
-                        size: canvasSize,
-                        traits: gTraits,
-                        emotion: activeEmotion,
-                        isDark: colorScheme == .dark,
-                        look: gaze,
-                        blink: blink,
-                        mouthOpen: mouth,
-                        speaking: speaking,
-                        time: paused ? 0 : now,
-                        circularFrame: true,
-                        suppressInternalBorder: statusRing != nil
-                    )
-                case .generated, .custom:
-                    GeometricAvatarView.drawShape(
-                        in: &context,
-                        size: canvasSize,
-                        traits: geoTraits,
-                        isDark: colorScheme == .dark,
-                        look: gaze,
-                        blink: blink,
-                        mouthOpen: mouth,
-                        speaking: speaking,
-                        circularFrame: true,
-                        suppressInternalBorder: statusRing != nil
-                    )
-                case .vrm:
-                    VrmAvatarView.drawVrmBust(
-                        in: &context,
-                        size: canvasSize,
-                        traits: vTraits,
-                        isDark: colorScheme == .dark,
-                        look: gaze,
-                        blink: blink,
-                        mouthOpen: mouth,
-                        speaking: speaking,
-                        suppressInternalBorder: statusRing != nil
+        return Group {
+            if paused {
+                avatarCanvas(
+                    now: 0,
+                    paused: true,
+                    tTraits: tTraits,
+                    gTraits: gTraits,
+                    geoTraits: geoTraits,
+                    vTraits: vTraits,
+                    activeKind: activeKind,
+                    activeEmotion: activeEmotion
+                )
+            } else {
+                TimelineView(.periodic(from: .now, by: frameInterval)) { ctx in
+                    avatarCanvas(
+                        now: ctx.date.timeIntervalSinceReferenceDate,
+                        paused: false,
+                        tTraits: tTraits,
+                        gTraits: gTraits,
+                        geoTraits: geoTraits,
+                        vTraits: vTraits,
+                        activeKind: activeKind,
+                        activeEmotion: activeEmotion
                     )
                 }
             }
@@ -522,6 +489,79 @@ public struct LivingActorAvatar: View {
             }
         }
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func avatarCanvas(
+        now: Double,
+        paused: Bool,
+        tTraits: LivingCharacterTraits,
+        gTraits: GlobCharacterTraits,
+        geoTraits: GeometricActorTraits,
+        vTraits: VrmActorTraits,
+        activeKind: AvatarStyleKind,
+        activeEmotion: GlobEmotion
+    ) -> some View {
+        let gaze = resolvedGaze(traits: tTraits, now: now, paused: paused)
+        let blink = resolvedBlink(traits: tTraits, now: now, paused: paused)
+        let mouth = resolvedMouth(traits: tTraits, now: now, paused: paused)
+
+        Canvas(opaque: false, colorMode: .linear, rendersAsynchronously: false) { context, canvasSize in
+            switch activeKind {
+            case .illustratedCharacter:
+                Self.drawCharacter(
+                    in: &context,
+                    size: canvasSize,
+                    traits: tTraits,
+                    isDark: colorScheme == .dark,
+                    look: gaze,
+                    blink: blink,
+                    mouthOpen: mouth,
+                    speaking: speaking,
+                    suppressInternalBorder: statusRing != nil
+                )
+            case .globs:
+                GlobsAvatarView.drawGlob(
+                    in: &context,
+                    size: canvasSize,
+                    traits: gTraits,
+                    emotion: activeEmotion,
+                    isDark: colorScheme == .dark,
+                    look: gaze,
+                    blink: blink,
+                    mouthOpen: mouth,
+                    speaking: speaking,
+                    time: paused ? 0 : now,
+                    circularFrame: true,
+                    suppressInternalBorder: statusRing != nil
+                )
+            case .generated, .custom:
+                GeometricAvatarView.drawShape(
+                    in: &context,
+                    size: canvasSize,
+                    traits: geoTraits,
+                    isDark: colorScheme == .dark,
+                    look: gaze,
+                    blink: blink,
+                    mouthOpen: mouth,
+                    speaking: speaking,
+                    circularFrame: true,
+                    suppressInternalBorder: statusRing != nil
+                )
+            case .vrm:
+                VrmAvatarView.drawVrmBust(
+                    in: &context,
+                    size: canvasSize,
+                    traits: vTraits,
+                    isDark: colorScheme == .dark,
+                    look: gaze,
+                    blink: blink,
+                    mouthOpen: mouth,
+                    speaking: speaking,
+                    suppressInternalBorder: statusRing != nil
+                )
+            }
+        }
     }
 
     @MainActor

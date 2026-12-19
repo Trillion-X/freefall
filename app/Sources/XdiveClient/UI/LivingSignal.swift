@@ -519,7 +519,7 @@ public enum LivingSignalMath {
 
     /// Maps raw audio level + frequency bands into a voice-reactive energy in `[0, 1]`.
     /// Strictly `0.0` below `LivingSignalTokens.silenceThreshold` (`0.025`) so silent audio
-    /// produces zero fake wave flapping, and rises smoothly and monotonically for `0.025 .. 1.0`.
+    /// produces zero fake wave flapping, and rises sharply and monotonically for `0.025 .. 1.0`.
     public static func voiceEnergy(level: Double, bands: [Double] = []) -> Double {
         let lv = clamp01(level)
         let triad = extractSignalTriad(bands: bands, fallbackLevel: lv)
@@ -527,13 +527,14 @@ public enum LivingSignalMath {
         let gate = LivingSignalTokens.silenceThreshold
         guard raw > gate else { return 0.0 }
         let normalized = clamp01((raw - gate) / max(1e-6, 1.0 - gate))
-        return clamp01(pow(normalized, 0.82))
+        return clamp01(pow(normalized, 0.62))
     }
 
     /// Computes one voice-reactive multi-harmonic Siri-style liquid-silk ribbon spanning the horizontal width.
-    /// When silent (`level < 0.025`), sits as a calm, taut, softly glowing resting filament (`~0.032` max amplitude,
-    /// near-zero idle drift — ZERO fake flapping). When real voice audio arrives (`0.025 .. 1.0`), displacement and
-    /// harmonic spread scale directly and monotonically with voice energy.
+    /// When silent (`level < 0.025`), sits as a serene, dead-still resting filament (`maxOffset < 0.015`,
+    /// strictly zero frame-to-frame drift — ZERO fake slow oscillation). When real voice audio arrives
+    /// (`0.025 .. 1.0`), displacement and harmonic texture bloom immediately and dynamically from real
+    /// vocal energy and per-band frequency content.
     public static func silkRibbonPoints(
         ribbonIndex: Int,
         ribbonCount: Int = 14,
@@ -555,10 +556,10 @@ public enum LivingSignalMath {
         let tau = Double.pi * 2.0
 
         let voice = voiceEnergy(level: lv, bands: bands)
-        let restAmp = 0.032
-        let activeScale = 0.86 + 0.14 * w
-        let voiceAmp = 0.94 * voice * activeScale * (reduceMotion ? 0.72 : 1.0)
-        let voiceBlend = clamp01(voice / 0.12)
+        let restAmp = 0.012
+        let activeScale = 0.88 + 0.12 * w
+        let voiceAmp = 0.96 * voice * activeScale * (reduceMotion ? 0.72 : 1.0)
+        let voiceBlend = clamp01(voice / 0.06)
         let totalAmp = restAmp + voiceAmp
 
         let phaseBase = Double(ribbonIndex) * 0.57 + signed * 0.85
@@ -566,17 +567,17 @@ public enum LivingSignalMath {
         let k2 = (2.65 + 0.62 * fraction) * tau
         let k3 = (4.35 + 0.95 * (1.0 - abs(signed))) * tau
         // Constant per-ribbon wave speeds so changing mic energy never scrambles phase against large timestamps.
-        let s1 = 1.25 + 0.42 * signed
-        let s2 = -(1.75 + 0.48 * (fraction - 0.5))
-        let s3 = 2.45 + 0.65 * signed
+        let s1 = 1.65 + 0.48 * signed
+        let s2 = -(2.25 + 0.54 * (fraction - 0.5))
+        let s3 = 3.10 + 0.75 * signed
 
         let meanBand = (triad.low + triad.mid + triad.high) / 3.0
-        let lowWeight = max(0.15, 0.54 + 0.35 * (triad.low - meanBand))
-        let midWeight = max(0.15, 0.31 + 0.35 * (triad.mid - meanBand))
-        let highWeight = max(0.10, 0.15 + 0.35 * (triad.high - meanBand))
+        let lowWeight = max(0.10, 0.52 + 0.48 * (triad.low - meanBand))
+        let midWeight = max(0.10, 0.31 + 0.48 * (triad.mid - meanBand))
+        let highWeight = max(0.08, 0.17 + 0.52 * (triad.high - meanBand))
         let normFactor = max(1e-6, lowWeight + midWeight + highWeight)
-
-        let restMicro = reduceMotion ? 0.0 : 0.0025 * sin(t * 0.40 + signed * 1.1)
+        let bandValues = triad.values
+        let bandMax = max(1e-6, bandValues.max() ?? 0.0)
 
         var points: [SilkRibbonPoint] = []
         points.reserveCapacity(steps)
@@ -584,19 +585,33 @@ public enum LivingSignalMath {
             let u = Double(step) / Double(steps - 1)
             let centered = u * 2.0 - 1.0
             let edgeTaper = sin(u * Double.pi)
-            let gaussian = exp(-2.5 * centered * centered)
+            let gaussian = exp(-2.3 * centered * centered)
             let centerEnvelope = edgeTaper * (0.24 + 0.76 * gaussian)
 
-            // Calm, taut resting filament when silent (< 0.025).
-            let restY = (restAmp * signed * 0.72 + restMicro) * centerEnvelope
+            // Serene, dead-still resting filament when silent (< 0.025): zero time-based fake undulation.
+            let restY = (restAmp * signed * 0.72) * centerEnvelope
 
-            // Voice-driven multi-harmonic silk wave scaling cleanly with real voice energy.
+            if voiceBlend <= 0.0 {
+                points.append(SilkRibbonPoint(normalizedX: u, offsetY: restY))
+                continue
+            }
+
+            // Sample real per-band spectral energy symmetrically from center (lows) to wings (highs)
+            // so distinct phonemes and pitches genuinely sculpt the wave silhouette.
+            let bandPos = abs(centered) * Double(max(0, bandValues.count - 1))
+            let bLo = Int(floor(bandPos))
+            let bHi = min(bandValues.count - 1, bLo + 1)
+            let bFrac = bandPos - Double(bLo)
+            let localBand = bandValues[bLo] * (1.0 - bFrac) + bandValues[bHi] * bFrac
+            let spectralContour = 0.72 + 0.48 * (localBand / bandMax)
+
+            // Voice-driven multi-harmonic silk wave scaling cleanly with real voice energy & spectrum.
             let h1 = sin(k1 * u + phaseBase + s1 * t)
             let h2 = sin(k2 * u + phaseBase * 1.43 + 1.15 + s2 * t)
             let h3 = sin(k3 * u + phaseBase * 1.91 + 2.40 + s3 * t)
             let harmonicMix = (h1 * lowWeight + h2 * midWeight + h3 * highWeight) / normFactor
-            let braidOffset = 0.22 * signed * sin(u * Double.pi + signed * 0.65 + t * 0.58)
-            let activeY = (harmonicMix * 0.86 + braidOffset) * centerEnvelope * totalAmp
+            let braidOffset = 0.22 * signed * sin(u * Double.pi + signed * 0.65 + t * 0.65)
+            let activeY = (harmonicMix * 0.88 + braidOffset) * centerEnvelope * totalAmp * spectralContour
 
             let blended = restY * (1.0 - voiceBlend) + activeY * voiceBlend
             let offsetY = max(-1.0, min(1.0, blended))
@@ -789,7 +804,8 @@ public final class LivingSignalSmoother {
         active: Bool,
         now: Double = CACurrentMediaTime(),
         reduceMotion: Bool = false,
-        initialTime: Double? = nil
+        initialTime: Double? = nil,
+        preSmoothed: Bool = false
     ) -> Snapshot {
         let targetLevel = LivingSignalMath.clamp01(level)
         let targetBands = bands.map(LivingSignalMath.clamp01)
@@ -813,51 +829,65 @@ public final class LivingSignalSmoother {
 
         let rawDt = now - lastWallTime
         if rawDt <= 1e-4 {
+            if preSmoothed {
+                smoothLevel = targetLevel
+                smoothBands = targetBands
+            }
             return Snapshot(level: smoothLevel, bands: smoothBands, activeWeight: smoothActive, phaseTime: phaseTime)
         }
         lastWallTime = now
         let dtMs = min(50.0, max(1.0, rawDt * 1000.0))
 
-        // Stage 1: tight speech-responsive asymmetric envelope (30 ms attack / 160 ms smooth release).
-        // Stage 2: 40 ms C1-continuous velocity follow -> crisp syllable tracking with zero stepped jumps.
-        stage1Level = LivingSignalMath.stepEnvelope(
-            previous: stage1Level,
-            target: targetLevel,
-            dtMs: dtMs,
-            attackMs: 30.0,
-            releaseMs: 160.0,
-            noiseGate: 0.0
-        )
-        let followAlpha = 1.0 - exp(-dtMs / 40.0)
-        smoothLevel = LivingSignalMath.clamp01(smoothLevel + (stage1Level - smoothLevel) * followAlpha)
-
-        if stage1Bands.count != targetBands.count {
+        if preSmoothed {
+            // Caller already applies the 16 ms / 90 ms envelope in BuddyModel — avoid redundant double-smoothing lag.
+            stage1Level = targetLevel
+            smoothLevel = targetLevel
             stage1Bands = targetBands
             smoothBands = targetBands
         } else {
-            for i in 0..<targetBands.count {
-                stage1Bands[i] = LivingSignalMath.stepEnvelope(
-                    previous: stage1Bands[i],
-                    target: targetBands[i],
-                    dtMs: dtMs,
-                    attackMs: 32.0,
-                    releaseMs: 160.0,
-                    noiseGate: 0.0
-                )
-                smoothBands[i] = LivingSignalMath.clamp01(
-                    smoothBands[i] + (stage1Bands[i] - smoothBands[i]) * followAlpha
-                )
+            // Stage 1: ultra-snappy speech-responsive asymmetric envelope (16 ms attack / 90 ms release).
+            // Stage 2: 30 ms C1-continuous velocity follow -> instantaneous syllable punch with zero stepped jumps.
+            stage1Level = LivingSignalMath.stepEnvelope(
+                previous: stage1Level,
+                target: targetLevel,
+                dtMs: dtMs,
+                attackMs: 16.0,
+                releaseMs: 90.0,
+                noiseGate: 0.0
+            )
+            let followAlpha = 1.0 - exp(-dtMs / 30.0)
+            smoothLevel = LivingSignalMath.clamp01(smoothLevel + (stage1Level - smoothLevel) * followAlpha)
+
+            if stage1Bands.count != targetBands.count {
+                stage1Bands = targetBands
+                smoothBands = targetBands
+            } else {
+                for i in 0..<targetBands.count {
+                    stage1Bands[i] = LivingSignalMath.stepEnvelope(
+                        previous: stage1Bands[i],
+                        target: targetBands[i],
+                        dtMs: dtMs,
+                        attackMs: 16.0,
+                        releaseMs: 90.0,
+                        noiseGate: 0.0
+                    )
+                    smoothBands[i] = LivingSignalMath.clamp01(
+                        smoothBands[i] + (stage1Bands[i] - smoothBands[i]) * followAlpha
+                    )
+                }
             }
         }
 
-        let activeAlpha = 1.0 - exp(-dtMs / 135.0)
+        let activeAlpha = 1.0 - exp(-dtMs / 110.0)
         smoothActive = LivingSignalMath.clamp01(smoothActive + (targetActive - smoothActive) * activeAlpha)
 
-        // Integrate monotonic phase time scaled by real voice energy:
-        // near-still at silence (0.04x), accelerating smoothly up to 1.60x while speaking (zero phase scrambling).
+        // Integrate monotonic phase time strictly proportional to real voice energy:
+        // completely frozen (0.0x) at silence so there is ZERO fake slow oscillation,
+        // accelerating dynamically up to 1.85x while speaking.
         let voice = LivingSignalMath.voiceEnergy(level: smoothLevel, bands: smoothBands)
-        let speedMultiplier = 0.04 + 1.56 * voice
-        phaseTime += (dtMs / 1000.0) * speedMultiplier
+        if voice > 0 {
+            phaseTime += (dtMs / 1000.0) * (1.85 * voice)
+        }
 
         return Snapshot(level: smoothLevel, bands: smoothBands, activeWeight: smoothActive, phaseTime: phaseTime)
     }
@@ -877,7 +907,7 @@ public struct LivingOrbView: View {
     public let strength: Double
     public let reduceMotionOverride: Bool?
 
-    @State private var smoother = LivingSignalSmoother()
+    @ViewState private var smoother = LivingSignalSmoother()
     @Environment(\.colorScheme) private var colorScheme
 
     public init(
@@ -1148,65 +1178,38 @@ public struct LivingPerimeterAuraView: View {
             let palette = colors.isEmpty ? LivingSignalPalette.screenLookPrism : colors
             let gradient = Gradient(colors: palette + [palette[0]])
             let triad = LivingSignalMath.extractSignalTriad(bands: bands, fallbackLevel: level)
+            let voice = LivingSignalMath.voiceEnergy(level: level, bands: bands)
             let energy = reduceMotion ? 0.25 : LivingSignalMath.clamp01(0.2 + 0.8 * triad.low)
-            let angle = reduceMotion ? 0.0 : time * 0.55
+            let angle = (reduceMotion || voice <= 0) ? 0.0 : time * 0.55
 
             ZStack {
-                if !reduceMotion {
-                    // Layer 1: Wide half-res-equivalent chromatic outer bloom.
+                if !reduceMotion && voice > 0 {
+                    // Lightweight GPU-friendly perimeter bloom rendered only while real speech is active
+                    // (skips full-screen software blurs completely during silence).
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .strokeBorder(
                             AngularGradient(gradient: gradient, center: .center, angle: .radians(angle)),
-                            lineWidth: CGFloat(10 + 18 * energy)
+                            lineWidth: CGFloat(6 + 12 * energy)
                         )
-                        .blur(radius: CGFloat(16 + 18 * energy) * LivingSignalTokens.blurFactor)
-                        .opacity(0.45 * opacity)
+                        .opacity(0.22 * opacity * voice)
 
-                    // Layer 2: Mid wave chromatic glow driven by mids.
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .strokeBorder(
                             AngularGradient(gradient: gradient, center: .center, angle: .radians(-angle * 1.2 + 1.1)),
-                            lineWidth: CGFloat(4 + 8 * triad.mid)
+                            lineWidth: CGFloat(3 + 6 * triad.mid)
                         )
-                        .blur(radius: CGFloat(7 + 8 * triad.mid) * LivingSignalTokens.blurFactor)
-                        .opacity(0.62 * opacity)
-
-                    // Layer 3: Inner chromatic rim wash driven by highs.
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(
-                            AngularGradient(gradient: gradient, center: .center, angle: .radians(angle * 1.6 + 2.2)),
-                            lineWidth: CGFloat(2 + 3 * triad.high)
-                        )
-                        .blur(radius: 2)
-                        .opacity(0.75 * opacity)
+                        .opacity(0.42 * opacity * voice)
                 }
 
-                // Layer 4: Crisp 1 px retina perimeter hairline.
+                // Crisp 1 px retina perimeter hairline.
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(
                         AngularGradient(gradient: gradient, center: .center, angle: .radians(angle)),
                         lineWidth: 1
                     )
                     .opacity(reduceMotion ? 0.45 * opacity : opacity)
-
-                // Layer 5: Subtle edge-only film grain.
-                if !reduceMotion {
-                    Canvas { ctx, size in
-                        let seed = UInt32(truncatingIfNeeded: max(0, Int(time * 24))) &+ 73
-                        let dots = LivingSignalMath.deterministicGrainPoints(seed: seed, count: 48, size: size)
-                        let margin = 16.0
-                        for dot in dots {
-                            let nearEdge = dot.x < margin || dot.x > Double(size.width) - margin
-                                || dot.y < margin || dot.y > Double(size.height) - margin
-                            guard nearEdge else { continue }
-                            ctx.fill(
-                                Path(CGRect(x: dot.x, y: dot.y, width: dot.size, height: dot.size)),
-                                with: .color(palette[0].opacity(dot.alpha * opacity))
-                            )
-                        }
-                    }
-                }
             }
+            .drawingGroup()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -1273,10 +1276,11 @@ public struct CenterWaveView<Avatar: View>: View {
     public let time: Double
     public let ribbonCount: Int
     public let reduceMotionOverride: Bool?
+    public let preSmoothed: Bool
     private let hasAvatar: Bool
     private let actorAvatar: Avatar
 
-    @State private var smoother = LivingSignalSmoother()
+    @ViewState private var smoother = LivingSignalSmoother()
     @Environment(\.colorScheme) private var colorScheme
 
     public init(
@@ -1288,6 +1292,7 @@ public struct CenterWaveView<Avatar: View>: View {
         time: Double = 0,
         ribbonCount: Int = 14,
         reduceMotion: Bool? = nil,
+        preSmoothed: Bool = false,
         @ViewBuilder actorAvatar: () -> Avatar
     ) {
         self.signal = signal
@@ -1300,6 +1305,7 @@ public struct CenterWaveView<Avatar: View>: View {
         self.time = time
         self.ribbonCount = max(10, min(18, ribbonCount))
         self.reduceMotionOverride = reduceMotion
+        self.preSmoothed = preSmoothed
         self.hasAvatar = true
         self.actorAvatar = actorAvatar()
     }
@@ -1354,16 +1360,16 @@ public struct CenterWaveView<Avatar: View>: View {
             bands: rawBands,
             active: active,
             reduceMotion: reduceMotion,
-            initialTime: time
+            initialTime: time,
+            preSmoothed: preSmoothed
         )
         let effectiveLevel = smoothed.level
         let effectiveBands = smoothed.bands
         let activeWeight = smoothed.activeWeight
         let effectiveTime = reduceMotion ? 0.0 : smoothed.phaseTime
-        let samples = reduceMotion ? 48 : (compact ? 44 : 64)
+        let samples = reduceMotion ? 36 : (compact ? 32 : 48)
         let ribbons = compact ? max(10, ribbonCount - 4) : ribbonCount
         let isDark = colorScheme == .dark
-        let blend: BlendMode = isDark ? .plusLighter : .normal
         let voice = LivingSignalMath.voiceEnergy(level: effectiveLevel, bands: effectiveBands)
         // Serene softly glowing resting filament when silent (0.44); blooms brightly with real voice energy.
         let energyScale = 0.44 + 0.62 * voice
@@ -1372,127 +1378,95 @@ public struct CenterWaveView<Avatar: View>: View {
             if hasAvatar {
                 actorAvatar
             }
-            ZStack {
-                // Layer 1: Wide outer atmospheric Gaussian prism aura (blur 14 / compact 8).
-                Canvas { ctx, size in
-                    let bloomIndices = [ribbons / 5, ribbons / 2, (ribbons * 4) / 5]
-                    for (pass, idx) in bloomIndices.enumerated() {
-                        let ribbon = LivingSignalMath.silkRibbonPoints(
-                            ribbonIndex: idx,
-                            ribbonCount: ribbons,
-                            sampleCount: samples,
-                            bands: effectiveBands,
-                            level: effectiveLevel,
-                            time: effectiveTime,
-                            activeWeight: activeWeight,
-                            reduceMotion: reduceMotion
+            // Single-pass GPU-accelerated Canvas (zero stacked CPU Gaussian blur cascades):
+            // computes each ribbon path once, then layers pre-softened translucent halo strokes,
+            // mid silk mist, and crisp delicate inner wisps inside one Metal-backed `.drawingGroup()`.
+            Canvas(opaque: false, colorMode: .linear, rendersAsynchronously: false) { ctx, size in
+                guard size.width > 1, size.height > 1 else { return }
+                let startPt = CGPoint(x: 0, y: size.height * 0.5)
+                let endPt = CGPoint(x: size.width, y: size.height * 0.5)
+                if isDark {
+                    ctx.blendMode = .plusLighter
+                }
+
+                // Compute every ribbon & smooth quadratic path ONCE per frame.
+                var computed: [(ribbon: LivingSignalMath.SilkRibbon, path: Path)] = []
+                computed.reserveCapacity(ribbons)
+                for index in 0..<ribbons {
+                    let ribbon = LivingSignalMath.silkRibbonPoints(
+                        ribbonIndex: index,
+                        ribbonCount: ribbons,
+                        sampleCount: samples,
+                        bands: effectiveBands,
+                        level: effectiveLevel,
+                        time: effectiveTime,
+                        activeWeight: activeWeight,
+                        reduceMotion: reduceMotion
+                    )
+                    let path = Self.smoothSilkPath(from: ribbon.points, size: size)
+                    computed.append((ribbon, path))
+                }
+
+                // Pass 1: Pre-softened multi-width translucent halo (replaces expensive CPU `.blur(radius: 14)`).
+                let bloomIndices = [ribbons / 5, ribbons / 2, (ribbons * 4) / 5]
+                let haloTiers: [(widthFactor: CGFloat, alphaFactor: Double)] = [
+                    (0.46, 0.14),
+                    (0.28, 0.22),
+                    (0.15, 0.30),
+                ]
+                for (pass, idx) in bloomIndices.enumerated() where idx < computed.count {
+                    let path = computed[idx].path
+                    let baseBloom: Double = pass == 1 ? (isDark ? 0.36 : 0.28) : (isDark ? 0.24 : 0.19)
+                    for tier in haloTiers {
+                        let grad = Self.ribbonGradient(
+                            palette: basePalette,
+                            alpha: baseBloom * energyScale * tier.alphaFactor,
+                            shift: pass
                         )
-                        let path = Self.smoothSilkPath(from: ribbon.points, size: size)
-                        let baseBloom: Double = pass == 1 ? (isDark ? 0.36 : 0.28) : (isDark ? 0.26 : 0.21)
-                        let bloomAlpha = baseBloom * energyScale
-                        let grad = Self.ribbonGradient(palette: basePalette, alpha: bloomAlpha, shift: pass)
-                        let widthRatio: CGFloat = pass == 1 ? 0.48 : 0.36
                         ctx.stroke(
                             path,
-                            with: .linearGradient(
-                                grad,
-                                startPoint: CGPoint(x: 0, y: size.height * 0.5),
-                                endPoint: CGPoint(x: size.width, y: size.height * 0.5)
-                            ),
-                            style: StrokeStyle(lineWidth: max(compact ? 6 : 10, size.height * widthRatio), lineCap: .round, lineJoin: .round)
+                            with: .linearGradient(grad, startPoint: startPt, endPoint: endPt),
+                            style: StrokeStyle(
+                                lineWidth: max(compact ? 3.5 : 5.5, size.height * tier.widthFactor),
+                                lineCap: .round,
+                                lineJoin: .round
+                            )
                         )
                     }
                 }
-                .blur(radius: compact ? 8 : LivingSignalTokens.outerHazeBlurRadius)
-                .blendMode(blend)
 
-                // Layer 2: Mid iridescent silk mist (3–6 pt soft blurred ribbons melting into luminous fog).
-                Canvas { ctx, size in
-                    for index in stride(from: 0, to: ribbons, by: 2) {
-                        let ribbon = LivingSignalMath.silkRibbonPoints(
-                            ribbonIndex: index,
-                            ribbonCount: ribbons,
-                            sampleCount: samples,
-                            bands: effectiveBands,
-                            level: effectiveLevel,
-                            time: effectiveTime,
-                            activeWeight: activeWeight,
-                            reduceMotion: reduceMotion
-                        )
-                        let path = Self.smoothSilkPath(from: ribbon.points, size: size)
-                        let focus = LivingSignalMath.clamp01((ribbon.opacity - 0.20) / 0.56)
-                        let mistAlpha = ((isDark ? 0.17 : 0.15) + (isDark ? 0.14 : 0.11) * focus) * energyScale
-                        let mistWidth: CGFloat = compact ? CGFloat(2.2 + 1.8 * focus) : CGFloat(3.2 + 2.6 * focus)
-                        let grad = Self.ribbonGradient(palette: basePalette, alpha: mistAlpha, shift: index)
-                        ctx.stroke(
-                            path,
-                            with: .linearGradient(
-                                grad,
-                                startPoint: CGPoint(x: 0, y: size.height * 0.5),
-                                endPoint: CGPoint(x: size.width, y: size.height * 0.5)
-                            ),
-                            style: StrokeStyle(lineWidth: mistWidth, lineCap: .round, lineJoin: .round)
-                        )
-                    }
+                // Pass 2: Soft translucent mid silk mist (replaces expensive CPU `.blur(radius: 6)`).
+                for index in stride(from: 0, to: computed.count, by: 2) {
+                    let item = computed[index]
+                    let focus = LivingSignalMath.clamp01((item.ribbon.opacity - 0.20) / 0.56)
+                    let mistAlpha = ((isDark ? 0.14 : 0.12) + (isDark ? 0.12 : 0.09) * focus) * energyScale
+                    let mistWidth: CGFloat = compact ? CGFloat(2.2 + 1.6 * focus) : CGFloat(3.0 + 2.4 * focus)
+                    let grad = Self.ribbonGradient(palette: basePalette, alpha: mistAlpha, shift: index)
+                    ctx.stroke(
+                        item.path,
+                        with: .linearGradient(grad, startPoint: startPt, endPoint: endPt),
+                        style: StrokeStyle(lineWidth: mistWidth, lineCap: .round, lineJoin: .round)
+                    )
                 }
-                .blur(radius: compact ? 3.5 : LivingSignalTokens.midMistBlurRadius)
-                .blendMode(blend)
 
-                // Layer 3: Almost-imperceptible delicate inner silk wisps (0.7–1.2 pt, 0.14–0.34 soft opacity)
-                // softly diffused so individual threads dissolve whimsically into the iridescent haze.
-                Canvas { ctx, size in
-                    let opacitySpan = LivingSignalTokens.wispCoreOpacityMax - LivingSignalTokens.wispCoreOpacityMin
-                    let widthSpan = Double(LivingSignalTokens.wispStrokeWidthMax - LivingSignalTokens.wispStrokeWidthMin)
-                    for index in 0..<ribbons {
-                        let ribbon = LivingSignalMath.silkRibbonPoints(
-                            ribbonIndex: index,
-                            ribbonCount: ribbons,
-                            sampleCount: samples,
-                            bands: effectiveBands,
-                            level: effectiveLevel,
-                            time: effectiveTime,
-                            activeWeight: activeWeight,
-                            reduceMotion: reduceMotion
-                        )
-                        let path = Self.smoothSilkPath(from: ribbon.points, size: size)
-                        let opacityNorm = LivingSignalMath.clamp01((ribbon.opacity - 0.20) / 0.56)
-                        let widthNorm = LivingSignalMath.clamp01((ribbon.strokeWidth - 0.90) / 1.20)
-                        let baseWispAlpha = LivingSignalTokens.wispCoreOpacityMin + opacitySpan * opacityNorm
-                        let alpha = LivingSignalMath.clamp01(baseWispAlpha * (isDark ? 1.0 : 0.88) * energyScale)
-                        let wispWidth = Double(LivingSignalTokens.wispStrokeWidthMin) + widthSpan * widthNorm
-                        let grad = Self.ribbonGradient(palette: basePalette, alpha: alpha, shift: index)
-                        ctx.stroke(
-                            path,
-                            with: .linearGradient(
-                                grad,
-                                startPoint: CGPoint(x: 0, y: size.height * 0.5),
-                                endPoint: CGPoint(x: size.width, y: size.height * 0.5)
-                            ),
-                            style: StrokeStyle(lineWidth: CGFloat(wispWidth), lineCap: .round, lineJoin: .round)
-                        )
-                    }
-                }
-                .blur(radius: compact ? 0.65 : 1.05)
-                .blendMode(blend)
-
-                // Layer 4: Subtle atmospheric fine film grain diffused gently along the wave envelope.
-                Canvas { ctx, size in
-                    let seed: UInt32 = reduceMotion ? 29 : UInt32(truncatingIfNeeded: max(0, Int(effectiveTime * 18))) &+ 29
-                    let dots = LivingSignalMath.deterministicGrainPoints(seed: seed, count: compact ? 24 : 44, size: size)
-                    let midY = Double(size.height) * 0.5
-                    for dot in dots {
-                        let cx = (dot.x / max(1.0, Double(size.width))) * 2.0 - 1.0
-                        let cy = (dot.y - midY) / max(1.0, Double(size.height) * 0.46)
-                        let envelope = exp(-2.2 * cx * cx) * exp(-2.4 * cy * cy)
-                        guard envelope >= 0.08 else { continue }
-                        let color = dot.bright ? basePalette[0] : basePalette[basePalette.count - 1]
-                        ctx.fill(
-                            Path(CGRect(x: dot.x, y: dot.y, width: dot.size, height: dot.size)),
-                            with: .color(color.opacity(dot.alpha * envelope * energyScale))
-                        )
-                    }
+                // Pass 3: Delicate crisp inner silk wisps.
+                let opacitySpan = LivingSignalTokens.wispCoreOpacityMax - LivingSignalTokens.wispCoreOpacityMin
+                let widthSpan = Double(LivingSignalTokens.wispStrokeWidthMax - LivingSignalTokens.wispStrokeWidthMin)
+                for (index, item) in computed.enumerated() {
+                    let opacityNorm = LivingSignalMath.clamp01((item.ribbon.opacity - 0.20) / 0.56)
+                    let widthNorm = LivingSignalMath.clamp01((item.ribbon.strokeWidth - 0.90) / 1.20)
+                    let baseWispAlpha = LivingSignalTokens.wispCoreOpacityMin + opacitySpan * opacityNorm
+                    let alpha = LivingSignalMath.clamp01(baseWispAlpha * (isDark ? 1.0 : 0.90) * energyScale)
+                    let wispWidth = Double(LivingSignalTokens.wispStrokeWidthMin) + widthSpan * widthNorm
+                    let grad = Self.ribbonGradient(palette: basePalette, alpha: alpha, shift: index)
+                    ctx.stroke(
+                        item.path,
+                        with: .linearGradient(grad, startPoint: startPt, endPoint: endPt),
+                        style: StrokeStyle(lineWidth: CGFloat(wispWidth), lineCap: .round, lineJoin: .round)
+                    )
                 }
             }
+            .drawingGroup()
             .frame(height: compact ? 24 : 44)
         }
         .allowsHitTesting(false)
@@ -1509,7 +1483,8 @@ extension CenterWaveView where Avatar == EmptyView {
         compact: Bool = false,
         time: Double = 0,
         ribbonCount: Int = 14,
-        reduceMotion: Bool? = nil
+        reduceMotion: Bool? = nil,
+        preSmoothed: Bool = false
     ) {
         self.signal = signal
         let avg = signal.isEmpty ? 0.0 : signal.reduce(0, +) / Double(signal.count)
@@ -1521,6 +1496,7 @@ extension CenterWaveView where Avatar == EmptyView {
         self.time = time
         self.ribbonCount = max(10, min(18, ribbonCount))
         self.reduceMotionOverride = reduceMotion
+        self.preSmoothed = preSmoothed
         self.hasAvatar = false
         self.actorAvatar = EmptyView()
     }
