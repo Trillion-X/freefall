@@ -1167,74 +1167,123 @@ struct PersonalSignatureOrb: View {
     @ViewBuilder
     private func orbLayers(geometry: PersonalSignatureGeometry, time: Double) -> some View {
         let isDark = colorScheme == .dark
-        let palette = geometry.spectrumTones.map { LivingSignalPalette.fullChroma($0.color) }
-        // Slow, calm, dreamy organic angular drift (~0.18 rad/s = ~35 seconds per full orbit).
-        // Never jumps or catches up when the view mounts because it depends purely on wall time.
+        let palette: [Color] = {
+            let base = geometry.spectrumTones.map { LivingSignalPalette.fullChroma($0.color) }
+            return base.count >= 4 ? base : [
+                LivingSignalPalette.fullChroma(P.prismWarm),
+                LivingSignalPalette.fullChroma(P.prismCoral),
+                LivingSignalPalette.fullChroma(P.prismViolet),
+                LivingSignalPalette.fullChroma(P.prismCobalt),
+                LivingSignalPalette.fullChroma(P.sky),
+            ]
+        }()
+        // Slow, calm, graceful organic angular drift (~0.18 rad/s = ~35s per orbit).
         let phase = (reduceMotion ? 0.0 : time.truncatingRemainder(dividingBy: 3600.0) * 0.18) + geometry.harmonicPhase
 
         ZStack {
-            // Layer 1: Wide diffused atmospheric aurora haze clouds (soft wide spread, zero hard rings)
+            // Layer 1: Subtle ambient chromatic cradle (light optical softness, zero dead puffball)
             Canvas { ctx, canvasSize in
                 let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
                 let side = min(canvasSize.width, canvasSize.height)
-                let count = max(3, min(5, palette.count))
-                let orbitR = side * 0.145
-                let cloudR = side * 0.36
+                let count = min(4, palette.count)
+                let orbitR = side * 0.18
+                let cloudR = side * 0.34
 
                 for i in 0..<count {
-                    let frac = Double(i) / Double(count)
-                    let angle = phase + frac * Double.pi * 2.0
-                    let breathe = 0.90 + 0.10 * sin(phase * 0.65 + Double(i) * 1.7)
-                    let cx = center.x + CGFloat(cos(angle) * Double(orbitR) * breathe)
-                    let cy = center.y + CGFloat(sin(angle * 0.85) * Double(orbitR) * breathe)
-                    let r = cloudR * CGFloat(0.92 + 0.14 * geometry.voiceBands[i % geometry.voiceBands.count])
-                    let rect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
+                    let angle = phase + (Double(i) / Double(count)) * Double.pi * 2.0
+                    let cx = center.x + CGFloat(cos(angle) * Double(orbitR))
+                    let cy = center.y + CGFloat(sin(angle * 0.9) * Double(orbitR))
+                    let rect = CGRect(x: cx - cloudR, y: cy - cloudR, width: cloudR * 2, height: cloudR * 2)
                     let color = palette[i % palette.count]
-                    let alpha = isDark ? 0.58 : 0.44
+                    let alpha = isDark ? 0.28 : 0.20
                     ctx.fill(
                         Path(ellipseIn: rect),
                         with: .radialGradient(
-                            Gradient(colors: [
-                                color.opacity(alpha),
-                                color.opacity(alpha * 0.42),
-                                color.opacity(0.0),
-                            ]),
+                            Gradient(colors: [color.opacity(alpha), color.opacity(0.0)]),
                             center: CGPoint(x: cx, y: cy),
                             startRadius: 0,
-                            endRadius: r
+                            endRadius: cloudR
                         )
                     )
                 }
             }
-            .blur(radius: max(3.5, size * 0.14))
-            .blendMode(isDark ? .plusLighter : .normal)
+            .blur(radius: min(2.8, max(1.4, size * 0.045)))
 
-            // Layer 2: Soft inner luminous core mist (warm velvety glow, zero sharp edge or stroke)
+            // Layer 2: Distinct flowing colorful aurora ribbons/threads spreading wide across the orb
+            // (zero outer white circle, zero static thick rings, crisp luminous silk curves).
             Canvas { ctx, canvasSize in
                 let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
                 let side = min(canvasSize.width, canvasSize.height)
-                let coreR = side * 0.28
-                let driftX = CGFloat(cos(phase * 0.7)) * side * 0.04
-                let driftY = CGFloat(sin(phase * 0.55)) * side * 0.04
-                let c = CGPoint(x: center.x + driftX, y: center.y + driftY)
-                let coreRect = CGRect(x: c.x - coreR, y: c.y - coreR, width: coreR * 2, height: coreR * 2)
-                let tint = palette.first ?? P.prismWarm
+                let ribbonCount = 5
+                let samples = 44
+                let tau = Double.pi * 2.0
 
-                ctx.fill(
-                    Path(ellipseIn: coreRect),
-                    with: .radialGradient(
-                        Gradient(colors: [
-                            (isDark ? Color.white : tint).opacity(isDark ? 0.42 : 0.30),
-                            tint.opacity(isDark ? 0.18 : 0.12),
-                            Color.clear,
-                        ]),
-                        center: c,
-                        startRadius: 0,
-                        endRadius: coreR
+                for rIdx in 0..<ribbonCount {
+                    let frac = Double(rIdx) / Double(ribbonCount)
+                    let tilt = phase * (rIdx.isMultiple(of: 2) ? 0.85 : -0.70) + frac * Double.pi
+                    let bandEnergy = geometry.voiceBands[(rIdx * 2) % geometry.voiceBands.count]
+                    let rx = Double(side) * (0.37 + 0.06 * bandEnergy)
+                    let ry = Double(side) * (0.17 + 0.08 * sin(phase * 0.45 + Double(rIdx) * 1.35))
+                    let waveFreq = Double(2 + (rIdx % 2))
+                    let waveAmp = Double(side) * (0.045 + 0.025 * bandEnergy)
+
+                    // Open sweeping arc (~265°) so ribbons read as flowing light threads, never closed rings
+                    let arcStart = phase * 0.55 + Double(rIdx) * 1.25
+                    let arcSpan = tau * 0.74
+                    var pts: [CGPoint] = []
+                    pts.reserveCapacity(samples)
+                    let cosT = cos(tilt)
+                    let sinT = sin(tilt)
+
+                    for s in 0..<samples {
+                        let u = Double(s) / Double(samples - 1)
+                        let theta = arcStart + u * arcSpan
+                        let ripple = sin(theta * waveFreq + phase * 1.1 + Double(rIdx)) * waveAmp
+                        let lx = cos(theta) * (rx + ripple)
+                        let ly = sin(theta) * (ry + ripple * 0.65)
+                        let gx = Double(center.x) + lx * cosT - ly * sinT
+                        let gy = Double(center.y) + lx * sinT + ly * cosT
+                        pts.append(CGPoint(x: gx, y: gy))
+                    }
+
+                    guard pts.count >= 3 else { continue }
+                    var path = Path()
+                    path.move(to: pts[0])
+                    for i in 1..<(pts.count - 1) {
+                        let mid = CGPoint(x: (pts[i].x + pts[i + 1].x) * 0.5, y: (pts[i].y + pts[i + 1].y) * 0.5)
+                        path.addQuadCurve(to: mid, control: pts[i])
+                    }
+                    if let last = pts.last { path.addLine(to: last) }
+
+                    let c0 = palette[rIdx % palette.count]
+                    let c1 = palette[(rIdx + 1) % palette.count]
+                    let grad = Gradient(colors: [
+                        c0.opacity(0.05),
+                        c0.opacity(isDark ? 0.92 : 0.86),
+                        c1.opacity(isDark ? 0.96 : 0.90),
+                        c1.opacity(0.08),
+                    ])
+                    let startPt = pts.first ?? center
+                    let endPt = pts.last ?? center
+
+                    // Soft luminous ribbon body
+                    var glowCtx = ctx
+                    glowCtx.opacity = isDark ? 0.52 : 0.42
+                    glowCtx.stroke(
+                        path,
+                        with: .linearGradient(grad, startPoint: startPt, endPoint: endPt),
+                        style: StrokeStyle(lineWidth: max(2.2, side * 0.082), lineCap: .round, lineJoin: .round)
                     )
-                )
+
+                    // Crisp distinct silk light thread
+                    ctx.stroke(
+                        path,
+                        with: .linearGradient(grad, startPoint: startPt, endPoint: endPt),
+                        style: StrokeStyle(lineWidth: max(1.15, side * 0.036), lineCap: .round, lineJoin: .round)
+                    )
+                }
             }
-            .blur(radius: max(2.5, size * 0.09))
+            .blur(radius: min(1.8, max(0.6, size * 0.024)))
             .blendMode(isDark ? .plusLighter : .normal)
         }
         .frame(width: size, height: size)
@@ -1744,9 +1793,11 @@ private struct LiveListeningOptionCard: View {
 }
 
 /// Visual 5-person silhouette stage demonstrating voice isolation vs room-wide listening at a glance.
-/// - `isolateOwner == true`: center human profile icon stays crisp & full ink with a subtle focus ring
-///   while the 4 surrounding person silhouettes are softly dimmed and gently out-of-focus (filtered out).
-/// - `isolateOwner == false`: all 5 person silhouettes stay crisp, full ink, and in sharp focus together.
+/// Uses the exact same canonical `SettingsSidebarIconTile` rounded-square tile as every other icon in Settings:
+/// - `isolateOwner == true`: center speaker sits in a crisp `34pt` `SettingsSidebarIconTile` while the 4 surrounding
+///   people are softly dimmed and gently out-of-focus (filtered out).
+/// - `isolateOwner == false`: center speaker (`28pt`) and all 4 surrounding people (`22pt`) sit in crisp, sharp
+///   `SettingsSidebarIconTile` containers together.
 private struct LiveListeningAvatarStage: View {
     let isolateOwner: Bool
     let ownerSeed: String
@@ -1754,46 +1805,37 @@ private struct LiveListeningAvatarStage: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
-    // 4 surrounding people arranged in a balanced organic circle around the center speaker
-    private static let surrounding: [(dx: CGFloat, dy: CGFloat, iconSize: CGFloat)] = [
-        (-56, -13, 14),
-        (-32,  16, 13.5),
-        ( 34, -14, 13.5),
-        ( 58,  13, 14),
+    // 4 surrounding people arranged in a balanced organic cluster around the center speaker
+    private static let surrounding: [(dx: CGFloat, dy: CGFloat, tileSize: CGFloat)] = [
+        (-60, -13, 22),
+        (-36,  16, 22),
+        ( 36, -14, 22),
+        ( 60,  13, 22),
     ]
 
     var body: some View {
         let isDark = colorScheme == .dark
 
         ZStack {
-            // Subtle focus halo around the center person only in isolated mode (zero card-in-card box)
-            if isolateOwner {
-                Circle()
-                    .fill(isDark ? Color.white.opacity(active ? 0.08 : 0.05) : Color.black.opacity(active ? 0.055 : 0.035))
-                    .frame(width: 36, height: 36)
-                Circle()
-                    .strokeBorder(
-                        isDark ? Color.white.opacity(active ? 0.22 : 0.12) : Color.black.opacity(active ? 0.14 : 0.09),
-                        lineWidth: 0.85
-                    )
-                    .frame(width: 36, height: 36)
-            }
-
-            // 4 surrounding monochrome human profile icons
+            // 4 surrounding people in the same canonical rounded-square icon tile
             ForEach(Array(Self.surrounding.enumerated()), id: \.offset) { _, peer in
-                Image(systemName: "person")
-                    .font(.system(size: peer.iconSize, weight: .medium))
-                    .foregroundStyle(isolateOwner ? P.ink3 : (active ? P.ink : P.ink2))
-                    .opacity(isolateOwner ? (isDark ? 0.28 : 0.30) : (active ? 0.92 : 0.82))
-                    .blur(radius: isolateOwner ? 1.05 : 0.0)
-                    .offset(x: peer.dx, y: peer.dy)
+                SettingsSidebarIconTile(
+                    symbol: "person",
+                    selected: !isolateOwner && active,
+                    size: peer.tileSize
+                )
+                .opacity(isolateOwner ? (isDark ? 0.32 : 0.36) : (active ? 0.94 : 0.84))
+                .blur(radius: isolateOwner ? 1.05 : 0.0)
+                .offset(x: peer.dx, y: peer.dy)
             }
 
-            // Center human profile icon (always sharp & full ink)
-            Image(systemName: "person")
-                .font(.system(size: isolateOwner ? 17 : 15, weight: isolateOwner ? .semibold : .medium))
-                .foregroundStyle(active ? P.ink : P.ink2)
-                .opacity(active ? 1.0 : 0.88)
+            // Center speaker in the exact canonical rounded-square SettingsSidebarIconTile (zero circle container)
+            SettingsSidebarIconTile(
+                symbol: "person",
+                selected: active,
+                size: isolateOwner ? 34 : 28
+            )
+            .opacity(active ? 1.0 : 0.90)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 60)

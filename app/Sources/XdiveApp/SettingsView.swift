@@ -507,7 +507,7 @@ struct SettingsView: View {
                             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                         .buttonStyle(.plain)
-                        .listRowInsets(EdgeInsets(top: 2, leading: 6, bottom: 4, trailing: 6))
+                        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 4, trailing: 0))
                         .listRowBackground(Color.clear)
                         .accessibilityLabel("Active profile: \(sidebarProfileSummary.name). Open Profiles settings.")
                     }
@@ -560,7 +560,7 @@ struct SettingsView: View {
                             .onHover { over in
                                 hoveredSidebarPane = over ? p : (hoveredSidebarPane == p ? nil : hoveredSidebarPane)
                             }
-                            .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+                            .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
                             .listRowBackground(Color.clear)
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
@@ -2568,7 +2568,7 @@ struct SettingsSidebarColumn: View {
             }
             .buttonStyle(.plain)
             .onHover { profileHovered = $0 }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.bottom, 10)
             .accessibilityLabel("Active profile: \(profile.name). Open Profiles settings.")
 
@@ -2646,7 +2646,7 @@ struct SettingsSidebarColumn: View {
                     }
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.bottom, 12)
         }
     }
