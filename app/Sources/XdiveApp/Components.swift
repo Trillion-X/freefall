@@ -264,20 +264,70 @@ struct GlassSurfaceBackground: View {
     var hovered: Bool = false
     var cornerRadius: CGFloat = Theme.Radius.button
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let isDark = colorScheme == .dark
         ZStack {
-            shape.fill(elevated ? P.glassElevated : (hovered ? P.glassHover : P.glassWell))
-                .shadow(color: elevated ? P.buttonContact : .clear, radius: elevated ? 2 : 0, y: elevated ? 1 : 0)
             if elevated {
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [P.glassRim.opacity(0.65), P.glassRim.opacity(0.14), Color.clear],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.75
-                )
+                if isDark {
+                    // Dark mode: lifted graphite sheen + crisp bright top inner bevel
+                    shape.fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.105), Color.white.opacity(0.055)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .background(shape.fill(P.glassElevated))
+                    .shadow(color: P.buttonContact, radius: 1.5, y: 1)
+                    shape.inset(by: 0.5)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.24), Color.white.opacity(0.06), Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.85
+                        )
+                        .offset(y: 0.75)
+                        .mask(shape)
+                    shape.strokeBorder(Color.white.opacity(0.09), lineWidth: 0.5)
+                } else {
+                    // Light mode: warm alabaster top-to-bottom sheen so the top catchlight reads clearly,
+                    // paired with a crisp subtle dark-tinted outer rim (darker at bottom for tactile 3D lift).
+                    shape.fill(
+                        LinearGradient(
+                            colors: [Color(red: 1.0, green: 1.0, blue: 1.0), Color(red: 0.961, green: 0.949, blue: 0.925)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .shadow(color: Color.black.opacity(0.08), radius: 1.5, y: 1)
+                    .shadow(color: Color.black.opacity(0.05), radius: 4, y: 2.5)
+                    shape.inset(by: 0.75)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.95), Color.white.opacity(0.35), Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1.0
+                        )
+                        .offset(y: 0.75)
+                        .mask(shape)
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.08), Color.black.opacity(0.10), Color.black.opacity(0.16)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.75
+                    )
+                }
+            } else {
+                shape.fill(hovered ? P.glassHover : P.glassWell)
             }
         }
     }

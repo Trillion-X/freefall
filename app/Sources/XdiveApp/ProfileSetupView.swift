@@ -1636,16 +1636,8 @@ private struct LiveListeningOptionCard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 if selected {
-                    // Lifted 3D tactile glass surface matching SecondaryButton's top bevel & lift
-                    ZStack {
-                        GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.card)
-                            .shadow(color: P.buttonContact.opacity(0.55), radius: 0.75, y: 1)
-                            .shadow(color: P.buttonShadow.opacity(0.45), radius: 5, y: 3)
-                        shape.inset(by: 0.5)
-                            .stroke(P.glassRim.opacity(0.75), lineWidth: 1)
-                            .offset(y: 1)
-                            .mask(shape)
-                    }
+                    // Shared lifted 3D tactile glass surface (same top bevel & rim as SecondaryButton)
+                    GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.card)
                 } else {
                     // Quiet flat recessed surface with zero elevation or border clutter
                     shape.fill(hovered ? P.glassWell : P.glassWell.opacity(0.58))
