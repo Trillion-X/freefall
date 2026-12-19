@@ -600,13 +600,71 @@ public struct ActorSeen: Codable, Equatable, Identifiable, Sendable {
     public var speaking: Bool
     /// Optional provider / harness identifier (e.g. "claude", "openai", "gemini", "opencode").
     public var provider: String?
-    public init(id: String, name: String, voice: String?, working_on: String?, speaking: Bool, provider: String? = nil) {
+    /// True when actively connected to the live xdive call (`present` / MCP / live socket session);
+    /// false when merely discovered passively as a disk process or transcript.
+    public var on_call: Bool?
+
+    /// Resolved call status: explicit `on_call` when provided by the brain, else inferred from live socket id or speech.
+    public var isOnCall: Bool {
+        if let on_call { return on_call || speaking }
+        return speaking || id.hasPrefix("present:")
+    }
+
+    public init(
+        id: String,
+        name: String,
+        voice: String?,
+        working_on: String?,
+        speaking: Bool,
+        provider: String? = nil,
+        on_call: Bool? = nil
+    ) {
         self.id = id
         self.name = name
         self.voice = voice
         self.working_on = working_on
         self.speaking = speaking
         self.provider = provider
+        self.on_call = on_call
+    }
+}
+
+/// One locally installed harness returned by the brain's `installed_harnesses` control op.
+public struct InstalledHarnessItem: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var provider: String
+    public var category: String
+    public var app_path: String?
+    public var binary_path: String?
+    public var launch_kind: String
+    public var is_host: Bool
+
+    public init(
+        id: String,
+        name: String,
+        provider: String,
+        category: String = "cli",
+        app_path: String? = nil,
+        binary_path: String? = nil,
+        launch_kind: String = "app",
+        is_host: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.provider = provider
+        self.category = category
+        self.app_path = app_path
+        self.binary_path = binary_path
+        self.launch_kind = launch_kind
+        self.is_host = is_host
+    }
+}
+
+/// Single-line invite prompt that any external chat or agent can follow to join the live xdive call.
+public enum GroupCallInvite {
+    public static func line(port: Int = 8765) -> String {
+        "Join my live xdive desktop call: use your xdive MCP tools (or ~/.xdive/control-\(port).sock) with op \"present\" so we can see, talk, and work together live."
     }
 }
 

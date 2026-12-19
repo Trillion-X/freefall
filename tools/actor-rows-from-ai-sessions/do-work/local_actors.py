@@ -334,6 +334,7 @@ class LiveActor:
     working_on: str | None = None
     voice: str | None = None
     speaking: bool = False
+    on_call: bool = False
     source: str = "socket"  # "socket" | "antigravity" | "t3-code" | "process"
     session_id: str | None = None
     client_id: str | None = None
@@ -368,6 +369,7 @@ class LiveActor:
             "working_on": self.working_on,
             "voice": self.voice,
             "speaking": self.speaking,
+            "on_call": self.on_call,
             "source": self.source,
             "session_id": self.session_id,
             "client_id": self.client_id,
@@ -386,6 +388,7 @@ class LiveActor:
             "working_on": self.working_on,
             "speaking": self.speaking,
             "provider": self.provider,
+            "on_call": self.on_call,
         }
 
     def to_fan_row(self) -> dict[str, Any]:
@@ -1085,6 +1088,7 @@ def discover_socket_actors(
                 working_on=working_on,
                 voice=voice,
                 speaking=False,
+                on_call=True,
                 source="socket",
                 session_id=session_id,
                 client_id=listener.client,
@@ -1214,6 +1218,7 @@ class LiveActorRegistry:
     def _merge_actor(primary: LiveActor, secondary: LiveActor) -> LiveActor:
         """Keep primary's higher-fidelity transport/identity while enriching missing metadata."""
         merged = dataclasses.replace(primary)
+        merged.on_call = bool(primary.on_call or secondary.on_call)
         if merged.provider == "custom" and secondary.provider != "custom":
             merged.provider = secondary.provider
         if not merged.working_on and secondary.working_on:
@@ -1349,7 +1354,15 @@ class LiveActorRegistry:
             out = [a for a in out if a.ephemeral is ephemeral]
         if not include_dissolving:
             out = [a for a in out if a.status != "dissolving"]
-        out.sort(key=lambda a: (0 if a.speaking else rank.get(a.status, 4), a.ephemeral, a.name.casefold(), a.id))
+        out.sort(
+            key=lambda a: (
+                0 if a.speaking else (1 if a.on_call else 2),
+                rank.get(a.status, 4),
+                a.ephemeral,
+                a.name.casefold(),
+                a.id,
+            )
+        )
         return out
 
     def to_live_dicts(
