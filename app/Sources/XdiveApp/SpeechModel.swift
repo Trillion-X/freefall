@@ -119,26 +119,59 @@ struct SpeechRecognitionSection: View {
     @StateObject private var models = SpeechModels()
 
     var body: some View {
-        Section(header: FormHeader("Speech recognition")) {
-            Picker("Understand speech with", selection: $state.speechModel) {
-                Text("Cloud").tag("")
-                ForEach(LocalSpeechModel.all.filter { models.state($0.id) == .ready || $0.id == state.speechModel }) {
-                    Text($0.name + " (on this Mac)").tag($0.id)
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Theme.Space.s8) {
+                Text("Speech recognition")
+                    .font(T.caption)
+                    .foregroundStyle(P.ink3)
+                    .padding(.horizontal, Theme.Space.s4)
+                UnifiedActionCard(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Understand speech with")
+                                .font(T.body)
+                                .foregroundStyle(P.ink)
+                            Spacer()
+                            Picker("Understand speech with", selection: $state.speechModel) {
+                                Text("Cloud").tag("")
+                                ForEach(LocalSpeechModel.all.filter { models.state($0.id) == .ready || $0.id == state.speechModel }) {
+                                    Text($0.name + " (on this Mac)").tag($0.id)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 210)
+                        }
+                        Text(note)
+                            .font(T.callout)
+                            .foregroundStyle(P.ink2)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
                 }
             }
-            Text(note).font(T.callout).foregroundStyle(P.ink2)
-        }
-        .onAppear { models.refresh() }
-        Section(header: FormHeader("Models on this Mac")) {
-            if models.available {
-                if models.needsRuntime {
-                    Text("On-device speech is not part of this brain. xdive.dmg includes it; for a source install with Python 3.12 or 3.13, run in the xdive folder: make app")
-                        .font(T.callout).foregroundStyle(P.ink2)
+            .onAppear { models.refresh() }
+
+            VStack(alignment: .leading, spacing: Theme.Space.s8) {
+                Text("Models on this Mac")
+                    .font(T.caption)
+                    .foregroundStyle(P.ink3)
+                    .padding(.horizontal, Theme.Space.s4)
+                UnifiedActionCard(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if models.available {
+                            if models.needsRuntime {
+                                Text("On-device speech is not part of this brain. xdive.dmg includes it; for a source install with Python 3.12 or 3.13, run in the xdive folder: make app")
+                                    .font(T.callout).foregroundStyle(P.ink2)
+                            }
+                            ForEach(LocalSpeechModel.all) { row($0) }
+                        } else {
+                            Text("On-device speech needs Python 3.12 or 3.13. Install Python 3.13, delete the .venv folder in the xdive folder, then run: make app")
+                                .font(T.callout).foregroundStyle(P.ink2)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
                 }
-                ForEach(LocalSpeechModel.all) { row($0) }
-            } else {
-                Text("On-device speech needs Python 3.12 or 3.13. Install Python 3.13, delete the .venv folder in the xdive folder, then run: make app")
-                    .font(T.callout).foregroundStyle(P.ink2)
             }
         }
     }
