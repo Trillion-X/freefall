@@ -594,26 +594,22 @@ static inline half4 evaluateHoloSpotFoil(
           + Lsparkle * 0.72f
           + float3(0.07f, 0.08f, 0.11f) * (fresnelRim * 0.55f + bevelRim * 0.35f);
 
-        // Apply recessed dark die-stamp shadow around the 3D embossed lettering
-        L *= (1.0f - outerAO * 0.62f);
+        // 3D Sculpted Metallic Relief for `xdive` & Member Name (IDENTICAL material to the embossed X!):
+        // Same obsidian-titanium crown catching holo.spot spectral sheen, razor-bright platinum upper bevel,
+        // and deep sculpted obsidian underside shadow — physically stamped out of the exact same card metal!
+        float  topEdgeHighlight = clamp(textSlopeDot * 1.85f, 0.0f, 1.0f);
+        float  bottomEdgeShadow = clamp(-textSlopeDot * 1.85f, 0.0f, 1.0f);
 
-        // 3D Stamped Brushed-Chrome Metallic Typography (matches the machined platinum-silver bevel of the X!):
-        // Crown face catches brushed silver + subtle holographic sheen; top-left bevel catches bright specular platinum;
-        // bottom-right bevel drops into sculpted dark obsidian shadow!
-        float3 textChromeFace = mix(float3(0.36f, 0.39f, 0.46f), float3(0.62f, 0.66f, 0.74f), 0.35f + 0.65f * textHeight) * satinGrain;
-        float3 textHoloTint = diffVibrant * (0.32f + 0.45f * textBevel);
-        float  topEdgeHighlight = clamp(textSlopeDot * 1.45f, 0.0f, 1.0f);
-        float  bottomEdgeShadow = clamp(-textSlopeDot * 1.45f, 0.0f, 1.0f);
+        L *= (1.0f - outerAO * 0.68f);
+        L += float3(0.45f, 0.49f, 0.58f) * topEdgeHighlight * (1.0f - textMask) * 0.52f;
+        L *= (1.0f - bottomEdgeShadow * (1.0f - textMask) * 0.62f);
 
-        float3 stampedGlyph = textChromeFace
-                            + textHoloTint
-                            + float3(0.85f, 0.90f, 1.00f) * (topEdgeHighlight * 0.68f + textSpec * 0.75f);
-        stampedGlyph *= (1.0f - bottomEdgeShadow * 0.52f);
-
-        L = mix(L, stampedGlyph, textMask);
-        // Add crisp metallic rim catchlight & dark underside shadow right along the bevel lip
-        L += float3(0.42f, 0.46f, 0.55f) * topEdgeHighlight * (1.0f - textMask) * 0.42f;
-        L *= (1.0f - bottomEdgeShadow * (1.0f - textMask) * 0.55f);
+        float3 textCrown = mix(L * 1.35f + float3(0.08f, 0.09f, 0.12f),
+                               float3(0.46f, 0.50f, 0.58f) * satinGrain + diffVibrant * 0.36f,
+                               0.58f);
+        textCrown += float3(0.95f, 0.98f, 1.05f) * (topEdgeHighlight * 0.82f + textSpec * 0.85f);
+        textCrown *= (1.0f - bottomEdgeShadow * 0.65f);
+        L = mix(L, textCrown, textMask);
     } else {
         // Light Silver Platinum Foil: luminous Apple-Titanium silver with unmistakable, crisp holo.spot rainbow optics!
         float3 substrate = mix(float3(0.46f, 0.48f, 0.52f), float3(0.62f, 0.64f, 0.69f), envGrad) * satinGrain;
@@ -637,24 +633,24 @@ static inline half4 evaluateHoloSpotFoil(
           + Lsparkle * 0.45f
           + float3(0.09f, 0.10f, 0.12f) * (fresnelRim * 0.45f + bevelRim * 0.38f);
 
-        // 3D Stamped Gunmetal-Titanium Embossed Typography on Light Platinum Foil:
-        // Sculpted metallic contrast (deep brushed graphite-titanium face with gleaming bright silver upper bevel
-        // + crisp recessed drop shadow + delicate prismatic edge reflection — effortlessly readable & unmistakably 3D!)
-        float topEdgeHighlight = clamp(textSlopeDot * 1.55f, 0.0f, 1.0f);
-        float bottomEdgeShadow = clamp(-textSlopeDot * 1.55f, 0.0f, 1.0f);
+        // 3D Sculpted Platinum-Silver Embossed Relief for `xdive` & Member Name (MATCHING THE EMBOSSED X!):
+        // Same brushed platinum-silver metal stamped upward out of the card surface with bright specular upper
+        // bevel catchlight, crisp sculpted cool-silver lower shadow wall, and iridescent holo edge sheen!
+        float topEdgeHighlight = clamp(textSlopeDot * 1.95f, 0.0f, 1.0f);
+        float bottomEdgeShadow = clamp(-textSlopeDot * 1.95f, 0.0f, 1.0f);
 
-        // Bright silver highlight lip on the upper-left stamped rim + crisp shadow on lower-right rim
-        L += float3(0.36f, 0.38f, 0.42f) * topEdgeHighlight * (1.0f - textMask) * 0.55f;
-        L *= (1.0f - outerAO * 0.26f);
-        L *= (1.0f - bottomEdgeShadow * (1.0f - textMask) * 0.34f);
+        // Raised specular catchlight on top-left lip + sculpted shadow wall on bottom-right lip
+        L += float3(0.48f, 0.50f, 0.54f) * topEdgeHighlight * (1.0f - textMask) * 0.72f;
+        L *= (1.0f - outerAO * 0.38f);
+        L *= (1.0f - bottomEdgeShadow * (1.0f - textMask) * 0.48f);
 
-        float3 stampedTitanium = mix(float3(0.045f, 0.050f, 0.064f), float3(0.115f, 0.125f, 0.155f), textHeight) * satinGrain;
-        float3 textHoloRim = diffVibrant * (0.16f + 0.30f * textBevel);
-        stampedTitanium += textHoloRim
-                         + float3(0.45f, 0.48f, 0.54f) * (topEdgeHighlight * 0.52f + textSpec * 0.48f);
-        stampedTitanium *= (1.0f - bottomEdgeShadow * 0.40f);
+        // Stamped silver-platinum face matching the embossed X (not flat painted charcoal ink!)
+        float3 stampedSilver = L * 0.74f + float3(0.02f, 0.025f, 0.04f) * textHeight * satinGrain;
+        stampedSilver += diffVibrant * (0.28f + 0.38f * textBevel);
+        stampedSilver += float3(0.95f, 0.97f, 1.00f) * (topEdgeHighlight * 0.75f + textSpec * 0.70f);
+        stampedSilver *= (1.0f - bottomEdgeShadow * 0.52f);
 
-        L = mix(L, stampedTitanium, textMask);
+        L = mix(L, stampedSilver, textMask);
     }
 
     // Luminance-preserving gamut map -> Khronos PBR Neutral tone curve -> sRGB OETF -> TPDF dither (holospot output.frag)

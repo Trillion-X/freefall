@@ -305,7 +305,7 @@ final class HoloFoilMetalRenderer: @unchecked Sendable {
         let count = pixelWidth * pixelHeight
         var grayMask = [UInt8](repeating: 0, count: count)
 
-        let hasText = !memberName.isEmpty || !memberNumber.isEmpty
+        let hasText = true
         if hasText {
             let graySpace = CGColorSpaceCreateDeviceGray()
             grayMask.withUnsafeMutableBytes { buf in
@@ -336,41 +336,35 @@ final class HoloFoilMetalRenderer: @unchecked Sendable {
                 NSGraphicsContext.current = nsCtx
 
                 let s = max(1.0, renderScale)
-                let padX = 20.0 * s
-                let padY = 18.0 * s
+                let padX = 22.0 * s
+                let padY = 19.0 * s
 
-                // 1. Top-right minimal monospace `#0001` member number (no pill box)
-                if !memberNumber.isEmpty {
-                    let numFont = NSFont.monospacedSystemFont(ofSize: 12.0 * s, weight: .semibold)
-                    let numAttrs: [NSAttributedString.Key: Any] = [
-                        .font: numFont,
+                // 1. Top-left 3D embossed metallic `xdive` wordmark (same sculpted holographic metal as the X!)
+                do {
+                    let brandFont = NSFont.systemFont(ofSize: 18.0 * s, weight: .bold)
+                    let brandAttrs: [NSAttributedString.Key: Any] = [
+                        .font: brandFont,
                         .foregroundColor: NSColor.white,
-                        .kern: 0.65 * s,
+                        .kern: -0.35 * s,
                     ]
-                    let numStr = NSAttributedString(string: memberNumber, attributes: numAttrs)
-                    let numSize = numStr.size()
-                    // Vertically centered against the 20pt top-left XdiveMark
-                    let numOrigin = CGPoint(
-                        x: CGFloat(pixelWidth) - padX - numSize.width,
-                        y: padY + (20.0 * s - numSize.height) * 0.5
-                    )
-                    numStr.draw(at: numOrigin)
+                    let brandStr = NSAttributedString(string: "xdive", attributes: brandAttrs)
+                    brandStr.draw(at: CGPoint(x: padX, y: padY))
                 }
 
-                // 2. Bottom-left Member Name (cleanly embossed in 3D brushed holographic metal)
+                // 2. Bottom-left Member Name (cleanly embossed in the exact same 3D brushed holographic metal)
                 if !memberName.isEmpty {
-                    let maxNameWidth = CGFloat(pixelWidth) * 0.58
-                    var fontSize = 19.5 * s
-                    let minFontSize = 14.0 * s
+                    let maxNameWidth = CGFloat(pixelWidth) * 0.56
+                    var fontSize = 20.5 * s
+                    let minFontSize = 14.5 * s
                     var nameStr = NSAttributedString()
                     var nameSize = CGSize.zero
 
                     while fontSize >= minFontSize {
-                        let font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+                        let font = NSFont.systemFont(ofSize: fontSize, weight: .bold)
                         let attrs: [NSAttributedString.Key: Any] = [
                             .font: font,
                             .foregroundColor: NSColor.white,
-                            .kern: -0.25 * s,
+                            .kern: -0.3 * s,
                         ]
                         nameStr = NSAttributedString(string: memberName, attributes: attrs)
                         nameSize = nameStr.size()
@@ -397,8 +391,8 @@ final class HoloFoilMetalRenderer: @unchecked Sendable {
             }
         }
 
-        let bevelRadius = max(1, Int((1.35 * renderScale).rounded()))
-        let shadowRadius = max(2, Int((2.6 * renderScale).rounded()))
+        let bevelRadius = max(1, Int((0.75 * renderScale).rounded()))
+        let shadowRadius = max(1, Int((1.35 * renderScale).rounded()))
 
         // 2-pass separable box blur approximates a smooth C1 Gaussian die bevel profile cleanly & fast (< 0.5ms)
         let bevelH: [Float]

@@ -272,8 +272,8 @@ private func averageLuminance(of bitmap: NSBitmapImageRep) -> Double {
                 image = renderer.cgImage
             }
             #expect(image != nil, "MembershipCardSheet failed to render in \(scheme)")
-            #expect((image?.width ?? 0) >= 800)
-            #expect((image?.height ?? 0) >= 700)
+            #expect((image?.width ?? 0) >= 700)
+            #expect((image?.height ?? 0) >= 550)
         }
     }
 

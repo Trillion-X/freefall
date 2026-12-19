@@ -362,7 +362,8 @@ struct HoloMembershipCard: View {
 
         ZStack {
             // Layer 1: Real macOS Metal GPU physically-based holo.spot spectral diffraction +
-            // unified 3D metallic embossing for the touching X emblem, Member Name, and #0001
+            // unified 3D metallic embossing for the `xdive` wordmark, touching `X` emblem, and Member Name
+            // (zero tiny corner icon box, zero `#0001` clutter).
             HoloFoilMetalSurface(
                 size: HoloTiltPhysics.cardSize,
                 light: activeLight,
@@ -371,27 +372,9 @@ struct HoloMembershipCard: View {
                 isDark: isDark,
                 awake: foilAwake,
                 memberName: model.memberName,
-                memberNumber: model.formattedMemberNumber,
+                memberNumber: "",
                 renderScale: metalRenderScale
             )
-
-            // Layer 2: Crisp top-left `X xdive` brand mark (Member Name and #0001 are
-            // 3D-embossed directly inside the Metal GPU foil heightmap/normal-map!)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center, spacing: 8) {
-                    XdiveMark(size: 20)
-                    Text("xdive")
-                        .font(.system(size: 14, weight: .semibold))
-                        .tracking(-0.2)
-                        .foregroundStyle(primaryInk)
-
-                    Spacer(minLength: 8)
-                }
-
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
 
             // Layer 3: Precision machined metallic rim catchlight
             shape.inset(by: 0.5)
@@ -833,44 +816,51 @@ struct MembershipCardSheet: View {
         let isDark = colorScheme == .dark
 
         ZStack(alignment: .topTrailing) {
-            VStack(spacing: 22) {
-                // Hero 320×200pt Metal GPU embossed holographic card — front and center, ZERO clutter above
+            VStack(spacing: 20) {
+                // Hero 320×200pt Metal GPU embossed holographic card — pure iconic luxury, zero clutter
                 HoloMembershipCard(model: model, isStatic: isStatic)
                     .padding(.top, 4)
 
-                // Structurally identical height (TactileButtonStyle) & equal width `Copy` and `Share` actions
+                // Exact card-width-aligned (154 + 12 + 154 = 320pt) structurally identical `Copy` & `Share` buttons
                 VStack(spacing: 8) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 12) {
                         Button {
                             let copied = HoloMembershipCardExporter.copyToPasteboard(model: model, colorScheme: colorScheme)
-                            feedbackNote = copied ? "Copied PNG to clipboard" : "Could not copy image"
+                            feedbackNote = copied ? "Copied to clipboard" : "Could not copy"
                         } label: {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 7) {
                                 Image(systemName: "doc.on.doc")
-                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .font(.system(size: 12, weight: .semibold))
                                 Text("Copy")
+                                    .font(.system(size: 13, weight: .semibold))
                             }
-                            .frame(minWidth: 92)
+                            .foregroundStyle(P.buttonPrimaryText)
+                            .frame(width: 154, height: 34)
+                            .buttonFace(primary: true, pressed: false, cornerRadius: Theme.Radius.button)
                         }
-                        .buttonStyle(PrimaryButton())
+                        .buttonStyle(.plain)
 
                         Button {
                             if let url = HoloMembershipCardExporter.saveToDesktop(model: model, colorScheme: colorScheme) {
                                 feedbackNote = "Saved \(url.lastPathComponent) to Desktop"
                                 NSWorkspace.shared.activateFileViewerSelecting([url])
                             } else {
-                                feedbackNote = "Could not save card"
+                                feedbackNote = "Could not save"
                             }
                         } label: {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 7) {
                                 Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .font(.system(size: 12, weight: .semibold))
                                 Text("Share")
+                                    .font(.system(size: 13, weight: .semibold))
                             }
-                            .frame(minWidth: 92)
+                            .foregroundStyle(P.ink)
+                            .frame(width: 154, height: 34)
+                            .buttonFace(primary: false, pressed: false, cornerRadius: Theme.Radius.button)
                         }
-                        .buttonStyle(SecondaryButton())
+                        .buttonStyle(.plain)
                     }
+                    .frame(width: HoloTiltPhysics.cardSize.width)
 
                     if let feedbackNote {
                         Text(feedbackNote)
@@ -879,60 +869,11 @@ struct MembershipCardSheet: View {
                             .transition(.opacity)
                     }
                 }
-
-                // Fun tactile 5-medal 3D sculpted Trophy Showcase (zero settings rows, zero ALL-CAPS header)
-                VStack(spacing: 10) {
-                    HStack(spacing: 8) {
-                        ForEach(CollectibleBadge.allCases) { badge in
-                            let unlocked = model.unlockedBadges.contains(badge)
-                            CollectibleMedallionTile(
-                                badge: badge,
-                                unlocked: unlocked,
-                                selected: selectedBadge == badge,
-                                isDark: isDark,
-                                onHoverChanged: { over in
-                                    if over {
-                                        hoveredBadge = badge
-                                    } else if hoveredBadge == badge {
-                                        hoveredBadge = nil
-                                    }
-                                },
-                                onTap: {
-                                    selectedBadge = (selectedBadge == badge) ? nil : badge
-                                }
-                            )
-                        }
-                    }
-
-                    if let badge = inspectedBadge {
-                        let unlocked = model.unlockedBadges.contains(badge)
-                        HStack(spacing: 6) {
-                            Image(systemName: unlocked ? "checkmark.seal.fill" : "lock.fill")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(unlocked ? badge.medallionColors.core : P.ink3)
-                            Text("\(badge.title) · \(badge.milestoneDescription)")
-                                .font(T.caption)
-                                .foregroundStyle(P.ink2)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.045))
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(P.glassBorder, lineWidth: 0.6)
-                        )
-                        .transition(.opacity)
-                    }
-                }
             }
-            .padding(.horizontal, 26)
-            .padding(.top, 26)
-            .padding(.bottom, 24)
-            .frame(width: 496)
+            .padding(.horizontal, 34)
+            .padding(.top, 28)
+            .padding(.bottom, 26)
+            .frame(width: 388)
 
             if showCloseButton {
                 Button {
