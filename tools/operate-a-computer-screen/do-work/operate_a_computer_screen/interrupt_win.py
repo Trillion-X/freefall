@@ -11,7 +11,7 @@ import ctypes
 import threading
 from ctypes import wintypes
 
-from .._win32 import OUR_TAG
+from ._win32 import OUR_TAG
 
 WH_KEYBOARD_LL = 13
 WH_MOUSE_LL = 14

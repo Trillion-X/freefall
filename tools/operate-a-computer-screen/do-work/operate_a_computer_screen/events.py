@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass, field
+from typing import Any
 
-from ..commands import Command
 from .keys import KEY_CODES, MODIFIERS, flags_for
 from .mapping import Mapping
 
@@ -36,7 +36,7 @@ class OSEvent:
         if self.kind in {"key_down", "key_up"}:
             if sys.platform == "win32":
                 # The Windows backend sends the key name's virtual-key code and
-                # ignores the Quartz code and flags (public #290, #1260).
+                # ignores the Quartz code and flags.
                 from .windows import VK_NAMES
 
                 vk = VK_NAMES.get(self.key or "")
@@ -79,7 +79,7 @@ SCROLL_PX_PER_LINE = 40
 TYPE_CHUNK = 20  # CGEventKeyboardSetUnicodeString handles up to 20 UTF-16 units
 
 
-def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[OSEvent]:
+def plan_events(cmd: Any, mapping: Mapping | None, held: HeldState) -> list[OSEvent]:
     """Translate one command. Mutates `held` for hold/release."""
     a = cmd.args
     f = held.flags

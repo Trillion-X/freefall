@@ -3,8 +3,8 @@
 Backends: OpenAI Decisions API (`openai:<model>`), Google's Gemini Decisions
 API (`gemini-decision[:<model>]`), structured output on any
 provider (`structured:<provider spec>`), TypeSafe Jev (`jev:...`), Nemotron
-Decision on your own server (`nemotron[:<model>]`), and the
-offline `local` heuristic decider in `decide/local.py`.
+Decision on your own server (`nemotron[:<model>]`), local calibrated RLCD
+ONNX (`rlcd[:<model>]`), and the offline `local` heuristic decider.
 
 Adapter convention: each backend module exposes
 `create(spec_rest: str, config) -> Decider`, where `spec_rest` is the decider
@@ -15,9 +15,9 @@ string after the first colon (for "structured:openrouter:x/y" it is
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, Protocol, Sequence, runtime_checkable
+from typing import Any, Literal, Protocol, Sequence, runtime_checkable
 
-from ..types import Frame
+Frame = Any
 
 __all__ = [
     "Question",

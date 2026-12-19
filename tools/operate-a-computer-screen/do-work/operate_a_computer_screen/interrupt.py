@@ -1,4 +1,4 @@
-"""Listen-only OS input monitor: real user input interrupts the agent, Esc x2 kills.
+"""Listen-only OS input monitor: real user input interrupts the actor, Esc x2 kills.
 
 macOS uses a CGEvent tap (kCGEventTapOptionListenOnly); Windows uses
 WH_KEYBOARD_LL / WH_MOUSE_LL hooks. Neither modifies or blocks events. Our own
@@ -11,9 +11,8 @@ from __future__ import annotations
 import sys
 import threading
 import time
-from typing import Callable
+from typing import Any, Callable
 
-from ..safety import KillSwitch
 from .quartz import OUR_TAG
 
 ESC_KEYCODE = 0x1B if sys.platform == "win32" else 53
@@ -22,7 +21,7 @@ ESC_KEYCODE = 0x1B if sys.platform == "win32" else 53
 class UserInputMonitor:
     def __init__(
         self,
-        killswitch: KillSwitch,
+        killswitch: Any,
         # (kind, keycode, at): `at` is the event's time.monotonic.
         on_user_input: Callable[[str, int | None, float], None] | None = None,
         on_kill: Callable[[], None] | None = None,
@@ -49,8 +48,8 @@ class UserInputMonitor:
         self.last_user_input = now
         self.user_events += 1
         if self.on_user_input:
-            # The event's own time, not when its callback runs: the brain
-            # judges a confirmation's answer keys by it (Brain._answers_prompt).
+            # The event's own time, not when its callback runs: callers can
+            # judge confirmation answer keys by event timestamp.
             self.on_user_input(kind, keycode, now)
 
     def idle_for(self) -> float:
@@ -126,7 +125,7 @@ class UserInputMonitor:
         Q.CFRunLoopRun()
 
     def start(self) -> "UserInputMonitor":
-        self._thread = threading.Thread(target=self._run, name="freefall-input-tap", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="screen-input-tap", daemon=True)
         self._thread.start()
         if not self._ready.wait(2.0):
             self.error = "input monitor startup timed out"

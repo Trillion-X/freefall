@@ -1,0 +1,18 @@
+{
+  "kind": "package-set-records",
+  "record_set": "operate-a-computer-screen-tool-rows",
+  "what_this_is": "Cross-platform OS screen input, coordinate mapping, window focus, accessibility inspection, and listen-only user-interrupt monitoring.",
+  "records": [
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:operate-a-computer-screen",
+        "label": "Operate a computer screen: OS mouse/keyboard input, focus, accessibility, and interrupt monitoring",
+        "job": "Map screenshot pixels to global display points, translate pointer/keyboard/scroll/hold/release commands into tagged macOS Quartz CGEvent or Windows SendInput events, manage frontmost window focus and Accessibility element lookup, and monitor real user input via listen-only taps and hooks.",
+        "command": "python3 -c 'import sys; sys.path.insert(0, \"do-work\"); import operate_a_computer_screen'",
+        "reads": "frame geometry, command objects, OS frontmost application and accessibility hierarchy",
+        "writes": "tagged OS input events (or dry-run event log)"
+      }
+    }
+  ]
+}

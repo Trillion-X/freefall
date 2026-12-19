@@ -1,0 +1,18 @@
+{
+  "kind": "package-set-records",
+  "record_set": "check-an-action-before-an-ai-takes-it-tool-rows",
+  "what_this_is": "Canonical action safety gate, one-actor-at-a-time exclusive acting lock, egress allow-listing, and typed decision backends (offline heuristic, local RLCD ONNX, structured JSON, Gemini/OpenAI/Jev/Nemotron Decisions).",
+  "records": [
+    {
+      "payload": {
+        "kind": "ai-tool-descriptor",
+        "id": "tool:check-an-action-before-an-ai-takes-it",
+        "label": "Check an action before an AI takes it: acting lock, safety gate, egress allow-list, and decision backends",
+        "job": "Enforce one-actor-at-a-time exclusive acting locks, gate every OS action command with hard shell deny rules, always-confirm shortcuts, risky-element floors, and typed risk deciders, and enforce provider/decider egress allow-lists.",
+        "command": "python3 -c 'import sys; sys.path.insert(0, \"do-work\"); import check_an_action'",
+        "reads": "proposed action commands, accessibility target metadata, read-data/acting-lock.json, read-data/rlcd-decision.json",
+        "writes": "exclusive acting lock file and allow/confirm/deny verdicts"
+      }
+    }
+  ]
+}

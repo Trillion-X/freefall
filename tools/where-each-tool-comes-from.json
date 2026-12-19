@@ -528,6 +528,95 @@
       },
       "executable_files": [],
       "module_requests": "relative"
+    },
+    "operate-a-computer-screen": {
+      "at": "tools/operate-a-computer-screen",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/operate-a-computer-screen",
+        "commit": "eb4c345211e02d70baaa93b929b0d96dfe2e5aca"
+      },
+      "synced": true,
+      "copied_at_commit": "eb4c345211e02d70baaa93b929b0d96dfe2e5aca",
+      "copied_at_files_blake3": "d73e512edd3cfa35d664cb26c13e85ae96c111e8ce28032277ff015e0054c1f9",
+      "source_files_blake3": "d73e512edd3cfa35d664cb26c13e85ae96c111e8ce28032277ff015e0054c1f9",
+      "closure_blake3": "d73e512edd3cfa35d664cb26c13e85ae96c111e8ce28032277ff015e0054c1f9",
+      "needs_tools": [],
+      "files": {
+        "README.md": "2914154f257a60c5915933db2a4ebebbeb866c20e3d8ee58cf4100aab2d4b14d",
+        "do-work/operate_a_computer_screen/__init__.py": "24c152e14101d982ee5e93b355f821c2bb8ec5b9c91b8ac09debdf10659b7eef",
+        "do-work/operate_a_computer_screen/_win32.py": "02c09587058a03a9bed9411e9ca07450a5de179a7422113b489603b0f7217f0f",
+        "do-work/operate_a_computer_screen/ax.py": "cd7e3cbba29b7732d59d1dd7aec19f171b81eadfa28e747648c670ff77d5bcb2",
+        "do-work/operate_a_computer_screen/backend.py": "c0b57395b91687e2a856551d560f8eb84e6770b7615b78ed0f7a82a1da36b771",
+        "do-work/operate_a_computer_screen/events.py": "04376bca68f574b3faf6d1ed27d165f4b09f68faf039d4980da607dd44965df4",
+        "do-work/operate_a_computer_screen/executor.py": "42a7b3881e2f976f226011f281759d51a9a44a4760a55d58cfc546b7e94b5572",
+        "do-work/operate_a_computer_screen/focus.py": "2e93aeff258ed6c101d1313f2613d6de6ca8e991b25bfa86eb3c70f6dce515a9",
+        "do-work/operate_a_computer_screen/interrupt.py": "cccadd5ca82f7aa52f70edc5f1533c8637738ac7ed43feed759b587755740680",
+        "do-work/operate_a_computer_screen/interrupt_win.py": "40210589a1e582967783c66517a8c00fe11caea4efca63a60165a0dec860bb97",
+        "do-work/operate_a_computer_screen/keys.py": "32051d44efb7ab2c2a0bbc7d292510f89527e41dc39176c7c481eba466c7d394",
+        "do-work/operate_a_computer_screen/mapping.py": "6cd9d834acbbed7ea62d2a11972f5798a15338bec2711ac291bfaeba218c799a",
+        "do-work/operate_a_computer_screen/quartz.py": "153e00fea7f166893356e7dca8132d2efa18dae9d309aee4a53ff8b890c1cea1",
+        "do-work/operate_a_computer_screen/windows.py": "3b913ce7f5559e46934f11067fcd093577f3e515d5bd81ac2783b3b8cba6936d",
+        "part.json": "6616cbf9939090cef5354f9f48807ec4671cfc11cb7f007190f248cd7587deb0",
+        "test/test_operate_a_computer_screen.py": "f9f17139f1038cd238f0af2ac4e3a616e0751b333062c808378e7b4bbbb176a1",
+        "tool.json": "2f2c0904b9237ab787fa59c489fd42d4b824015acb43345e371e4a228c94186d",
+        "what-this-tool-does-and-how-to-run-it.json": "3b32b9656f344c2178b4616fef5b2adafe5957ee8ecbd52273e23c8b9a47b976"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/operate-a-computer-screen"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
+    },
+    "check-an-action-before-an-ai-takes-it": {
+      "at": "tools/check-an-action-before-an-ai-takes-it",
+      "from": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/check-an-action-before-an-ai-takes-it",
+        "commit": "eb4c345211e02d70baaa93b929b0d96dfe2e5aca"
+      },
+      "synced": true,
+      "copied_at_commit": "eb4c345211e02d70baaa93b929b0d96dfe2e5aca",
+      "copied_at_files_blake3": "a262e6ae1707be6b2af8293b0191aa0e9c258682d4cde47a82f8fc03f2a93ff9",
+      "source_files_blake3": "a262e6ae1707be6b2af8293b0191aa0e9c258682d4cde47a82f8fc03f2a93ff9",
+      "closure_blake3": "a262e6ae1707be6b2af8293b0191aa0e9c258682d4cde47a82f8fc03f2a93ff9",
+      "needs_tools": [
+        "judge-a-shell-command-before-it-runs"
+      ],
+      "files": {
+        "README.md": "94216d2ed5a2dc2d9205b45f617c4aa33954ae1c651e8304af2e36e3f0ccb8cd",
+        "do-work/check_an_action/__init__.py": "b319e4e07713280bf189e7d6a2237e812a7dd503cebc07b2eb2301f1b584afd1",
+        "do-work/check_an_action/_http.py": "3323d0f483619547ab1661af96a46dabcb6b9521b79a7ce4e6acd0d5f0d695fe",
+        "do-work/check_an_action/base.py": "d3749f4ce65ac5e724c6924187fb40854ad7f2d251d8123af1535c5f094bf7ad",
+        "do-work/check_an_action/egress.py": "c581ffcaccd63df3434dd4759ab91429bd41547cc08b773623889e48400748fb",
+        "do-work/check_an_action/elements.py": "c02e20fd66ad9853ceb0bf2ca8e7aa5a3fc6964a35dc4d5f046c2171b5c2551c",
+        "do-work/check_an_action/fake.py": "318f6961c08333c56441d647c2f8cc4c3aebb79175216d1bd12963c748b10377",
+        "do-work/check_an_action/gate.py": "b8ca1a3df4cd0c6be659102f467a7ef2b851059a65abb81029196d209719c056",
+        "do-work/check_an_action/gemini_decisions.py": "f1b8b84010a6e8e91d9ba9100e7d0ba9bf9d768d673d9f38517c957440a24f3c",
+        "do-work/check_an_action/jev.py": "285fc884ed040234612c87e036fb3d2e045064c8035712325047fe63a68e23d6",
+        "do-work/check_an_action/local.py": "e6d6170248ac9cd1fdb0eac921b0ee63112761345a20ecd845c5a10342d1fe4f",
+        "do-work/check_an_action/nemotron.py": "c24d840f67f9602be696565a833a3e356c554515e0fd515c3d7631b078fadeed",
+        "do-work/check_an_action/openai_decisions.py": "0e03711ea0a420035b5ec27295d789c8a96d1ee7407f5527f618ae84ba80bc1d",
+        "do-work/check_an_action/registry.py": "8ce00e94d65d182d13cc66fbb44238062fa0696063c823a39a94873009d07e2c",
+        "do-work/check_an_action/rlcd.py": "4444765c7b5e8df416e058e8302c2dc8c99febe71529eca93ebb4977f2e7fc45",
+        "do-work/check_an_action/structured.py": "d6196f84d2a30cba7a7afa83b4c95147cf03e29188f3a7ae5f1c1af13dc38674",
+        "do-work/one_actor_at_a_time.py": "75b7cb5d482a39da2a7f9e2e2f2ba4c133ee8d8c75e2a134adc6384e152530b8",
+        "do-work/rlcd_decision.py": "085b830997f5f45329dcbc699251709fd86bc4cf2e9a20aeb4c30e22fa6f1617",
+        "part.json": "f9169d6d2008c29ef78a3dcad5a81af6321842f13a6aead81cdf0b8298f88b23",
+        "read-data/acting-lock.json": "d9e49f8919d6db48da4dd303302b780a51478c4a7a23ba5d507d8149994de461",
+        "read-data/rlcd-decision.json": "e94d29e22ae0808ade856da77c38953a5b9fddfa916b285319376b25759a11d1",
+        "test/test_action_gate_and_deciders.py": "2d033feca20d91ea603007fcb06d6cd64f25c3d48c09c79f576f42dd3161ddc0",
+        "test/test_rlcd_decision.py": "0086989c6a965ef74c31873d8fcfa92e359860af16a75796dffeb3769195f465",
+        "tool.json": "cb58049938b2237c13701906f21fe9ca4739b96f797e669275a88c3a1efa42e8",
+        "what-this-tool-does-and-how-to-run-it.json": "9592468a291eb5af59964fd4f4be0899f4b0ea0bc3f2b034f9b03e41d9521936"
+      },
+      "source": {
+        "repo": "https://github.com/Trillion-X/tool-registry.git",
+        "path": "tools/check-an-action-before-an-ai-takes-it"
+      },
+      "executable_files": [],
+      "module_requests": "relative"
     }
   },
   "module_requests": "relative",

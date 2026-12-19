@@ -1,0 +1,18 @@
+{
+  "public": [
+    "do-work/operate_a_computer_screen/__init__.py",
+    "do-work/operate_a_computer_screen/_win32.py",
+    "do-work/operate_a_computer_screen/ax.py",
+    "do-work/operate_a_computer_screen/backend.py",
+    "do-work/operate_a_computer_screen/events.py",
+    "do-work/operate_a_computer_screen/executor.py",
+    "do-work/operate_a_computer_screen/focus.py",
+    "do-work/operate_a_computer_screen/interrupt.py",
+    "do-work/operate_a_computer_screen/interrupt_win.py",
+    "do-work/operate_a_computer_screen/keys.py",
+    "do-work/operate_a_computer_screen/mapping.py",
+    "do-work/operate_a_computer_screen/quartz.py",
+    "do-work/operate_a_computer_screen/windows.py",
+    "tool.json"
+  ]
+}

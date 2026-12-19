@@ -1,10 +1,30 @@
 """Portable JSON fallback and shared answer validation."""
 
-import json
-from time import perf_counter
+from __future__ import annotations
 
-from ..providers.base import Message, Provider, canonical_json_value
+import json
+from dataclasses import dataclass
+from time import perf_counter
+from typing import Any, Callable
+
 from .base import Answer, Question
+
+
+@dataclass
+class Message:
+    role: str
+    content: str
+
+
+def canonical_json_value(value: Any) -> Any:
+    """Recursively sort dict keys so JSON schemas serialize byte-identically for KV-cache prefix stability."""
+    if isinstance(value, dict):
+        return {k: canonical_json_value(value[k]) for k in sorted(value)}
+    if isinstance(value, list):
+        return [canonical_json_value(v) for v in value]
+    if isinstance(value, tuple):
+        return [canonical_json_value(v) for v in value]
+    return value
 
 
 def validate(questions):
@@ -100,8 +120,9 @@ to a number from 0 to 1). For score add score (number from 0 to levels minus 1).
 
 
 class StructuredDecider:
-    def __init__(self, provider: Provider):
+    def __init__(self, provider: Any, *, message_cls: Any = Message):
         self.provider = provider
+        self.message_cls = message_cls
         self.name = f"structured:{provider.name}"
 
     async def decide(self, questions: list[Question], *, text="", images=(), state=None):
@@ -124,7 +145,7 @@ class StructuredDecider:
             "state": canonical_json_value(state),
             "text": text,
         }
-        messages = [Message("system", _PROMPT), Message("user", json.dumps(payload))]
+        messages = [self.message_cls("system", _PROMPT), self.message_cls("user", json.dumps(payload))]
         chunks = [
             chunk
             async for chunk in self.provider.stream(messages, images=images, max_tokens=max(800, 128 * len(questions)))
@@ -135,7 +156,7 @@ class StructuredDecider:
         return answers(questions, _rows(raw), self.name, start)
 
 
-def create(spec_rest, config):
-    from ..providers import get_provider
-
-    return StructuredDecider(get_provider(spec_rest, config))
+def create(spec_rest, config, *, provider_factory: Callable[[str, Any], Any] | None = None):
+    if provider_factory is None:
+        raise RuntimeError("StructuredDecider.create requires a provider_factory")
+    return StructuredDecider(provider_factory(spec_rest, config))

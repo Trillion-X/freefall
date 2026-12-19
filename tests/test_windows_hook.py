@@ -13,7 +13,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows-only")
 
 
 def test_keyboard_event_filtering():
-    from xdive._win32 import OUR_TAG
+    from xdive.act._win32 import OUR_TAG
     from xdive.act.interrupt_win import WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, KBDLLHOOKSTRUCT, key_event
 
     info = KBDLLHOOKSTRUCT(0x1B, 1, 0, 0, 0)
@@ -27,7 +27,7 @@ def test_keyboard_event_filtering():
 def test_mouse_event_filtering():
     from ctypes import wintypes
 
-    from xdive._win32 import OUR_TAG
+    from xdive.act._win32 import OUR_TAG
     from xdive.act import interrupt_win as I
 
     info = I.MSLLHOOKSTRUCT(wintypes.POINT(10, 20), 0, 0, 0, 0)

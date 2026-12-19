@@ -1,0 +1,35 @@
+{
+  "id": "tool:operate-a-computer-screen",
+  "name": "operate-a-computer-screen",
+  "version": "1.0.0",
+  "label": "Operate a computer screen: OS mouse/keyboard injection, coordinate mapping, window focus, accessibility, and user-interrupt monitoring",
+  "description": "Cross-platform OS input execution library for computer-use actors. Maps downscaled screenshot coordinates to global display points, translates pointer/keyboard/scroll/hold/release commands into tagged Quartz CGEvent (macOS) or SendInput (Windows) OS events, manages frontmost application focus and macOS Accessibility element inspection, monitors real user input via listen-only taps/hooks to yield or trigger Esc x2 stop, and provides a dry-run backend for deterministic testing.",
+  "runtime": "python",
+  "dependencies": [],
+  "entrypoints": {
+    "package": "do-work/operate_a_computer_screen/__init__.py",
+    "executor": "do-work/operate_a_computer_screen/executor.py",
+    "events": "do-work/operate_a_computer_screen/events.py",
+    "keys": "do-work/operate_a_computer_screen/keys.py",
+    "mapping": "do-work/operate_a_computer_screen/mapping.py",
+    "backend": "do-work/operate_a_computer_screen/backend.py",
+    "quartz": "do-work/operate_a_computer_screen/quartz.py",
+    "windows": "do-work/operate_a_computer_screen/windows.py",
+    "focus": "do-work/operate_a_computer_screen/focus.py",
+    "ax": "do-work/operate_a_computer_screen/ax.py",
+    "interrupt": "do-work/operate_a_computer_screen/interrupt.py",
+    "interrupt_win": "do-work/operate_a_computer_screen/interrupt_win.py",
+    "win32": "do-work/operate_a_computer_screen/_win32.py"
+  },
+  "composes": [
+    "tool:capture-the-screen",
+    "tool:agent-cursor",
+    "tool:stop-everything-an-ai-is-doing"
+  ],
+  "invariants": [
+    "All injected OS events carry OUR_TAG so listen-only taps and hooks distinguish synthetic input from real user input.",
+    "Dry-run backend records planned OSEvent sequences without posting any OS event.",
+    "Executor releases all held keys and drags any held mouse button back to its press point on stop, error, or cancellation.",
+    "Key normalization and event planning are pure Python with zero native imports at import time."
+  ]
+}

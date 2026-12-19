@@ -10,7 +10,7 @@ import ctypes
 import time
 from ctypes import wintypes
 
-from .._win32 import OUR_TAG, ensure_dpi_aware
+from ._win32 import OUR_TAG, ensure_dpi_aware
 from .events import OSEvent
 
 INPUT_MOUSE = 0

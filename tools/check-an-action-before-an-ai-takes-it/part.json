@@ -1,6 +1,24 @@
 {
   "public": [
     "do-work/one_actor_at_a_time.py",
-    "read-data/acting-lock.json"
+    "read-data/acting-lock.json",
+    "do-work/rlcd_decision.py",
+    "read-data/rlcd-decision.json",
+    "do-work/check_an_action/__init__.py",
+    "do-work/check_an_action/_http.py",
+    "do-work/check_an_action/base.py",
+    "do-work/check_an_action/egress.py",
+    "do-work/check_an_action/elements.py",
+    "do-work/check_an_action/fake.py",
+    "do-work/check_an_action/gate.py",
+    "do-work/check_an_action/gemini_decisions.py",
+    "do-work/check_an_action/jev.py",
+    "do-work/check_an_action/local.py",
+    "do-work/check_an_action/nemotron.py",
+    "do-work/check_an_action/openai_decisions.py",
+    "do-work/check_an_action/registry.py",
+    "do-work/check_an_action/rlcd.py",
+    "do-work/check_an_action/structured.py",
+    "tool.json"
   ]
 }
