@@ -111,17 +111,57 @@ final class HoloFoilMetalRenderer: @unchecked Sendable {
         self.compileErrorDescription = errorDesc
     }
 
-    /// Loads `HoloFoil.metal` from SwiftPM's `Bundle.module` resource bundle.
-    static func loadMetalSource() -> String? {
-        if let url = Bundle.module.url(forResource: "HoloFoil", withExtension: "metal"),
-           let text = try? String(contentsOf: url, encoding: .utf8),
-           !text.isEmpty {
-            return text
+    private final class BundleToken {}
+
+    /// Candidate resource bundles searched without referencing SwiftPM's `Bundle.module` in
+    /// release builds (so the build machine's path never leaks into `Contents/MacOS/xdive`).
+    private static func candidateBundles() -> [Bundle] {
+        let bundleName = "xdive_XdiveApp.bundle"
+        var urls: [URL] = []
+        if let res = Bundle.main.resourceURL {
+            urls.append(res.appendingPathComponent(bundleName))
         }
-        if let url = Bundle.module.url(forResource: "HoloFoil", withExtension: "metal", subdirectory: "Resources"),
-           let text = try? String(contentsOf: url, encoding: .utf8),
-           !text.isEmpty {
-            return text
+        urls.append(Bundle.main.bundleURL.appendingPathComponent(bundleName))
+        let classBundle = Bundle(for: BundleToken.self)
+        if let res = classBundle.resourceURL {
+            urls.append(res.appendingPathComponent(bundleName))
+        }
+        urls.append(classBundle.bundleURL.deletingLastPathComponent().appendingPathComponent(bundleName))
+
+        var out: [Bundle] = []
+        var seen = Set<String>()
+        for url in urls {
+            let path = url.standardizedFileURL.path
+            if seen.insert(path).inserted, let bundle = Bundle(url: url) {
+                out.append(bundle)
+            }
+        }
+        #if DEBUG
+        let modulePath = Bundle.module.bundleURL.standardizedFileURL.path
+        if seen.insert(modulePath).inserted {
+            out.append(Bundle.module)
+        }
+        #endif
+        let mainPath = Bundle.main.bundleURL.standardizedFileURL.path
+        if seen.insert(mainPath).inserted {
+            out.append(Bundle.main)
+        }
+        return out
+    }
+
+    /// Loads `HoloFoil.metal` from the app's bundled `xdive_XdiveApp.bundle` resource bundle.
+    static func loadMetalSource() -> String? {
+        for bundle in candidateBundles() {
+            if let url = bundle.url(forResource: "HoloFoil", withExtension: "metal"),
+               let text = try? String(contentsOf: url, encoding: .utf8),
+               !text.isEmpty {
+                return text
+            }
+            if let url = bundle.url(forResource: "HoloFoil", withExtension: "metal", subdirectory: "Resources"),
+               let text = try? String(contentsOf: url, encoding: .utf8),
+               !text.isEmpty {
+                return text
+            }
         }
         return nil
     }

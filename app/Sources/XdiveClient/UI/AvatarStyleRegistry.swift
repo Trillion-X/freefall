@@ -266,9 +266,8 @@ public final class AvatarStyleRegistry: @unchecked Sendable {
         bundle: Bundle? = nil,
         userCustomPackURL: URL? = AvatarStyleRegistry.defaultUserCustomPackURL
     ) {
-        let resolvedBundle = bundle ?? .module
         var loadedEntries: [AvatarStyleEntry] = []
-        if let data = Self.loadBundledStylesJSON(from: resolvedBundle),
+        if let data = Self.loadBundledStylesJSON(from: bundle),
            let decoded = try? JSONDecoder().decode([AvatarStyleEntry].self, from: data) {
             loadedEntries.append(contentsOf: decoded)
         }
@@ -301,14 +300,16 @@ public final class AvatarStyleRegistry: @unchecked Sendable {
     }
 
     public static func loadBundledStylesJSON(from bundle: Bundle? = nil) -> Data? {
-        let resolved = bundle ?? .module
-        let candidates: [URL?] = [
-            resolved.url(forResource: "styles", withExtension: "json", subdirectory: "AvatarStyles"),
-            resolved.url(forResource: "styles", withExtension: "json"),
-        ]
-        for url in candidates.compactMap({ $0 }) {
-            if let data = try? Data(contentsOf: url) {
-                return data
+        let bundles: [Bundle] = bundle.map { [$0] } ?? ProviderLogoAssets.candidateBundles()
+        for resolved in bundles {
+            let candidates: [URL?] = [
+                resolved.url(forResource: "styles", withExtension: "json", subdirectory: "AvatarStyles"),
+                resolved.url(forResource: "styles", withExtension: "json"),
+            ]
+            for url in candidates.compactMap({ $0 }) {
+                if let data = try? Data(contentsOf: url) {
+                    return data
+                }
             }
         }
         return nil
