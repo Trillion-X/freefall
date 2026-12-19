@@ -259,9 +259,14 @@ struct SectionHeader: View {
 /// ONE canonical Liquid Glass surface primitive: tonal depth first, zero double borders.
 /// Quiet controls rely on clean tonal separation alone; elevated/selected controls add
 /// a whisper-soft top-only specular catchlight (fading to clear by 35% height) + contact shadow.
-struct GlassSurfaceBackground: View {
-    var elevated: Bool = false
-    var hovered: Bool = false
+/// Canonical Trillion `one-button-face` surface anatomy (`tools/ui/show/button/Button.tsx`):
+/// ONE identical 5-layer tactile structure shared by Primary, Secondary, and lifted cards —
+/// only the color tokens change (base fill, sheen, 1pt inset top highlight/bevel, 1pt outer edge, contact + drop shadow).
+/// Never turns white light-mode controls yellow/beige: light-mode Secondary stays pure crisp `#FFFFFF`
+/// with a subtle neutral-gray inset rim and outer edge.
+struct TactileButtonFace: View {
+    var primary: Bool = false
+    var pressed: Bool = false
     var cornerRadius: CGFloat = Theme.Radius.button
 
     @Environment(\.colorScheme) private var colorScheme
@@ -269,76 +274,72 @@ struct GlassSurfaceBackground: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let isDark = colorScheme == .dark
-        ZStack {
-            if elevated {
-                if isDark {
-                    // Dark mode: lifted graphite sheen + crisp bright top inner bevel
-                    shape.fill(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.105), Color.white.opacity(0.055)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .background(shape.fill(P.glassElevated))
-                    .shadow(color: P.buttonContact, radius: 1.5, y: 1)
-                    shape.inset(by: 0.5)
-                        .stroke(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.24), Color.white.opacity(0.06), Color.clear],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 0.85
-                        )
-                        .offset(y: 0.75)
-                        .mask(shape)
-                    shape.strokeBorder(Color.white.opacity(0.09), lineWidth: 0.5)
-                } else {
-                    // Light mode: body starts at warm porcelain (#F7F4EE -> #EDE8DF), NOT #FFFFFF,
-                    // so the pure #FFFFFF inner top bevel 1pt inside the darker outer rim is visibly
-                    // brighter than the surface (exact same 3-layer tactile rim as dark mode & red primary).
-                    shape.fill(
-                        LinearGradient(
-                            colors: [Color(red: 0.969, green: 0.957, blue: 0.933), Color(red: 0.929, green: 0.910, blue: 0.875)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .shadow(color: Color.black.opacity(0.09), radius: 1.2, y: 1)
-                    .shadow(color: Color.black.opacity(0.06), radius: 4.5, y: 2.5)
-                    // Pure white top inner bevel catching overhead light against the porcelain body
-                    shape.inset(by: 1.0)
-                        .stroke(
-                            LinearGradient(
-                                colors: [Color.white, Color.white.opacity(0.55), Color.clear],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 1.25
-                        )
-                        .offset(y: 0.75)
-                        .mask(shape)
-                    // Crisp darker outer hairline rim sealing the tactile 3D edge
-                    shape.strokeBorder(
-                        LinearGradient(
-                            colors: [Color.black.opacity(0.12), Color.black.opacity(0.13), Color.black.opacity(0.20)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 0.85
-                    )
-                }
-            } else {
-                shape.fill(hovered ? P.glassHover : P.glassWell)
+
+        let fillColor: Color = {
+            if primary {
+                return pressed ? P.canopyDeep : P.canopy
             }
+            if isDark {
+                return pressed ? Color(white: 0.17) : Color(white: 0.21)
+            }
+            // Light mode secondary stays pure crisp white (never yellow/beige)
+            return pressed ? Color(white: 0.96) : Color.white
+        }()
+
+        let sheenTop: Color = primary ? P.buttonSheenTop : (isDark ? Color.white.opacity(0.06) : Color.white.opacity(0.0))
+        let sheenBottom: Color = primary ? P.buttonSheenBottom : (isDark ? Color.black.opacity(0.08) : Color.black.opacity(0.025))
+
+        // Identical 1pt inset top bevel anatomy as PrimaryButton, using crisp neutral-gray on pure white in light mode
+        let insetHighlight: Color = {
+            if primary {
+                return pressed ? P.buttonPressedHighlight : P.buttonHighlight
+            }
+            if isDark {
+                return pressed ? Color.white.opacity(0.10) : Color.white.opacity(0.24)
+            }
+            return pressed ? Color.black.opacity(0.04) : Color.black.opacity(0.09)
+        }()
+
+        let outerEdge: Color = {
+            if primary { return P.buttonEdge }
+            return isDark ? Color.black.opacity(0.45) : Color.black.opacity(0.14)
+        }()
+
+        let contactShadow: Color = primary ? P.buttonContact : (isDark ? Color.black.opacity(0.45) : Color.black.opacity(0.07))
+        let dropShadow: Color = primary ? P.buttonShadow : (isDark ? Color.black.opacity(0.30) : Color.black.opacity(0.06))
+
+        ZStack {
+            shape.fill(fillColor)
+                .shadow(color: contactShadow, radius: 0.5, y: 1)
+                .shadow(color: dropShadow, radius: 4, y: 3)
+            shape.fill(LinearGradient(colors: [sheenTop, sheenBottom], startPoint: .top, endPoint: .bottom))
+            shape.inset(by: 0.5).stroke(insetHighlight, lineWidth: 1)
+                .offset(y: 1)
+                .mask(shape)
+            shape.strokeBorder(outerEdge, lineWidth: 1)
         }
     }
 }
 
-/// Shared Trillion `screen-look` button face (`ButtonFace.swift` / `resolveScreenLookButton`):
-/// continuous rounded rectangle (never a capsule), fill, top-to-bottom sheen, 1pt border,
-/// top inside highlight line, and contact + soft drop shadow.
+struct GlassSurfaceBackground: View {
+    var elevated: Bool = false
+    var hovered: Bool = false
+    var cornerRadius: CGFloat = Theme.Radius.button
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if elevated {
+            // Elevated glass controls & lifted selection cards share the exact canonical one-button-face Secondary anatomy
+            TactileButtonFace(primary: false, pressed: false, cornerRadius: cornerRadius)
+        } else {
+            shape.fill(hovered ? P.glassHover : P.glassWell)
+        }
+    }
+}
+
+/// Shared Trillion `screen-look` one-button-face (`tools/ui/show/button/Button.tsx`):
+/// continuous rounded rectangle (never a capsule), fill, top-to-bottom sheen, 1pt outer edge,
+/// 1pt inset top bevel (`offset(y: 1)`), and contact + soft drop shadow — identical for Primary & Secondary.
 extension View {
     func glassControlFace(elevated: Bool = false, hovered: Bool = false, cornerRadius: CGFloat = Theme.Radius.button) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -350,22 +351,7 @@ extension View {
     func buttonFace(primary: Bool, pressed: Bool, cornerRadius: CGFloat = Theme.Radius.button) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return self
-            .background {
-                if primary {
-                    ZStack {
-                        shape.fill(pressed ? P.canopyDeep : P.canopy)
-                            .shadow(color: P.buttonContact, radius: 0.5, y: 1)
-                            .shadow(color: P.buttonShadow, radius: 4, y: 3)
-                        shape.fill(LinearGradient(colors: [P.buttonSheenTop, P.buttonSheenBottom], startPoint: .top, endPoint: .bottom))
-                        shape.inset(by: 0.5).stroke(pressed ? P.buttonPressedHighlight : P.buttonHighlight, lineWidth: 1)
-                            .offset(y: 1)
-                            .mask(shape)
-                        shape.strokeBorder(P.buttonEdge, lineWidth: 1)
-                    }
-                } else {
-                    GlassSurfaceBackground(elevated: true, cornerRadius: cornerRadius)
-                }
-            }
+            .background(TactileButtonFace(primary: primary, pressed: pressed, cornerRadius: cornerRadius))
             .contentShape(shape)
     }
 }
