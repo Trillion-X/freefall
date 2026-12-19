@@ -241,11 +241,12 @@ struct PopoverView: View {
                 P.surface
             } else {
                 ZStack {
+                    PopoverVisualEffectBackdrop()
                     P.popoverGlassBacking
                     LinearGradient(
                         colors: colorScheme == .dark
-                            ? [Color.white.opacity(0.045), Color.white.opacity(0.012), Color.clear]
-                            : [Color.white.opacity(0.42), Color.white.opacity(0.10), Color.clear],
+                            ? [Color.white.opacity(0.05), Color.white.opacity(0.015), Color.clear]
+                            : [Color.white.opacity(0.45), Color.white.opacity(0.12), Color.clear],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -1047,6 +1048,25 @@ private struct AnswerMicroActionButton: View {
 /// the caret offset seamlessly without tearing down the view hierarchy.
 final class PopoverAnchorState: ObservableObject {
     @Published var arrowOffsetX: CGFloat?
+}
+
+/// Native macOS AppKit `.popover` visual-effect backdrop behind `P.popoverGlassBacking`
+/// so content behind the menu-bar popover is softly blurred instead of bleeding through
+/// raw transparency while `panel.hasShadow = true` casts a clean unclipped shadow.
+private struct PopoverVisualEffectBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = .popover
+        v.blendingMode = .behindWindow
+        v.state = .active
+        return v
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = .popover
+        nsView.blendingMode = .behindWindow
+        nsView.state = .active
+    }
 }
 
 /// Host wrapper for `PopoverPanel`: relays live layout height changes back to
