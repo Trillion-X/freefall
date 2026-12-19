@@ -76,3 +76,19 @@ func tasksKeepTheirStatusWithTheMicClosed(label: BuddyState) {
     #expect(AppDelegate.controlSocketPath(listeningPort: nil, brainURL: "not-a-url", home: home)
         == "/tmp/test-home/.xdive/control-8765.sock")
 }
+
+@MainActor
+@Test func appearanceModeNeverOverridesSystemMenuBarAppearance() {
+    let regularWindow = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+        styleMask: [.titled],
+        backing: .buffered,
+        defer: true
+    )
+    #expect(!AppAppearanceMode.isSystemStatusBarWindow(regularWindow))
+
+    for mode in AppAppearanceMode.allCases {
+        mode.applyToApp()
+        #expect(NSApp?.appearance == nil, "NSApp.appearance must stay nil so the macOS menu bar icon always follows system appearance")
+    }
+}

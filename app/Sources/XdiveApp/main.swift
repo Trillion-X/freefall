@@ -131,6 +131,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installMenu()
         u.start()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.appearance = nil
+        item.button?.window?.appearance = nil
         item.button?.image = StatusIcon.image(running: false)
         item.button?.target = self
         item.button?.action = #selector(togglePopover)
@@ -553,6 +555,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// clutter. Full sending details stay in the tooltip and accessibility label.
     func refreshIndicator() {
         guard let item = statusItem, let b = item.button else { return }
+        b.appearance = nil
+        b.window?.appearance = nil
         let activity = state.menuBarActivity
         item.length = NSStatusItem.squareLength
         b.title = ""
