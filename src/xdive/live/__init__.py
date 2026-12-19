@@ -9,12 +9,24 @@ from ..config import split_spec
 from ..vendors import live_default, live_modules
 from .agent import LIVE_PROMPT, TOOLS, LiveAgent
 from .base import PER_MINUTE, PRICES, LiveBackend, LiveEvent, Usage
+from .local_actors import (
+    LiveActor,
+    LiveActorRegistry,
+    ProcessInfo,
+    normalize_provider,
+    verify_steering_envelope,
+)
 from .resolve import Found, ProviderGrounder, Resolver, match_ax
 
 __all__ = [
     "LIVE_PROMPT",
     "TOOLS",
     "LiveAgent",
+    "LiveActor",
+    "LiveActorRegistry",
+    "ProcessInfo",
+    "normalize_provider",
+    "verify_steering_envelope",
     "LiveBackend",
     "LiveEvent",
     "Usage",
