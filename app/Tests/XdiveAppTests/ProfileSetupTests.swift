@@ -173,32 +173,33 @@ private func sampleProfilesReply(activeID: String = "human:alex-mercer", samples
         #expect(g1.customGesturesReady == true)
         #expect(g1.readyCount == 3)
         #expect(g1.voiceContour.count == 64)
-        #expect(g1.faceTicks.count == 12)
-        #expect(g1.gestureNodes.filter(\.enabled).count == 5)
+        #expect(!g1.spectrumTones.isEmpty)
 
-        // Pillar 1: Voice bands change inner radial wave contour
+        // Pillar 1: Voice bands shape the smooth radial Nuraphone contour wave
         var voiceChanged = base
         voiceChanged.voiceBands = [0.95, 0.15, 0.90, 0.20, 0.85, 0.10, 0.80, 0.25, 0.70, 0.15, 0.60, 0.10]
         #expect(PersonalSignatureGeometry.compute(for: voiceChanged).voiceContour != g1.voiceContour)
 
-        // Pillar 2: Face vector changes outer calibration ticks
+        // Pillar 2: Face vector tunes the aurora spectrum & phase balance
         var faceChanged = base
-        faceChanged.faceVector = [0.2, 0.9, 0.2, 0.9, 0.2, 0.9, 0.2, 0.9, 0.2, 0.9, 0.2, 0.9]
-        #expect(PersonalSignatureGeometry.compute(for: faceChanged).faceTicks != g1.faceTicks)
+        faceChanged.faceVector = [0.25, 0.30, 0.28, 0.32, 0.25, 0.30, 0.28, 0.32, 0.25, 0.30, 0.28, 0.32]
+        let gFace = PersonalSignatureGeometry.compute(for: faceChanged)
+        #expect(gFace.spectrumTones != g1.spectrumTones || gFace.harmonicPhase != g1.harmonicPhase)
 
-        // Pillar 3: Silent speech setup tilts orbital axis
+        // Pillar 3: Silent speech setup tunes harmonic phase & adds emerald aurora tone
         var silentChanged = base
         silentChanged.silentSpeech = .ready
         silentChanged.silentSpeechCues = ["yes", "stop", "next"]
         let gSilent = PersonalSignatureGeometry.compute(for: silentChanged)
         #expect(gSilent.silentSpeechReady == true)
-        #expect(gSilent.orbitalAxisAngle != g1.orbitalAxisAngle)
+        #expect(gSilent.harmonicPhase != g1.harmonicPhase)
+        #expect(gSilent.spectrumTones.contains(.landed))
 
-        // Pillar 4: Disabling a gesture dims its constellation node
+        // Pillar 4: Changing active gestures modulates aurora luminous depth & glow strength
         var gestureChanged = base
         gestureChanged.gestures[0].enabled = false
         let gGest = PersonalSignatureGeometry.compute(for: gestureChanged)
-        #expect(gGest.gestureNodes.filter(\.enabled).count == 4)
+        #expect(gGest.glowStrength < g1.glowStrength)
 
         // Visual render sanity in both color schemes
         for scheme in [ColorScheme.dark, ColorScheme.light] {

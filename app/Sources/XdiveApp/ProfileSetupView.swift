@@ -976,16 +976,32 @@ struct NuraphoneVoiceSignatureView: View {
 
 // MARK: - Composite 4-Pillar Personal Signature Geometry & Orb
 
-/// Deterministic, non-random geometry derived from all 4 personalization pillars of one person's profile:
-/// 1. Voice signature → 12 harmonic bands & 64-point Nuraphone radial wave contour
-/// 2. Face signature → precision outer calibration ring & 12 geometric radial ticks
-/// 3. Silent speech (head motion) → subtle orbital axis & phase lean
-/// 4. Custom gestures → crisp constellation nodes along the outer perimeter ring
+/// Deterministic, non-random fluid signature parameters derived from all 4 personalization pillars
+/// of one person's profile — expressed strictly through velvety aurora light & ONE silky Nuraphone
+/// radial contour wave (zero radar ticks, zero red dots, zero dashed ellipses, zero spiderweb lines):
+/// 1. Voice signature → 12 harmonic bands & 64-point Nuraphone radial contour wave
+/// 2. Face signature → aurora chromatic spectrum balance & harmonic radiance
+/// 3. Silent speech (head motion) → subtle harmonic phase angle & fluid drift
+/// 4. Custom gestures → aurora luminous depth & silk contour sheen
 struct PersonalSignatureGeometry: Equatable, Sendable {
-    struct GestureNode: Equatable, Sendable {
-        let id: String
-        let angle: Double
-        let enabled: Bool
+    enum SpectrumTone: Equatable, Sendable {
+        case prismWarm
+        case prismCoral
+        case prismViolet
+        case prismCobalt
+        case sky
+        case landed
+
+        var color: Color {
+            switch self {
+            case .prismWarm: return P.prismWarm
+            case .prismCoral: return P.prismCoral
+            case .prismViolet: return P.prismViolet
+            case .prismCobalt: return P.prismCobalt
+            case .sky: return P.sky
+            case .landed: return P.landed
+            }
+        }
     }
 
     let voiceReady: Bool
@@ -994,10 +1010,10 @@ struct PersonalSignatureGeometry: Equatable, Sendable {
     let customGesturesReady: Bool
     let voiceBands: [Double]
     let voiceContour: [Double]
-    let faceTicks: [Double]
-    let orbitalAxisAngle: Double
-    let orbitalEccentricity: Double
-    let gestureNodes: [GestureNode]
+    let spectrumTones: [SpectrumTone]
+    let harmonicPhase: Double
+    let auraLevel: Double
+    let glowStrength: Double
 
     var readyCount: Int {
         [voiceReady, faceReady, silentSpeechReady, customGesturesReady].filter { $0 }.count
@@ -1031,7 +1047,7 @@ struct PersonalSignatureGeometry: Equatable, Sendable {
         let enabledGesturesCount = gestures.filter(\.enabled).count
         let gesturesReady = (profile?.customGestures.completed ?? false) || enabledGesturesCount > 0
 
-        // Pillar 1: Voice signature → 12 harmonic bands + Nuraphone radial wave contour
+        // Pillar 1: Voice signature → 12 harmonic bands + smooth Nuraphone radial contour wave
         let resolvedVoiceBands: [Double] = {
             if let explicit = profile?.voiceBands, !explicit.isEmpty {
                 return (0..<12).map { i in
@@ -1052,54 +1068,56 @@ struct PersonalSignatureGeometry: Equatable, Sendable {
                 }
             }
             return (0..<12).map { i in
-                0.14 + 0.10 * stableUnit("voice-idle:\(seedKey)", index: i)
+                0.18 + 0.12 * stableUnit("voice-idle:\(seedKey)", index: i)
             }
         }()
 
-        // Keep lockProgress at 0.36 when ready so the person's unique harmonic peaks shine clearly
-        // while staying crisp and sculpted via LivingSignalMath.normalizeVoiceSignature.
+        // Smooth Nuraphone radial wave contour via canonical LivingSignalMath.normalizeVoiceSignature
         let voiceContour = LivingSignalMath.normalizeVoiceSignature(
             bands: resolvedVoiceBands,
             sampleCount: 64,
-            lockProgress: voiceReady ? 0.36 : 0.08
+            lockProgress: voiceReady ? 0.34 : 0.12
         )
 
-        // Pillar 2: Face signature → 12 precision outer calibration ticks
-        let faceTicks: [Double] = {
+        // Pillar 2: Face signature → velvety aurora chromatic spectrum selection & balance
+        let faceEnergy: Double = {
             if let explicit = profile?.faceVector, !explicit.isEmpty {
-                return (0..<12).map { i in
-                    LivingSignalMath.clamp01(explicit[i % explicit.count])
-                }
+                return explicit.reduce(0.0, +) / Double(explicit.count)
             }
+            return faceReady ? (0.45 + 0.45 * stableUnit("face:\(seedKey)", index: 0)) : 0.0
+        }()
+        let spectrumTones: [SpectrumTone] = {
+            var tones: [SpectrumTone] = [.prismWarm, .prismCoral, .prismViolet, .prismCobalt]
             if faceReady {
-                let samplePhase = Double(profile?.faceSamplesCount ?? 1) * 0.07
-                return (0..<12).map { i in
-                    let v = 0.48 + 0.44 * stableUnit("face:\(seedKey):\(Int(samplePhase * 10))", index: i)
-                    return LivingSignalMath.clamp01(v)
-                }
+                tones = faceEnergy >= 0.65
+                    ? [.prismCoral, .prismViolet, .sky, .prismCobalt]
+                    : [.prismWarm, .prismViolet, .prismCobalt, .sky]
             }
-            return Array(repeating: 0.25, count: 12)
+            if silentReady {
+                tones.append(.landed)
+            }
+            return tones
         }()
 
-        // Pillar 3: Silent speech (head motion) → deterministic orbital axis lean & inclination
+        // Pillar 3: Silent speech (head motion) → smooth harmonic phase lean
         let cuesKey = (profile?.silentSpeechCues ?? []).sorted().joined(separator: "|")
-        let axisUnit = stableUnit("silent:\(seedKey):\(cuesKey)", index: 0)
-        let orbitalAxisAngle: Double = silentReady
-            ? (-0.48 + axisUnit * 0.96)   // Distinct calibrated head-motion tilt in [-0.48, +0.48] rad
-            : 0.16                        // Calm neutral resting lean
-        let orbitalEccentricity: Double = silentReady
-            ? (0.42 + 0.16 * stableUnit("silent-ecc:\(seedKey):\(cuesKey)", index: 1))
-            : 0.34
+        let silentPhaseShift = silentReady
+            ? (-0.85 + 1.70 * stableUnit("silent:\(seedKey):\(cuesKey)", index: 0))
+            : 0.0
+        let facePhaseShift = faceReady ? (faceEnergy * 0.65) : 0.0
+        let harmonicPhase = silentPhaseShift + facePhaseShift
 
-        // Pillar 4: Custom gestures → perimeter constellation nodes
-        let tau = Double.pi * 2.0
-        let baseOffset = -Double.pi * 0.5 + stableUnit("gestures:\(seedKey)", index: 0) * 0.35
-        let gestureNodes: [GestureNode] = gestures.enumerated().map { idx, item in
-            let step = tau / Double(max(1, gestures.count))
-            let fineJitter = (stableUnit("gesture:\(item.id)", index: idx) - 0.5) * step * 0.22
-            let angle = baseOffset + Double(idx) * step + fineJitter
-            return GestureNode(id: item.id, angle: angle, enabled: item.enabled)
-        }
+        // Pillar 4: Custom gestures → aurora luminous depth & fluid glow strength
+        let gestureRatio = gestures.isEmpty
+            ? (gesturesReady ? 0.5 : 0.0)
+            : Double(enabledGesturesCount) / Double(max(1, gestures.count))
+        let readyCount = [voiceReady, faceReady, silentReady, gesturesReady].filter { $0 }.count
+        let auraLevel = LivingSignalMath.clamp01(
+            0.22 + Double(readyCount) * 0.08 + gestureRatio * 0.14 + faceEnergy * 0.08
+        )
+        let glowStrength = LivingSignalMath.clamp01(
+            0.66 + Double(readyCount) * 0.05 + gestureRatio * 0.10 + (silentReady ? 0.04 : 0.0)
+        )
 
         return PersonalSignatureGeometry(
             voiceReady: voiceReady,
@@ -1108,18 +1126,19 @@ struct PersonalSignatureGeometry: Equatable, Sendable {
             customGesturesReady: gesturesReady,
             voiceBands: resolvedVoiceBands,
             voiceContour: voiceContour,
-            faceTicks: faceTicks,
-            orbitalAxisAngle: orbitalAxisAngle,
-            orbitalEccentricity: orbitalEccentricity,
-            gestureNodes: gestureNodes
+            spectrumTones: spectrumTones,
+            harmonicPhase: harmonicPhase,
+            auraLevel: auraLevel,
+            glowStrength: glowStrength
         )
     }
 }
 
-/// Lush, living 64×64pt composite Personal Signature Orb built on canonical `LivingOrbView` +
-/// `LivingSignalMath.normalizeVoiceSignature`. Reflects ALL 4 personalization pillars deterministically:
-/// Voice (inner Nuraphone harmonic wave), Face (outer calibration ring & geometric ticks),
-/// Silent speech (tilted orbital axis / phase lean), and Custom gestures (perimeter constellation nodes).
+/// Pure, velvety 64×64pt Nuraphone aurora Personal Signature Orb built on canonical
+/// `LivingOrbView` + `LivingSignalMath.normalizeVoiceSignature`.
+/// Voice harmonics shape the smooth radial wave contour, while Face, Silent speech, and Custom
+/// gestures subtly tune the aurora spectrum, harmonic phase, and luminous glow — with ZERO
+/// radar clutter (no dots, no dashed rings, no clock ticks, no spiderweb lines).
 struct PersonalSignatureOrb: View {
     let profile: PersonProfileSummary?
     var fallbackBands: [Double] = []
@@ -1144,244 +1163,84 @@ struct PersonalSignatureOrb: View {
     @ViewBuilder
     private func orbLayers(geometry: PersonalSignatureGeometry, time: Double) -> some View {
         let isDark = colorScheme == .dark
-        let palette = geometry.readyCount >= 3
-            ? LivingSignalPalette.screenLookPrism
-            : (geometry.voiceReady ? LivingSignalPalette.lock : LivingSignalPalette.screenLookPrism)
-        let auraLevel = 0.22 + Double(geometry.readyCount) * 0.11
-        let auraStrength = geometry.readyCount > 0 ? (0.68 + Double(geometry.readyCount) * 0.06) : 0.42
+        let palette = geometry.spectrumTones.map(\.color)
 
         ZStack {
-            // Subtle optical glass cradle so the orb sits cleanly on both obsidian dark and alabaster light cards
-            Circle()
-                .fill(isDark ? Color.black.opacity(0.32) : P.glassElevated.opacity(0.85))
-                .overlay(
-                    Circle()
-                        .strokeBorder(
-                            isDark ? Color.white.opacity(0.08) : P.glassBorder.opacity(0.9),
-                            lineWidth: 0.75
-                        )
-                )
-
-            // Canonical velvety hollow aurora-mist core
+            // Canonical hollow velvety aurora-mist core
             LivingOrbView(
-                level: auraLevel,
+                level: geometry.auraLevel,
                 bands: geometry.voiceBands,
                 time: time,
                 colors: palette,
                 strandCount: LivingSignalTokens.auroraCurrentCount,
-                strength: auraStrength,
+                strength: geometry.glowStrength,
                 reduceMotion: reduceMotion || isStatic
             )
-            .frame(width: size * 0.90, height: size * 0.90)
+            .frame(width: size * 0.94, height: size * 0.94)
 
-            // 4-Pillar Composite Precision Overlay (Face ring/ticks + Silent Speech orbital axis + Voice harmonic wave + Gesture constellation)
+            // Whisper-quiet hairline outer guide + ONE silky glowing Nuraphone radial signature contour
             Canvas { ctx, canvasSize in
                 let c = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
                 let side = Double(min(canvasSize.width, canvasSize.height))
                 let tau = Double.pi * 2.0
-                let drift = (reduceMotion || isStatic) ? 0.0 : time * 0.16
 
-                // ── Pillar 2: Face Signature (precision outer calibration ring & 12 geometric ticks) ──
-                let outerR = side * 0.435
-                let outerRect = CGRect(
-                    x: c.x - CGFloat(outerR),
-                    y: c.y - CGFloat(outerR),
-                    width: CGFloat(outerR * 2),
-                    height: CGFloat(outerR * 2)
+                // Whisper-quiet thin hairline outer guide (zero ticks, zero dots)
+                let guideR = side * 0.44
+                let guideRect = CGRect(
+                    x: c.x - CGFloat(guideR),
+                    y: c.y - CGFloat(guideR),
+                    width: CGFloat(guideR * 2),
+                    height: CGFloat(guideR * 2)
                 )
-                let ringColor = geometry.faceReady
-                    ? (isDark ? Color.white.opacity(0.34) : P.ink.opacity(0.28))
-                    : (isDark ? Color.white.opacity(0.11) : P.ink.opacity(0.10))
                 ctx.stroke(
-                    Path(ellipseIn: outerRect),
-                    with: .color(ringColor),
-                    lineWidth: geometry.faceReady ? 0.9 : 0.65
+                    Path(ellipseIn: guideRect),
+                    with: .color(P.hairline.opacity(isDark ? 0.65 : 0.75)),
+                    lineWidth: 0.75
                 )
 
-                var ticksPath = Path()
-                var cardinalTicksPath = Path()
-                for (i, weight) in geometry.faceTicks.enumerated() {
-                    let angle = (Double(i) / Double(max(1, geometry.faceTicks.count))) * tau - Double.pi * 0.5
-                    let isCardinal = i.isMultiple(of: 3)
-                    let tickHalfLen = geometry.faceReady
-                        ? (isCardinal ? side * (0.032 + 0.018 * weight) : side * (0.016 + 0.020 * weight))
-                        : side * 0.012
-                    let r0 = outerR - tickHalfLen
-                    let r1 = outerR + tickHalfLen * 0.65
-                    let p0 = CGPoint(x: Double(c.x) + cos(angle) * r0, y: Double(c.y) + sin(angle) * r0)
-                    let p1 = CGPoint(x: Double(c.x) + cos(angle) * r1, y: Double(c.y) + sin(angle) * r1)
-                    if isCardinal && geometry.faceReady {
-                        cardinalTicksPath.move(to: p0)
-                        cardinalTicksPath.addLine(to: p1)
-                    } else {
-                        ticksPath.move(to: p0)
-                        ticksPath.addLine(to: p1)
-                    }
-                }
-                ctx.stroke(
-                    ticksPath,
-                    with: .color(geometry.faceReady
-                        ? (isDark ? Color.white.opacity(0.45) : P.ink.opacity(0.36))
-                        : (isDark ? Color.white.opacity(0.16) : P.ink.opacity(0.15))),
-                    lineWidth: geometry.faceReady ? 0.9 : 0.65
-                )
-                if geometry.faceReady {
-                    ctx.stroke(
-                        cardinalTicksPath,
-                        with: .color(isDark ? Color.white.opacity(0.82) : P.ink.opacity(0.68)),
-                        style: StrokeStyle(lineWidth: 1.25, lineCap: .round)
-                    )
-                }
-
-                // ── Pillar 3: Silent Speech (subtle orbital axis / phase lean) ──
-                let tilt = geometry.orbitalAxisAngle + ((reduceMotion || isStatic) ? 0.0 : sin(time * 0.55) * 0.06)
-                let orbitRx = side * 0.375
-                let orbitRy = orbitRx * geometry.orbitalEccentricity
-                var orbitPath = Path()
-                let orbitSteps = 48
-                let cosT = cos(tilt)
-                let sinT = sin(tilt)
-                for s in 0...orbitSteps {
-                    let phi = (Double(s) / Double(orbitSteps)) * tau
-                    let lx = cos(phi) * orbitRx
-                    let ly = sin(phi) * orbitRy
-                    let rx = Double(c.x) + lx * cosT - ly * sinT
-                    let ry = Double(c.y) + lx * sinT + ly * cosT
-                    if s == 0 {
-                        orbitPath.move(to: CGPoint(x: rx, y: ry))
-                    } else {
-                        orbitPath.addLine(to: CGPoint(x: rx, y: ry))
-                    }
-                }
-                orbitPath.closeSubpath()
-                let orbitStrokeColor = geometry.silentSpeechReady
-                    ? (isDark ? P.sky.opacity(0.75) : P.sky.opacity(0.68))
-                    : (isDark ? Color.white.opacity(0.14) : P.ink.opacity(0.11))
-                ctx.stroke(
-                    orbitPath,
-                    with: .color(orbitStrokeColor),
-                    style: StrokeStyle(
-                        lineWidth: geometry.silentSpeechReady ? 1.15 : 0.65,
-                        dash: geometry.silentSpeechReady ? [] : [2.5, 2.5]
-                    )
-                )
-                if geometry.silentSpeechReady {
-                    // Twin subtle polar axis anchors along the calibrated head-motion plane
-                    for sign in [-1.0, 1.0] {
-                        let px = Double(c.x) + sign * orbitRx * cosT
-                        let py = Double(c.y) + sign * orbitRx * sinT
-                        let dotR = side * 0.022
-                        let dotRect = CGRect(x: px - dotR, y: py - dotR, width: dotR * 2, height: dotR * 2)
-                        ctx.fill(Path(ellipseIn: dotRect), with: .color(P.sky))
-                    }
-                }
-
-                // ── Pillar 1: Voice Signature (inner Nuraphone radial harmonic wave contour) ──
-                let baseR = side * 0.215
-                let spanR = side * (geometry.voiceReady ? 0.145 : 0.065)
+                // ONE silky conic-gradient Nuraphone radial harmonic wave contour
+                let baseR = side * 0.255
+                let spanR = side * (geometry.voiceReady ? 0.145 : 0.085)
+                let rot = geometry.harmonicPhase + ((reduceMotion || isStatic) ? 0.0 : time * 0.14)
                 var pts: [CGPoint] = []
                 pts.reserveCapacity(geometry.voiceContour.count)
                 for (idx, val) in geometry.voiceContour.enumerated() {
-                    let theta = (Double(idx) / Double(geometry.voiceContour.count)) * tau + drift
+                    let theta = (Double(idx) / Double(geometry.voiceContour.count)) * tau + rot
                     let r = baseR + val * spanR
                     pts.append(CGPoint(x: Double(c.x) + cos(theta) * r, y: Double(c.y) + sin(theta) * r))
                 }
-                if pts.count >= 3 {
-                    var contour = Path()
-                    let first = pts[0]
-                    let last = pts[pts.count - 1]
-                    contour.move(to: CGPoint(x: (last.x + first.x) * 0.5, y: (last.y + first.y) * 0.5))
-                    for i in 0..<pts.count {
-                        let cur = pts[i]
-                        let nxt = pts[(i + 1) % pts.count]
-                        contour.addQuadCurve(
-                            to: CGPoint(x: (cur.x + nxt.x) * 0.5, y: (cur.y + nxt.y) * 0.5),
-                            control: cur
-                        )
-                    }
-                    contour.closeSubpath()
+                guard pts.count >= 3 else { return }
 
-                    if geometry.voiceReady {
-                        let grad = Gradient(
-                            colors: palette.map { $0.opacity(isDark ? 0.96 : 0.90) } + [palette[0].opacity(isDark ? 0.96 : 0.90)]
-                        )
-                        var glowCtx = ctx
-                        glowCtx.opacity = isDark ? 0.44 : 0.30
-                        glowCtx.stroke(
-                            contour,
-                            with: .conicGradient(grad, center: c, angle: .radians(drift)),
-                            style: StrokeStyle(lineWidth: 3.8, lineCap: .round, lineJoin: .round)
-                        )
-                        ctx.stroke(
-                            contour,
-                            with: .conicGradient(grad, center: c, angle: .radians(drift)),
-                            style: StrokeStyle(lineWidth: 1.45, lineCap: .round, lineJoin: .round)
-                        )
-                    } else {
-                        ctx.stroke(
-                            contour,
-                            with: .color(isDark ? Color.white.opacity(0.24) : P.ink.opacity(0.20)),
-                            style: StrokeStyle(lineWidth: 0.9, dash: [2, 2])
-                        )
-                    }
-                }
-
-                // ── Pillar 4: Custom Gestures (crisp constellation nodes along the perimeter ring) ──
-                let activeNodes = geometry.gestureNodes.filter(\.enabled)
-                if activeNodes.count >= 2 {
-                    var arcs = Path()
-                    for i in 0..<activeNodes.count {
-                        let a = activeNodes[i]
-                        let b = activeNodes[(i + 1) % activeNodes.count]
-                        let pa = CGPoint(x: Double(c.x) + cos(a.angle) * outerR, y: Double(c.y) + sin(a.angle) * outerR)
-                        let pb = CGPoint(x: Double(c.x) + cos(b.angle) * outerR, y: Double(c.y) + sin(b.angle) * outerR)
-                        let midX = (pa.x + pb.x) * 0.5
-                        let midY = (pa.y + pb.y) * 0.5
-                        let ctrl = CGPoint(
-                            x: midX + (c.x - midX) * 0.14,
-                            y: midY + (c.y - midY) * 0.14
-                        )
-                        arcs.move(to: pa)
-                        arcs.addQuadCurve(to: pb, control: ctrl)
-                    }
-                    ctx.stroke(
-                        arcs,
-                        with: .color(isDark ? Color.white.opacity(0.16) : P.canopy.opacity(0.18)),
-                        lineWidth: 0.65
+                var contour = Path()
+                let first = pts[0]
+                let last = pts[pts.count - 1]
+                contour.move(to: CGPoint(x: (last.x + first.x) * 0.5, y: (last.y + first.y) * 0.5))
+                for i in 0..<pts.count {
+                    let cur = pts[i]
+                    let nxt = pts[(i + 1) % pts.count]
+                    contour.addQuadCurve(
+                        to: CGPoint(x: (cur.x + nxt.x) * 0.5, y: (cur.y + nxt.y) * 0.5),
+                        control: cur
                     )
                 }
+                contour.closeSubpath()
 
-                for node in geometry.gestureNodes {
-                    let nx = Double(c.x) + cos(node.angle) * outerR
-                    let ny = Double(c.y) + sin(node.angle) * outerR
-                    if node.enabled {
-                        let haloR = side * 0.046
-                        let haloRect = CGRect(x: nx - haloR, y: ny - haloR, width: haloR * 2, height: haloR * 2)
-                        ctx.fill(
-                            Path(ellipseIn: haloRect),
-                            with: .color((isDark ? P.canopy : P.canopy).opacity(isDark ? 0.34 : 0.24))
-                        )
-                        let coreR = side * 0.026
-                        let coreRect = CGRect(x: nx - coreR, y: ny - coreR, width: coreR * 2, height: coreR * 2)
-                        ctx.fill(
-                            Path(ellipseIn: coreRect),
-                            with: .color(isDark ? Color.white : P.canopy)
-                        )
-                        ctx.stroke(
-                            Path(ellipseIn: coreRect),
-                            with: .color(isDark ? P.canopy.opacity(0.9) : Color.white.opacity(0.95)),
-                            lineWidth: 0.7
-                        )
-                    } else {
-                        let dimR = side * 0.020
-                        let dimRect = CGRect(x: nx - dimR, y: ny - dimR, width: dimR * 2, height: dimR * 2)
-                        ctx.stroke(
-                            Path(ellipseIn: dimRect),
-                            with: .color(isDark ? Color.white.opacity(0.24) : P.ink.opacity(0.22)),
-                            lineWidth: 0.75
-                        )
-                    }
-                }
+                let ringColors = palette.map { $0.opacity(isDark ? 0.94 : 0.86) } + [palette[0].opacity(isDark ? 0.94 : 0.86)]
+                let grad = Gradient(colors: ringColors)
+
+                var glowCtx = ctx
+                glowCtx.opacity = isDark ? (0.36 + 0.12 * geometry.glowStrength) : (0.24 + 0.10 * geometry.glowStrength)
+                glowCtx.stroke(
+                    contour,
+                    with: .conicGradient(grad, center: c, angle: .radians(rot)),
+                    style: StrokeStyle(lineWidth: 4.0, lineCap: .round, lineJoin: .round)
+                )
+
+                ctx.stroke(
+                    contour,
+                    with: .conicGradient(grad, center: c, angle: .radians(rot)),
+                    style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)
+                )
             }
         }
         .frame(width: size, height: size)
@@ -1452,7 +1311,7 @@ struct ProfileSetupView: View {
             }
             activeProfileCard
             returnableSetupsSection
-            onlyMyVoiceCard
+            liveListeningSection
             if let error = controller.errorMessage {
                 Text(error)
                     .font(T.callout)
@@ -1675,31 +1534,39 @@ struct ProfileSetupView: View {
         }
     }
 
-    // MARK: 4. Compact "Only my voice" Toggle Row
+    // MARK: 4. Live Listening Mode Picker Cards (Only my voice vs Anyone nearby)
 
-    private var onlyMyVoiceCard: some View {
-        Toggle(
-            isOn: Binding(
-                get: { controller.voiceGateEnabled },
-                set: { enabled in
-                    Task { await controller.setVoiceGateEnabled(enabled) }
+    private var liveListeningSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s8) {
+            Text("Live listening")
+                .font(T.caption)
+                .foregroundStyle(P.ink3)
+                .padding(.horizontal, Theme.Space.s4)
+
+            HStack(alignment: .top, spacing: 10) {
+                LiveListeningOptionCard(
+                    symbol: "person.wave.2",
+                    title: "Only my voice",
+                    subtitle: "Responds only when it recognizes you.",
+                    selected: controller.voiceGateEnabled
+                ) {
+                    guard !controller.voiceGateEnabled else { return }
+                    Task { await controller.setVoiceGateEnabled(true) }
                 }
-            )
-        ) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Only my voice")
-                    .font(T.headline)
-                    .foregroundStyle(P.ink)
-                Text("Ignore other voices and background audio in Live mode.")
-                    .font(T.callout)
-                    .foregroundStyle(P.ink2)
+
+                LiveListeningOptionCard(
+                    symbol: "person.2.wave.2",
+                    title: "Anyone nearby",
+                    subtitle: "Responds to anyone speaking in the room.",
+                    selected: !controller.voiceGateEnabled
+                ) {
+                    guard controller.voiceGateEnabled else { return }
+                    Task { await controller.setVoiceGateEnabled(false) }
+                }
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .animation(Theme.Motion.snappy, value: controller.voiceGateEnabled)
         }
-        .toggleStyle(CanopySwitch())
-        .padding(.horizontal, Theme.Space.s12)
-        .padding(.vertical, Theme.Space.s12)
-        .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
-        .accessibilityLabel("Only my voice")
     }
 
     private func returnableSetupRow(_ kind: ProfileSetupKind) -> some View {
@@ -1728,6 +1595,83 @@ struct ProfileSetupView: View {
                 activeModalSetup = kind
             }
         }
+    }
+}
+
+/// Side-by-side Live listening mode picker card (`Only my voice` vs `Anyone nearby`).
+/// Active card wears an elevated Liquid Glass face + subtle accent border & check indicator;
+/// inactive card sits calm and flat with zero mental toggle inversion.
+private struct LiveListeningOptionCard: View {
+    let symbol: String
+    let title: String
+    let subtitle: String
+    let selected: Bool
+    let action: () -> Void
+
+    @State private var hovered = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(selected ? P.ink : P.ink2)
+                        .frame(width: 28, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                                .fill(selected ? P.glassWell : P.glassElevated.opacity(0.6))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                                .strokeBorder(P.glassBorder, lineWidth: 0.5)
+                        )
+                        .accessibilityHidden(true)
+
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(selected ? P.ink : P.ink2)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 4)
+
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(P.canopy)
+                            .accessibilityHidden(true)
+                    } else {
+                        Circle()
+                            .strokeBorder(P.hairlineStrong, lineWidth: 1.1)
+                            .frame(width: 14, height: 14)
+                            .accessibilityHidden(true)
+                    }
+                }
+
+                Text(subtitle)
+                    .font(T.callout)
+                    .foregroundStyle(P.ink2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(Theme.Space.s12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(GlassSurfaceBackground(elevated: selected, hovered: !selected && hovered, cornerRadius: Theme.Radius.card))
+            .overlay(
+                shape.strokeBorder(
+                    selected ? P.canopy.opacity(0.65) : P.glassBorder.opacity(0.75),
+                    lineWidth: selected ? 1.25 : 0.5
+                )
+            )
+            .contentShape(shape)
+        }
+        .buttonStyle(TactilePressStyle())
+        .onHover { hovered = $0 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityHint(subtitle)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
