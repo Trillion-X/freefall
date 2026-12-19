@@ -295,35 +295,38 @@ struct GlassSurfaceBackground: View {
                         .mask(shape)
                     shape.strokeBorder(Color.white.opacity(0.09), lineWidth: 0.5)
                 } else {
-                    // Light mode: warm alabaster top-to-bottom sheen so the top catchlight reads clearly,
-                    // paired with a crisp subtle dark-tinted outer rim (darker at bottom for tactile 3D lift).
+                    // Light mode: body starts at warm porcelain (#F7F4EE -> #EDE8DF), NOT #FFFFFF,
+                    // so the pure #FFFFFF inner top bevel 1pt inside the darker outer rim is visibly
+                    // brighter than the surface (exact same 3-layer tactile rim as dark mode & red primary).
                     shape.fill(
                         LinearGradient(
-                            colors: [Color(red: 1.0, green: 1.0, blue: 1.0), Color(red: 0.961, green: 0.949, blue: 0.925)],
+                            colors: [Color(red: 0.969, green: 0.957, blue: 0.933), Color(red: 0.929, green: 0.910, blue: 0.875)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
-                    .shadow(color: Color.black.opacity(0.08), radius: 1.5, y: 1)
-                    .shadow(color: Color.black.opacity(0.05), radius: 4, y: 2.5)
-                    shape.inset(by: 0.75)
+                    .shadow(color: Color.black.opacity(0.09), radius: 1.2, y: 1)
+                    .shadow(color: Color.black.opacity(0.06), radius: 4.5, y: 2.5)
+                    // Pure white top inner bevel catching overhead light against the porcelain body
+                    shape.inset(by: 1.0)
                         .stroke(
                             LinearGradient(
-                                colors: [Color.white.opacity(0.95), Color.white.opacity(0.35), Color.clear],
+                                colors: [Color.white, Color.white.opacity(0.55), Color.clear],
                                 startPoint: .top,
                                 endPoint: .bottom
                             ),
-                            lineWidth: 1.0
+                            lineWidth: 1.25
                         )
                         .offset(y: 0.75)
                         .mask(shape)
+                    // Crisp darker outer hairline rim sealing the tactile 3D edge
                     shape.strokeBorder(
                         LinearGradient(
-                            colors: [Color.black.opacity(0.08), Color.black.opacity(0.10), Color.black.opacity(0.16)],
+                            colors: [Color.black.opacity(0.12), Color.black.opacity(0.13), Color.black.opacity(0.20)],
                             startPoint: .top,
                             endPoint: .bottom
                         ),
-                        lineWidth: 0.75
+                        lineWidth: 0.85
                     )
                 }
             } else {
