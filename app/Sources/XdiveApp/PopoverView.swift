@@ -86,13 +86,16 @@ struct PopoverView: View {
         return activeInStrip + liveAgents.overflowCount
     }
 
-    /// Pending items awaiting a single user press (confirmations, offers, or reconnects).
+    /// Pending items awaiting a single user OK (confirmations, offers, or reconnects).
     private var needsYouCount: Int {
         var count = 0
         if case .unreachable = state.status { count += 1 }
         if state.modelOffer != nil { count += 1 }
-        if let current = state.current {
-            count += current.steps.filter { $0.status == .waiting }.count
+        let waitingSteps = state.current?.steps.filter { $0.status == .waiting }.count ?? 0
+        if waitingSteps > 0 {
+            count += waitingSteps
+        } else if state.overlay.model.confirm != nil {
+            count += 1
         }
         return count
     }
@@ -327,7 +330,7 @@ struct PopoverView: View {
                 .font(.system(size: 11.5, weight: hasItems ? .semibold : .medium))
                 .foregroundStyle(hasItems ? P.ink : P.ink2)
         }
-        .help(hasItems ? "\(count) item waiting for your press" : "Nothing needs you")
+        .help(hasItems ? "\(count) \(count == 1 ? "item" : "items") waiting for your OK" : "Nothing needs you")
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(count) \(verb)")
     }
@@ -571,8 +574,18 @@ struct PopoverView: View {
 
     func now(_ t: TaskRecord) -> some View {
         let waitingCount = t.steps.filter { $0.status == .waiting }.count
-        let phaseLabel = waitingCount > 0 ? "Needs your press" : (state.menuBarActivity.displayLabel == .paused ? "Paused" : "Working")
+        let needsApproval = waitingCount > 0 || state.overlay.model.confirm != nil
+        let phaseLabel = needsApproval
+            ? "Waiting for your OK"
+            : (state.menuBarActivity.displayLabel == .paused ? "Paused" : "Working")
+        let approvalActionLabel: String = {
+            if let summary = state.pendingApprovalSummary, summary.count <= 20 {
+                return "Allow · \(summary)"
+            }
+            return "Allow"
+        }()
         return TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+            let countdownSecs = state.pendingApprovalCountdownSeconds()
             VStack(alignment: .leading, spacing: 0) {
                 // Unmistakable WHO + STATE row so you know in 0.2s who is acting and whether they need you.
                 HStack(spacing: 6) {
@@ -591,30 +604,32 @@ struct PopoverView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(P.ink3)
                     Text(phaseLabel)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(waitingCount > 0 ? P.ink : P.ink2)
+                        .font(.system(size: 11, weight: needsApproval ? .semibold : .medium))
+                        .foregroundStyle(needsApproval ? P.hold : P.ink2)
                         .lineLimit(1)
                     Spacer(minLength: 6)
                     Text(elapsed(t.duration))
                         .font(T.mono.monospacedDigit())
                         .foregroundStyle(P.ink2)
                         .fixedSize()
-                    Button { state.stop() } label: {
-                        HStack(spacing: 5) {
-                            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                                .fill(P.canopy)
-                                .frame(width: 6, height: 6)
-                            Text("Stop")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(P.ink)
+                    if !needsApproval {
+                        Button { state.stop() } label: {
+                            HStack(spacing: 5) {
+                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                    .fill(P.canopy)
+                                    .frame(width: 6, height: 6)
+                                Text("Stop")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(P.ink)
+                            }
+                            .padding(.horizontal, 8)
+                            .frame(height: 22)
+                            .glassControlFace(elevated: true, cornerRadius: Theme.Radius.chip)
                         }
-                        .padding(.horizontal, 8)
-                        .frame(height: 22)
-                        .glassControlFace(elevated: true, cornerRadius: Theme.Radius.chip)
+                        .buttonStyle(TactilePressStyle())
+                        .accessibilityLabel("Stop task")
+                        .help("Stop (Esc twice)")
                     }
-                    .buttonStyle(TactilePressStyle())
-                    .accessibilityLabel("Stop task")
-                    .help("Stop (Esc twice)")
                 }
                 .padding(.bottom, 5)
 
@@ -622,12 +637,59 @@ struct PopoverView: View {
                     .font(T.headline)
                     .foregroundStyle(P.ink)
                     .lineLimit(1)
+                    .padding(.bottom, (needsApproval || !t.steps.isEmpty) ? 8 : 0)
+
+                if needsApproval {
+                    HStack(spacing: 6) {
+                        Button {
+                            state.approvePendingAction(source: .click)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                Text(approvalActionLabel)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                Spacer(minLength: 4)
+                                Text("\(countdownSecs)s")
+                                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                    .opacity(0.88)
+                            }
+                            .foregroundStyle(P.buttonPrimaryText)
+                            .padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 28)
+                            .buttonFace(primary: true, pressed: false, cornerRadius: Theme.Radius.button)
+                        }
+                        .buttonStyle(TactilePressStyle())
+                        .accessibilityLabel(approvalActionLabel)
+                        .help("Approve now (auto-runs in \(countdownSecs) s)")
+
+                        Button { state.stop() } label: {
+                            HStack(spacing: 5) {
+                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                    .fill(P.canopy)
+                                    .frame(width: 6, height: 6)
+                                Text("Stop")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(P.ink)
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 28)
+                            .glassControlFace(elevated: true, cornerRadius: Theme.Radius.button)
+                        }
+                        .buttonStyle(TactilePressStyle())
+                        .accessibilityLabel("Stop task")
+                        .help("Stop (Esc twice)")
+                    }
                     .padding(.bottom, t.steps.isEmpty ? 0 : 8)
+                }
 
                 if !t.steps.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(Array(t.steps.enumerated()), id: \.element.id) { index, s in
-                            stepRow(s, time: ctx.date.timeIntervalSinceReferenceDate, hasNext: index < t.steps.count - 1)
+                            stepRow(s, time: ctx.date.timeIntervalSinceReferenceDate, countdownSecs: countdownSecs, hasNext: index < t.steps.count - 1)
                                 .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
@@ -639,8 +701,9 @@ struct PopoverView: View {
         }
     }
 
-    func stepRow(_ s: Step, time: Double, hasNext: Bool) -> some View {
-        HStack(spacing: 9) {
+    @ViewBuilder
+    func stepRow(_ s: Step, time: Double, countdownSecs: Int, hasNext: Bool) -> some View {
+        let content = HStack(spacing: 9) {
             // 25pt row + 3pt spacing = 28pt center-to-center; 16pt glyph leaves 12pt edge-to-edge gap.
             // A 6pt connector offset by +9pt from bottom sits with an exact 3pt gap above and below.
             StepGlyph(status: s.status, time: time)
@@ -658,12 +721,19 @@ struct PopoverView: View {
                 .lineLimit(1)
             Spacer(minLength: 6)
             if s.status == .waiting {
-                Text("in \(state.countdown) s")
+                Text("in \(countdownSecs) s")
                     .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(P.ink)
+                    .foregroundStyle(P.hold)
                     .padding(.horizontal, 6)
                     .frame(height: 18)
-                    .glassControlFace(elevated: true, cornerRadius: Theme.Radius.chip)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                            .fill(P.hold.opacity(0.14))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                            .strokeBorder(P.hold.opacity(0.32), lineWidth: 0.5)
+                    )
             } else if s.totalMs > 0 {
                 Text(String(format: "%.1f s", s.totalMs / 1000))
                     .font(T.mono.monospacedDigit())
@@ -675,8 +745,31 @@ struct PopoverView: View {
             }
         }
         .frame(height: 25)
-        .accessibilityElement(children: .combine)
-        .accessibilityValue("\(s.status.rawValue), \(String(format: "%.1f", s.totalMs / 1000)) seconds")
+
+        if s.status == .waiting {
+            Button {
+                state.approvePendingAction(source: .click)
+            } label: {
+                content
+                    .padding(.horizontal, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                            .fill(P.hold.opacity(0.08))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                            .strokeBorder(P.hold.opacity(0.22), lineWidth: 0.5)
+                    )
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, -6)
+            .accessibilityLabel("Allow \(s.text)")
+            .help("Click to allow \(s.text) now")
+        } else {
+            content
+                .accessibilityElement(children: .combine)
+                .accessibilityValue("\(s.status.rawValue), \(String(format: "%.1f", s.totalMs / 1000)) seconds")
+        }
     }
 
     // MARK: - Quiet Human Footer (zero divider, zero jargon, 1-click progressive disclosure)

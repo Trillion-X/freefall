@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Testing
+import XdiveClient
 import XdiveCore
 @testable import XdiveApp
 
@@ -175,4 +176,56 @@ import XdiveCore
     #expect(state.renameActor(ada, to: "  ") == false)
     #expect(state.renameActor(ada, to: "Nova") == true)
     #expect(state.actors.first?.name == "Nova")
+}
+
+@MainActor
+@Test func approvePendingActionClearsWaitingStepAndFiresOverlayConfirm() throws {
+    _ = NSApplication.shared
+    let suite = "ai.xdive.popover-approve-tests"
+    let store = try #require(UserDefaults(suiteName: suite))
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+    let state = AppState(store: store)
+    state.keyIsSaved = { _ in true }
+    state.provider = "OpenAI"
+    state.model = "gpt-6-luna"
+    state.status = .connected
+    state.label = .waiting
+
+    var task = TaskRecord(id: "9", title: "Search for Jev", state: "active", started: Date(), mode: "background")
+    task.steps = [
+        Step(id: "c1", line: "type \"Jev\"", text: "Typed \"Jev\"", status: .done),
+        Step(id: "c2", line: "click 852 116", text: "Press Search", status: .waiting),
+        Step(id: "c3", line: "done", text: "Check the results", status: .todo),
+    ]
+    state.tasks = [task]
+
+    #expect(state.hasPendingApproval == true)
+    #expect(state.pendingApprovalSummary == "Press Search")
+
+    // Popover renders cleanly with the primary Allow + Stop CTA inside the card.
+    let host = PopoverView(state: state, maximumHeight: 937).makeController()
+    #expect(host.preferredContentSize.width == 360)
+    #expect(host.preferredContentSize.height <= PopoverView.maxCompactHeight)
+
+    // Clicking Allow advances the waiting step and invokes the callback.
+    var callbackFired = false
+    state.onApprovePending = { callbackFired = true }
+    let ok = state.approvePendingAction(source: .click)
+    #expect(ok == true)
+    #expect(callbackFired == true)
+    #expect(state.hasPendingApproval == false)
+    #expect(state.label == .working)
+    #expect(state.current?.steps[1].status == .active)
+
+    // When a live BuddyModel confirmation is open (past settle time), approvePendingAction answers it true.
+    var confirmed: (String, Bool)?
+    state.overlay.model.onConfirm = { id, approved in confirmed = (id, approved) }
+    state.overlay.model.requestConfirm(id: "confirm-42", summary: "Press Search", countdown: 3)
+    state.overlay.model.confirm?.start -= 2.0
+    #expect(state.hasPendingApproval == true)
+    #expect(state.approvePendingAction(source: .click) == true)
+    #expect(confirmed?.0 == "confirm-42")
+    #expect(confirmed?.1 == true)
+    #expect(state.overlay.model.confirm == nil)
 }
