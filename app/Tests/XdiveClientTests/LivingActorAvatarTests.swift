@@ -1,5 +1,7 @@
+import AppKit
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import XdiveClient
@@ -154,5 +156,68 @@ import Testing
         #expect(ada.resolvedBrand == .anthropic)
         #expect(theo.resolvedBrand == .openai)
         #expect(mina.resolvedBrand == .gemini)
+        #expect(ada.showCornerBadge == true)
+        #expect(ada.statusRing == nil)
+    }
+
+    @MainActor
+    @Test func statusRingAndOverlappingActorIdentityStackRenderCleanlyAcrossStates() throws {
+        // Explicit status ring widths enforce a clear visual hierarchy across states.
+        #expect(ActorAvatarStatus.speaking.ringWidth == 1.75)
+        #expect(ActorAvatarStatus.needsYou.ringWidth == 1.75)
+        #expect(ActorAvatarStatus.working.ringWidth == 1.5)
+        #expect(ActorAvatarStatus.idle.ringWidth == 1.0)
+
+        // Overlap geometry: 30% of diameter -> 7pt at 22pt chips, 8pt at 26pt approval headers.
+        #expect(ActorIdentityStack.overlap(for: 22) == 7)
+        #expect(ActorIdentityStack.overlap(for: 26) == 8)
+
+        let claudeStack = ActorIdentityStack(actorId: "Claude Code", size: 22, status: .working, provider: "claude")
+        #expect(claudeStack.resolvedBrand == .anthropic)
+        #expect(claudeStack.totalWidth == 37)
+
+        let neonStack = ActorIdentityStack(actorId: "Neon", size: 26, status: .speaking, speechLevel: 0.6, provider: "antigravity")
+        #expect(neonStack.resolvedBrand == .antigravity)
+        #expect(neonStack.totalWidth == 44)
+
+        let unknownStack = ActorIdentityStack(actorId: "MysteryBot", size: 22, status: .idle, provider: nil)
+        #expect(unknownStack.resolvedBrand == nil)
+        #expect(unknownStack.totalWidth == 22)
+
+        let customStack = ActorIdentityStack(actorId: "LocalHook", size: 22, status: .working, provider: "custom")
+        #expect(customStack.resolvedBrand == nil)
+        #expect(customStack.totalWidth == 22)
+
+        let ringedAvatar = LivingActorAvatar(
+            actorId: "Ada",
+            size: 22,
+            speaking: true,
+            provider: "claude",
+            showCornerBadge: false,
+            statusRing: .speaking
+        )
+        #expect(ringedAvatar.showCornerBadge == false)
+        #expect(ringedAvatar.statusRing == .speaking)
+
+        // Render all 4 status rings + overlapping stacks in dark and light modes via ImageRenderer.
+        let specimens: [(String, String?, ActorAvatarStatus, CGFloat)] = [
+            ("Neon", "antigravity", .speaking, 22),
+            ("Ada", "claude", .needsYou, 26),
+            ("Claude Code", "claude", .working, 22),
+            ("Codex", "openai", .idle, 22),
+            ("T3 Code", "t3-code", .working, 22),
+        ]
+        for (actorId, provider, status, size) in specimens {
+            for scheme in [ColorScheme.light, ColorScheme.dark] {
+                let view = ActorIdentityStack(actorId: actorId, size: size, status: status, speechLevel: 0.5, provider: provider)
+                    .padding(4)
+                    .environment(\.colorScheme, scheme)
+                    .environment(\.livingAvatarStatic, true)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 2
+                let cg = try #require(renderer.cgImage, "failed to render ActorIdentityStack(\(actorId), \(status)) in \(scheme)")
+                #expect(cg.width >= Int(size * 2) && cg.height >= Int(size * 2))
+            }
+        }
     }
 }

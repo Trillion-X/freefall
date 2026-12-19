@@ -291,11 +291,40 @@ private struct AvatarAnchorRepresentable: NSViewRepresentable {
     }
 }
 
+/// Visual status ring state subsumed directly around `LivingActorAvatar`
+/// (replaces floating top-trailing status dots with a single clean status ring).
+public enum ActorAvatarStatus: String, CaseIterable, Sendable, Equatable {
+    case idle
+    case working
+    case needsYou
+    case speaking
+
+    /// Stroke width of the status ring around the avatar circle.
+    public var ringWidth: CGFloat {
+        switch self {
+        case .speaking: return 1.75
+        case .needsYou: return 1.75
+        case .working: return 1.5
+        case .idle: return 1.0
+        }
+    }
+
+    /// Ring color tuned for crisp contrast in both light and dark Liquid Glass modes.
+    public var ringColor: Color {
+        switch self {
+        case .speaking: return Theme.Palette.canopy
+        case .needsYou: return Theme.dynamic(0xEA580C, 0xFF7A45)
+        case .working: return Theme.Palette.landed
+        case .idle: return Theme.Palette.hairlineStrong
+        }
+    }
+}
+
 /// Charming Notion-style minimalist hand-drawn ink character avatar with:
 /// - Deterministic FNV-1a traits matching `show-an-ai-as-a-living-face`
 /// - Smooth 60fps cursor-tracking pupils
 /// - Natural staggered periodic blinking
-/// - Live audio lip-sync mouth aperture + warm speaking halo
+/// - Live audio lip-sync mouth aperture + single clean status ring
 /// - Automatic Reduce Motion & static screenshot fallbacks
 public struct LivingActorAvatar: View {
     public let actorId: String
@@ -303,6 +332,8 @@ public struct LivingActorAvatar: View {
     public let speaking: Bool
     public let speechLevel: Double
     public let provider: String?
+    public let showCornerBadge: Bool
+    public let statusRing: ActorAvatarStatus?
     public let lookOverride: CGPoint?
     public let blinkOverride: Double?
     public let mouthOverride: Double?
@@ -319,6 +350,8 @@ public struct LivingActorAvatar: View {
         speaking: Bool = false,
         speechLevel: Double = 0,
         provider: String? = nil,
+        showCornerBadge: Bool = true,
+        statusRing: ActorAvatarStatus? = nil,
         lookOverride: CGPoint? = nil,
         blinkOverride: Double? = nil,
         mouthOverride: Double? = nil
@@ -328,6 +361,8 @@ public struct LivingActorAvatar: View {
         self.speaking = speaking
         self.speechLevel = speechLevel
         self.provider = provider
+        self.showCornerBadge = showCornerBadge
+        self.statusRing = statusRing
         self.lookOverride = lookOverride
         self.blinkOverride = blinkOverride
         self.mouthOverride = mouthOverride
@@ -368,13 +403,21 @@ public struct LivingActorAvatar: View {
                     look: gaze,
                     blink: blink,
                     mouthOpen: mouth,
-                    speaking: speaking
+                    speaking: speaking,
+                    suppressInternalBorder: statusRing != nil
                 )
             }
         }
         .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay {
+            if let statusRing {
+                Circle()
+                    .strokeBorder(statusRing.ringColor, lineWidth: statusRing.ringWidth)
+            }
+        }
         .overlay(alignment: .bottomTrailing) {
-            if let badgeBrand, size >= 15 {
+            if showCornerBadge, let badgeBrand, size >= 15 {
                 ProviderCornerBadge(brand: badgeBrand, badgeSize: badgeSize)
                     .offset(x: size * 0.12, y: size * 0.10)
             }
@@ -455,7 +498,8 @@ public struct LivingActorAvatar: View {
         look: CGPoint,
         blink: Double,
         mouthOpen: Double,
-        speaking: Bool
+        speaking: Bool,
+        suppressInternalBorder: Bool = false
     ) {
         let side = min(size.width, size.height)
         guard side > 1 else { return }
@@ -481,12 +525,13 @@ public struct LivingActorAvatar: View {
         let blushColor = srgb(0xE58A8A, opacity: 0.52)
         let tongueColor = srgb(0xD96B6B)
 
-        // Subtle outer warm speaking halo when actively talking.
-        let ringInset: CGFloat = speaking ? 4.5 : 2.5
+        // When an explicit statusRing owns the outer border, fill edge-to-edge cleanly
+        // with zero internal accent halo or clashing purple border underneath.
+        let ringInset: CGFloat = suppressInternalBorder ? 0.0 : (speaking ? 4.5 : 2.5)
         let circleRect = rect(ringInset, ringInset, 100 - ringInset * 2, 100 - ringInset * 2)
         let circlePath = Path(ellipseIn: circleRect)
 
-        if speaking {
+        if speaking && !suppressInternalBorder {
             let haloAlpha = 0.28 + 0.26 * mouthOpen
             context.stroke(
                 Path(ellipseIn: rect(1.2, 1.2, 97.6, 97.6)),
@@ -694,15 +739,17 @@ public struct LivingActorAvatar: View {
             )
         }
 
-        // 3. Crisp outer circular frame border
-        let borderColor = speaking
-            ? accentColor.opacity(0.92)
-            : (isDark ? Color.white.opacity(0.22) : inkColor.opacity(0.20))
-        context.stroke(
-            circlePath,
-            with: .color(borderColor),
-            lineWidth: speaking ? max(1.0, side * 0.055) : max(0.6, side * 0.028)
-        )
+        // 3. Crisp outer circular frame border (omitted when an explicit statusRing owns the ring)
+        if !suppressInternalBorder {
+            let borderColor = speaking
+                ? accentColor.opacity(0.92)
+                : (isDark ? Color.white.opacity(0.22) : inkColor.opacity(0.20))
+            context.stroke(
+                circlePath,
+                with: .color(borderColor),
+                lineWidth: speaking ? max(1.0, side * 0.055) : max(0.6, side * 0.028)
+            )
+        }
     }
 
     private static func drawTopperBack(
@@ -835,5 +882,165 @@ public struct LivingActorAvatar: View {
             tuft.closeSubpath()
             layer.fill(tuft, with: .color(ink))
         }
+    }
+}
+
+/// Even-odd crescent cutout shape that carves an exact `cutoutRadius` arc out of the
+/// overlapped right circle so the separation gap shows the real surface underneath.
+private struct AvatarOverlapCutoutShape: Shape {
+    let stepX: CGFloat
+    let cutoutRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRect(rect.insetBy(dx: -4, dy: -4))
+        let leftCenter = CGPoint(x: rect.midX - stepX, y: rect.midY)
+        path.addEllipse(in: CGRect(
+            x: leftCenter.x - cutoutRadius,
+            y: leftCenter.y - cutoutRadius,
+            width: cutoutRadius * 2,
+            height: cutoutRadius * 2
+        ))
+        return path
+    }
+}
+
+/// Full-bleed circular provider medallion matching the exact diameter of `LivingActorAvatar`
+/// inside an `ActorIdentityStack`.
+public struct ProviderCircleBadge: View {
+    public let brand: ProviderBrand
+    public let size: CGFloat
+
+    public init(brand: ProviderBrand, size: CGFloat) {
+        self.brand = brand
+        self.size = size
+    }
+
+    private var backdropFill: Color {
+        switch brand {
+        case .t3Code:
+            return Color(.sRGB, red: 0.09, green: 0.09, blue: 0.24, opacity: 1.0)
+        case .aider:
+            return Color(.sRGB, red: 0.02, green: 0.16, blue: 0.08, opacity: 1.0)
+        default:
+            return Theme.Palette.surfaceRaised
+        }
+    }
+
+    public var body: some View {
+        let isAppIcon = brand.preservesOriginalIconColors
+        let logoSize = isAppIcon ? size * 0.90 : size * 0.68
+        let opticalOffsetX: CGFloat = isAppIcon ? size * 0.10 : size * 0.06
+
+        ZStack {
+            Circle()
+                .fill(backdropFill)
+            ProviderLogoView(brand: brand, size: logoSize)
+                .offset(x: opticalOffsetX)
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(
+            Circle()
+                .strokeBorder(Theme.Palette.hairlineStrong, lineWidth: 0.75)
+        )
+        .accessibilityHidden(true)
+    }
+}
+
+/// Horizontally level, equal-diameter overlapping identity pair:
+/// `[LivingActorAvatar (with status ring)] ⫘ [ProviderCircleBadge]`.
+///
+/// - Left circle (`zIndex(2)`): `LivingActorAvatar` at full `size`, `showCornerBadge: false`,
+///   wrapped in its single clean `statusRing`.
+/// - Right circle (`zIndex(1)`): equal-diameter `ProviderCircleBadge` overlapped by
+///   `overlap(for: size)` (`30%`) with a crisp `1.5pt` negative-space cutout arc separating
+///   the two circles on any light/dark glass surface.
+public struct ActorIdentityStack: View {
+    public static let overlapFraction: CGFloat = 0.30
+    public static let cutoutWidth: CGFloat = 1.5
+
+    public let actorId: String
+    public let size: CGFloat
+    public let status: ActorAvatarStatus
+    public let speechLevel: Double
+    public let provider: String?
+    public let lookOverride: CGPoint?
+    public let blinkOverride: Double?
+    public let mouthOverride: Double?
+
+    public init(
+        actorId: String,
+        size: CGFloat = 22,
+        status: ActorAvatarStatus = .idle,
+        speechLevel: Double = 0,
+        provider: String? = nil,
+        lookOverride: CGPoint? = nil,
+        blinkOverride: Double? = nil,
+        mouthOverride: Double? = nil
+    ) {
+        self.actorId = actorId
+        self.size = size
+        self.status = status
+        self.speechLevel = speechLevel
+        self.provider = provider
+        self.lookOverride = lookOverride
+        self.blinkOverride = blinkOverride
+        self.mouthOverride = mouthOverride
+    }
+
+    /// Official provider brand to render in the right circle (`nil` when unknown or `.custom`).
+    public var resolvedBrand: ProviderBrand? {
+        guard let brand = ProviderBrand.infer(actorId: actorId, actorName: nil, explicitProvider: provider),
+              brand != .custom,
+              brand.assetName != nil else {
+            return nil
+        }
+        return brand
+    }
+
+    /// Horizontal overlap in points (`round(size * 0.30)` -> 7pt at 22pt, 8pt at 26pt).
+    public static func overlap(for size: CGFloat) -> CGFloat {
+        round(size * overlapFraction)
+    }
+
+    /// Combined width of the stack (`2 * size - overlap` when a provider logo is present, else `size`).
+    public var totalWidth: CGFloat {
+        resolvedBrand != nil ? (size * 2 - Self.overlap(for: size)) : size
+    }
+
+    public var body: some View {
+        let overlap = Self.overlap(for: size)
+        let brand = resolvedBrand
+
+        HStack(alignment: .center, spacing: -overlap) {
+            LivingActorAvatar(
+                actorId: actorId,
+                size: size,
+                speaking: status == .speaking,
+                speechLevel: speechLevel,
+                provider: provider,
+                showCornerBadge: false,
+                statusRing: status,
+                lookOverride: lookOverride,
+                blinkOverride: blinkOverride,
+                mouthOverride: mouthOverride
+            )
+            .zIndex(2)
+
+            if let brand {
+                ProviderCircleBadge(brand: brand, size: size)
+                    .mask(
+                        AvatarOverlapCutoutShape(
+                            stepX: size - overlap,
+                            cutoutRadius: size * 0.5 + Self.cutoutWidth
+                        )
+                        .fill(style: FillStyle(eoFill: true))
+                    )
+                    .zIndex(1)
+            }
+        }
+        .frame(height: size)
+        .accessibilityHidden(true)
     }
 }

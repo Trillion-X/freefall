@@ -521,12 +521,12 @@ struct PopoverView: View {
         return TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
             let countdownSecs = state.pendingApprovalCountdownSeconds()
             VStack(alignment: .leading, spacing: 0) {
-                // Top line: actor avatar + name on left, calm single timing signal on right.
+                // Top line: overlapping actor avatar + model logo stack + name on left, calm single timing signal on right.
                 HStack(spacing: 8) {
-                    LivingActorAvatar(
+                    ActorIdentityStack(
                         actorId: activeTaskActorName,
-                        size: 22,
-                        speaking: activeTaskActor?.speaking ?? false,
+                        size: 26,
+                        status: needsApproval ? .needsYou : ((activeTaskActor?.speaking ?? false) ? .speaking : .working),
                         speechLevel: state.overlay.model.micLevel,
                         provider: activeTaskActor.flatMap { ActiveActors.provider(for: $0, fallback: state.provider) } ?? state.provider
                     )
@@ -733,6 +733,7 @@ struct PopoverView: View {
                         actors: state.actors,
                         connectedNames: connectedActorNames,
                         speechLevel: state.overlay.model.micLevel,
+                        attentionActorID: state.hasPendingApproval ? activeTaskActor?.id : nil,
                         focusedActorID: $focusedActorID,
                         showFocusedDetail: false,
                         onRename: { state.promptRenameActor($0) }
