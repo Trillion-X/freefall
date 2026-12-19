@@ -220,4 +220,118 @@ import Testing
             }
         }
     }
+
+    @Test func globsTraitsEmotionsSilhouettesAndWcagContrastAreDeterministicAndValid() {
+        // 12 canonical Kliourr emotions match show/globs/globs.js
+        #expect(GlobEmotion.allCases.count == 12)
+        for emotion in GlobEmotion.allCases {
+            let eyes = GlobsGeometry.resolvedEyes(
+                kind: .nimbus,
+                pose: emotion.pose,
+                look: CGPoint(x: 0.4, y: -0.2),
+                blink: 0
+            )
+            #expect(!eyes.left.isEmpty, "left eye path empty for \(emotion)")
+            #expect(!eyes.right.isEmpty, "right eye path empty for \(emotion)")
+        }
+
+        // All 16 Globs body silhouettes produce valid closed paths inside the 256x256 canonical tile
+        #expect(GlobCharacterKind.allCases.count == 16)
+        for kind in GlobCharacterKind.allCases {
+            let body = GlobsGeometry.bodyPath(for: kind)
+            let bounds = body.boundingRect
+            #expect(!body.isEmpty, "body path empty for \(kind)")
+            #expect(bounds.minX >= 10 && bounds.maxX <= 246, "body X out of 256 tile for \(kind): \(bounds)")
+            #expect(bounds.minY >= 25 && bounds.maxY <= 235, "body Y out of 256 tile for \(kind): \(bounds)")
+            #expect(GlobsGeometry.contrastRatio(GlobsGeometry.inkHex, kind.defaultHex) >= GlobsGeometry.minContrast)
+        }
+
+        // Dark color legibility guard lifts near-black colors to WCAG >= 3:1 against #0A0A0A ink
+        let lifted = GlobsGeometry.legibleHex(0x111111)
+        #expect(GlobsGeometry.contrastRatio(GlobsGeometry.inkHex, lifted) >= GlobsGeometry.minContrast)
+        #expect(GlobsGeometry.legibleHex(0xFF6A1A) == 0xFF6A1A)
+
+        // Deterministic FNV-1a actor mapping
+        let neonA = GlobCharacterTraits.forActor("Neon")
+        let neonB = GlobCharacterTraits.forActor("Neon")
+        #expect(neonA == neonB)
+        #expect(GlobCharacterTraits.forActor("   ") == GlobCharacterTraits.forActor("xdive"))
+        let kinds = Set(["Neon", "Ada", "Theo", "Mina", "Claude Code", "Codex"].map { GlobCharacterTraits.forActor($0).kind })
+        #expect(kinds.count >= 4)
+
+        // Smoothstep blink squash bounds
+        #expect(GlobsGeometry.blinkScaleY(for: 0.0) == 1.0)
+        #expect(abs(GlobsGeometry.blinkScaleY(for: 1.0) - 0.12) < 1e-6)
+        #expect(GlobsGeometry.blinkScaleY(for: .nan) == 1.0)
+    }
+
+    @Test func avatarStylePreferencePersistsAndSwitchesLivingActorAvatar() throws {
+        let suite = "ai.xdive.tests.avatar-style.\(UUID().uuidString)"
+        let isolated = try #require(UserDefaults(suiteName: suite))
+        isolated.removePersistentDomain(forName: suite)
+        defer { isolated.removePersistentDomain(forName: suite) }
+
+        // Isolated store instance: no cross-test global state contention
+        let store = AvatarStyleStore(defaults: isolated)
+        #expect(store.style == .notion)
+
+        store.style = .globs
+        #expect(AvatarStylePreference.load(from: isolated) == .globs)
+        #expect(isolated.string(forKey: AvatarStylePreference.storageKey) == "globs")
+
+        let reloaded = AvatarStyleStore(defaults: isolated)
+        #expect(reloaded.style == .globs)
+
+        reloaded.style = .notion
+        #expect(AvatarStylePreference.load(from: isolated) == .notion)
+
+        // Explicit overrides take precedence on LivingActorAvatar
+        let avatarExplicitGlobs = LivingActorAvatar(actorId: "Neon", size: 22, styleOverride: .globs)
+        #expect(avatarExplicitGlobs.effectiveStyle == .globs)
+
+        let avatarExplicitNotion = LivingActorAvatar(actorId: "Neon", size: 22, styleOverride: .notion)
+        #expect(avatarExplicitNotion.effectiveStyle == .notion)
+    }
+
+    @MainActor
+    @Test func globsAvatarViewAndGlobsActorIdentityStackRenderInLightAndDark() throws {
+        for scheme in [ColorScheme.light, ColorScheme.dark] {
+            let standalone = GlobsAvatarView(
+                actorId: "Nimbus",
+                kindOverride: .nimbus,
+                emotion: .happy,
+                size: 48,
+                speaking: true,
+                speechLevel: 0.7,
+                circularFrame: false,
+                lookOverride: CGPoint(x: 0.35, y: -0.15),
+                mouthOverride: 0.55
+            )
+            .environment(\.colorScheme, scheme)
+            .environment(\.livingAvatarStatic, true)
+
+            let standaloneRenderer = ImageRenderer(content: standalone)
+            standaloneRenderer.scale = 2
+            let standaloneCG = try #require(standaloneRenderer.cgImage)
+            #expect(standaloneCG.width == 96 && standaloneCG.height == 96)
+
+            let stack = ActorIdentityStack(
+                actorId: "Neon",
+                size: 26,
+                status: .speaking,
+                speechLevel: 0.65,
+                provider: "antigravity",
+                mouthOverride: 0.52
+            )
+            .padding(4)
+            .environment(\.colorScheme, scheme)
+            .environment(\.livingAvatarStatic, true)
+            .environment(\.avatarStyleOverride, .globs)
+
+            let stackRenderer = ImageRenderer(content: stack)
+            stackRenderer.scale = 2
+            let stackCG = try #require(stackRenderer.cgImage)
+            #expect(stackCG.width >= 52 && stackCG.height >= 52)
+        }
+    }
 }

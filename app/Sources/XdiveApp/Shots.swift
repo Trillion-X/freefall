@@ -16,6 +16,7 @@ enum Shots {
         guard let store = given ?? UserDefaults(suiteName: suite) else { exit(2) }
         if given == nil { store.removePersistentDomain(forName: suite) }
         AppState.store = store
+        AvatarStyleStore.setDefaults(store)
         HistoryStore.enabled = false
     }
 
@@ -172,6 +173,40 @@ enum Shots {
                     .environment(\.colorScheme, scheme)
 
                 let renderer = ImageRenderer(content: panel)
+                renderer.scale = 2
+                var rendered: CGImage?
+                (appearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                    rendered = renderer.cgImage
+                }
+                return rendered
+            }
+            guard let cgImage,
+                  let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else {
+                fputs("failed to render shot \(name)\n", stderr)
+                exit(1)
+            }
+            let url = URL(fileURLWithPath: outPath)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try png.write(to: url)
+                print(url.path)
+                exit(0)
+            } catch {
+                fputs("failed to write \(outPath): \(error)\n", stderr)
+                exit(1)
+            }
+        }
+
+        if let outPath, name == "globs-vs-characters" {
+            let cgImage: CGImage? = MainActor.assumeIsolated {
+                AvatarStyleStore.shared.style = .globs
+                state.activeProfileName = "Alex Mercer"
+                let canvas = globsVsCharactersPreviewCanvas(state: state, isDark: isDark)
+                    .environment(\.colorScheme, scheme)
+                    .environment(\.popoverShotStatic, true)
+                    .environment(\.livingAvatarStatic, true)
+                    .environment(\.profileShotStatic, true)
+                let renderer = ImageRenderer(content: canvas)
                 renderer.scale = 2
                 var rendered: CGImage?
                 (appearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
@@ -633,6 +668,241 @@ enum Shots {
                 .offset(x: 8, y: 8)
         }
         .frame(width: 44, height: 44)
+    }
+
+    /// Visual proof showcase for V80-16M:
+    /// 1. Raycast-craft Settings window (`Search settings…` + Active Profile row + 2-card `Characters` vs `Globs` picker).
+    /// 2. Side-by-side live `ActorIdentityStack` strip comparing Characters vs Globs (status rings + lip-sync + provider overlap).
+    /// 3. Native Kliourr Globs silhouettes & expressive eye emotions strip.
+    private static func globsVsCharactersPreviewCanvas(state: AppState, isDark: Bool) -> some View {
+        let backdrop = LinearGradient(
+            colors: isDark
+                ? [srgb(0x06070A), srgb(0x0B0D14), srgb(0x121520)]
+                : [srgb(0xDAD3C5), srgb(0xE8E2D6), srgb(0xDFD8CB)],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
+        let windowSurface = isDark ? srgb(0x16171B) : srgb(0xFAF9F6)
+        let cardSurface = isDark ? srgb(0x1A1B20, opacity: 0.94) : srgb(0xFFFDF9, opacity: 0.96)
+        let outerStroke = isDark ? Color.white.opacity(0.11) : srgb(0x191919, opacity: 0.11)
+
+        let profile = PersonProfileSummary(
+            id: "human:alex-mercer",
+            name: "Alex Mercer",
+            actorKind: "human",
+            active: true,
+            voiceSamplesCount: 1,
+            faceSamplesCount: 1,
+            voiceSignature: .ready,
+            faceRecognition: .ready,
+            silentSpeech: .empty,
+            customGestures: ProfileSetupStatus(completed: true, summary: "Ready", count: 5),
+            gestures: PersonProfileSummary.defaultGestures(),
+            voiceBands: [0.42, 0.72, 0.88, 0.76, 0.61, 0.54, 0.68, 0.44, 0.37, 0.29, 0.24, 0.19]
+        )
+
+        let roster: [(id: String, name: String, provider: String, status: ActorAvatarStatus)] = [
+            ("ai:antigravity:neon", "Neon", "antigravity", .speaking),
+            ("ai:claude:ada", "Ada", "claude", .needsYou),
+            ("live:claude:1", "Claude Code", "claude", .working),
+            ("live:codex:3", "Codex", "openai", .idle),
+            ("live:t3:2", "T3 Code", "t3-code", .working),
+        ]
+
+        let emotionStrip: [(kind: GlobCharacterKind, emotion: GlobEmotion, caption: String, speaking: Bool)] = [
+            (.nimbus, .neutral, "Nimbus", false),
+            (.nimbus, .happy, "Happy", true),
+            (.nimbus, .love, "Love", false),
+            (.nimbus, .wink, "Wink", false),
+            (.nimbus, .surprised, "Surprised", false),
+            (.peak, .neutral, "Peak", false),
+            (.clover, .happy, "Clover", false),
+            (.orb, .laughing, "Orb", false),
+            (.boo, .confused, "Boo", false),
+            (.cub, .sleepy, "Cub", false),
+            (.zorp, .neutral, "Zorp", false),
+            (.bolt, .suspicious, "Bolt", false),
+        ]
+
+        return ZStack {
+            backdrop
+            VStack(alignment: .leading, spacing: 20) {
+                // 1. Raycast-craft Settings Window (Sidebar + Appearance Picker + Behaviour)
+                HStack(spacing: 0) {
+                    SettingsSidebarColumn(
+                        selectedPane: .constant(.general),
+                        searchText: .constant(""),
+                        profile: profile
+                    )
+                    .frame(width: 204)
+
+                    Rectangle()
+                        .fill(P.hairline)
+                        .frame(width: 1)
+
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("General")
+                            .font(T.title)
+                            .foregroundStyle(P.ink)
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("APPEARANCE")
+                                .font(.system(size: 10, weight: .semibold))
+                                .tracking(0.5)
+                                .foregroundStyle(P.ink3)
+                            AvatarStylePickerRow(overrideSelection: .globs)
+                        }
+                        .padding(14)
+                        .background(
+                            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                                .fill(isDark ? Color.white.opacity(0.035) : Color.black.opacity(0.025))
+                        )
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("BEHAVIOUR")
+                                .font(.system(size: 10, weight: .semibold))
+                                .tracking(0.5)
+                                .foregroundStyle(P.ink3)
+                            HStack {
+                                Text("Input mode").font(T.body).foregroundStyle(P.ink)
+                                Spacer()
+                                ModeSegments(mode: .constant(.background), driveAllowed: true)
+                                    .frame(width: 290)
+                            }
+                            Divider().overlay(P.hairline)
+                            HStack {
+                                Text("Show the buddy").font(T.body).foregroundStyle(P.ink)
+                                Spacer()
+                                Toggle("", isOn: .constant(true)).labelsHidden().toggleStyle(CanopySwitch())
+                            }
+                            Divider().overlay(P.hairline)
+                            HStack {
+                                Text("Follow my cursor when idle").font(T.body).foregroundStyle(P.ink)
+                                Spacer()
+                                Toggle("", isOn: .constant(true)).labelsHidden().toggleStyle(CanopySwitch())
+                            }
+                        }
+                        .padding(14)
+                        .background(
+                            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                                .fill(isDark ? Color.white.opacity(0.035) : Color.black.opacity(0.025))
+                        )
+
+                        Spacer(minLength: 0)
+                    }
+                    .padding(20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(windowSurface)
+                }
+                .frame(width: 720, height: 492)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.window, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.window, style: .continuous)
+                        .strokeBorder(outerStroke, lineWidth: 0.75)
+                )
+                .shadow(color: srgb(0x000000, opacity: isDark ? 0.55 : 0.14), radius: 22, y: 10)
+
+                // 2. Side-by-side Characters vs Globs Live Stack & Family Showcase
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 24) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("CHARACTERS · LIVING INK PORTRAITS")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .tracking(0.6)
+                                .foregroundStyle(P.ink3)
+                            HStack(spacing: 14) {
+                                ForEach(roster, id: \.id) { item in
+                                    VStack(spacing: 4) {
+                                        ActorIdentityStack(
+                                            actorId: item.name,
+                                            size: 28,
+                                            status: item.status,
+                                            speechLevel: item.status == .speaking ? 0.65 : 0,
+                                            provider: item.provider,
+                                            mouthOverride: item.status == .speaking ? 0.52 : nil
+                                        )
+                                        .environment(\.avatarStyleOverride, .notion)
+                                        Text(item.name)
+                                            .font(.system(size: 9.5, weight: .medium))
+                                            .foregroundStyle(P.ink2)
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+                        }
+
+                        Divider().frame(height: 54).overlay(P.hairline)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("GLOBS · EXPRESSIVE SOFT BLOBS (STYLE #2)")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .tracking(0.6)
+                                .foregroundStyle(P.ink3)
+                            HStack(spacing: 14) {
+                                ForEach(roster, id: \.id) { item in
+                                    VStack(spacing: 4) {
+                                        ActorIdentityStack(
+                                            actorId: item.name,
+                                            size: 28,
+                                            status: item.status,
+                                            speechLevel: item.status == .speaking ? 0.65 : 0,
+                                            provider: item.provider,
+                                            mouthOverride: item.status == .speaking ? 0.52 : nil
+                                        )
+                                        .environment(\.avatarStyleOverride, .globs)
+                                        Text(item.name)
+                                            .font(.system(size: 9.5, weight: .medium))
+                                            .foregroundStyle(P.ink2)
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Divider().overlay(P.hairline)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("NATIVE GLOBS FAMILY & EXPRESSIONS (60FPS GAZE · BLINK · SPEECH LIP-SYNC)")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .tracking(0.6)
+                            .foregroundStyle(P.ink3)
+                        HStack(spacing: 12) {
+                            ForEach(Array(emotionStrip.enumerated()), id: \.offset) { _, spec in
+                                VStack(spacing: 4) {
+                                    GlobsAvatarView(
+                                        actorId: spec.caption,
+                                        kindOverride: spec.kind,
+                                        emotion: spec.emotion,
+                                        size: 42,
+                                        speaking: spec.speaking,
+                                        speechLevel: spec.speaking ? 0.7 : 0,
+                                        circularFrame: false,
+                                        lookOverride: CGPoint(x: 0.25, y: -0.05),
+                                        mouthOverride: spec.speaking ? 0.55 : nil
+                                    )
+                                    Text(spec.caption)
+                                        .font(.system(size: 9.5, weight: .medium))
+                                        .foregroundStyle(P.ink2)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(18)
+                .frame(width: 720, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: Theme.Radius.window, style: .continuous)
+                        .fill(cardSurface)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.window, style: .continuous)
+                        .strokeBorder(outerStroke, lineWidth: 0.75)
+                )
+                .shadow(color: srgb(0x000000, opacity: isDark ? 0.50 : 0.12), radius: 18, y: 8)
+            }
+            .padding(24)
+        }
+        .fixedSize()
     }
 
     /// Sample tasks shaped like the design mock. Never saved to disk.
