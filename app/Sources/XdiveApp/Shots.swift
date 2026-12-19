@@ -64,6 +64,37 @@ enum Shots {
             }
         }
 
+        if let outPath, name == "chips-zoom" {
+            let cgImage: CGImage? = MainActor.assumeIsolated {
+                let canvas = chipsZoomPreviewCanvas(isDark: isDark)
+                    .environment(\.colorScheme, scheme)
+                    .environment(\.popoverShotStatic, true)
+                    .environment(\.livingAvatarStatic, true)
+                let renderer = ImageRenderer(content: canvas)
+                renderer.scale = 3
+                var rendered: CGImage?
+                (appearance ?? NSAppearance.currentDrawing()).performAsCurrentDrawingAppearance {
+                    rendered = renderer.cgImage
+                }
+                return rendered
+            }
+            guard let cgImage,
+                  let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else {
+                fputs("failed to render shot \(name)\n", stderr)
+                exit(1)
+            }
+            let url = URL(fileURLWithPath: outPath)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try png.write(to: url)
+                print(url.path)
+                exit(0)
+            } catch {
+                fputs("failed to write \(outPath): \(error)\n", stderr)
+                exit(1)
+            }
+        }
+
         if let outPath, name == "speech-bubble" {
             let cgImage: CGImage? = MainActor.assumeIsolated {
                 let canvas = speechBubblePreviewCanvas(isDark: isDark)
@@ -290,6 +321,131 @@ enum Shots {
         .fixedSize()
     }
 
+    /// High-resolution close-up of the overlapping `[Avatar(ring)]⫘[ModelLogo]` chips,
+    /// status ring states, and 26pt approval-header stack in dark & light Liquid Glass.
+    private static func chipsZoomPreviewCanvas(isDark: Bool) -> some View {
+        let backdrop = LinearGradient(
+            colors: isDark
+                ? [srgb(0x06070A), srgb(0x0B0D14), srgb(0x121520)]
+                : [srgb(0xDAD3C5), srgb(0xE8E2D6), srgb(0xDFD8CB)],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        )
+        let glassFill = LinearGradient(
+            colors: isDark
+                ? [srgb(0x1A1B20, opacity: 0.92), srgb(0x121317, opacity: 0.96)]
+                : [srgb(0xFFFDF9, opacity: 0.94), srgb(0xFAF7F1, opacity: 0.98)],
+            startPoint: .top, endPoint: .bottom
+        )
+        let outerStroke = isDark
+            ? Color.white.opacity(0.11)
+            : srgb(0x191919, opacity: 0.10)
+
+        let sampleActors: [ActorSeen] = [
+            ActorSeen(id: "ai:antigravity:neon", name: "Neon", voice: "am_michael", working_on: "Reviewing actor stack", speaking: true, provider: "antigravity"),
+            ActorSeen(id: "live:claude:1", name: "Claude Code · ai-command-center", voice: "af_heart", working_on: "Updating avatar ring", speaking: false, provider: "claude"),
+            ActorSeen(id: "live:t3:2", name: "T3 Code", voice: "af_bella", working_on: "Building release", speaking: false, provider: "t3-code"),
+            ActorSeen(id: "live:codex:3", name: "Codex", voice: "am_adam", working_on: nil, speaking: false, provider: "openai"),
+            ActorSeen(id: "ai:claude:ada", name: "Ada", voice: "bf_emma", working_on: "Waiting on Press Search", speaking: false, provider: "claude"),
+        ]
+
+        return ZStack {
+            backdrop
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("FOOTER STRIP (22PT STACK · ICON-ONLY FOR UNNAMED HARNESSES)")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(P.ink3)
+                    TeammatesView(
+                        actors: sampleActors,
+                        connectedNames: Set(sampleActors.map(\.name)),
+                        speechLevel: 0.55,
+                        attentionActorID: "ai:claude:ada",
+                        showFocusedDetail: false
+                    )
+                    .frame(width: 328, alignment: .leading)
+                }
+
+                Divider().overlay(P.hairline)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("STATUS RINGS (NO FLOATING DOTS)")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(P.ink3)
+                    HStack(spacing: 16) {
+                        statusSpecimen(name: "Neon", provider: "antigravity", status: .speaking, caption: "Speaking")
+                        statusSpecimen(name: "Ada", provider: "claude", status: .needsYou, caption: "Needs you")
+                        statusSpecimen(name: "Claude Code", provider: "claude", status: .working, caption: "Working")
+                        statusSpecimen(name: "Codex", provider: "openai", status: .idle, caption: "Idle")
+                    }
+                }
+
+                Divider().overlay(P.hairline)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("APPROVAL HEADER (26PT STACK)")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(P.ink3)
+                    HStack(spacing: 8) {
+                        ActorIdentityStack(
+                            actorId: "Ada",
+                            size: 26,
+                            status: .needsYou,
+                            speechLevel: 0,
+                            provider: "claude"
+                        )
+                        Text("Ada")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(P.ink)
+                        Spacer()
+                        Text("in 3 s")
+                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(P.hold)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .glassControlFace(elevated: false, cornerRadius: Theme.Radius.card)
+                }
+            }
+            .padding(20)
+            .frame(width: 368)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
+                    .fill(glassFill)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
+                    .stroke(outerStroke, lineWidth: 0.5)
+            )
+            .shadow(color: srgb(0x000000, opacity: isDark ? 0.65 : 0.14), radius: 22, y: 10)
+            .padding(24)
+        }
+        .fixedSize()
+    }
+
+    private static func statusSpecimen(
+        name: String,
+        provider: String,
+        status: ActorAvatarStatus,
+        caption: String
+    ) -> some View {
+        VStack(spacing: 6) {
+            ActorIdentityStack(
+                actorId: name,
+                size: 26,
+                status: status,
+                speechLevel: status == .speaking ? 0.55 : 0,
+                provider: provider
+            )
+            Text(caption)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(P.ink2)
+        }
+    }
+
     /// Cursor-anchored `SpeechBubble` showcase showing multi-line `.say`, multi-line live
     /// `.transcript` (with inline baseline dot), and compact single-line `.say` over dark/light surfaces.
     private static func speechBubblePreviewCanvas(isDark: Bool) -> some View {
@@ -398,9 +554,10 @@ enum Shots {
         let t4 = TaskRecord(id: "5", title: "Book Thursday 3 pm with Sam", state: "stopped", started: now.addingTimeInterval(-90000), ended: now.addingTimeInterval(-89991), mode: "background")
         s.tasks = [current, t1, t2, t3, t4]
         s.actors = [
-            ActorSeen(id: "ai:claude:a", name: "Ada", voice: "af_heart", working_on: "Cutting the forehand edit", speaking: true, provider: "claude"),
-            ActorSeen(id: "ai:openai:b", name: "Theo", voice: "am_adam", working_on: "Moving the Elestio database", speaking: false, provider: "openai"),
-            ActorSeen(id: "ai:gemini:c", name: "Mina", voice: "bf_emma", working_on: nil, speaking: false, provider: "gemini"),
+            ActorSeen(id: "ai:antigravity:neon", name: "Neon", voice: "am_michael", working_on: "Reviewing the actor stack", speaking: true, provider: "antigravity"),
+            ActorSeen(id: "live:claude:1", name: "Claude Code · ai-command-center", voice: "af_heart", working_on: "Cutting the forehand edit", speaking: false, provider: "claude"),
+            ActorSeen(id: "live:t3:2", name: "T3 Code", voice: "af_bella", working_on: "Verifying the release build", speaking: false, provider: "t3-code"),
+            ActorSeen(id: "live:codex:3", name: "Codex", voice: "am_adam", working_on: nil, speaking: false, provider: "openai"),
         ] + (1...24).map { i in
             ActorSeen(id: "actor:claude:hist-\(i)", name: i.isMultiple(of: 2) ? "Claude Code in pf-work" : "Claude Code in brianakhtar",
                       voice: nil, working_on: "Historical transcript snippet #\(i)", speaking: false)

@@ -146,7 +146,7 @@ import XdiveCore
     #expect(expandedSize.height > collapsedSize.height + 100, "expanding the 5-step trace should reveal all step rows (\(expandedSize.height) vs \(collapsedSize.height))")
 }
 
-@Test func activeActorsFilterDropsHistoricalTranscriptsAndCapsLiveChipsToFour() {
+@Test func activeActorsFilterDropsHistoricalTranscriptsAndCapsLiveChipsToSix() {
     let historical = (1...25).map { i in
         ActorSeen(id: "actor:claude:dead-\(i)", name: i.isMultiple(of: 2) ? "Claude Code in pf-work" : "Claude Code in brianakhtar",
                   voice: nil, working_on: "**Why it happens** old dump \(i)", speaking: false)
@@ -161,10 +161,12 @@ import XdiveCore
         ActorSeen(id: "ai:3", name: "Ada", voice: "af_heart", working_on: "Editing clip", speaking: true),
         ActorSeen(id: "ai:4", name: "Kai", voice: "am_michael", working_on: "Building app", speaking: false),
         ActorSeen(id: "ai:5", name: "Nora", voice: "af_bella", working_on: "Running tests", speaking: false),
+        ActorSeen(id: "ai:6", name: "Neon", voice: "am_echo", working_on: "Checking UI", speaking: false),
+        ActorSeen(id: "ai:7", name: "Sam", voice: "af_nova", working_on: "Shipping release", speaking: false),
         ActorSeen(id: "actor:claude:live-1", name: "Claude Code in xdive", voice: nil, working_on: "Fixing popover", speaking: false),
     ]
     let strip = ActiveActors.strip(from: historical + live, connectedNames: ["Claude Code in xdive"])
-    #expect(strip.visible.count == 4)
+    #expect(strip.visible.count == 6)
     #expect(strip.overflowCount == 2)
     #expect(strip.visible.first?.name == "Ada", "speaking agent always comes first")
     #expect(ActiveActors.shortName(for: "Claude Code in xdive") == "xdive")
@@ -174,6 +176,58 @@ import XdiveCore
     #expect(ActiveActors.provider(for: ActorSeen(id: "ai:claude:a", name: "Ada", voice: "af_heart", working_on: nil, speaking: true, provider: "claude")) == "anthropic")
     #expect(ActiveActors.provider(for: ActorSeen(id: "ai:openai:b", name: "Theo", voice: "am_adam", working_on: nil, speaking: false, provider: "openai")) == "openai")
     #expect(ActiveActors.provider(for: ActorSeen(id: "ai:gemini:c", name: "Mina", voice: "bf_emma", working_on: nil, speaking: false, provider: "gemini")) == "gemini")
+}
+
+@Test func chipLabelOmitsBareProviderNamesAndPreservesCustomNames() {
+    // Bare provider/harness names with known logos render icon-only (nil label).
+    let unnamedCases: [(String, String, String?)] = [
+        ("live:1", "Claude Code", "claude"),
+        ("live:2", "Claude Code · ai-command-center", "claude"),
+        ("live:3", "Claude Code in xdive", "claude"),
+        ("live:4", "Antigravity", "antigravity"),
+        ("live:5", "Antigravity · 7540c7ed", "antigravity"),
+        ("live:6", "Codex", "openai"),
+        ("live:7", "OpenAI", "openai"),
+        ("live:8", "ChatGPT", "openai"),
+        ("live:9", "T3 Code", "t3-code"),
+        ("live:10", "Gemini", "gemini"),
+        ("live:11", "Cursor · xdive", "cursor"),
+        ("live:12", "Claude Code", nil), // inferred from name
+    ]
+    for (id, name, provider) in unnamedCases {
+        let actor = ActorSeen(id: id, name: name, voice: "af_heart", working_on: "Working", speaking: false, provider: provider)
+        #expect(ActiveActors.chipLabel(for: actor) == nil, "expected nil chipLabel for unnamed harness \(name)")
+    }
+
+    // Custom / user-assigned names always show right beside the overlapping [Avatar]⫘[Logo] stack.
+    let namedCases: [(String, String, String?, String)] = [
+        ("ai:antigravity:neon", "Neon", "antigravity", "Neon"),
+        ("ai:claude:ada", "Ada", "claude", "Ada"),
+        ("ai:openai:builder", "Builder", "openai", "Builder"),
+        ("ai:t3:sam", "Sam · xdive", "t3-code", "Sam"),
+    ]
+    for (id, name, provider, expected) in namedCases {
+        let actor = ActorSeen(id: id, name: name, voice: "am_adam", working_on: "Shipping", speaking: false, provider: provider)
+        #expect(ActiveActors.chipLabel(for: actor) == expected)
+    }
+
+    // Fallback to shortName when no official provider logo exists.
+    let noLogoActor = ActorSeen(id: "live:unknown:1", name: "HelperBot", voice: "af_heart", working_on: nil, speaking: false, provider: nil)
+    #expect(ActiveActors.chipLabel(for: noLogoActor) == "HelperBot")
+    let customProviderActor = ActorSeen(id: "live:custom:1", name: "Claude Code", voice: "af_heart", working_on: nil, speaking: false, provider: "custom")
+    #expect(ActiveActors.chipLabel(for: customProviderActor) == "Claude Code")
+}
+
+@Test func actorStatusMappingCoversSpeakingNeedsYouWorkingAndIdle() {
+    let speaking = ActorSeen(id: "a1", name: "Neon", voice: "am_michael", working_on: "Talking", speaking: true, provider: "antigravity")
+    let working = ActorSeen(id: "a2", name: "Claude Code", voice: "af_heart", working_on: "Running tests", speaking: false, provider: "claude")
+    let idle = ActorSeen(id: "a3", name: "Codex", voice: "am_adam", working_on: "   ", speaking: false, provider: "openai")
+
+    #expect(ActiveActors.status(for: speaking) == .speaking)
+    #expect(ActiveActors.status(for: speaking, needsAttention: true) == .speaking)
+    #expect(ActiveActors.status(for: working, needsAttention: true) == .needsYou)
+    #expect(ActiveActors.status(for: working) == .working)
+    #expect(ActiveActors.status(for: idle) == .idle)
 }
 
 @MainActor

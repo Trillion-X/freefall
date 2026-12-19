@@ -6,7 +6,7 @@ import SwiftUI
 /// live active agents (never dead historical session transcripts).
 enum ActiveActors {
     /// Maximum visual chips shown in the single horizontal strip.
-    static let maxVisible = 4
+    static let maxVisible = 6
 
     struct Strip: Equatable {
         let visible: [ActorSeen]
@@ -46,6 +46,78 @@ enum ActiveActors {
             if !prefix.isEmpty { return prefix }
         }
         return trimmed
+    }
+
+    /// Lowercased bare provider / harness names that duplicate the overlapping provider logo
+    /// and are omitted from compact chips until the actor has a real/custom name.
+    private static let bareProviderLabels: Set<String> = [
+        "claude", "claude code", "claude-code", "anthropic",
+        "antigravity", "agy",
+        "codex", "openai", "chatgpt", "chatgpt plan", "gpt",
+        "gemini", "google", "google gemini", "google-gemini",
+        "t3", "t3 code", "t3-code", "t3code",
+        "opencode", "open-code",
+        "hermes",
+        "cursor", "cursor-agent",
+        "windsurf", "codeium",
+        "pi", "pi-agent",
+        "aider",
+        "goose",
+        "zed", "zed-acp", "zed (acp)",
+        "ollama",
+        "mlx", "mlx-local", "mlx local", "apple-mlx",
+        "openrouter", "open-router",
+        "deepseek",
+        "groq",
+        "local", "lm studio", "lm-studio", "lmstudio", "on-device",
+    ]
+
+    /// True when `name` is just a bare provider/harness identifier with no custom actor name.
+    static func isBareProviderName(_ name: String) -> Bool {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return !cleaned.isEmpty && bareProviderLabels.contains(cleaned)
+    }
+
+    /// Optional text label shown beside `[Avatar]⫘[Logo]` inside an `ActorChip`.
+    /// Returns `nil` when the actor has a recognized provider logo and no custom name
+    /// (bare provider/harness name such as "Claude Code", "Claude Code · ai-command-center",
+    /// "Antigravity · 7540c7ed", "Codex", "T3 Code"), eliminating redundant text.
+    /// Always returns the actor's real/custom name ("Neon", "Ada", "Builder") or falls back
+    /// to `shortName` when no official provider logo exists.
+    static func chipLabel(for actor: ActorSeen) -> String? {
+        let short = shortName(for: actor.name)
+        guard !short.isEmpty else { return nil }
+
+        guard let slug = provider(for: actor),
+              let brand = ProviderBrand.resolve(slug),
+              brand != .custom,
+              brand.assetName != nil else {
+            return short
+        }
+
+        if isBareProviderName(short) {
+            return nil
+        }
+
+        let trimmed = actor.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let range = trimmed.range(of: " in ") {
+            let prefix = String(trimmed[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if isBareProviderName(prefix) {
+                return nil
+            }
+        }
+
+        return short
+    }
+
+    /// Resolves the avatar status ring state for an actor.
+    static func status(for actor: ActorSeen, needsAttention: Bool = false) -> ActorAvatarStatus {
+        if actor.speaking { return .speaking }
+        if needsAttention { return .needsYou }
+        if let work = actor.working_on, !work.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return .working
+        }
+        return .idle
     }
 
     /// Resolves the provider/harness slug for an actor (explicit `actor.provider`,
@@ -96,12 +168,13 @@ enum ActiveActors {
     }
 }
 
-/// Compact single-line horizontal strip of LIVE active agents (max 4 chips).
+/// Compact single-line horizontal strip of LIVE active agents (up to 6 compact chips).
 /// Click any chip to focus/inspect that agent without clutter; right-click to rename.
 struct TeammatesView: View {
     let actors: [ActorSeen]
     var connectedNames: Set<String> = []
     var speechLevel: Double = 0
+    var attentionActorID: String? = nil
     @Binding var focusedActorID: String?
     var showFocusedDetail: Bool = true
     var onRename: ((ActorSeen) -> Void)? = nil
@@ -111,6 +184,7 @@ struct TeammatesView: View {
         actors: [ActorSeen],
         connectedNames: Set<String> = [],
         speechLevel: Double = 0,
+        attentionActorID: String? = nil,
         focusedActorID: Binding<String?> = .constant(nil),
         showFocusedDetail: Bool = true,
         onRename: ((ActorSeen) -> Void)? = nil
@@ -118,6 +192,7 @@ struct TeammatesView: View {
         self.actors = actors
         self.connectedNames = connectedNames
         self.speechLevel = speechLevel
+        self.attentionActorID = attentionActorID
         self._focusedActorID = focusedActorID
         self.showFocusedDetail = showFocusedDetail
         self.onRename = onRename
@@ -153,6 +228,7 @@ struct TeammatesView: View {
                 ActorChip(
                     actor: actor,
                     speechLevel: speechLevel,
+                    needsAttention: attentionActorID == actor.id,
                     selected: focusedActorID == actor.id,
                     onTap: {
                         withAnimation(Theme.Motion.snappy) {
@@ -242,11 +318,13 @@ struct TeammatesView: View {
     }
 }
 
-/// One live agent chip: living hand-drawn character avatar with official provider badge,
-/// subtle working status dot, and short name on a restrained concentric glass chip.
+/// One live agent chip: horizontally level equal-size `[Avatar(statusRing)]⫘[ModelLogo]` stack
+/// with optional custom name on a restrained concentric glass chip (zero floating status dots
+/// and zero redundant provider text on unnamed harness chips).
 private struct ActorChip: View {
     let actor: ActorSeen
     var speechLevel: Double = 0
+    var needsAttention = false
     var selected = false
     var onTap: () -> Void = {}
     var onRename: (() -> Void)? = nil
@@ -258,7 +336,11 @@ private struct ActorChip: View {
     }
 
     private var displayName: String { ActiveActors.shortName(for: actor.name) }
+    private var chipLabel: String? { ActiveActors.chipLabel(for: actor) }
     private var resolvedProvider: String? { ActiveActors.provider(for: actor) }
+    private var actorStatus: ActorAvatarStatus {
+        ActiveActors.status(for: actor, needsAttention: needsAttention)
+    }
 
     private var tooltip: String {
         let brandSuffix = resolvedProvider.flatMap { ProviderBrand.resolve($0)?.displayName }.map { " (\($0))" } ?? ""
@@ -269,36 +351,39 @@ private struct ActorChip: View {
     }
 
     var body: some View {
-        let isRaised = selected || actor.speaking
+        let isRaised = selected || actor.speaking || needsAttention
         return Button(action: onTap) {
-            HStack(spacing: 7) {
-                LivingActorAvatar(
-                    actorId: displayName,
-                    size: 20,
-                    speaking: actor.speaking,
-                    speechLevel: speechLevel,
-                    provider: resolvedProvider
-                )
-                .overlay(alignment: .topTrailing) {
-                    if isWorking || actor.speaking {
-                        Circle()
-                            .fill(actor.speaking ? P.canopy : P.landed)
-                            .frame(width: 5.5, height: 5.5)
-                            .overlay(Circle().stroke(P.surface, lineWidth: 1))
-                            .offset(x: 1.5, y: -1.5)
-                            .accessibilityHidden(true)
-                    }
-                }
+            Group {
+                if let label = chipLabel {
+                    HStack(spacing: 6) {
+                        ActorIdentityStack(
+                            actorId: displayName,
+                            size: 22,
+                            status: actorStatus,
+                            speechLevel: speechLevel,
+                            provider: resolvedProvider
+                        )
 
-                Text(displayName)
-                    .font(.system(size: 11.5, weight: isRaised ? .semibold : .medium))
-                    .foregroundStyle(isRaised ? P.ink : P.ink2)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: 110, alignment: .leading)
+                        Text(label)
+                            .font(.system(size: 11.5, weight: isRaised ? .semibold : .medium))
+                            .foregroundStyle(isRaised ? P.ink : P.ink2)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: 110, alignment: .leading)
+                    }
+                    .padding(.leading, 4)
+                    .padding(.trailing, 9)
+                } else {
+                    ActorIdentityStack(
+                        actorId: displayName,
+                        size: 22,
+                        status: actorStatus,
+                        speechLevel: speechLevel,
+                        provider: resolvedProvider
+                    )
+                    .padding(.horizontal, 5)
+                }
             }
-            .padding(.leading, 4)
-            .padding(.trailing, 8)
             .frame(height: 28)
             .glassControlFace(elevated: isRaised, hovered: hovered, cornerRadius: Theme.Radius.button)
         }
@@ -316,7 +401,7 @@ private struct ActorChip: View {
         .help(tooltip)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(actor.name)
-        .accessibilityValue(actor.speaking ? "speaking" : (isWorking ? "working" : "ready"))
+        .accessibilityValue(actor.speaking ? "speaking" : (needsAttention ? "needs approval" : (isWorking ? "working" : "ready")))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
