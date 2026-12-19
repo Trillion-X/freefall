@@ -374,14 +374,16 @@ import XdiveCore
         // Verify progressive top-edge fade scrim scroll math & stops
         #expect(SettingsMetrics.heroCollapseScrollOffset == 76)
         #expect(SettingsMetrics.topFadeStartScrollOffset == 16)
-        #expect(SettingsMetrics.topFadeHeight == 86)
+        #expect(SettingsMetrics.topFadeHeight == 62)
         #expect(SettingsTopScrollFadeScrim.progress(forScrollOffset: 0) == 0.0)
         #expect(SettingsTopScrollFadeScrim.progress(forScrollOffset: 16) == 0.0)
         #expect(SettingsTopScrollFadeScrim.progress(forScrollOffset: 32) == 0.5)
         #expect(SettingsTopScrollFadeScrim.progress(forScrollOffset: 48) == 1.0)
         #expect(SettingsTopScrollFadeScrim.progress(forScrollOffset: 120) == 1.0)
-        #expect(SettingsTopScrollFadeScrim.gradientStops.first?.opacity == 1.0)
+        #expect((SettingsTopScrollFadeScrim.gradientStops.first?.opacity ?? 1.0) < 0.85)
         #expect(SettingsTopScrollFadeScrim.gradientStops.last?.opacity == 0.0)
+        #expect(SettingsTopScrollFadeScrim.materialMaskStops.first?.opacity == 0.90)
+        #expect(SettingsTopScrollFadeScrim.materialMaskStops.last?.opacity == 0.0)
 
         for spec in specs {
             let canvas = SettingsRaycastWindowProof(

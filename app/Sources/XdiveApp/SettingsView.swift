@@ -228,7 +228,7 @@ enum SettingsMetrics {
     static let heroCollapseScrollOffset: CGFloat = 76
     static let topFadeStartScrollOffset: CGFloat = 16
     static let topFadeFullScrollOffset: CGFloat = 48
-    static let topFadeHeight: CGFloat = 86
+    static let topFadeHeight: CGFloat = 62
 }
 
 /// Pure Back / Forward pane navigation history stack for the Settings toolbar `< >` buttons.
@@ -1623,14 +1623,22 @@ struct SettingsTopScrollFadeScrim: View {
         return min(1.0, max(0.0, Double((offset - start) / (full - start))))
     }
 
-    /// Multi-stop top-down opacity curve across `0...86pt`:
-    /// `0...46pt`: `100%` (toolbar band) → `56pt`: `88%` → `70pt`: `40%` → `86pt`: `0%`.
+    /// Airy Raycast-style translucent material mask across `0...62pt` (never solid opaque):
+    /// `0.90` at top → `0.55` at `55%` → `0.00` at bottom so scrolled content softly blurs behind `< >`.
+    static let materialMaskStops: [(location: CGFloat, opacity: Double)] = [
+        (0.00, 0.90),
+        (0.55, 0.55),
+        (1.00, 0.00),
+    ]
+
+    /// Gentle translucent surface tint across `0...62pt` (never `1.0` opaque wall):
+    /// `0.76` at top → `0.48` at `45%` → `0.16` at `78%` → `0.00` at bottom so scrolled text
+    /// softly ghosts behind `< >` and the compact pane title.
     static let gradientStops: [(location: CGFloat, opacity: Double)] = [
-        (0.000, 1.00),
-        (46.0 / 86.0, 1.00),
-        (56.0 / 86.0, 0.88),
-        (70.0 / 86.0, 0.40),
-        (1.000, 0.00),
+        (0.00, 0.76),
+        (0.45, 0.48),
+        (0.78, 0.16),
+        (1.00, 0.00),
     ]
 
     private var resolvedSurface: Color {
@@ -1640,7 +1648,7 @@ struct SettingsTopScrollFadeScrim: View {
 
     private var alphaMask: LinearGradient {
         LinearGradient(
-            stops: Self.gradientStops.map {
+            stops: Self.materialMaskStops.map {
                 Gradient.Stop(color: Color.black.opacity($0.opacity), location: $0.location)
             },
             startPoint: .top,

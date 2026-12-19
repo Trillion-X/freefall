@@ -906,6 +906,8 @@ public struct LivingOrbView: View {
     public let strandCount: Int
     public let strength: Double
     public let reduceMotionOverride: Bool?
+    public let motionSpeed: Double
+    public let radiusScale: Double
 
     @ViewState private var smoother = LivingSignalSmoother()
     @Environment(\.colorScheme) private var colorScheme
@@ -917,7 +919,9 @@ public struct LivingOrbView: View {
         colors: [Color] = LivingSignalPalette.screenLookPrism,
         strandCount: Int = LivingSignalTokens.defaultStrandCount,
         strength: Double = 0.78,
-        reduceMotion: Bool? = nil
+        reduceMotion: Bool? = nil,
+        motionSpeed: Double = 1.0,
+        radiusScale: Double = 1.0
     ) {
         self.level = level
         self.bands = bands
@@ -926,6 +930,8 @@ public struct LivingOrbView: View {
         self.strandCount = max(4, min(36, strandCount))
         self.strength = LivingSignalMath.clamp01(strength)
         self.reduceMotionOverride = reduceMotion
+        self.motionSpeed = max(0.05, min(2.0, motionSpeed))
+        self.radiusScale = max(0.6, min(1.5, radiusScale))
     }
 
     /// Number of velvety aurora-mist currents rendered (defaults to 6 even for legacy callers passing 20).
@@ -963,7 +969,9 @@ public struct LivingOrbView: View {
             reduceMotion: reduceMotion,
             initialTime: time
         )
-        let effectiveTime = reduceMotion ? time * 0.08 : smoothed.phaseTime
+        let effectiveTime = reduceMotion
+            ? time * 0.08
+            : (motionSpeed == 1.0 ? smoothed.phaseTime : time * motionSpeed)
         let effectiveStrength = reduceMotion ? strength * 0.38 : strength
         let samples = reduceMotion ? 64 : 88
         let currents = auroraCurrentCount
@@ -987,7 +995,7 @@ public struct LivingOrbView: View {
                 Canvas { ctx, size in
                     let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
                     let unit = Double(min(size.width, size.height))
-                    let baseRadius = unit * 0.258
+                    let baseRadius = unit * 0.258 * radiusScale
                     let strokeScale = max(0.45, unit / 160.0)
                     let gradient = Gradient(colors: palette + [palette[0]])
 
@@ -1026,7 +1034,7 @@ public struct LivingOrbView: View {
                 Canvas { ctx, size in
                     let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
                     let unit = Double(min(size.width, size.height))
-                    let baseRadius = unit * 0.258
+                    let baseRadius = unit * 0.258 * radiusScale
                     let strokeScale = max(0.45, unit / 160.0)
                     let gradient = Gradient(colors: palette + [palette[0]])
 
@@ -1066,7 +1074,7 @@ public struct LivingOrbView: View {
                 Canvas { ctx, size in
                     let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
                     let unit = Double(min(size.width, size.height))
-                    let baseRadius = unit * 0.258
+                    let baseRadius = unit * 0.258 * radiusScale
                     let strokeScale = max(0.45, unit / 160.0)
                     let gradient = Gradient(colors: palette + [palette[0]])
                     let sheenSpan = LivingSignalTokens.auroraSilkSheenOpacityMax - LivingSignalTokens.auroraSilkSheenOpacityMin

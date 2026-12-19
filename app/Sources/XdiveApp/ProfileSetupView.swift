@@ -1134,18 +1134,17 @@ struct PersonalSignatureGeometry: Equatable, Sendable {
     }
 }
 
-/// Pure, dreamy, ultra-soft hazy diffused aurora Personal Signature Orb.
-/// - ZERO outer white/hairline circle stroke
-/// - ZERO sharp internal contour or ring strokes
-/// - ONLY wide, softly blurred organic glowing aurora haze layers moving at a calm, unhurried pace
-/// - Driven continuously by `TimelineView(.animation)` with `.transaction { $0.animation = nil }`
-///   so switching tabs to Profiles NEVER causes a 1–2 second rapid catch-up spin!
+/// Canonical Personal Signature Orb rendered directly via `LivingOrbView` (the exact original
+/// flowing velvety aurora currents from `42affb8`), with:
+/// - Thin outer white hairline circle REMOVED
+/// - Thick static Nuraphone contour ring REMOVED
+/// - Calm slowed motion (`motionSpeed: 0.32`) and slightly wider spread (`radiusScale: 1.24`)
+/// - `.transaction { $0.animation = nil }` so switching tabs to Profiles never causes a catch-up spin.
 struct PersonalSignatureOrb: View {
     let profile: PersonProfileSummary?
     var fallbackBands: [Double] = []
     var size: CGFloat = 64
 
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.profileShotStatic) private var isStatic
     @Environment(\.onboardingStatic) private var isOnboardingStatic
@@ -1154,140 +1153,26 @@ struct PersonalSignatureOrb: View {
         let geometry = PersonalSignatureGeometry.compute(for: profile, fallbackBands: fallbackBands)
         let staticFrame = isStatic || isOnboardingStatic
         let paused = reduceMotion || staticFrame
+        let palette = geometry.spectrumTones.map(\.color)
 
         TimelineView(.animation(paused: paused)) { ctx in
-            let t = paused ? 1.65 : ctx.date.timeIntervalSinceReferenceDate
-            orbLayers(geometry: geometry, time: t)
+            let t = paused ? 1.65 : ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600.0)
+            LivingOrbView(
+                level: geometry.auraLevel,
+                bands: geometry.voiceBands,
+                time: t + geometry.harmonicPhase,
+                colors: palette,
+                strandCount: LivingSignalTokens.auroraCurrentCount,
+                strength: geometry.glowStrength,
+                reduceMotion: reduceMotion,
+                motionSpeed: 0.32,
+                radiusScale: 1.24
+            )
+            .frame(width: size, height: size)
         }
         .frame(width: size, height: size)
         .transaction { $0.animation = nil }
         .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private func orbLayers(geometry: PersonalSignatureGeometry, time: Double) -> some View {
-        let isDark = colorScheme == .dark
-        let palette: [Color] = {
-            let base = geometry.spectrumTones.map { LivingSignalPalette.fullChroma($0.color) }
-            return base.count >= 4 ? base : [
-                LivingSignalPalette.fullChroma(P.prismWarm),
-                LivingSignalPalette.fullChroma(P.prismCoral),
-                LivingSignalPalette.fullChroma(P.prismViolet),
-                LivingSignalPalette.fullChroma(P.prismCobalt),
-                LivingSignalPalette.fullChroma(P.sky),
-            ]
-        }()
-        // Slow, calm, graceful organic angular drift (~0.18 rad/s = ~35s per orbit).
-        let phase = (reduceMotion ? 0.0 : time.truncatingRemainder(dividingBy: 3600.0) * 0.18) + geometry.harmonicPhase
-
-        ZStack {
-            // Layer 1: Subtle ambient chromatic cradle (light optical softness, zero dead puffball)
-            Canvas { ctx, canvasSize in
-                let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
-                let side = min(canvasSize.width, canvasSize.height)
-                let count = min(4, palette.count)
-                let orbitR = side * 0.18
-                let cloudR = side * 0.34
-
-                for i in 0..<count {
-                    let angle = phase + (Double(i) / Double(count)) * Double.pi * 2.0
-                    let cx = center.x + CGFloat(cos(angle) * Double(orbitR))
-                    let cy = center.y + CGFloat(sin(angle * 0.9) * Double(orbitR))
-                    let rect = CGRect(x: cx - cloudR, y: cy - cloudR, width: cloudR * 2, height: cloudR * 2)
-                    let color = palette[i % palette.count]
-                    let alpha = isDark ? 0.28 : 0.20
-                    ctx.fill(
-                        Path(ellipseIn: rect),
-                        with: .radialGradient(
-                            Gradient(colors: [color.opacity(alpha), color.opacity(0.0)]),
-                            center: CGPoint(x: cx, y: cy),
-                            startRadius: 0,
-                            endRadius: cloudR
-                        )
-                    )
-                }
-            }
-            .blur(radius: min(2.8, max(1.4, size * 0.045)))
-
-            // Layer 2: Distinct flowing colorful aurora ribbons/threads spreading wide across the orb
-            // (zero outer white circle, zero static thick rings, crisp luminous silk curves).
-            Canvas { ctx, canvasSize in
-                let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
-                let side = min(canvasSize.width, canvasSize.height)
-                let ribbonCount = 5
-                let samples = 44
-                let tau = Double.pi * 2.0
-
-                for rIdx in 0..<ribbonCount {
-                    let frac = Double(rIdx) / Double(ribbonCount)
-                    let tilt = phase * (rIdx.isMultiple(of: 2) ? 0.85 : -0.70) + frac * Double.pi
-                    let bandEnergy = geometry.voiceBands[(rIdx * 2) % geometry.voiceBands.count]
-                    let rx = Double(side) * (0.37 + 0.06 * bandEnergy)
-                    let ry = Double(side) * (0.17 + 0.08 * sin(phase * 0.45 + Double(rIdx) * 1.35))
-                    let waveFreq = Double(2 + (rIdx % 2))
-                    let waveAmp = Double(side) * (0.045 + 0.025 * bandEnergy)
-
-                    // Open sweeping arc (~265°) so ribbons read as flowing light threads, never closed rings
-                    let arcStart = phase * 0.55 + Double(rIdx) * 1.25
-                    let arcSpan = tau * 0.74
-                    var pts: [CGPoint] = []
-                    pts.reserveCapacity(samples)
-                    let cosT = cos(tilt)
-                    let sinT = sin(tilt)
-
-                    for s in 0..<samples {
-                        let u = Double(s) / Double(samples - 1)
-                        let theta = arcStart + u * arcSpan
-                        let ripple = sin(theta * waveFreq + phase * 1.1 + Double(rIdx)) * waveAmp
-                        let lx = cos(theta) * (rx + ripple)
-                        let ly = sin(theta) * (ry + ripple * 0.65)
-                        let gx = Double(center.x) + lx * cosT - ly * sinT
-                        let gy = Double(center.y) + lx * sinT + ly * cosT
-                        pts.append(CGPoint(x: gx, y: gy))
-                    }
-
-                    guard pts.count >= 3 else { continue }
-                    var path = Path()
-                    path.move(to: pts[0])
-                    for i in 1..<(pts.count - 1) {
-                        let mid = CGPoint(x: (pts[i].x + pts[i + 1].x) * 0.5, y: (pts[i].y + pts[i + 1].y) * 0.5)
-                        path.addQuadCurve(to: mid, control: pts[i])
-                    }
-                    if let last = pts.last { path.addLine(to: last) }
-
-                    let c0 = palette[rIdx % palette.count]
-                    let c1 = palette[(rIdx + 1) % palette.count]
-                    let grad = Gradient(colors: [
-                        c0.opacity(0.05),
-                        c0.opacity(isDark ? 0.92 : 0.86),
-                        c1.opacity(isDark ? 0.96 : 0.90),
-                        c1.opacity(0.08),
-                    ])
-                    let startPt = pts.first ?? center
-                    let endPt = pts.last ?? center
-
-                    // Soft luminous ribbon body
-                    var glowCtx = ctx
-                    glowCtx.opacity = isDark ? 0.52 : 0.42
-                    glowCtx.stroke(
-                        path,
-                        with: .linearGradient(grad, startPoint: startPt, endPoint: endPt),
-                        style: StrokeStyle(lineWidth: max(2.2, side * 0.082), lineCap: .round, lineJoin: .round)
-                    )
-
-                    // Crisp distinct silk light thread
-                    ctx.stroke(
-                        path,
-                        with: .linearGradient(grad, startPoint: startPt, endPoint: endPt),
-                        style: StrokeStyle(lineWidth: max(1.15, side * 0.036), lineCap: .round, lineJoin: .round)
-                    )
-                }
-            }
-            .blur(radius: min(1.8, max(0.6, size * 0.024)))
-            .blendMode(isDark ? .plusLighter : .normal)
-        }
-        .frame(width: size, height: size)
-        .transaction { $0.animation = nil }
     }
 }
 
