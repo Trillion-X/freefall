@@ -2,29 +2,149 @@ import XdiveClient
 import XdiveCore
 import SwiftUI
 
-/// Settings: Raycast-craft sidebar (Search + Active Profile + panes) + grouped forms.
+/// Centralized Grade-5 plain-English help popovers shared across Settings panes.
+enum SettingsHelpCatalog {
+    static let agentAvatars = SettingHelpContent(
+        id: "settings.agent-avatars",
+        title: "Agent avatars",
+        summary: "Picks the visual style for every AI teammate across your menu bar, floating cursors, and shared layers — all loaded from your unified avatar style library."
+    )
+
+    static let inputMode = SettingHelpContent(
+        id: "settings.input-mode",
+        title: "Input mode",
+        summary: "Pick how much control agents have over your mouse and keyboard.",
+        items: [
+            SettingHelpItem(
+                label: "Keep mouse",
+                detail: "Agents click and type in the background without touching your cursor."
+            ),
+            SettingHelpItem(
+                label: "Guide",
+                detail: "Agents highlight and point on screen while you do the clicking yourself."
+            ),
+            SettingHelpItem(
+                label: "Take over",
+                detail: "Agents move your real mouse and keyboard when an app needs direct control."
+            ),
+        ],
+        maxWidth: 312
+    )
+
+    static let actionSpeed = SettingHelpContent(
+        id: "settings.action-speed",
+        title: "Action speed",
+        summary: "Careful waits for your screen to settle after every step. Fast moves straight into the next action."
+    )
+
+    static let showBuddy = SettingHelpContent(
+        id: "settings.show-buddy",
+        title: "Show the buddy",
+        summary: "Shows the small live floating companion badge on your screen so you can see when xdive is listening or working."
+    )
+
+    static let followCursor = SettingHelpContent(
+        id: "settings.follow-cursor",
+        title: "Follow my cursor when idle",
+        summary: "Keeps the companion near your pointer while idle so you don't have to look across the screen."
+    )
+
+    static let modelSeesDrawings = SettingHelpContent(
+        id: "settings.model-sees-drawings",
+        title: "Let the model see its drawings",
+        summary: "Includes xdive's arrows and boxes in screenshots so the agent can check where it pointed. Always off in Private mode."
+    )
+
+    static let countdown = SettingHelpContent(
+        id: "settings.countdown",
+        title: "Confirmation countdown",
+        summary: "How many seconds xdive waits for your OK before canceling a risky step. Nothing happens unless you click Now."
+    )
+
+    static let allowDrive = SettingHelpContent(
+        id: "settings.allow-drive",
+        title: "Allow Drive mode",
+        summary: "Lets agents use your real mouse and keyboard when an app needs direct control. Press Esc twice anytime to stop immediately."
+    )
+
+    static let pointerTolerance = SettingHelpContent(
+        id: "settings.pointer-tolerance",
+        title: "Pointer tolerance",
+        summary: "How far you need to nudge your mouse before xdive pauses and hands control straight back to you."
+    )
+
+    static let voiceLocal = SettingHelpContent(
+        id: "settings.voice-local",
+        title: "Voice stays on this Mac",
+        summary: "Turns your speech into words right on your Mac so no audio leaves your computer. Live streaming stays off while this is on."
+    )
+
+    static let voiceEngine = SettingHelpContent(
+        id: "settings.voice-engine",
+        title: "Voice engine",
+        summary: "Choose whether spoken replies are generated locally on your Mac for free, or streamed from OpenAI using your API key."
+    )
+
+    static let shareScope = SettingHelpContent(
+        id: "settings.share-scope",
+        title: "What leaves your Mac",
+        summary: "Whole screen lets agents help across any open window. Private mode shares only one chosen app and blacks out everything else."
+    )
+
+    static let modelSeesXdive = SettingHelpContent(
+        id: "settings.model-sees-xdive",
+        title: "Let the model see xdive",
+        summary: "Turn this off to hide the buddy, floating pills, and popover from screenshots sent to the model."
+    )
+
+    static let localMemory = SettingHelpContent(
+        id: "settings.local-memory",
+        title: "Local memory",
+        summary: "Saves a short summary of your recent tasks and preferences on this Mac so you don't have to repeat yourself."
+    )
+
+    static let allGeneral: [SettingHelpContent] = [
+        agentAvatars, inputMode, actionSpeed, showBuddy, followCursor, modelSeesDrawings,
+    ]
+}
+
+/// Settings: Native macOS Liquid Glass `NavigationSplitView` sidebar + divider-free `UnifiedActionCard` panes.
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
         case general = "General", profiles = "Profiles", voice = "Voice", models = "Models", safety = "Safety", shortcuts = "Shortcuts", privacy = "Privacy", about = "About"
         var id: String { rawValue }
-        var icon: (String, Color) {
+
+        var iconSymbol: String {
             switch self {
-            case .general: return ("gearshape.fill", .gray)
-            case .profiles: return ("person.crop.circle.fill", P.sky)
-            case .voice: return ("mic.fill", P.canopy)
-            case .models: return ("cpu", P.sky)
-            case .safety: return ("shield.fill", P.hold)
-            case .shortcuts: return ("command", .gray)
-            case .privacy: return ("lock.fill", P.landed)
-            case .about: return ("info", .gray)
+            case .general: return "gearshape.fill"
+            case .profiles: return "person.crop.circle.fill"
+            case .voice: return "mic.fill"
+            case .models: return "cpu"
+            case .safety: return "shield.fill"
+            case .shortcuts: return "command"
+            case .privacy: return "lock.fill"
+            case .about: return "info"
             }
         }
 
-        /// Plain-language search terms matched by the Raycast-style sidebar filter.
+        var badgeTone: TactileIconBadge.Tone {
+            switch self {
+            case .general: return .graphite
+            case .profiles: return .cobalt
+            case .voice: return .crimson
+            case .models: return .indigo
+            case .safety: return .amber
+            case .shortcuts: return .slate
+            case .privacy: return .emerald
+            case .about: return .graphite
+            }
+        }
+
+        /// Plain-language search terms matched by the sidebar filter.
         var searchKeywords: [String] {
             switch self {
             case .general:
-                return ["general", "appearance", "avatar", "avatars", "globs", "characters", "notion", "input mode", "speed", "buddy", "cursor", "drawing", "startup", "login", "updates", "onboarding", "tour"]
+                return ["general", "appearance", "avatar", "avatars", "globs", "characters", "notion", "geometric", "shapes", "vrm", "3d", "seed-san", "input mode", "speed", "buddy", "cursor", "drawing", "startup", "login", "updates", "onboarding", "tour"]
             case .profiles:
                 return ["profiles", "profile", "voice signature", "face", "silent speech", "gestures", "biometrics", "account", "person"]
             case .voice:
@@ -90,18 +210,14 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            SettingsSidebarColumn(
+        NavigationSplitView {
+            SettingsNativeSidebarList(
                 selectedPane: $pane,
                 searchText: $sidebarSearch,
                 profile: sidebarProfileSummary
             )
-            .frame(width: 204)
-
-            Rectangle()
-                .fill(P.hairline)
-                .frame(width: 1)
-
+            .navigationSplitViewColumnWidth(min: 204, ideal: 214, max: 236)
+        } detail: {
             Group {
                 switch pane ?? .general {
                 case .general: general
@@ -115,137 +231,212 @@ struct SettingsView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .formStyle(.grouped)
             .toggleStyle(CanopySwitch())
             .safeAreaInset(edge: .top, spacing: 0) {
                 if (pane ?? .general) != .profiles {
-                    Text((pane ?? .general).rawValue).font(T.title).foregroundStyle(P.ink)
+                    Text((pane ?? .general).rawValue)
+                        .font(T.title)
+                        .foregroundStyle(P.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20).padding(.top, 14)
+                        .padding(.horizontal, 22)
+                        .padding(.top, 14)
+                        .padding(.bottom, 6)
                 }
             }
         }
+        .navigationSplitViewStyle(.balanced)
         .tint(P.canopy)
-        .frame(width: 720, height: 540)
+        .frame(width: 760, height: 580)
+        .settingHelpPopoverOverlay()
     }
 
+    // MARK: - General
+
     var general: some View {
-        Form {
-            Section(header: FormHeader("Appearance")) {
+        SettingsPaneScroll {
+            VStack(alignment: .leading, spacing: Theme.Space.s8) {
+                Text("Appearance")
+                    .font(T.caption)
+                    .foregroundStyle(P.ink3)
+                    .padding(.horizontal, Theme.Space.s4)
+
                 AvatarStylePickerRow()
             }
-            Section(header: FormHeader("Behaviour")) {
-                LabeledContent("Input mode") {
-                    ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent).frame(width: 320)
+
+            SettingsSection(title: "Behavior") {
+                SettingsRow(
+                    title: "Input mode",
+                    help: SettingsHelpCatalog.inputMode
+                ) {
+                    ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent)
+                        .frame(width: 312)
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text("Speed").accessibilityHidden(true)
-                        Spacer()
+
+                SettingsRow(
+                    title: "Speed",
+                    subtitle: "Careful waits for the screen to settle after every step.",
+                    help: SettingsHelpCatalog.actionSpeed
+                ) {
+                    HStack(spacing: 8) {
                         Text("Careful").font(T.caption).foregroundStyle(P.ink3)
-                        Slider(value: $state.speed, in: 0...1, step: 0.5).frame(width: 150)
+                        Slider(value: $state.speed, in: 0...1, step: 0.5)
+                            .frame(width: 140)
                             .accessibilityLabel("Speed")
                         Text("Fast").font(T.caption).foregroundStyle(P.ink3)
                     }
-                    Text("Careful waits for the screen to settle after every step.").font(T.callout).foregroundStyle(P.ink2)
                 }
-                Toggle("Show the buddy", isOn: $state.showBuddy)
-                Toggle("Follow my cursor when idle", isOn: $state.followCursor)
-                LabeledContent("Listening pill position") {
+
+                SettingsToggleRow(
+                    title: "Show the buddy",
+                    help: SettingsHelpCatalog.showBuddy,
+                    isOn: $state.showBuddy
+                )
+
+                SettingsToggleRow(
+                    title: "Follow my cursor when idle",
+                    help: SettingsHelpCatalog.followCursor,
+                    isOn: $state.followCursor
+                )
+
+                SettingsRow(title: "Listening pill position") {
                     Button("Reset to default") { state.resetFloatingPillPosition() }
+                        .buttonStyle(SecondaryButton())
                         .disabled(!state.hasCustomFloatingPillOffset)
                         .accessibilityHint("Moves the floating listening pill back to its default screen position.")
                 }
             }
-            Section(header: FormHeader("Drawing on screen")) {
-                Toggle(isOn: $state.drawingOn) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Let xdive draw on my screen")
-                        Text("Boxes, arrows, numbered steps, notes and written answers. Esc clears them; click one to dismiss it.")
-                            .font(T.callout).foregroundStyle(P.ink2)
+
+            SettingsSection(title: "Drawing on screen") {
+                SettingsToggleRow(
+                    title: "Let xdive draw on my screen",
+                    subtitle: "Boxes, arrows, numbered steps, notes and written answers. Esc clears them; click one to dismiss it.",
+                    isOn: $state.drawingOn
+                )
+
+                SettingsToggleRow(
+                    title: "Let the model see its drawings",
+                    subtitle: "On: the drawings are in the screenshots, so the model can check where it drew. Private mode never includes them.",
+                    help: SettingsHelpCatalog.modelSeesDrawings,
+                    isOn: $state.drawingsVisible
+                )
+
+                SettingsRow(title: "Pointer speed") {
+                    Picker("Pointer speed", selection: $state.cursorSpeed) {
+                        Text("Slow").tag(Theme.Buddy.Speed.slow)
+                        Text("Normal").tag(Theme.Buddy.Speed.normal)
+                        Text("Fast").tag(Theme.Buddy.Speed.fast)
                     }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 210)
                 }
-                Toggle(isOn: $state.drawingsVisible) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Let the model see its drawings")
-                        Text("On: the drawings are in the screenshots, so the model can check where it drew. Private mode never includes them.")
-                            .font(T.callout).foregroundStyle(P.ink2)
-                    }
-                }
-                Picker("Pointer speed", selection: $state.cursorSpeed) {
-                    Text("Slow").tag(Theme.Buddy.Speed.slow)
-                    Text("Normal").tag(Theme.Buddy.Speed.normal)
-                    Text("Fast").tag(Theme.Buddy.Speed.fast)
-                }
-                .pickerStyle(.segmented)
             }
+
             startupSection
             safetySection
             brainSection
-            Section(header: FormHeader("Setup")) {
-                LabeledContent("Onboarding") {
+
+            SettingsSection(title: "Setup") {
+                SettingsRow(title: "Onboarding") {
                     Button("Run onboarding again") { state.runOnboarding() }
+                        .buttonStyle(SecondaryButton())
                         .accessibilityHint("Opens the first-run setup from the start. Your settings and consent stay.")
                 }
-                LabeledContent("Guided tour") {
+                SettingsRow(title: "Guided tour") {
                     Button("Start interactive tour") { state.openInteractiveGuide() }
+                        .buttonStyle(SecondaryButton())
                         .accessibilityHint("Starts the interactive guided walkthrough.")
                 }
             }
         }
     }
 
+    // MARK: - Safety
+
     var safetySection: some View {
-        Section(header: FormHeader("Safety")) {
-            Toggle(isOn: $state.confirmRisky) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Ask before sending, deleting, paying or entering a password")
-                    Text("Off: xdive asks only before quitting an app or closing a window or tab.").font(T.callout).foregroundStyle(P.ink2)
+        SettingsSection(title: "Safety") {
+            SettingsToggleRow(
+                title: "Ask before sending, deleting, paying or entering a password",
+                subtitle: "Off: xdive asks only before quitting an app or closing a window or tab.",
+                isOn: $state.confirmRisky
+            )
+
+            SettingsRow(
+                title: "Countdown",
+                subtitle: "How long a confirmation waits. If you don't choose Now, xdive does not do it.",
+                help: SettingsHelpCatalog.countdown
+            ) {
+                HStack(spacing: 8) {
+                    Text("\(state.countdown) s")
+                        .font(T.mono.monospacedDigit())
+                        .foregroundStyle(P.ink2)
+                    Stepper("", value: $state.countdown, in: 1...10)
+                        .labelsHidden()
                 }
             }
-            Stepper(value: $state.countdown, in: 1...10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack { Text("Countdown"); Spacer(); Text("\(state.countdown) s").font(T.mono.monospacedDigit()).foregroundStyle(P.ink2) }
-                    Text("How long a confirmation waits. If you don't choose Now, xdive does not do it.").font(T.callout).foregroundStyle(P.ink2)
-                }
+
+            SettingsToggleRow(
+                title: "Allow Drive mode",
+                subtitle: "Drive uses your real mouse and keyboard. Press Esc twice to stop.",
+                help: SettingsHelpCatalog.allowDrive,
+                isOn: $state.driveConsent
+            )
+
+            SettingsRow(title: "Stop") {
+                Text("Esc twice, always on")
+                    .font(T.callout)
+                    .foregroundStyle(P.ink2)
             }
-            Toggle(isOn: $state.driveConsent) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Allow Drive mode")
-                    Text("Drive uses your real mouse and keyboard. Press Esc twice to stop.").font(T.callout).foregroundStyle(P.ink2)
-                }
-            }
-            LabeledContent("Stop") { Text("Esc twice, always on").foregroundStyle(P.ink2) }
-            VStack(alignment: .leading, spacing: 4) {
+
+            SettingsRow(
+                title: "Pointer tolerance",
+                subtitle: state.pointerTolerance.note + " Used in Drive and Dry-run.",
+                help: SettingsHelpCatalog.pointerTolerance
+            ) {
                 Picker("Pointer tolerance", selection: $state.pointerTolerance) {
                     ForEach(PointerTolerance.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
+                .labelsHidden()
                 .pickerStyle(.segmented)
-                Text(state.pointerTolerance.note + " Used in Drive and Dry-run.").font(T.callout).foregroundStyle(P.ink2)
+                .frame(width: 220)
             }
         }
     }
 
+    // MARK: - Brain
+
     var brainSection: some View {
-        Section(header: FormHeader("Brain")) {
-            LabeledContent("Brain") {
+        SettingsSection(title: "Brain") {
+            SettingsRow(title: "Brain") {
                 HStack(spacing: 8) {
                     statusDot
-                    TextField("", text: $state.brainURL).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 230)
-                    if case .unreachable = state.status { Button("Retry") { state.connect() } }
+                    TextField("", text: $state.brainURL)
+                        .font(T.mono)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 210)
+                    if case .unreachable = state.status {
+                        Button("Retry") { state.connect() }
+                            .buttonStyle(SecondaryButton())
+                    }
                 }
             }
+
             if let note = state.brainNote {
-                Text(note).font(T.callout).foregroundStyle(P.ink2).textSelection(.enabled)
+                Text(note)
+                    .font(T.callout)
+                    .foregroundStyle(P.ink2)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
             }
-            Toggle(isOn: $state.autoStartBrain) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Start the brain automatically")
-                    Text("When nothing answers at a local brain URL, xdive starts one with your model and keys.")
-                        .font(T.callout).foregroundStyle(P.ink2)
-                }
-            }
-            LabeledContent("Provider and model") {
+
+            SettingsToggleRow(
+                title: "Start the brain automatically",
+                subtitle: "When nothing answers at a local brain URL, xdive starts one with your model and keys.",
+                isOn: $state.autoStartBrain
+            )
+
+            SettingsRow(title: "Provider and model") {
                 HStack(spacing: 8) {
                     ProviderLogoView(provider: state.provider, size: 16)
                     Picker("", selection: Binding(get: { state.provider }, set: { name in
@@ -254,13 +445,23 @@ struct SettingsView: View {
                         state.brainSettingsChanged()
                     })) {
                         ForEach(BrainLaunch.providers, id: \.name) { Text($0.name).tag($0.name) }
-                    }.labelsHidden().frame(width: 110)
-                    TextField("", text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 130)
+                    }
+                    .labelsHidden()
+                    .frame(width: 110)
+                    TextField("", text: $state.model)
+                        .font(T.mono)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 130)
                         .onSubmit { state.brainSettingsChanged() }
                 }
             }
-            ModelPicksNote(provider: state.provider, model: state.model)
-            ChatGPTPlanRow(state: state)
+
+            VStack(alignment: .leading, spacing: 6) {
+                ModelPicksNote(provider: state.provider, model: state.model)
+                ChatGPTPlanRow(state: state)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
         }
     }
 
@@ -279,77 +480,123 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Models
+
     @ViewState var keyDraft = KeychainDraft()
     @ViewState var keyAccount = "OPENAI_API_KEY"
 
     var models: some View {
-        Form {
+        SettingsPaneScroll {
             brainSection
             HarnessesAndBYOModelsSection()
-            Section(header: FormHeader("API keys")) {
-                Picker("Key", selection: $keyAccount) {
-                    ForEach(BrainLaunch.keyAccounts, id: \.self) { Text($0).font(T.mono) }
-                }
-                .onChange(of: keyAccount) { _, _ in
-                    keyDraft = KeychainDraft()
+            SettingsSection(title: "API keys") {
+                SettingsRow(title: "Key") {
+                    Picker("Key", selection: $keyAccount) {
+                        ForEach(BrainLaunch.keyAccounts, id: \.self) { Text($0).font(T.mono) }
+                    }
+                    .labelsHidden()
+                    .frame(width: 220)
+                    .onChange(of: keyAccount) { _, _ in
+                        keyDraft = KeychainDraft()
+                    }
                 }
                 if KeychainStore.has(account: keyAccount) && !keyDraft.replacing {
-                    LabeledContent("Saved in Keychain") {
+                    SettingsRow(title: "Saved in Keychain") {
                         Button("Replace") { keyDraft.beginReplacement() }
+                            .buttonStyle(SecondaryButton())
                     }
                 } else {
-                    HStack {
+                    HStack(spacing: 8) {
                         SecureField("Paste the key", text: $keyDraft.value)
+                            .textFieldStyle(.roundedBorder)
                         Button("Save") {
                             if keyDraft.save(using: { KeychainStore.save($0, account: keyAccount) }) {
                                 state.keySaved(account: keyAccount)
                             }
-                        }.disabled(!keyDraft.canSave)
+                        }
+                        .buttonStyle(PrimaryButton())
+                        .disabled(!keyDraft.canSave)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
                 }
-                if keyDraft.saveFailed { Text("Could not save to Keychain. Try again.").foregroundStyle(.red) }
+                if keyDraft.saveFailed {
+                    Text("Could not save to Keychain. Try again.")
+                        .font(T.callout)
+                        .foregroundStyle(P.cutaway)
+                        .padding(.horizontal, 10)
+                }
                 Text("Keys stay in your login Keychain. xdive hands the selected model's key (and the OpenAI key, for voice) only to the brain it starts on this Mac, as that process's environment: never over the network, never to files or logs. Saving a key or changing the model restarts that brain. A brain you start yourself, or a remote one, uses its own environment.")
-                    .font(T.callout).foregroundStyle(P.ink2)
+                    .font(T.callout)
+                    .foregroundStyle(P.ink2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
             }
         }
     }
 
-    var safety: some View { Form { safetySection } }
+    var safety: some View {
+        SettingsPaneScroll { safetySection }
+    }
+
+    // MARK: - Privacy
 
     var privacy: some View {
-        Form {
-            Section(header: FormHeader("What leaves your Mac")) {
-                Picker("Share", selection: $state.captureMode) {
-                    Text("Whole screen").tag(CaptureMode.screen)
-                    Text("Private mode: one app").tag(CaptureMode.app)
+        SettingsPaneScroll {
+            SettingsSection(title: "What leaves your Mac") {
+                SettingsRow(
+                    title: "Share",
+                    help: SettingsHelpCatalog.shareScope
+                ) {
+                    Picker("Share", selection: $state.captureMode) {
+                        Text("Whole screen").tag(CaptureMode.screen)
+                        Text("Private mode: one app").tag(CaptureMode.app)
+                    }
+                    .labelsHidden()
+                    .frame(width: 210)
                 }
                 if state.captureMode == .app {
-                    Picker("App to share", selection: $state.privateApp) {
-                        Text("Pick an app").tag("")
-                        ForEach(Self.appChoices(state.privateApp), id: \.self) { Text($0).tag($0) }
+                    SettingsRow(title: "App to share") {
+                        Picker("App to share", selection: $state.privateApp) {
+                            Text("Pick an app").tag("")
+                            ForEach(Self.appChoices(state.privateApp), id: \.self) { Text($0).tag($0) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 210)
                     }
                 }
-                Text(state.sendingText + ".").font(T.callout).foregroundStyle(P.ink2)
-                Text(state.captureMode == .screen
-                     ? "Every window on the display you are using streams to the model while xdive runs, plus your voice and the text of the app you are using."
-                     : "Only that app's windows are sent; everything else is blacked out, and xdive reads and acts in that app only.")
-                    .font(T.callout).foregroundStyle(P.ink2)
-                if state.companion.memoryEnabled {
-                    Text(state.shownRecipients.isEmpty ? Disclosure.memoryLocal : Disclosure.memorySent)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(state.sendingText + ".").font(T.callout).foregroundStyle(P.ink2)
+                    Text(state.captureMode == .screen
+                         ? "Every window on the display you are using streams to the model while xdive runs, plus your voice and the text of the app you are using."
+                         : "Only that app's windows are sent; everything else is blacked out, and xdive reads and acts in that app only.")
                         .font(T.callout).foregroundStyle(P.ink2)
+                    if state.companion.memoryEnabled {
+                        Text(state.shownRecipients.isEmpty ? Disclosure.memoryLocal : Disclosure.memorySent)
+                            .font(T.callout).foregroundStyle(P.ink2)
+                    }
+                    if appNotes.answer.enabled, !appNotes.answer.apps.isEmpty {
+                        Text(Disclosure.appNotesLine(recipient: state.notesRecipient))
+                            .font(T.callout).foregroundStyle(P.ink2)
+                    }
                 }
-                if appNotes.answer.enabled, !appNotes.answer.apps.isEmpty {
-                    Text(Disclosure.appNotesLine(recipient: state.notesRecipient))
-                        .font(T.callout).foregroundStyle(P.ink2)
-                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
             }
-            Section(header: FormHeader("What the model sees")) {
-                Toggle("Let the model see xdive", isOn: $state.letModelSeeFreefall)
-                Text("Off: the buddy, pills and popover are hidden from screen capture.").font(T.callout).foregroundStyle(P.ink2)
+
+            SettingsSection(title: "What the model sees") {
+                SettingsToggleRow(
+                    title: "Let the model see xdive",
+                    subtitle: "Off: the buddy, pills and popover are hidden from screen capture.",
+                    help: SettingsHelpCatalog.modelSeesXdive,
+                    isOn: $state.letModelSeeFreefall
+                )
             }
+
             memorySection
             appNotesSection
-            Section(header: FormHeader("Permissions")) {
+
+            SettingsSection(title: "Permissions") {
                 let granted = state.currentPermissions()
                 permissionRow("Screen Recording", granted.screenRecordingWorks) {
                     PermissionsModel.open("Privacy_ScreenCapture")
@@ -358,10 +605,10 @@ struct SettingsView: View {
                     PermissionsModel.open("Privacy_Accessibility")
                 }
                 if let note = ControlPermission.note() {
-                    Text(note).font(T.callout).foregroundStyle(P.ink2)
+                    Text(note).font(T.callout).foregroundStyle(P.ink2).padding(.horizontal, 10)
                 }
                 if let stale = InputReadiness.staleGrantNote(granted) {
-                    Text(stale).font(T.callout).foregroundStyle(P.ink2)
+                    Text(stale).font(T.callout).foregroundStyle(P.ink2).padding(.horizontal, 10)
                 }
                 permissionRow("Microphone", mic.status == .authorized,
                               button: mic.status == .notDetermined ? "Allow" : "Open") {
@@ -384,155 +631,207 @@ struct SettingsView: View {
     }
 
     func permissionRow(_ name: String, _ ok: Bool, button: String = "Open", action: @escaping () -> Void) -> some View {
-        LabeledContent(name) {
-            HStack {
-                Image(systemName: ok ? "checkmark.circle.fill" : "circle").foregroundStyle(ok ? P.landed : P.ink3)
+        SettingsRow(title: name) {
+            HStack(spacing: 8) {
+                Image(systemName: ok ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(ok ? P.landed : P.ink3)
                 Button(button, action: action)
+                    .buttonStyle(SecondaryButton())
             }
         }
     }
 
+    // MARK: - Shortcuts
+
     var shortcuts: some View {
-        Form {
-            Section(header: FormHeader("Keys")) {
-                LabeledContent("Push to talk (hold)") {
+        SettingsPaneScroll {
+            SettingsSection(title: "Keys") {
+                SettingsRow(title: "Push to talk (hold)") {
                     ShortcutRecorder(current: state.companion.talk, others: [state.companion.stop, state.companion.open],
                                      clearable: false) { s in
                         if let s { state.companion.talk = s }
                     }
                 }
-                LabeledContent("Open the command box") {
+                SettingsRow(title: "Open the command box") {
                     ShortcutRecorder(current: state.companion.open, others: [state.companion.talk, state.companion.stop],
                                      clearable: true) { s in
                         state.companion.open = s
                     }
                 }
-                if let note = state.openShortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
-                LabeledContent("Stop everything") { Keycap(text: "Esc Esc") }
-                LabeledContent("Also stop with") {
+                if let note = state.openShortcutNote {
+                    Text(note).font(T.callout).foregroundStyle(P.cutaway).padding(.horizontal, 10)
+                }
+                SettingsRow(title: "Stop everything") { Keycap(text: "Esc Esc") }
+                SettingsRow(title: "Also stop with") {
                     ShortcutRecorder(current: state.companion.stop, others: [state.companion.talk, state.companion.open],
                                      clearable: true) { s in
                         state.companion.stop = s
                     }
                 }
-                LabeledContent("Confirm / cancel") { HStack { Keycap(text: "Return"); Keycap(text: "Esc") } }
-                if let note = state.shortcutNote { Text(note).font(T.callout).foregroundStyle(P.cutaway) }
+                SettingsRow(title: "Confirm / cancel") {
+                    HStack { Keycap(text: "Return"); Keycap(text: "Esc") }
+                }
+                if let note = state.shortcutNote {
+                    Text(note).font(T.callout).foregroundStyle(P.cutaway).padding(.horizontal, 10)
+                }
                 Text("Esc twice always stops everything and cannot be changed. Shortcuts macOS already uses (Spotlight, screenshots, app switching and others) are refused.")
-                    .font(T.callout).foregroundStyle(P.ink2)
+                    .font(T.callout)
+                    .foregroundStyle(P.ink2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
                 if state.companion.talk != .defaultTalk {
-                    Button("Restore ⌃⌥") { state.companion.talk = .defaultTalk }.buttonStyle(LinkButton())
+                    Button("Restore ⌃⌥") { state.companion.talk = .defaultTalk }
+                        .buttonStyle(LinkButton())
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 4)
                 }
             }
         }
     }
 
+    // MARK: - Voice
+
     @ViewState var microphoneList: [AudioInputDevice] = []
 
     var voice: some View {
-        Form {
-            Section(header: FormHeader("Voice")) {
-                Picker("Microphone", selection: Binding(get: { state.companion.microphoneUID ?? "" },
-                                                        set: { state.companion.microphoneUID = $0.isEmpty ? nil : $0 })) {
-                    Text("System default").tag("")
-                    ForEach(microphoneList) { Text($0.name).tag($0.uid) }
-                    if let uid = state.companion.microphoneUID, MicrophoneChoice.resolve(uid: uid, in: microphoneList) == nil {
-                        Text("Not connected (system default)").tag(uid)
-                    }
-                }
-                LabeledContent("Format") { Text("24 kHz mono, 40 ms chunks").font(T.mono).foregroundStyle(P.ink2) }
-                Text("The microphone opens while you hold the talk keys, and stays open while Live is on. A chosen microphone that is unplugged falls back to the system default.")
-                    .font(T.callout).foregroundStyle(P.ink2)
-            }
-            Section(header: FormHeader("Speech to text")) {
-                Toggle(isOn: Binding(get: { state.voiceLocal }, set: { on in state.setVoiceLocal(on) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Voice stays on this Mac")
-                        Text("Your speech is turned into text on this Mac, never sent to a cloud service (by the speech model the Workshop keeps, or by a Whisper server on this Mac when none is found, \(BrainLaunch.Voice.localURL)). The text of your request still goes to the model you picked. Live mode stays off while this is on, because it streams your voice to its model. Set up the server once: the README section Voice that stays on your Mac.")
-                            .font(T.callout).foregroundStyle(P.ink2)
-                        if let m = LocalSpeechModel.named(state.speechModel) {
-                            // The model wins over this switch, so off here does not mean Live can start.
-                            Text("\(m.name) is picked below, in Speech recognition. Live mode stays off while it is, even with this switch off.")
-                                .font(T.callout).foregroundStyle(P.ink2)
+        SettingsPaneScroll {
+            SettingsSection(title: "Voice") {
+                SettingsRow(title: "Microphone") {
+                    Picker("Microphone", selection: Binding(get: { state.companion.microphoneUID ?? "" },
+                                                            set: { state.companion.microphoneUID = $0.isEmpty ? nil : $0 })) {
+                        Text("System default").tag("")
+                        ForEach(microphoneList) { Text($0.name).tag($0.uid) }
+                        if let uid = state.companion.microphoneUID, MicrophoneChoice.resolve(uid: uid, in: microphoneList) == nil {
+                            Text("Not connected (system default)").tag(uid)
                         }
                     }
+                    .labelsHidden()
+                    .frame(width: 220)
                 }
-                Picker("Language", selection: Binding(get: { state.voiceLanguage }, set: { code in
-                    state.voiceLanguage = code
-                    state.brainSettingsChanged()
-                })) {
-                    ForEach(BrainLaunch.Voice.languages, id: \.code) { Text($0.name).tag($0.code) }
+                SettingsRow(title: "Format") {
+                    Text("24 kHz mono, 40 ms chunks").font(T.mono).foregroundStyle(P.ink2)
                 }
-                Text("The language you speak. It goes to speech to text and tells the model how to read your request. Applies to the brain xdive starts.")
-                    .font(T.callout).foregroundStyle(P.ink2)
+                Text("The microphone opens while you hold the talk keys, and stays open while Live is on. A chosen microphone that is unplugged falls back to the system default.")
+                    .font(T.callout)
+                    .foregroundStyle(P.ink2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
             }
+
+            SettingsSection(title: "Speech to text") {
+                SettingsToggleRow(
+                    title: "Voice stays on this Mac",
+                    subtitle: "Your speech is turned into text on this Mac, never sent to a cloud service (by the speech model the Workshop keeps, or by a Whisper server on this Mac when none is found, \(BrainLaunch.Voice.localURL)). The text of your request still goes to the model you picked. Live mode stays off while this is on, because it streams your voice to its model.",
+                    help: SettingsHelpCatalog.voiceLocal,
+                    isOn: Binding(get: { state.voiceLocal }, set: { on in state.setVoiceLocal(on) })
+                )
+                if let m = LocalSpeechModel.named(state.speechModel) {
+                    Text("\(m.name) is picked below, in Speech recognition. Live mode stays off while it is, even with this switch off.")
+                        .font(T.callout)
+                        .foregroundStyle(P.ink2)
+                        .padding(.horizontal, 10)
+                }
+                SettingsRow(
+                    title: "Language",
+                    subtitle: "The language you speak. It goes to speech to text and tells the model how to read your request."
+                ) {
+                    Picker("Language", selection: Binding(get: { state.voiceLanguage }, set: { code in
+                        state.voiceLanguage = code
+                        state.brainSettingsChanged()
+                    })) {
+                        ForEach(BrainLaunch.Voice.languages, id: \.code) { Text($0.name).tag($0.code) }
+                    }
+                    .labelsHidden()
+                    .frame(width: 170)
+                }
+            }
+
             SpeechRecognitionSection(state: state)
-            Section(header: FormHeader("Spoken replies")) {
-                Toggle(isOn: $state.voiceOn) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Speak replies")
-                        Text("Off by default. Answers are always written on screen; this reads them out loud too.")
-                            .font(T.callout).foregroundStyle(P.ink2)
+
+            SettingsSection(title: "Spoken replies") {
+                SettingsToggleRow(
+                    title: "Speak replies",
+                    subtitle: "Off by default. Answers are always written on screen; this reads them out loud too.",
+                    isOn: $state.voiceOn
+                )
+                SettingsRow(
+                    title: "Voice engine",
+                    help: SettingsHelpCatalog.voiceEngine
+                ) {
+                    Picker("Voice engine", selection: $state.voiceEngine) {
+                        Text("This Mac's voice server").tag(SpeechSettings.Engine.voiceServer)
+                        Text("OpenAI (cloud)").tag(SpeechSettings.Engine.openai)
                     }
+                    .labelsHidden()
+                    .frame(width: 210)
+                    .disabled(!state.voiceOn)
+                    .onChange(of: state.voiceEngine) { _, _ in state.voiceName = "" }
                 }
-                Picker("Voice engine", selection: $state.voiceEngine) {
-                    Text("This Mac's voice server").tag(SpeechSettings.Engine.voiceServer)
-                    Text("OpenAI (cloud)").tag(SpeechSettings.Engine.openai)
-                }
-                .disabled(!state.voiceOn)
-                .onChange(of: state.voiceEngine) { _, _ in state.voiceName = "" }
-                Picker("Voice", selection: $state.voiceName) {
-                    Text("Default").tag("")
-                    if state.voiceEngine == .voiceServer {
-                        ForEach(serverVoices, id: \.id) { v in Text(v.label).tag(v.id) }
-                    } else {
-                        ForEach(SpeechSettings.cloudVoices, id: \.self) { Text($0.capitalized).tag($0) }
+                SettingsRow(title: "Voice") {
+                    Picker("Voice", selection: $state.voiceName) {
+                        Text("Default").tag("")
+                        if state.voiceEngine == .voiceServer {
+                            ForEach(serverVoices, id: \.id) { v in Text(v.label).tag(v.id) }
+                        } else {
+                            ForEach(SpeechSettings.cloudVoices, id: \.self) { Text($0.capitalized).tag($0) }
+                        }
                     }
+                    .labelsHidden()
+                    .frame(width: 210)
+                    .disabled(!state.voiceOn)
+                    .task { serverVoices = await VoiceServerSpeech.voices() }
                 }
-                .disabled(!state.voiceOn)
-                .task { serverVoices = await VoiceServerSpeech.voices() }
-                HStack {
-                    Text("Rate").accessibilityHidden(true)
-                    Spacer()
-                    Text("Slow").font(T.caption).foregroundStyle(P.ink3)
-                    Slider(value: $state.voiceRate, in: 0...1).frame(width: 150)
-                        .accessibilityLabel("Speech rate")
-                    Text("Fast").font(T.caption).foregroundStyle(P.ink3)
+                SettingsRow(title: "Rate") {
+                    HStack(spacing: 8) {
+                        Text("Slow").font(T.caption).foregroundStyle(P.ink3)
+                        Slider(value: $state.voiceRate, in: 0...1)
+                            .frame(width: 140)
+                            .accessibilityLabel("Speech rate")
+                        Text("Fast").font(T.caption).foregroundStyle(P.ink3)
+                    }
+                    .disabled(!state.voiceOn)
                 }
-                .disabled(!state.voiceOn)
-                LabeledContent("Test") {
+                SettingsRow(title: "Test") {
                     Button("Play a test reply") { state.playTestReply() }
+                        .buttonStyle(SecondaryButton())
+                        .disabled(!state.voiceOn)
                         .accessibilityHint("Speaks one sample line in the chosen voice. No microphone needed.")
                 }
-                .disabled(!state.voiceOn)
                 Text(state.voiceEngine == .voiceServer
                      ? "Spoken by this Mac's voice server: no key, nothing leaves your computer. The talk keys or Esc stop it at once."
                      : (KeychainStore.has(account: "OPENAI_API_KEY")
                         ? "Each reply's text goes to OpenAI with your OpenAI key and plays as it streams. The talk keys or Esc stop it at once."
                         : "Needs an OpenAI key (Settings > Models). Until then replies are spoken by this Mac's voice server."))
-                    .font(T.callout).foregroundStyle(P.ink2)
+                    .font(T.callout)
+                    .foregroundStyle(P.ink2)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
             }
         }
         .onAppear { microphoneList = state.microphones.inputDevices() }
     }
 
+    // MARK: - Startup
+
     @ViewState var launchAtLogin = false
     @ViewState var launchNote: String?
 
     var startupSection: some View {
-        Section(header: FormHeader("Startup")) {
-            Toggle("Open xdive at login", isOn: Binding(get: { launchAtLogin }, set: { on in
-                state.loginItem.set(on)
-                launchAtLogin = state.loginItem.isOn
-                launchNote = state.loginItem.note
-            }))
-            if let launchNote { Text(launchNote).font(T.callout).foregroundStyle(P.ink2) }
-            Toggle(isOn: $state.updateDaily) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Check for updates once a day")
-                    Text("Asks GitHub for a newer signed release and only tells you; nothing downloads without your OK. Off: xdive checks only when you pick Check for Updates in the menu-bar icon's right-click menu.")
-                        .font(T.callout).foregroundStyle(P.ink2)
-                }
-            }
+        SettingsSection(title: "Startup") {
+            SettingsToggleRow(
+                title: "Open xdive at login",
+                subtitle: launchNote,
+                isOn: Binding(get: { launchAtLogin }, set: { on in
+                    state.loginItem.set(on)
+                    launchAtLogin = state.loginItem.isOn
+                    launchNote = state.loginItem.note
+                })
+            )
+            SettingsToggleRow(
+                title: "Check for updates once a day",
+                subtitle: "Asks GitHub for a newer signed release and only tells you; nothing downloads without your OK. Off: xdive checks only when you pick Check for Updates in the menu-bar icon's right-click menu.",
+                isOn: $state.updateDaily
+            )
         }
         .onAppear {
             launchAtLogin = state.loginItem.isOn
@@ -540,32 +839,47 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Memory & App Notes
+
     @ViewState var memoryContents = MemoryStore.Contents()
 
     var memorySection: some View {
-        Section(header: FormHeader("Memory")) {
-            Toggle(isOn: $state.companion.memoryEnabled) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Remember my recent tasks and preferences")
-                    Text("Kept only on this Mac in ~/.xdive/memory.json (readable by you alone). A short summary goes to the model you picked with each request, so it plans with your context. Nothing else leaves the Mac.")
-                        .font(T.callout).foregroundStyle(P.ink2)
-                }
-            }
+        SettingsSection(title: "Memory") {
+            SettingsToggleRow(
+                title: "Remember my recent tasks and preferences",
+                subtitle: "Kept only on this Mac in ~/.xdive/memory.json (readable by you alone). A short summary goes to the model you picked with each request, so it plans with your context. Nothing else leaves the Mac.",
+                help: SettingsHelpCatalog.localMemory,
+                isOn: $state.companion.memoryEnabled
+            )
             if memoryContents.isEmpty {
-                Text("Nothing remembered yet.").font(T.callout).foregroundStyle(P.ink3)
+                Text("Nothing remembered yet.")
+                    .font(T.callout)
+                    .foregroundStyle(P.ink3)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
             } else {
                 ForEach(memoryContents.preferences) { e in
-                    LabeledContent("Preference") { Text(e.text).font(T.callout).lineLimit(2).textSelection(.enabled) }
+                    SettingsRow(title: "Preference") {
+                        Text(e.text).font(T.callout).lineLimit(2).textSelection(.enabled)
+                    }
                 }
                 ForEach(memoryContents.tasks) { e in
-                    LabeledContent("Task") { Text(e.text).font(T.callout).lineLimit(1).truncationMode(.middle).textSelection(.enabled) }
+                    SettingsRow(title: "Task") {
+                        Text(e.text).font(T.callout).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    }
                 }
             }
-            Button("Clear memory") {
-                state.clearMemory()
-                memoryContents = state.memory.load()
+            HStack {
+                Button("Clear memory") {
+                    state.clearMemory()
+                    memoryContents = state.memory.load()
+                }
+                .buttonStyle(SecondaryButton())
+                .disabled(memoryContents.isEmpty)
+                Spacer()
             }
-            .disabled(memoryContents.isEmpty)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
         }
         .onAppear { memoryContents = state.memory.load() }
     }
@@ -573,39 +887,59 @@ struct SettingsView: View {
     /// Per-app notes (#143): the brain keeps them and sends an app's notes
     /// only while that app is the one Freefall works in or the one in front.
     var appNotesSection: some View {
-        Section(header: FormHeader("Notes for one app")) {
-            Text("Instructions the model follows in one app only, such as how to sign emails in your mail app. An app's notes are sent only with requests while that app is the one xdive works in or the one in front, never for other apps. They never turn confirmations off.")
-                .font(T.callout).foregroundStyle(P.ink2)
-            Text(Disclosure.appNotesLine(recipient: state.notesRecipient)).font(T.callout).foregroundStyle(P.ink2)
-            if !appNotes.answer.enabled {
-                Text("Notes are off in the brain's config (app_notes = false), so none are sent.")
-                    .font(T.callout).foregroundStyle(P.ink3)
+        SettingsSection(title: "Notes for one app") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Instructions the model follows in one app only, such as how to sign emails in your mail app. An app's notes are sent only with requests while that app is the one xdive works in or the one in front, never for other apps. They never turn confirmations off.")
+                    .font(T.callout).foregroundStyle(P.ink2)
+                Text(Disclosure.appNotesLine(recipient: state.notesRecipient))
+                    .font(T.callout).foregroundStyle(P.ink2)
+                if !appNotes.answer.enabled {
+                    Text("Notes are off in the brain's config (app_notes = false), so none are sent.")
+                        .font(T.callout).foregroundStyle(P.ink3)
+                }
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+
             ForEach(appNotes.answer.appNames, id: \.self) { app in
-                LabeledContent(app) {
-                    HStack(alignment: .top) {
+                SettingsRow(title: app) {
+                    HStack(alignment: .top, spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
-                            // Keyed by position, never by the text: two equal notes
-                            // would make SwiftUI log a fault that quotes them.
                             ForEach(Array((appNotes.answer.apps[app] ?? []).enumerated()), id: \.offset) { _, line in
                                 Text(line).font(T.callout).lineLimit(2).textSelection(.enabled)
                             }
                         }
                         Button("Remove") { removeNotesApp = app }
+                            .buttonStyle(SecondaryButton())
                             .disabled(appNotes.working)
                     }
                 }
             }
-            Picker("App", selection: $noteApp) {
-                Text("Choose a running app").tag("")
-                ForEach(appNotes.choices, id: \.self) { Text($0).tag($0) }
+
+            SettingsRow(title: "App") {
+                Picker("App", selection: $noteApp) {
+                    Text("Choose a running app").tag("")
+                    ForEach(appNotes.choices, id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 210)
             }
-            TextField("Note", text: $noteText, prompt: Text("One line, up to 200 characters"))
-            Button("Add note") {
-                appNotes.add(app: noteApp, note: noteText) { ok in if ok { noteText = "" } }
+
+            HStack(spacing: 8) {
+                TextField("Note", text: $noteText, prompt: Text("One line, up to 200 characters"))
+                    .textFieldStyle(.roundedBorder)
+                Button("Add note") {
+                    appNotes.add(app: noteApp, note: noteText) { ok in if ok { noteText = "" } }
+                }
+                .buttonStyle(SecondaryButton())
+                .disabled(appNotes.working || noteApp.isEmpty || noteText.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .disabled(appNotes.working || noteApp.isEmpty || noteText.trimmingCharacters(in: .whitespaces).isEmpty)
-            if let why = appNotes.error { Text(why).font(T.callout).foregroundStyle(.red) }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+
+            if let why = appNotes.error {
+                Text(why).font(T.callout).foregroundStyle(P.cutaway).padding(.horizontal, 10)
+            }
         }
         .confirmationDialog(
             "Remove all notes for \(removeNotesApp ?? "this app")?",
@@ -626,48 +960,160 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - About
+
     var about: some View {
-        Form {
-            Section {
+        SettingsPaneScroll {
+            UnifiedActionCard(spacing: 4) {
                 HStack(spacing: 12) {
                     DropMark(size: 36)
-                    VStack(alignment: .leading) {
-                        Text("xdive").font(T.title)
-                        Text("Version \(Freefall.version). Open source, model-agnostic.").font(T.callout).foregroundStyle(P.ink2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("xdive").font(T.title).foregroundStyle(P.ink)
+                        Text("Version \(Freefall.version). Open source, model-agnostic.")
+                            .font(T.callout)
+                            .foregroundStyle(P.ink2)
                     }
                     Spacer()
-                    Button("Membership Card") { showingMembershipCard = true }.buttonStyle(SecondaryButton())
+                    Button("Membership Card") { showingMembershipCard = true }
+                        .buttonStyle(SecondaryButton())
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
             }
             .sheet(isPresented: $showingMembershipCard) { MembershipCardSheet(state: state) }
-            Section(header: FormHeader("Something not working?")) {
-                HStack {
-                    Button("Copy a report") { reportNote = state.pasteboard.write(state.diagnosticReport()) ? "Copied" : "Could not copy" }
-                    if let reportNote { Text(reportNote).font(T.caption).foregroundStyle(P.ink2) }
+
+            SettingsSection(title: "Something not working?") {
+                SettingsRow(title: "Diagnostic report", subtitle: DiagnosticReport.contents) {
+                    HStack(spacing: 8) {
+                        if let reportNote {
+                            Text(reportNote).font(T.caption).foregroundStyle(P.ink2)
+                        }
+                        Button("Copy a report") {
+                            reportNote = state.pasteboard.write(state.diagnosticReport()) ? "Copied" : "Could not copy"
+                        }
+                        .buttonStyle(SecondaryButton())
+                    }
                 }
-                Text(DiagnosticReport.contents).font(T.callout).foregroundStyle(P.ink2)
             }
         }
     }
 }
 
-// MARK: - V80-7 Harnesses & BYO Models (Raycast-grade tonal Liquid Glass)
+// MARK: - Shared Divider-Free Settings Layout Primitives (ZERO ALL-CAPS, ZERO Form Dividers)
+
+struct SettingsPaneScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                content()
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 8)
+            .padding(.bottom, 22)
+        }
+    }
+}
+
+/// Clean sentence-case section heading placed ABOVE a canonical divider-free `UnifiedActionCard`.
+struct SettingsSection<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s8) {
+            Text(title)
+                .font(T.caption)
+                .foregroundStyle(P.ink3)
+                .padding(.horizontal, Theme.Space.s4)
+
+            UnifiedActionCard(spacing: 4) {
+                content()
+            }
+        }
+    }
+}
+
+/// Divider-free settings row inside `UnifiedActionCard` with optional `?` help popover button.
+struct SettingsRow<Trailing: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    var help: SettingHelpContent? = nil
+    @ViewBuilder let trailing: () -> Trailing
+
+    @ViewState private var hovered = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Theme.Space.s12) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(P.ink)
+                    if let help {
+                        SettingHelpButton(help)
+                    }
+                }
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(T.callout)
+                        .foregroundStyle(P.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: Theme.Space.s8)
+            trailing()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
+                .fill(hovered ? P.glassHover : Color.clear)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous))
+        .onHover { hovered = $0 }
+    }
+}
+
+/// Divider-free toggle row reusing `SettingsRow` + `CanopySwitchTrack`.
+struct SettingsToggleRow: View {
+    let title: String
+    var subtitle: String? = nil
+    var help: SettingHelpContent? = nil
+    @Binding var isOn: Bool
+
+    var body: some View {
+        SettingsRow(title: title, subtitle: subtitle, help: help) {
+            Button {
+                isOn.toggle()
+            } label: {
+                CanopySwitchTrack(isOn: isOn)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityValue(isOn ? "On" : "Off")
+        }
+    }
+}
+
+// MARK: - V80-7 Harnesses & BYO Models (Divider-Free UnifiedActionCard + @ViewState)
 
 private struct HarnessesAndBYOModelsSection: View {
-    @State private var harnesses: [HarnessStatus] = []
-    @State private var showAllHarnesses = false
+    @ViewState private var harnesses: [HarnessStatus] = []
+    @ViewState private var showAllHarnesses = false
 
-    @State private var providerTemplates: [BYOProviderTemplate] = []
-    @State private var customModels: [BYOModelEntry] = []
-    @State private var showingAddForm = false
+    @ViewState private var providerTemplates: [BYOProviderTemplate] = []
+    @ViewState private var customModels: [BYOModelEntry] = []
+    @ViewState private var showingAddForm = false
 
-    @State private var selectedPresetId = "ollama"
-    @State private var draftDisplayName = ""
-    @State private var draftBaseURL = "http://127.0.0.1:11434/v1"
-    @State private var draftModelId = ""
-    @State private var draftAPIStyle = "openai-compatible"
-    @State private var draftAPIKey = ""
-    @State private var draftError: String?
+    @ViewState private var selectedPresetId = "ollama"
+    @ViewState private var draftDisplayName = ""
+    @ViewState private var draftBaseURL = "http://127.0.0.1:11434/v1"
+    @ViewState private var draftModelId = ""
+    @ViewState private var draftAPIStyle = "openai-compatible"
+    @ViewState private var draftAPIKey = ""
+    @ViewState private var draftError: String?
 
     private let store = BYOModelStore()
     private let featuredPresetIds = [
@@ -693,12 +1139,12 @@ private struct HarnessesAndBYOModelsSection: View {
     }
 
     var body: some View {
-        Section(header: FormHeader("Harnesses & BYO Models")) {
+        SettingsSection(title: "Harnesses & BYO Models") {
             VStack(alignment: .leading, spacing: Theme.Space.s12) {
                 harnessesCard
                 byoModelsCard
             }
-            .padding(.vertical, Theme.Space.s4)
+            .padding(6)
         }
         .onAppear(perform: reloadAll)
     }
@@ -745,8 +1191,7 @@ private struct HarnessesAndBYOModelsSection: View {
                 }
             }
         }
-        .padding(Theme.Space.s12)
-        .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
+        .padding(Theme.Space.s8)
     }
 
     private func harnessRow(_ item: HarnessStatus) -> some View {
@@ -834,8 +1279,7 @@ private struct HarnessesAndBYOModelsSection: View {
                 }
             }
         }
-        .padding(Theme.Space.s12)
-        .background(GlassSurfaceBackground(elevated: false, cornerRadius: Theme.Radius.card))
+        .padding(Theme.Space.s8)
     }
 
     private var addModelInlineForm: some View {
@@ -856,9 +1300,7 @@ private struct HarnessesAndBYOModelsSection: View {
                                 }
                                 .padding(.horizontal, Theme.Space.s8)
                                 .padding(.vertical, 5)
-                                .background(
-                                    GlassSurfaceBackground(elevated: active, cornerRadius: Theme.Radius.chip)
-                                )
+                                .glassControlFace(elevated: active, cornerRadius: Theme.Radius.chip)
                             }
                             .buttonStyle(TactilePressStyle())
                         }
@@ -923,7 +1365,7 @@ private struct HarnessesAndBYOModelsSection: View {
             }
         }
         .padding(Theme.Space.s12)
-        .background(GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.card))
+        .glassControlFace(elevated: true, cornerRadius: Theme.Radius.card)
     }
 
     private func byoModelRow(_ model: BYOModelEntry) -> some View {
@@ -970,7 +1412,7 @@ private struct HarnessesAndBYOModelsSection: View {
         }
         .padding(.horizontal, Theme.Space.s8)
         .padding(.vertical, Theme.Space.s6)
-        .background(GlassSurfaceBackground(elevated: true, cornerRadius: Theme.Radius.button))
+        .glassControlFace(elevated: true, cornerRadius: Theme.Radius.button)
     }
 
     private var selectedPresetSubtitle: String? {
@@ -1061,8 +1503,165 @@ private struct HarnessesAndBYOModelsSection: View {
     }
 }
 
-// MARK: - V80-16M Raycast-Craft Settings Sidebar & Visual Avatar Style Picker
+// MARK: - Native Apple Liquid Glass Sidebar (`NavigationSplitView` + Borderless Search + Tactile 3D Icons)
 
+/// Live macOS `NavigationSplitView` sidebar column using `.listStyle(.sidebar)` so macOS 26 Tahoe
+/// renders the authentic floating Liquid Glass sidebar chrome (zero custom vertical hairline,
+/// borderless translucent search capsule, tactile 3D beveled `TactileIconBadge` icons).
+private struct SettingsNativeSidebarList: View {
+    @Binding var selectedPane: SettingsView.Pane?
+    @Binding var searchText: String
+    let profile: PersonProfileSummary
+
+    @ViewState private var profileHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var filteredPanes: [SettingsView.Pane] {
+        SettingsView.Pane.matching(searchText)
+    }
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        let profileSelected = (selectedPane ?? .general) == .profiles
+
+        VStack(alignment: .leading, spacing: 8) {
+            // 1. Borderless floating translucent search capsule (ZERO strokeBorder)
+            SettingsSidebarSearchPill(
+                searchText: $searchText,
+                isStatic: false,
+                onSubmitFirst: {
+                    if let first = filteredPanes.first {
+                        selectedPane = first
+                    }
+                }
+            )
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+
+            // 2. Active Profile card row (ZERO horizontal hairline divider below)
+            Button {
+                withAnimation(Theme.Motion.snappy) {
+                    searchText = ""
+                    selectedPane = .profiles
+                }
+            } label: {
+                HStack(spacing: 9) {
+                    PersonalSignatureOrb(profile: profile, size: 30)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(profile.name)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(P.ink)
+                            .lineLimit(1)
+                        Text("Active profile")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(P.ink2)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(P.ink3)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 7)
+                .background(
+                    Group {
+                        if profileSelected {
+                            TactileButtonFace(primary: false, pressed: false, cornerRadius: 10)
+                        } else if profileHovered {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(isDark ? Color.white.opacity(0.07) : Color.black.opacity(0.045))
+                        }
+                    }
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .onHover { profileHovered = $0 }
+            .padding(.horizontal, 10)
+            .accessibilityLabel("Active profile: \(profile.name). Open Profiles settings.")
+
+            // 3. Native sidebar list with tactile 3D beveled icons
+            if filteredPanes.isEmpty {
+                VStack(spacing: 6) {
+                    Text("No matching settings")
+                        .font(T.callout)
+                        .foregroundStyle(P.ink3)
+                    Button("Clear search") { searchText = "" }
+                        .buttonStyle(LinkButton(color: P.ink2))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, 24)
+            } else {
+                List(filteredPanes, id: \.self, selection: $selectedPane) { p in
+                    HStack(spacing: 9) {
+                        TactileIconBadge(symbol: p.iconSymbol, tone: p.badgeTone, size: 22)
+                        Text(p.rawValue)
+                            .font(.system(size: 12.5, weight: (selectedPane ?? .general) == p ? .semibold : .regular))
+                            .foregroundStyle((selectedPane ?? .general) == p ? P.ink : P.ink2)
+                            .lineLimit(1)
+                    }
+                    .padding(.vertical, 2)
+                    .tag(p)
+                }
+                .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
+            }
+        }
+    }
+}
+
+/// Borderless translucent Liquid Glass search pill shared by live and static sidebars (ZERO outer border).
+private struct SettingsSidebarSearchPill: View {
+    @Binding var searchText: String
+    let isStatic: Bool
+    var onSubmitFirst: (() -> Void)? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(P.ink3)
+            if isStatic {
+                Text(searchText.isEmpty ? "Search settings…" : searchText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(searchText.isEmpty ? P.ink3 : P.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .lineLimit(1)
+            } else {
+                TextField("Search settings…", text: $searchText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .foregroundStyle(P.ink)
+                    .onSubmit { onSubmitFirst?() }
+            }
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(P.ink3)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 11)
+        .frame(height: 29)
+        .background(
+            Capsule(style: .continuous)
+                .fill(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.055))
+        )
+    }
+}
+
+/// Floating Liquid Glass sidebar column used in static snapshots (`ImageRenderer`) where AppKit's
+/// `NSSplitView` cannot be rendered directly. Matches macOS 26 Tahoe's floating sidebar geometry:
+/// borderless search capsule, tactile 3D beveled `TactileIconBadge` icons, zero harsh hairlines.
 struct SettingsSidebarColumn: View {
     @Binding var selectedPane: SettingsView.Pane?
     @Binding var searchText: String
@@ -1079,60 +1678,27 @@ struct SettingsSidebarColumn: View {
 
     var body: some View {
         let isDark = colorScheme == .dark
-        let sidebarFill = isDark
-            ? Color(.sRGB, red: 0.11, green: 0.115, blue: 0.125, opacity: 1.0)
-            : Color(.sRGB, red: 0.96, green: 0.958, blue: 0.952, opacity: 1.0)
+        let glassFill = isDark
+            ? Color(.sRGB, red: 0.125, green: 0.13, blue: 0.145, opacity: 0.94)
+            : Color(.sRGB, red: 0.975, green: 0.975, blue: 0.978, opacity: 0.96)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
         VStack(alignment: .leading, spacing: 0) {
-            // 1. Raycast-style top search filter
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(P.ink3)
-                if isStatic {
-                    Text(searchText.isEmpty ? "Search settings…" : searchText)
-                        .font(.system(size: 12))
-                        .foregroundStyle(searchText.isEmpty ? P.ink3 : P.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .lineLimit(1)
-                } else {
-                    TextField("Search settings…", text: $searchText)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12))
-                        .foregroundStyle(P.ink)
-                        .onSubmit {
-                            if let first = filteredPanes.first {
-                                selectedPane = first
-                            }
-                        }
-                }
-                if !searchText.isEmpty {
-                    Button {
-                        searchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(P.ink3)
+            // 1. Borderless floating search pill (ZERO outer border)
+            SettingsSidebarSearchPill(
+                searchText: $searchText,
+                isStatic: isStatic,
+                onSubmitFirst: {
+                    if let first = filteredPanes.first {
+                        selectedPane = first
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear search")
                 }
-            }
-            .padding(.horizontal, 9)
-            .frame(height: 28)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                    .fill(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.045))
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.button, style: .continuous)
-                    .strokeBorder(P.hairline, lineWidth: 0.75)
-            )
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
+            .padding(.horizontal, 10)
+            .padding(.top, 10)
             .padding(.bottom, 10)
 
-            // 2. Active Profile summary row (macOS System Settings / Raycast pattern -> jumps to Profiles)
+            // 2. Active Profile summary row (ZERO hairline divider below)
             let profileSelected = (selectedPane ?? .general) == .profiles
             Button {
                 withAnimation(Theme.Motion.snappy) {
@@ -1173,17 +1739,11 @@ struct SettingsSidebarColumn: View {
             }
             .buttonStyle(.plain)
             .onHover { profileHovered = $0 }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .padding(.bottom, 10)
             .accessibilityLabel("Active profile: \(profile.name). Open Profiles settings.")
 
-            Rectangle()
-                .fill(P.hairline)
-                .frame(height: 1)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
-
-            // 3. Filtered settings pane list
+            // 3. Filtered settings pane list with tactile 3D beveled icons
             if isStatic {
                 paneListContent
             } else {
@@ -1193,7 +1753,21 @@ struct SettingsSidebarColumn: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(sidebarFill)
+        .background {
+            ZStack {
+                shape.fill(glassFill)
+                    .shadow(color: Color.black.opacity(isDark ? 0.34 : 0.08), radius: 10, y: 4)
+                shape.inset(by: 0.5)
+                    .stroke(Color.white.opacity(isDark ? 0.14 : 0.85), lineWidth: 1)
+                    .offset(y: 0.75)
+                    .mask(shape)
+                shape.strokeBorder(
+                    isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
+                    lineWidth: 0.75
+                )
+            }
+        }
+        .clipShape(shape)
     }
 
     @ViewBuilder
@@ -1219,14 +1793,7 @@ struct SettingsSidebarColumn: View {
                         }
                     } label: {
                         HStack(spacing: 9) {
-                            Image(systemName: p.icon.0)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 20, height: 20)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                                        .fill(p.icon.1.opacity(0.88))
-                                )
+                            TactileIconBadge(symbol: p.iconSymbol, tone: p.badgeTone, size: 22)
                             Text(p.rawValue)
                                 .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
                                 .foregroundStyle(isSelected ? P.ink : P.ink2)
@@ -1253,49 +1820,55 @@ struct SettingsSidebarColumn: View {
                     }
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .padding(.bottom, 12)
         }
     }
 }
 
-/// Raycast-inspired 2-card visual Avatar Style picker (`Characters` vs `Globs`) using ONE unified
-/// `TactileButtonFace` lifted vs flat depth (zero red borders, zero checkmarks, zero card-in-card).
+// MARK: - Unified DATA-Driven Multi-Style Avatar Picker (Characters, Globs, Geometric, 3D VRM, + Custom Packs)
+
+/// Renders ALL styles loaded from `AvatarStyleRegistry` (`styles.json`) in a clean responsive
+/// 2-column grid of unified lifted-vs-flat `TactileButtonFace` cards (pure `#FFFFFF` white in
+/// light mode, zero red borders, zero checkmarks, zero card-in-card, zero splintering).
 struct AvatarStylePickerRow: View {
     @ObservedObject private var styleStore = AvatarStyleStore.shared
     var overrideSelection: AvatarStylePreference? = nil
+    var registry: AvatarStyleRegistry = .shared
 
     private var activeStyle: AvatarStylePreference {
         overrideSelection ?? styleStore.style
     }
 
+    private let gridColumns = [
+        GridItem(.flexible(minimum: 160), spacing: 10),
+        GridItem(.flexible(minimum: 160), spacing: 10),
+    ]
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Agent avatars")
-                    .font(T.headline)
-                    .foregroundStyle(P.ink)
+                HStack(spacing: 5) {
+                    Text("Agent avatars")
+                        .font(T.headline)
+                        .foregroundStyle(P.ink)
+                    SettingHelpButton(SettingsHelpCatalog.agentAvatars)
+                }
                 Text("Choose how AI teammates appear across xdive.")
                     .font(T.callout)
                     .foregroundStyle(P.ink2)
             }
 
-            HStack(spacing: Theme.Space.s12) {
-                AvatarStyleOptionCard(
-                    style: .notion,
-                    selected: activeStyle == .notion
-                ) {
-                    withAnimation(Theme.Motion.snappy) {
-                        styleStore.style = .notion
-                    }
-                }
-
-                AvatarStyleOptionCard(
-                    style: .globs,
-                    selected: activeStyle == .globs
-                ) {
-                    withAnimation(Theme.Motion.snappy) {
-                        styleStore.style = .globs
+            LazyVGrid(columns: gridColumns, spacing: 10) {
+                ForEach(registry.styles) { definition in
+                    let isSelected = definition.matches(activeStyle)
+                    AvatarStyleOptionCard(
+                        definition: definition,
+                        selected: isSelected
+                    ) {
+                        withAnimation(Theme.Motion.snappy) {
+                            styleStore.style = definition.preference
+                        }
                     }
                 }
             }
@@ -1305,7 +1878,7 @@ struct AvatarStylePickerRow: View {
 }
 
 private struct AvatarStyleOptionCard: View {
-    let style: AvatarStylePreference
+    let definition: AvatarStyleDefinition
     let selected: Bool
     let action: () -> Void
 
@@ -1315,60 +1888,61 @@ private struct AvatarStyleOptionCard: View {
         Button(action: action) {
             VStack(spacing: Theme.Space.s8) {
                 previewTrio
-                    .frame(height: 54)
+                    .frame(height: 48)
                     .frame(maxWidth: .infinity)
 
                 VStack(spacing: 2) {
-                    Text(style.title)
+                    Text(definition.title)
                         .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? P.ink : P.ink2)
-                    Text(style.subtitle)
+                        .lineLimit(1)
+                    Text(definition.subtitle)
                         .font(.system(size: 10.5))
                         .foregroundStyle(P.ink3)
                         .lineLimit(1)
                 }
             }
             .padding(.horizontal, Theme.Space.s12)
-            .padding(.vertical, Theme.Space.s12)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
             .glassControlFace(elevated: selected, hovered: hovered, cornerRadius: Theme.Radius.card)
         }
         .buttonStyle(TactilePressStyle())
         .onHover { hovered = $0 }
-        .accessibilityLabel("\(style.title): \(style.subtitle)")
+        .accessibilityLabel("\(definition.title): \(definition.subtitle)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
     private var previewTrio: some View {
-        switch style {
-        case .notion:
+        switch definition.kind {
+        case .illustratedCharacter:
             HStack(alignment: .bottom, spacing: 8) {
                 LivingActorAvatar(
                     actorId: "Ada",
-                    size: 32,
+                    size: 30,
                     speaking: false,
                     showCornerBadge: false,
                     lookOverride: CGPoint(x: 0.35, y: -0.05),
-                    styleOverride: .notion
+                    styleOverride: .illustratedCharacter
                 )
                 LivingActorAvatar(
                     actorId: "Neon",
-                    size: 42,
+                    size: 40,
                     speaking: true,
                     speechLevel: 0.65,
                     showCornerBadge: false,
                     lookOverride: CGPoint(x: 0.0, y: -0.06),
                     mouthOverride: 0.48,
-                    styleOverride: .notion
+                    styleOverride: .illustratedCharacter
                 )
                 LivingActorAvatar(
                     actorId: "Theo",
-                    size: 32,
+                    size: 30,
                     speaking: false,
                     showCornerBadge: false,
                     lookOverride: CGPoint(x: -0.35, y: -0.05),
-                    styleOverride: .notion
+                    styleOverride: .illustratedCharacter
                 )
             }
         case .globs:
@@ -1377,7 +1951,7 @@ private struct AvatarStyleOptionCard: View {
                     actorId: "Peak",
                     kindOverride: .peak,
                     emotion: .neutral,
-                    size: 34,
+                    size: 32,
                     speaking: false,
                     circularFrame: false,
                     lookOverride: CGPoint(x: 0.42, y: -0.06)
@@ -1386,7 +1960,7 @@ private struct AvatarStyleOptionCard: View {
                     actorId: "Nimbus",
                     kindOverride: .nimbus,
                     emotion: .happy,
-                    size: 44,
+                    size: 42,
                     speaking: true,
                     speechLevel: 0.65,
                     circularFrame: false,
@@ -1397,10 +1971,68 @@ private struct AvatarStyleOptionCard: View {
                     actorId: "Clover",
                     kindOverride: .clover,
                     emotion: .wink,
-                    size: 34,
+                    size: 32,
                     speaking: false,
                     circularFrame: false,
                     lookOverride: CGPoint(x: -0.42, y: -0.06)
+                )
+            }
+        case .generated, .custom:
+            HStack(alignment: .bottom, spacing: 7) {
+                GeometricAvatarView(
+                    actorId: "Ada",
+                    shapeIdOverride: "diamond",
+                    colorIdOverride: "teal",
+                    size: 32,
+                    speaking: false,
+                    circularFrame: false,
+                    lookOverride: CGPoint(x: 0.32, y: -0.05)
+                )
+                GeometricAvatarView(
+                    actorId: "Neon",
+                    shapeIdOverride: "flower",
+                    colorIdOverride: "clay",
+                    size: 42,
+                    speaking: true,
+                    speechLevel: 0.65,
+                    circularFrame: false,
+                    lookOverride: CGPoint(x: 0.0, y: -0.05),
+                    mouthOverride: 0.48
+                )
+                GeometricAvatarView(
+                    actorId: "Theo",
+                    shapeIdOverride: "squircle",
+                    colorIdOverride: "plum",
+                    size: 32,
+                    speaking: false,
+                    circularFrame: false,
+                    lookOverride: CGPoint(x: -0.32, y: -0.05)
+                )
+            }
+        case .vrm:
+            HStack(alignment: .bottom, spacing: 7) {
+                VrmAvatarView(
+                    actorId: "Ada",
+                    modelIdOverride: "vrm1-constraint-twist",
+                    size: 30,
+                    speaking: false,
+                    lookOverride: CGPoint(x: 0.30, y: -0.05)
+                )
+                VrmAvatarView(
+                    actorId: "Seed-san",
+                    modelIdOverride: "seed-san",
+                    size: 40,
+                    speaking: true,
+                    speechLevel: 0.65,
+                    lookOverride: CGPoint(x: 0.0, y: -0.04),
+                    mouthOverride: 0.46
+                )
+                VrmAvatarView(
+                    actorId: "Nova",
+                    modelIdOverride: "coral-stage",
+                    size: 30,
+                    speaking: false,
+                    lookOverride: CGPoint(x: -0.30, y: -0.05)
                 )
             }
         }

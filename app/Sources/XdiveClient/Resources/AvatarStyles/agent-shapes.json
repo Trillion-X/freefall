@@ -1,0 +1,169 @@
+{
+  "source": "Designed in this repository (original work, no third-party assets, no borrowed shapes, colours or motion tables). Each shape is a superellipse with optional lobes, each colour a hex, each state a set of motion numbers. The selector is a 32-bit FNV-1a of the UTF-8 agent id, a selector and not a content identity: it picks one row from each list.",
+  "selector": {
+    "hash": "fnv1a-32 over the UTF-8 bytes of the agent id",
+    "picks": {
+      "shape": {"from": "shapes", "shift": 0},
+      "colour": {"from": "palette", "shift": 8},
+      "state_set": {"from": "state_sets", "shift": 16}
+    }
+  },
+  "shapes": [
+    {"id": "orb", "exponent": 2, "aspect": 1, "lobes": 1, "lobe_amplitude": 0},
+    {"id": "squircle", "exponent": 4, "aspect": 1, "lobes": 1, "lobe_amplitude": 0},
+    {"id": "diamond", "exponent": 1, "aspect": 1, "lobes": 1, "lobe_amplitude": 0},
+    {"id": "pebble", "exponent": 2, "aspect": 0.84, "lobes": 1, "lobe_amplitude": 0},
+    {"id": "wavy-blob", "exponent": 2, "aspect": 1, "lobes": 5, "lobe_amplitude": 0.06},
+    {"id": "flower", "exponent": 2, "aspect": 1, "lobes": 6, "lobe_amplitude": 0.1}
+  ],
+  "palette": [
+    {"id": "clay", "hex": "#d97757"},
+    {"id": "teal", "hex": "#3f7f8c"},
+    {"id": "plum", "hex": "#6b4f8a"},
+    {"id": "ochre", "hex": "#c9a227"},
+    {"id": "moss", "hex": "#4f8a5b"},
+    {"id": "rose", "hex": "#b8475a"}
+  ],
+  "state_sets": [
+    {"id": "calm", "states": ["idle", "thinking"]},
+    {"id": "lively", "states": ["idle", "talking", "pleased"]},
+    {"id": "watchful", "states": ["idle", "talking", "alert"]}
+  ],
+  "states": [
+    {"id": "idle", "bob_amplitude": 0.02, "bob_hz": 0.6, "blink_interval_sec": 3.4, "blink_duration_sec": 0.14, "mouth_gain": 1},
+    {"id": "talking", "bob_amplitude": 0.03, "bob_hz": 1.4, "blink_interval_sec": 2.6, "blink_duration_sec": 0.14, "mouth_gain": 1.2},
+    {"id": "thinking", "bob_amplitude": 0.012, "bob_hz": 0.35, "blink_interval_sec": 5.0, "blink_duration_sec": 0.2, "mouth_gain": 0.6},
+    {"id": "pleased", "bob_amplitude": 0.04, "bob_hz": 1.0, "blink_interval_sec": 2.2, "blink_duration_sec": 0.18, "mouth_gain": 1},
+    {"id": "alert", "bob_amplitude": 0.006, "bob_hz": 0.9, "blink_interval_sec": 6.0, "blink_duration_sec": 0.1, "mouth_gain": 0.8}
+  ],
+  "illustrated_character": {
+    "source": "Notion-style minimalist hand-drawn ink character traits designed in this repository (original work, zero third-party assets). Deterministic 32-bit FNV-1a over UTF-8 actor id — works identically for humans, AIs, and raccoons.",
+    "selector": {
+      "hash": "fnv1a-32 over the UTF-8 bytes of the actor id",
+      "picks": {
+        "head": {"from": "heads", "shift": 3},
+        "topper": {"from": "toppers", "shift": 11},
+        "eyewear": {"from": "eyewear", "shift": 13},
+        "backdrop": {"from": "backdrops", "shift": 19},
+        "blush": {"from": "blushes", "shift": 7},
+        "brows": {"from": "brows", "shift": 25}
+      }
+    },
+    "backdrops": [
+      {"id": "apricot", "light_hex": "#fae6cf", "dark_hex": "#4a3728", "accent_hex": "#d97757"},
+      {"id": "sage", "light_hex": "#dcecdf", "dark_hex": "#2b4233", "accent_hex": "#4f8a5b"},
+      {"id": "lavender", "light_hex": "#e7e1f7", "dark_hex": "#393152", "accent_hex": "#6b4f8a"},
+      {"id": "sky", "light_hex": "#dcebfa", "dark_hex": "#283b50", "accent_hex": "#3f7f8c"},
+      {"id": "butter", "light_hex": "#f8efc9", "dark_hex": "#483f24", "accent_hex": "#c9a227"},
+      {"id": "blush", "light_hex": "#f9dfe5", "dark_hex": "#4b2d37", "accent_hex": "#b8475a"}
+    ],
+    "heads": [
+      {"id": "round", "rx": 26, "ry": 26, "chin": 0},
+      {"id": "oval", "rx": 24, "ry": 28, "chin": 2},
+      {"id": "soft-square", "rx": 26, "ry": 25, "chin": -1.5},
+      {"id": "pear", "rx": 25, "ry": 27, "chin": 3}
+    ],
+    "toppers": [
+      {"id": "tuft"},
+      {"id": "bob"},
+      {"id": "beanie"},
+      {"id": "ears"},
+      {"id": "curls"},
+      {"id": "cap"}
+    ],
+    "eyewear": [
+      {"id": "none"},
+      {"id": "round"},
+      {"id": "square"}
+    ],
+    "blushes": [
+      {"id": "none"},
+      {"id": "rosy"},
+      {"id": "freckles"}
+    ],
+    "brows": [
+      {"id": "arched"},
+      {"id": "straight"},
+      {"id": "curious"}
+    ],
+    "blink": {
+      "interval_min_sec": 2.8,
+      "interval_span_sec": 1.8,
+      "duration_sec": 0.14,
+      "phase_span_sec": 2.4
+    }
+  },
+  "globs": {
+    "id": "globs",
+    "style": "globs",
+    "name": "Globs",
+    "source": "Kliourr Globs zero-dependency animated two-eye avatar engine (show/globs/globs.js) with 12 Nimbus emotion SVGs (read-data/globs/nimbus/). Selectable as avatar style #2 alongside illustrated-character for any actor (humans, AIs, scripts, raccoons).",
+    "engine": "show/globs/globs.js",
+    "svg_dir": "read-data/globs/nimbus",
+    "default_glob": "nimbus",
+    "default_emotion": "neutral",
+    "selector": {
+      "hash": "fnv1a-32 over the UTF-8 bytes of the actor id",
+      "picks": {
+        "body": {"from": "bodies", "shift": 5}
+      }
+    },
+    "bodies": [
+      "nimbus",
+      "drip",
+      "peak",
+      "orb",
+      "pill",
+      "clover",
+      "hex",
+      "ember",
+      "boo",
+      "tile",
+      "lime",
+      "cub",
+      "ninja",
+      "kit",
+      "pup",
+      "zorp",
+      "waddle",
+      "bolt",
+      "hop",
+      "imp"
+    ],
+    "emotions": [
+      "happy",
+      "sad",
+      "angry",
+      "confused",
+      "laughing",
+      "love",
+      "neutral",
+      "sleepy",
+      "surprised",
+      "suspicious",
+      "wink",
+      "worried"
+    ],
+    "svg_files": {
+      "happy": "read-data/globs/nimbus/nimbus-happy.svg",
+      "sad": "read-data/globs/nimbus/nimbus-sad.svg",
+      "angry": "read-data/globs/nimbus/nimbus-angry.svg",
+      "confused": "read-data/globs/nimbus/nimbus-confused.svg",
+      "laughing": "read-data/globs/nimbus/nimbus-laughing.svg",
+      "love": "read-data/globs/nimbus/nimbus-love.svg",
+      "neutral": "read-data/globs/nimbus/nimbus-neutral.svg",
+      "sleepy": "read-data/globs/nimbus/nimbus-sleepy.svg",
+      "surprised": "read-data/globs/nimbus/nimbus-surprised.svg",
+      "suspicious": "read-data/globs/nimbus/nimbus-suspicious.svg",
+      "wink": "read-data/globs/nimbus/nimbus-wink.svg",
+      "worried": "read-data/globs/nimbus/nimbus-worried.svg"
+    },
+    "features": {
+      "cursor_eye_tracking": true,
+      "blinking": true,
+      "breathing": true,
+      "squish": true,
+      "reduced_motion": true
+    }
+  }
+}
