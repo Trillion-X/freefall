@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import Testing
@@ -222,5 +223,54 @@ import Testing
         let view = DrawLayerContent(items: items, time: 2, bounds: CGRect(x: 0, y: 0, width: 600, height: 400), reduceMotion: true)
         let image = DrawShots.render(view, size: CGSize(width: 600, height: 400), scale: 1)
         #expect(image != nil && image!.width == 600)
+    }
+
+    @Test func leftClickOnShapeNeverDismissesOnlyCloseButtonOrRightClickDoes() {
+        #expect(DrawOverlayController.clickAction(for: .shape("s1"), rightClick: false) == .ignore)
+        #expect(DrawOverlayController.clickAction(for: .shape("s1"), rightClick: true) == .menu("s1"))
+        #expect(DrawOverlayController.clickAction(for: .close("s1"), rightClick: false) == .dismiss("s1"))
+        #expect(DrawOverlayController.clickAction(for: .close("s1"), rightClick: true) == .dismiss("s1"))
+        #expect(DrawOverlayController.clickAction(for: .card("c1"), rightClick: false) == .ignore)
+        #expect(DrawOverlayController.clickAction(for: .card("c1"), rightClick: true) == .menu("c1"))
+    }
+
+    @Test func rawTextRendersWithCustomFontAndLargeSizeWithoutBubbleOrBadge() throws {
+        let parsed = try #require(
+            CommandParser.parse(#"text 40 160 "GOOD MORNING" font="Comic Sans MS" size=96 color=orange keep"#)?.command
+        )
+        guard case .draw(let spec) = parsed else {
+            Issue.record("expected draw command")
+            return
+        }
+        let resolvedFont = DrawMetrics.resolveTextFont(for: spec)
+        #expect(resolvedFont.pointSize == 96)
+        #expect(resolvedFont.familyName?.localizedCaseInsensitiveContains("Comic") == true)
+
+        let item = DrawItem(
+            spec: spec,
+            place: DrawPlacement(rect: CGRect(x: 40, y: 100, width: 820, height: 120), anchor: CGPoint(x: 40, y: 160)),
+            start: 0
+        )
+        // Hit rect starts right at anchor.x (no legacy "F" markSpan offset).
+        let solid = try #require(DrawHitTest.solids(item, bounds: nil).first)
+        #expect(solid.minX == 40)
+        #expect(solid.height >= 90)
+
+        let view = DrawLayerContent(
+            items: [item],
+            time: 2,
+            bounds: CGRect(x: 0, y: 0, width: 920, height: 320),
+            reduceMotion: true
+        )
+        let image = try #require(DrawShots.render(view, size: CGSize(width: 920, height: 320), scale: 2))
+        #expect(image.width == 1840 && image.height == 640)
+
+        let outDir = URL(fileURLWithPath: "/tmp/v80-settings-raycast-shots", isDirectory: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        let rep = NSBitmapImageRep(cgImage: image)
+        let png = try #require(rep.representation(using: .png, properties: [:]))
+        let url = outDir.appendingPathComponent("raw-text-proof.png")
+        try png.write(to: url)
+        #expect(FileManager.default.fileExists(atPath: url.path))
     }
 }

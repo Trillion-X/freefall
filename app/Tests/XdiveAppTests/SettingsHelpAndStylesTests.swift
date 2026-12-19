@@ -363,13 +363,25 @@ import XdiveCore
         let specs: [(pane: SettingsView.Pane, scheme: ColorScheme, scrolled: Bool, filename: String)] = [
             (.general, .light, false, "general-top-light.png"),
             (.general, .dark, false, "general-top-dark.png"),
-            (.general, .light, true, "general-scrolled-light.png"),
-            (.general, .dark, true, "general-scrolled-dark.png"),
+            (.general, .light, true, "general-scrolled-light-v2.png"),
+            (.general, .dark, true, "general-scrolled-dark-v2.png"),
             (.profiles, .light, false, "profiles-top-light.png"),
             (.profiles, .dark, false, "profiles-top-dark.png"),
             (.safety, .light, false, "safety-top-light.png"),
             (.about, .light, false, "about-top-light.png"),
         ]
+
+        // Verify progressive top-edge fade scrim scroll math & stops
+        #expect(SettingsMetrics.heroCollapseScrollOffset == 76)
+        #expect(SettingsMetrics.topFadeStartScrollOffset == 16)
+        #expect(SettingsMetrics.topFadeHeight == 86)
+        #expect(SettingsTopScrollFadeScrim.progress(forScrollOffset: 0) == 0.0)
+        #expect(SettingsTopScrollFadeScrim.progress(forScrollOffset: 16) == 0.0)
+        #expect(SettingsTopScrollFadeScrim.progress(forScrollOffset: 32) == 0.5)
+        #expect(SettingsTopScrollFadeScrim.progress(forScrollOffset: 48) == 1.0)
+        #expect(SettingsTopScrollFadeScrim.progress(forScrollOffset: 120) == 1.0)
+        #expect(SettingsTopScrollFadeScrim.gradientStops.first?.opacity == 1.0)
+        #expect(SettingsTopScrollFadeScrim.gradientStops.last?.opacity == 0.0)
 
         for spec in specs {
             let canvas = SettingsRaycastWindowProof(
@@ -447,10 +459,14 @@ private struct SettingsRaycastWindowProof: View {
                         paneBody(settings: settings, profileController: profileController)
                     }
                     .padding(.horizontal, pane == .profiles ? 0 : SettingsMetrics.contentHorizontalPadding)
-                    .padding(.top, pane == .profiles ? 44 : (scrolled ? 56 : 52))
+                    .padding(.top, pane == .profiles ? 44 : (scrolled ? 22 : 52))
                     .padding(.bottom, 24)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .toggleStyle(CanopySwitch())
+
+                    if scrolled {
+                        SettingsTopScrollFadeScrim(progress: 1.0, surfaceColor: windowSurface)
+                    }
 
                     VStack(spacing: 0) {
                         SettingsStaticToolbarHeader(
@@ -458,17 +474,6 @@ private struct SettingsRaycastWindowProof: View {
                             canGoBack: pane != .general || scrolled,
                             canGoForward: false,
                             showCompactTitle: scrolled
-                        )
-                        .background(
-                            LinearGradient(
-                                colors: [
-                                    windowSurface.opacity(scrolled ? 0.96 : 0.0),
-                                    windowSurface.opacity(scrolled ? 0.85 : 0.0),
-                                    windowSurface.opacity(0.0),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
                         )
                         Spacer(minLength: 0)
                     }
@@ -495,6 +500,10 @@ private struct SettingsRaycastWindowProof: View {
         switch pane {
         case .general:
             if scrolled {
+                // Reproduce the real-world mid-scroll position where "Agent avatars (?)" and the
+                // Appearance cards travel upward right underneath the top toolbar band so the
+                // progressive 86pt fade scrim cleanly dissolves them before they touch `< > General`.
+                AvatarStylePickerRow(overrideSelection: .agentShape)
                 SettingsSection(title: "Behavior") {
                     SettingsRow(title: "Input mode", help: SettingsHelpCatalog.inputMode) {
                         ModeSegments(mode: .constant(.background), driveAllowed: true)
@@ -510,10 +519,6 @@ private struct SettingsRaycastWindowProof: View {
                     }
                     SettingsToggleRow(title: "Show the buddy", help: SettingsHelpCatalog.showBuddy, isOn: .constant(true))
                     SettingsToggleRow(title: "Follow my cursor when idle", help: SettingsHelpCatalog.followCursor, isOn: .constant(false))
-                }
-                SettingsSection(title: "Drawing on screen") {
-                    SettingsToggleRow(title: "Let xdive draw on my screen", help: SettingsHelpCatalog.drawingOn, isOn: .constant(true))
-                    SettingsToggleRow(title: "Let the model see its drawings", help: SettingsHelpCatalog.modelSeesDrawings, isOn: .constant(true))
                 }
             } else {
                 VStack(alignment: .leading, spacing: Theme.Space.s8) {

@@ -1229,15 +1229,18 @@ public final class ClientSession {
         }
         let pointer = Displays.pointer
         let displays = Displays.all()
+        let effectiveMapping: Mapping? = mapping ?? displays.first.map { d in
+            Mapping(shotW: max(1, Int(d.widthPt.rounded())), shotH: max(1, Int(d.heightPt.rounded())), display: d)
+        }
         var guess = pointer
         if let e = element {
             guess = CGPoint(x: e.frame.midX, y: e.frame.midY)
-        } else if let m = mapping, spec.nums.count >= 2 {
+        } else if let m = effectiveMapping, spec.nums.count >= 2 {
             let g = m.toGlobal(Double(spec.nums[0]), Double(spec.nums[1]))
             guess = CGPoint(x: g.x, y: g.y)
         }
         let bounds = OverlayGeometry.display(for: guess, in: displays).map(OverlayGeometry.frame(of:))
-        let placed = DrawGeometry.place(spec, mapping: mapping, element: element?.frame, bounds: bounds)
+        let placed = DrawGeometry.place(spec, mapping: effectiveMapping, element: element?.frame, bounds: bounds)
             ?? (spec.shape == .answer ? DrawPlacement(rect: CGRect(origin: pointer, size: .zero), anchor: pointer) : nil)
         guard let place = placed else {
             done(ExecOutcome(ok: false, error: "no_frame_mapping", via: "none"))
