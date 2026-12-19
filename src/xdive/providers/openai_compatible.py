@@ -10,7 +10,7 @@ from ..commands import model_space
 from ..config import _is_loopback
 from ..redact import redact_provider_text
 from ._http import sse_json
-from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
+from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec, canonical_tools
 
 OLLAMA_PORT = 11434
 # Thinking off on Ollama. /v1/chat/completions reads `reasoning_effort`
@@ -20,7 +20,13 @@ OLLAMA_PORT = 11434
 OLLAMA_THINK_OFF = {"reasoning_effort": "none", "think": False}
 
 
-def build_payload(model: str, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
+def build_payload(
+    model: str,
+    messages: list[Message],
+    images: Sequence[Frame],
+    max_tokens: int,
+    tools: Sequence[ToolSpec] = (),
+) -> dict:
     out: list[dict] = [{"role": m.role, "content": m.content} for m in messages]
     if images:
         if not out or out[-1]["role"] != "user":
@@ -30,7 +36,7 @@ def build_payload(model: str, messages: list[Message], images: Sequence[Frame], 
         if text:
             parts.append({"type": "text", "text": text})
         out[-1]["content"] = parts
-    return {
+    payload: dict = {
         "model": model,
         "messages": out,
         "stream": True,
@@ -38,6 +44,20 @@ def build_payload(model: str, messages: list[Message], images: Sequence[Frame], 
         "temperature": 0.2,
         "stream_options": {"include_usage": True},
     }
+    if tools:
+        payload["tools"] = [
+            {
+                "type": "function",
+                "function": {
+                    "name": t.name,
+                    "description": t.description,
+                    "parameters": t.parameters or {"type": "object", "properties": {}},
+                },
+            }
+            for t in canonical_tools(tools)
+        ]
+        payload["tool_choice"] = "auto"
+    return payload
 
 
 class OpenAICompatibleProvider:
@@ -75,8 +95,14 @@ class OpenAICompatibleProvider:
             h["authorization"] = f"Bearer {self._key}"
         return h
 
-    def payload(self, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
-        p = build_payload(self.model, messages, images, max_tokens)
+    def payload(
+        self,
+        messages: list[Message],
+        images: Sequence[Frame],
+        max_tokens: int,
+        tools: Sequence[ToolSpec] = (),
+    ) -> dict:
+        p = build_payload(self.model, messages, images, max_tokens, tools=tools)
         if self.think_off:
             p.update(OLLAMA_THINK_OFF)
         elif self.reasoning_effort:
@@ -94,10 +120,15 @@ class OpenAICompatibleProvider:
         if not self.base_url:
             raise ProviderError(f"no base URL for {self.vendor}")
         self.timing = StreamTiming()
+        req_payload = (
+            self.payload(messages, images, max_tokens, tools=tools)
+            if tools
+            else self.payload(messages, images, max_tokens)
+        )
         async for ev in sse_json(
             f"{self.base_url}/chat/completions",
             headers=self.headers(),
-            payload=self.payload(messages, images, max_tokens),
+            payload=req_payload,
             timing=self.timing,
             base_url=self.base_url,
             model_spec=self.name,

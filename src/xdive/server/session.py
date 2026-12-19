@@ -1502,7 +1502,7 @@ class Session:
         # element table. drive_consent is not the planner's business either.
         state_hint = {k: v for k, v in self.state.items() if k not in ("ax_focus", "drive_consent")}
         if state_hint:
-            b.hints.append("Client state (untrusted): " + json.dumps(state_hint)[:1024])
+            b.hints.append("Client state (untrusted): " + json.dumps(state_hint, sort_keys=True)[:1024])
         if planning and self.memory:
             hint = memory_hint(self.memory)
             b.hints.append(hint)

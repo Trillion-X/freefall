@@ -222,8 +222,8 @@ class ProviderGrounder:
             else f"in screenshot pixels (the screenshot is {frame.width}x{frame.height})"
         )
         prompt = (
-            f"Click the center of: {target}.\n"
-            f'Reply with exactly one line `click X Y` {units}, or `say "not found"` if it is not visible.'
+            f'Reply with exactly one line `click X Y` {units}, or `say "not found"` if it is not visible.\n'
+            f"Click the center of: {target}."
         )
         msgs = [
             Message("system", "You are a GUI grounding model. Output one command line only."),

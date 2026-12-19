@@ -27,7 +27,7 @@ import math
 import re
 import time
 from dataclasses import dataclass, field
-from typing import AsyncIterator, Protocol, Sequence, runtime_checkable
+from typing import Any, AsyncIterator, Protocol, Sequence, runtime_checkable
 
 from ..types import Frame, Message, ToolSpec
 
@@ -39,7 +39,37 @@ __all__ = [
     "StreamTiming",
     "ProviderError",
     "Delta",
+    "canonical_json_value",
+    "canonical_tools",
 ]
+
+
+def canonical_json_value(value: Any) -> Any:
+    """Recursively sort dict keys so JSON schemas serialize byte-identically for KV-cache prefix stability."""
+    if isinstance(value, dict):
+        return {k: canonical_json_value(value[k]) for k in sorted(value)}
+    if isinstance(value, list):
+        return [canonical_json_value(v) for v in value]
+    if isinstance(value, tuple):
+        return [canonical_json_value(v) for v in value]
+    return value
+
+
+def canonical_tools(tools: Sequence[ToolSpec]) -> tuple[ToolSpec, ...]:
+    """Return tools in deterministic name order with canonicalized parameter schemas.
+
+    Keeps the static prefix (system prompt + tool schemas) byte-identical across
+    turns so SGLang / MLX / vLLM / Anthropic / OpenAI / Gemini KV caches never
+    invalidate on incidental dict or list reordering.
+    """
+    return tuple(
+        ToolSpec(
+            name=t.name,
+            description=t.description,
+            parameters=canonical_json_value(t.parameters) if isinstance(t.parameters, dict) else t.parameters,
+        )
+        for t in sorted(tools, key=lambda spec: (spec.name, spec.description))
+    )
 
 
 class Delta(str):

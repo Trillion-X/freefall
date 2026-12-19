@@ -70,21 +70,7 @@ class VercelProvider(OpenAICompatibleProvider):
     def request(
         self, messages: list[Message], images: Sequence[Frame], tools: Sequence[ToolSpec], max_tokens: int
     ) -> dict:
-        p = self.payload(messages, images, max_tokens)
-        if tools:
-            p["tools"] = [
-                {
-                    "type": "function",
-                    "function": {
-                        "name": t.name,
-                        "description": t.description,
-                        "parameters": t.parameters or {"type": "object", "properties": {}},
-                    },
-                }
-                for t in tools
-            ]
-            p["tool_choice"] = "auto"
-        return p
+        return self.payload(messages, images, max_tokens, tools=tools)
 
     async def stream(
         self,
@@ -127,6 +113,12 @@ class VercelProvider(OpenAICompatibleProvider):
             if usage:
                 self.timing.input_tokens = usage.get("prompt_tokens")
                 self.timing.output_tokens = usage.get("completion_tokens")
+                details = usage.get("prompt_tokens_details") or {}
+                cached = details.get("cached_tokens") if isinstance(details, dict) else None
+                if cached is None:
+                    cached = usage.get("cached_tokens")
+                if cached is not None:
+                    self.timing.cached_input_tokens = cached
         for _, call in sorted(calls.items()):
             if call["name"]:
                 self.timing.mark_token()

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import base64
 
+from ..providers.base import canonical_tools
 from ..types import Frame
 from .openai import OpenAIRealtimeBackend
 
@@ -51,7 +52,7 @@ class QwenOmniBackend(OpenAIRealtimeBackend):
         if tools:
             session["tools"] = [
                 {"type": "function", "name": t.name, "description": t.description, "parameters": t.parameters}
-                for t in tools
+                for t in canonical_tools(tools)
             ]
         return {"type": "session.update", "session": session}
 

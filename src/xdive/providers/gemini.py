@@ -147,6 +147,8 @@ class GeminiProvider:
                     if usage:
                         self.timing.input_tokens = usage.get("promptTokenCount")
                         self.timing.output_tokens = usage.get("candidatesTokenCount")
+                        if usage.get("cachedContentTokenCount") is not None:
+                            self.timing.cached_input_tokens = usage.get("cachedContentTokenCount")
             except ProviderError as exc:
                 if not yielded and _drop_thinking_for_retry(payload, exc):
                     retried = True

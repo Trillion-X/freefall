@@ -9,7 +9,7 @@ from dataclasses import asdict
 import httpx
 
 from ._http import _safe_error_text
-from .base import Frame, Message, ProviderError, StreamTiming, parse_retry_after
+from .base import Frame, Message, ProviderError, StreamTiming, canonical_tools, parse_retry_after
 
 
 def image_part(frame: Frame):
@@ -28,12 +28,16 @@ def inputs(messages, images):
     return items
 
 
-def prompt_cache_key_for(model: str, messages) -> str | None:
-    """Stable sticky-routing cache key derived from the static system prefix + model."""
+def prompt_cache_key_for(model: str, messages, tools=()) -> str | None:
+    """Stable sticky-routing cache key derived from the static system prefix, canonical tools, and model."""
     sys_prefix = "\n\n".join(m.content for m in messages if m.role == "system")
-    if not sys_prefix:
+    ordered_tools = canonical_tools(tools) if tools else ()
+    if not sys_prefix and not ordered_tools:
         return None
-    digest = hashlib.sha256(f"{model}\0{sys_prefix}".encode("utf-8")).hexdigest()[:16]
+    parts = [model, sys_prefix]
+    if ordered_tools:
+        parts.append(json.dumps([asdict(t) for t in ordered_tools], sort_keys=True, separators=(",", ":")))
+    digest = hashlib.sha256("\0".join(parts).encode("utf-8")).hexdigest()[:16]
     return f"xdive-{digest}"
 
 
@@ -56,11 +60,12 @@ class OpenAIResponses:
             "store": False,
             "max_output_tokens": max_tokens,
         }
-        cache_key = prompt_cache_key_for(self.model, messages)
+        ordered_tools = canonical_tools(tools) if tools else ()
+        cache_key = prompt_cache_key_for(self.model, messages, ordered_tools)
         if cache_key:
             body["prompt_cache_key"] = cache_key
-        if tools:
-            body["tools"] = [{"type": "function", **asdict(t)} for t in tools]
+        if ordered_tools:
+            body["tools"] = [{"type": "function", **asdict(t)} for t in ordered_tools]
         key = self.api_key or os.environ.get("OPENAI_API_KEY")
         if not key:
             raise ProviderError("no OpenAI API key (set OPENAI_API_KEY)")
