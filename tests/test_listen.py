@@ -520,9 +520,9 @@ def test_a_chat_id_that_is_not_a_plain_id_is_never_used():
 
 
 def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_is_kept_as_a_row(monkeypatch, tmp_path):
-    """Jibran, Dec 16 2026 11:30 PM CST: one local model in place of his AIs downgrades Freefall. The route row's
-    answerer speaks at once as Freefall itself, the line still wakes the agent it is for, and his line and every line
-    said are kept once as conversation rows (the seeds keeper's freefall harness reads them)."""
+    """V80-16G single-voice routing: when the fast route row handles a conversational line directly (`answer now`),
+    it speaks immediately as xdive and does NOT double-wake the slow chat to repeat an answer seconds later; when the
+    router says `real work`, the fast tier stays silent and wakes the agent. Every spoken line is kept as a row."""
     from xdive.server import answer
 
     routes = tmp_path / "model-routes.json"
@@ -542,11 +542,13 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
         yield "Yes, I hear you."
         yield "It is ten past three."
 
+    spoken_lines = iter(["Clive, can you hear me", "Clive, run the full build"])
+
     async def transcribe(pcm, rate):
-        return "Clive, can you hear me"
+        return next(spoken_lines)
 
     async def route(row, text):
-        return "answer now"
+        return "answer now" if "hear me" in text else "real work"
 
     monkeypatch.setattr(answer, "sentences", sentences)
     monkeypatch.setattr(answer, "route", route)
@@ -571,12 +573,17 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
                 s.start = start
                 await control(h, op="tasks", client="mcp_1")
                 assert await control(h, op="listen", client="mcp_1", name="Clive", timeout_s=0.01) == {"value": None}
+                # Turn 1: fast tier handles directly -> single voice, no slow double-wake!
                 await s.listen(b"\x00\x20" * 4800)
-                assert woke == ["Clive, can you hear me"]  # the agent it is for has it, whatever the fast words say
-                await until(ws, "computer.label.updated", detail="Sent to Clive")
-                await asyncio.gather(*s.fast_words)
+                assert woke == []
+                await until(ws, "computer.label.updated", detail="Answered")
                 assert said == ["Yes, I hear you.", "It is ten past three."]
                 assert not started
+                # Turn 2: real work -> fast tier stays silent and wakes Clive!
+                await s.listen(b"\x00\x20" * 4800)
+                assert woke == ["Clive, run the full build"]
+                await until(ws, "computer.label.updated", detail="Sent to Clive")
+                assert said == ["Yes, I hear you.", "It is ten past three."]
                 await control(h, op="act", client="mcp_1", lines=['say "Here is the real answer."'])
                 rows = [
                     json.loads(x)
@@ -587,6 +594,7 @@ def test_fast_first_words_play_beside_the_agent_the_line_is_for_and_every_line_i
                     ("person", "Clive", "Clive, can you hear me"),
                     ("ai", "xdive", "Yes, I hear you."),
                     ("ai", "xdive", "It is ten past three."),
+                    ("person", "Clive", "Clive, run the full build"),
                     ("ai", "Clive", "Here is the real answer."),
                 ]
                 assert len({r["session"] for r in rows}) == 1 and all(r["at"][-6] in "+-" for r in rows)
